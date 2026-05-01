@@ -24,6 +24,8 @@
 		"strict": true,
 		"target": "ESNext",
 		"types": ["bun"],
-		"verbatimModuleSyntax": true
+		"verbatimModuleSyntax": true,
+
+		"noErrorTruncation": true
 	}
 }

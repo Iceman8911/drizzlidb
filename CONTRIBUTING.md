@@ -16,8 +16,6 @@ Thank you for your interest in contributing to our project! This guide will help
 4. Install dependencies: `bun install`
 5. Start development: `bun run dev`
 
-
-
 ## Development Workflow
 
 1. Create a new branch: `git checkout -b feature/your-feature-name`
@@ -49,6 +47,12 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/) for clear
 2. Ensure all tests pass
 3. Address any feedback from code reviews
 4. Once approved, your PR will be merged
+
+## Code Style
+
+- Distinct features get their own folders.
+- Globally shared resources are exported at the top level shared folder.
+- Modules in nested shared should export a single namespace to avoid polluting intellisense.
 
 ## Code of Conduct
 
