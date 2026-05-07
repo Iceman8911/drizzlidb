@@ -1,0 +1,118 @@
+/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import type { Satisfies } from "../shared/types";
+import { clone } from "../shared/util";
+import {
+	BaseColumn,
+	BaseColumnBuilder,
+	DEFAULT_COLUMN_BUILDER_CONFIG,
+} from "./base";
+import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { ColumnHelper } from "./shared/column-helpers";
+import type { SharedColumnTypeUtil } from "./shared/types";
+
+interface DateColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+
+type DefaultDateColumnState = Satisfies<
+	{
+		other: {
+			dbType: Date;
+		};
+		indexMeta: {
+			isEnabled: false;
+			isUnique: false;
+			isPrimaryKey: false;
+			name: string;
+		};
+		insertSurface: {
+			nullable: false;
+			presence: "required";
+			valueType: Date;
+		};
+		selectSurface: {
+			nullable: false;
+			presence: "required";
+			valueType: Date;
+		};
+		updateSurface: {
+			nullable: false;
+			presence: "optional";
+			valueType: Date;
+			hasUpdateVal: false;
+		};
+	},
+	DateColumnState
+>;
+
+interface DateColumnBuilderConfig<
+	TGenerics extends DateColumnState = DateColumnState,
+> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+
+const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
+	...DEFAULT_COLUMN_BUILDER_CONFIG,
+} as const satisfies DateColumnBuilderConfig;
+
+class _DateColumnBuilder<
+	const TName extends string = string,
+	const TGenerics extends DateColumnState = DateColumnState,
+> extends BaseColumnBuilder<TName, TGenerics> {
+	declare readonly [ColumnBuilderHelper.State]: TGenerics;
+	override readonly [ColumnBuilderHelper.Config]: DateColumnBuilderConfig;
+
+	constructor(
+		name?: TName,
+		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
+	) {
+		super(name, config);
+
+		this[ColumnBuilderHelper.Config] = config;
+	}
+
+	/** Like `.default({ value })` but uses the current date. */
+	defaultNow<TSelf extends _DateColumnBuilder>(
+		this: TSelf,
+	): SharedColumnTypeUtil.Build.Default<TSelf> {
+		return this[ColumnBuilderHelper.Factory]({
+			defaultVal: () => new Date(),
+		}) as never;
+	}
+
+	/** Like `.update({ value })` but uses the current date. */
+	updateNow<TSelf extends _DateColumnBuilder>(
+		this: TSelf,
+	): SharedColumnTypeUtil.Build.Update<TSelf> {
+		return this[ColumnBuilderHelper.Factory]({
+			updater: () => new Date(),
+		}) as never;
+	}
+
+	[ColumnBuilderHelper.Build]<
+		TSelf extends _DateColumnBuilder,
+		TKey extends string,
+	>(
+		this: TSelf,
+		key: TKey,
+	): DateColumn<
+		ColumnHelper.PickColumnName<TName, TKey>,
+		TSelf[ColumnBuilderHelper.State]
+	> {
+		return new DateColumn(
+			this.name ?? key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
+	}
+}
+
+export const DateColumnBuilder = <const TName extends string>(name?: TName) =>
+	new _DateColumnBuilder<TName, DefaultDateColumnState>(name);
+
+export class DateColumn<
+	TName extends string = string,
+	TGenerics extends DateColumnState = DateColumnState,
+> extends BaseColumn<TName, TGenerics> {
+	override [ColumnHelper.Config]: DateColumnBuilderConfig<TGenerics>;
+
+	constructor(name: TName, config: DateColumnBuilderConfig<TGenerics>) {
+		super(name, config);
+		this[ColumnHelper.Config] = config;
+	}
+}

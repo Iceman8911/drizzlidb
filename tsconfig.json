@@ -10,6 +10,8 @@
 		// Bundler mode
 		"moduleResolution": "bundler",
 		"noEmit": true,
+
+		"noErrorTruncation": true,
 		"noFallthroughCasesInSwitch": true,
 		"noImplicitOverride": true,
 		"noPropertyAccessFromIndexSignature": false,

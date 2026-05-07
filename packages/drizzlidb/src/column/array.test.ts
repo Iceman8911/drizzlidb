@@ -1,0 +1,145 @@
+import { describe, expect, expectTypeOf, it } from "bun:test";
+import { ArrayColumnBuilder } from "./array";
+import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+
+describe(ArrayColumnBuilder.name, () => {
+	it("should update types upon init with generics", () => {
+		const arr1 = ArrayColumnBuilder<string, string>();
+		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
+		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+
+		type arr2Type = string | number | Date | bigint;
+		const arr2 = ArrayColumnBuilder<string, arr2Type>();
+		type arr2 = (typeof arr2)[ColumnBuilderHelper.State];
+		expectTypeOf<arr2["insertSurface"]["valueType"]>().toEqualTypeOf<
+			arr2Type[]
+		>();
+		expectTypeOf<arr2["selectSurface"]["valueType"]>().toEqualTypeOf<
+			arr2Type[]
+		>();
+		expectTypeOf<arr2["updateSurface"]["valueType"]>().toEqualTypeOf<
+			arr2Type[]
+		>();
+	});
+
+	it("should update types with `.of()`", () => {
+		const arr1 = ArrayColumnBuilder().of(String);
+		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
+		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
+			string[]
+		>();
+
+		const arr2 = ArrayColumnBuilder().of(Number, Boolean);
+		type arr2 = (typeof arr2)[ColumnBuilderHelper.State];
+		type arr2Types = (number | boolean)[];
+		expectTypeOf<
+			arr2["insertSurface"]["valueType"]
+		>().toEqualTypeOf<arr2Types>();
+		expectTypeOf<
+			arr2["selectSurface"]["valueType"]
+		>().toEqualTypeOf<arr2Types>();
+		expectTypeOf<
+			arr2["updateSurface"]["valueType"]
+		>().toEqualTypeOf<arr2Types>();
+
+		const arr3 = ArrayColumnBuilder().of(Date, BigInt, Number, String);
+		type arr3 = (typeof arr3)[ColumnBuilderHelper.State];
+		type arr3Types = (string | number | Date | bigint)[];
+		expectTypeOf<
+			arr3["insertSurface"]["valueType"]
+		>().toEqualTypeOf<arr3Types>();
+		expectTypeOf<
+			arr3["selectSurface"]["valueType"]
+		>().toEqualTypeOf<arr3Types>();
+		expectTypeOf<
+			arr3["updateSurface"]["valueType"]
+		>().toEqualTypeOf<arr3Types>();
+
+		const arr4 = ArrayColumnBuilder().of(Boolean, BigInt, Number, String, Date);
+		type arr4 = (typeof arr4)[ColumnBuilderHelper.State];
+		type arr4Types = (string | number | boolean | bigint | Date)[];
+		expectTypeOf<
+			arr4["insertSurface"]["valueType"]
+		>().toEqualTypeOf<arr4Types>();
+		expectTypeOf<
+			arr4["selectSurface"]["valueType"]
+		>().toEqualTypeOf<arr4Types>();
+		expectTypeOf<
+			arr4["updateSurface"]["valueType"]
+		>().toEqualTypeOf<arr4Types>();
+	});
+
+	it("should update types and config with `.multiEntry()`", () => {
+		const arr1 = ArrayColumnBuilder("tags")
+			.of(String, Number)
+			.multiEntry({ name: "tags_multi_entry_idx" });
+		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
+		const tagsColumn = arr1[ColumnBuilderHelper.Build]("tags");
+		type tagsColumn = typeof tagsColumn.$infer;
+
+		expect(arr1[ColumnBuilderHelper.Config].isMultiEntryIndex).toBe(true);
+		expect(arr1[ColumnBuilderHelper.Config].indexName).toBe(
+			"tags_multi_entry_idx",
+		);
+		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
+			(string | number)[]
+		>();
+		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
+			(string | number)[]
+		>();
+		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
+			(string | number)[]
+		>();
+		expectTypeOf<tagsColumn["insert"]>().toEqualTypeOf<{
+			tags: (string | number)[];
+		}>();
+		expectTypeOf<tagsColumn["select"]>().toEqualTypeOf<{
+			tags: (string | number)[];
+		}>();
+		expectTypeOf<tagsColumn["update"]>().toEqualTypeOf<{
+			tags?: (string | number)[];
+		}>();
+	});
+
+	it("should be incompatible with the combination of `.unique()` and `.multiEntry()`", () => {
+		expect(() => {
+			const arr1 = ArrayColumnBuilder().unique().multiEntry({});
+			expectTypeOf(arr1).toBeString();
+			expectTypeOf(arr1).not.toBeObject();
+		}).toThrow();
+
+		expect(() => {
+			const arr2 = ArrayColumnBuilder().multiEntry({}).unique();
+			expectTypeOf(arr2).toBeString();
+			expectTypeOf(arr2).not.toBeObject();
+		}).toThrow();
+	});
+
+	it("should not allow `.multiEntry()` to be called twice", () => {
+		const arr = ArrayColumnBuilder().multiEntry({});
+
+		expectTypeOf<ReturnType<(typeof arr)["multiEntry"]>>().toBeString();
+		expect(() => arr.multiEntry({})).toThrow();
+	});
+
+	it("should not allow `.unique()` to be called twice", () => {
+		const arr = ArrayColumnBuilder().unique({ name: "duplicate_idx" });
+
+		expectTypeOf<ReturnType<(typeof arr)["unique"]>>().toBeString();
+		expect(() => arr.unique({ name: "duplicate_idx" })).toThrow();
+	});
+});

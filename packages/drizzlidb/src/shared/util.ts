@@ -6,3 +6,7 @@ export const clone = <T>(val: T, deep = false): T =>
 
 export const isNotUndefined = <T>(val: T): val is NonNullable<T> =>
 	val !== undefined;
+
+export const normalizeOptionalArray = <T extends ReadonlyArray<unknown>>(
+	arr: T | undefined,
+): T => arr ?? ([] as unknown as T);
