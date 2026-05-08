@@ -1,5 +1,6 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbError } from "../shared/error";
 import type { IndexedDbType } from "../shared/types";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
@@ -102,7 +103,7 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
 			}),
-		).toThrow();
+		).toThrow(DrizzlidbError);
 	});
 
 	it("should require key paths for custom indexable objects", () => {

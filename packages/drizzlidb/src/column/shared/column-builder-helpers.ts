@@ -1,5 +1,4 @@
 import { LIBRARY_NAME } from "../../shared/constants";
-import type { BaseColumnBuilder } from "../base";
 
 /** Due to limitations with regular private and protected properties in typescript as well as the need to introspect into internal state from type-transforming helpers, symbol keys are used instead for the column builder properties.
  *
@@ -38,4 +37,12 @@ export namespace ColumnBuilderHelper {
 	/** Internal helper for constructing finalized columns */
 	export const Build = Symbol(getSymbolName("build"));
 	export type Build = typeof Build;
+
+	/** Internal readonly column type */
+	export const Type = Symbol(getSymbolName("type"));
+	export type Type = typeof Type;
+
+	/** Internal helper for throwing errors */
+	export const Throw = Symbol(getSymbolName("throw"));
+	export type Throw = typeof Throw;
 }

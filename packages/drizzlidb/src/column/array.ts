@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import type { MergeDeep, PartialDeep } from "type-fest";
+import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -158,6 +159,8 @@ class _ArrayColumnBuilder<
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: ArrayColumnBuilderConfig;
 
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Array;
+
 	/** @internal */
 	readonly [ArrayError] = {
 		multiEntryOrUnique: `🚨 For simplicity, multi entry indexes cannot be unique and vice versa, since while technically legal, the uniqueness is checked per array element, so having 2 rows with [1], and [1, 2] is invalid in IDB. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
@@ -232,7 +235,7 @@ class _ArrayColumnBuilder<
 			this[ColumnBuilderHelper.Config];
 
 		if (isUniqueIndex || isMultiEntryIndex)
-			throw Error(this[ArrayError].multiEntryOrUnique);
+			this[ColumnBuilderHelper.Throw](this[ArrayError].multiEntryOrUnique);
 
 		return this[ColumnBuilderHelper.Factory]({
 			indexName:
@@ -271,7 +274,7 @@ class _ArrayColumnBuilder<
 			this[ColumnBuilderHelper.Config];
 
 		if (isUniqueIndex || isMultiEntryIndex)
-			throw Error(this[ArrayError].multiEntryOrUnique);
+			this[ColumnBuilderHelper.Throw](this[ArrayError].multiEntryOrUnique);
 
 		return super.unique({ name }) as never;
 	}

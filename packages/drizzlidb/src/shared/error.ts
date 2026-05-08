@@ -1,4 +1,5 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
+import type { ColumnTypeEnum } from "./column";
 import type { Satisfies } from "./types";
 
 /**
@@ -7,7 +8,7 @@ import type { Satisfies } from "./types";
 export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	valueType: "key",
 })
-	.$("SchemaInvalid")
+	// .$("SchemaInvalid")
 	.$("QueryInvalid")
 	.$("ValidationFailed")
 	.$("ConstraintValidation")
@@ -36,7 +37,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** Column name */
 			name?: string;
 			/** The column type */
-			type: string;
+			type: ColumnTypeEnum;
 		};
 		[DrizzlidbErrorCodeEnum.ConstraintValidation]: {
 			constraint?: string;
@@ -47,11 +48,11 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			oldVersion?: number;
 			newVersion?: number;
 		};
-		[DrizzlidbErrorCodeEnum.InternalError]: Record<string, never>;
+		[DrizzlidbErrorCodeEnum.InternalError]: never;
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
-		[DrizzlidbErrorCodeEnum.QuotaExceeded]: Record<string, never>;
+		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
 		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
-		[DrizzlidbErrorCodeEnum.SchemaInvalid]: { path?: string; reason?: string };
+		// [DrizzlidbErrorCodeEnum.SchemaInvalid]: { path?: string; reason?: string };
 		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
 			column?: string;
 			value?: unknown;
@@ -98,13 +99,18 @@ export class DrizzlidbError<
 	}: {
 		code: C;
 		message: string;
-		details: DrizzlidbErrorDetailsMap[C];
 		options?: DrizzlidbErrorOptions;
-	}) {
+	} & (DrizzlidbErrorDetailsMap[C] extends never
+		? {
+				details?: DrizzlidbErrorDetailsMap[C];
+			}
+		: {
+				details: DrizzlidbErrorDetailsMap[C];
+			})) {
 		super(message, options);
 		this.name = "DrizzlidbError";
 		this.code = code;
-		this.details = details;
+		this.details = details ?? ("" as never);
 
 		this.operation = options?.operation;
 		this.table = options?.table;

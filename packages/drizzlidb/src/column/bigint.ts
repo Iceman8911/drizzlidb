@@ -1,6 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 /** biome-ignore-all lint/style/noNonNullAssertion: <perf> */
 import type { PartialDeep } from "type-fest";
+import { ColumnTypeEnum } from "../shared/column";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -59,6 +61,8 @@ const ZERO_PREFIX = 0x7f;
 const NEG_MAX_PREFIX = 0x7f;
 const POS_MIN_PREFIX = 0x80;
 
+const { InternalError } = DrizzlidbErrorCodeEnum;
+
 /**
  * Counts minimal bytes needed to store unsigned bigint.
  */
@@ -109,7 +113,10 @@ export const toSortableBytes = (value: bigint): Uint8Array => {
 	const lengthByteCount = numberByteLength(magnitudeLength);
 
 	if (lengthByteCount > NEG_MAX_PREFIX) {
-		throw new RangeError("Bigint magnitude is too large to encode.");
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: "Bigint magnitude is too large to encode.",
+		});
 	}
 
 	/**
@@ -158,7 +165,10 @@ export const toSortableBytes = (value: bigint): Uint8Array => {
 
 export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 	if (bytes.length === 0) {
-		throw new RangeError("Invalid bigint byte sequence.");
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: "Invalid bigint byte sequence.",
+		});
 	}
 
 	const prefix = bytes[0]!;
@@ -168,7 +178,10 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 	 */
 	if (prefix === ZERO_PREFIX) {
 		if (bytes.length !== 1) {
-			throw new RangeError("Invalid zero encoding.");
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: "Invalid zero encoding.",
+			});
 		}
 
 		return 0n;
@@ -181,11 +194,17 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 		: prefix - POS_MIN_PREFIX;
 
 	if (lengthByteCount <= 0) {
-		throw new RangeError("Invalid bigint length prefix.");
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: "Invalid bigint length prefix.",
+		});
 	}
 
 	if (bytes.length < 1 + lengthByteCount + 1) {
-		throw new RangeError("Invalid bigint byte sequence.");
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: "Invalid bigint byte sequence.",
+		});
 	}
 
 	/**
@@ -201,14 +220,20 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 		magnitudeLength = magnitudeLength * 256 + byte;
 
 		if (magnitudeLength > Number.MAX_SAFE_INTEGER) {
-			throw new RangeError("Bigint byte length too large.");
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: "Bigint byte length too large.",
+			});
 		}
 	}
 
 	const expectedLength = 1 + lengthByteCount + magnitudeLength;
 
 	if (bytes.length !== expectedLength) {
-		throw new RangeError("Invalid bigint byte length.");
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: "Invalid bigint byte length.",
+		});
 	}
 
 	/**
@@ -244,6 +269,8 @@ class _BigIntColumnBuilder<
 {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BigIntColumnBuilderConfig;
+
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Bigint;
 
 	/** @internal */
 	readonly [BigIntErr] = {

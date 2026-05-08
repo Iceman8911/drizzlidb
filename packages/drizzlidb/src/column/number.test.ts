@@ -1,5 +1,6 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbError } from "../shared/error";
 import { NumberColumnBuilder } from "./number";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
@@ -102,7 +103,7 @@ describe(NumberColumnBuilder.name, () => {
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 	});
 
 	it("should type-level reject generated after an update value", () => {
@@ -112,13 +113,13 @@ describe(NumberColumnBuilder.name, () => {
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
 		const builder = NumberColumnBuilder("score");
 
-		expect(() => builder.autoIncrement()).toThrow();
+		expect(() => builder.autoIncrement()).toThrow(DrizzlidbError);
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
@@ -127,6 +128,6 @@ describe(NumberColumnBuilder.name, () => {
 		const first = builder.autoIncrement();
 
 		expect(first[ColumnBuilderHelper.Config].isAutoIncrementing).toBe(true);
-		expect(() => first.autoIncrement()).toThrow();
+		expect(() => first.autoIncrement()).toThrow(DrizzlidbError);
 	});
 });

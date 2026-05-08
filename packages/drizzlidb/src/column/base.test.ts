@@ -1,6 +1,8 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { Tagged } from "type-fest";
+import { ColumnTypeEnum } from "../shared/column";
+import { DrizzlidbError } from "../shared/error";
 import type { Satisfies } from "../shared/types";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
@@ -42,6 +44,8 @@ class TestColumnBuilder<
 	const TGenerics extends
 		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.DefaultBaseColumnState,
 > extends BaseColumnBuilder<TName, TGenerics> {
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Custom;
+
 	[ColumnBuilderHelper.Build]<
 		TSelf extends BaseColumnBuilder,
 		TKey extends string,
@@ -235,7 +239,7 @@ describe(BaseColumnBuilder.name, () => {
 				compute: () => "",
 			});
 			expectTypeOf(doubleComputed).toBeString();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 
 		const defaultBuilder = new TestColumnBuilder<"col", StringColumnState>(
 			"col",
@@ -243,31 +247,33 @@ describe(BaseColumnBuilder.name, () => {
 
 		expect(() =>
 			expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
-		).toThrow();
+		).toThrow(DrizzlidbError);
 
 		const nullableBuilder = new TestColumnBuilder<
 			"nullable",
 			StringColumnState
 		>("nullable").nullable();
 
-		expect(() =>
-			expectTypeOf(nullableBuilder.nullable()).toBeString(),
-		).toThrow();
+		expect(() => expectTypeOf(nullableBuilder.nullable()).toBeString()).toThrow(
+			DrizzlidbError,
+		);
 
 		const primaryBuilder = new TestColumnBuilder<"id", StringColumnState>(
 			"id",
 		).primary({ name: "id_primary_idx" });
 
-		expect(() => expectTypeOf(primaryBuilder.primary()).toBeString()).toThrow();
+		expect(() => expectTypeOf(primaryBuilder.primary()).toBeString()).toThrow(
+			DrizzlidbError,
+		);
 
 		const readonlyBuilder = new TestColumnBuilder<
 			"readonly",
 			StringColumnState
 		>("readonly").readonly();
 
-		expect(() =>
-			expectTypeOf(readonlyBuilder.readonly()).toBeString(),
-		).toThrow();
+		expect(() => expectTypeOf(readonlyBuilder.readonly()).toBeString()).toThrow(
+			DrizzlidbError,
+		);
 
 		const updateBuilder = new TestColumnBuilder<"updated", StringColumnState>(
 			"updated",
@@ -275,7 +281,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expect(() =>
 			expectTypeOf(updateBuilder.update({ value: () => "next" })).toBeString(),
-		).toThrow();
+		).toThrow(DrizzlidbError);
 
 		const uniqueBuilder = new TestColumnBuilder<"email", StringColumnState>(
 			"email",
@@ -285,7 +291,7 @@ describe(BaseColumnBuilder.name, () => {
 			expectTypeOf(
 				uniqueBuilder.unique({ name: "email_unique_idx" }),
 			).toBeString(),
-		).toThrow();
+		).toThrow(DrizzlidbError);
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {

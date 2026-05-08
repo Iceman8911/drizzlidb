@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
+import { ColumnTypeEnum } from "../shared/column";
 import type { IndexedDbType, Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import { BaseColumn, BaseColumnBuilder } from "./base";
@@ -108,6 +109,8 @@ class _CustomColumnBuilder<
 	override readonly [ColumnBuilderHelper.Config]: CustomColumnBuilderConfig;
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Custom;
+
 	readonly [CustomError] = {
 		codec: "🚨 A codec has already been set, and cannot be replaced.",
 	} as const;
@@ -140,7 +143,7 @@ class _CustomColumnBuilder<
 			this[ColumnBuilderHelper.Config].codec !==
 			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG.codec
 		)
-			throw Error(this[CustomError].codec);
+			this[ColumnBuilderHelper.Throw](this[CustomError].codec);
 
 		return this[ColumnBuilderHelper.Factory]<
 			_CustomColumnBuilder,

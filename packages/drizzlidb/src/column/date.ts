@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -57,6 +58,8 @@ class _DateColumnBuilder<
 > extends BaseColumnBuilder<TName, TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: DateColumnBuilderConfig;
+
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Date;
 
 	constructor(
 		name?: TName,

@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone, getRandomUuid } from "../shared/util";
 import {
@@ -84,6 +85,8 @@ class _StringColumnBuilder<
 	override readonly [ColumnBuilderHelper.Config]: StringColumnBuilderConfig;
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.String;
+
 	constructor(
 		name?: TName,
 		config: StringColumnBuilderConfig = clone(
@@ -101,7 +104,7 @@ class _StringColumnBuilder<
 		const TValues extends ReadonlyArray<string>,
 	>(this: TSelf, values: TValues): WithEnum<TSelf, TValues> {
 		if (!Array.isArray(values) || values.length === 0)
-			throw Error(this[StringError].enum);
+			this[ColumnBuilderHelper.Throw](this[StringError].enum);
 
 		return this[ColumnBuilderHelper.Factory]<
 			_StringColumnBuilder,

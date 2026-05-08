@@ -35,9 +35,7 @@ describe(DateColumnBuilder.name, () => {
 	});
 
 	it("should support chained `.updateNow()` builders and built columns", () => {
-		const updatedBuilder = DateColumnBuilder("updated")
-			.updateNow()
-			.readonly({});
+		const updatedBuilder = DateColumnBuilder("updated").updateNow().readonly();
 		type updatedBuilder = (typeof updatedBuilder)[ColumnBuilderHelper.State];
 		const updatedColumn = updatedBuilder[ColumnBuilderHelper.Build]("updated");
 		type updatedColumn = typeof updatedColumn.$infer;

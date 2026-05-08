@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbError } from "../shared/error";
 import { ArrayColumnBuilder } from "./array";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
@@ -120,26 +121,26 @@ describe(ArrayColumnBuilder.name, () => {
 			const arr1 = ArrayColumnBuilder().unique().multiEntry({});
 			expectTypeOf(arr1).toBeString();
 			expectTypeOf(arr1).not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 
 		expect(() => {
 			const arr2 = ArrayColumnBuilder().multiEntry({}).unique();
 			expectTypeOf(arr2).toBeString();
 			expectTypeOf(arr2).not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 	});
 
 	it("should not allow `.multiEntry()` to be called twice", () => {
 		const arr = ArrayColumnBuilder().multiEntry({});
 
 		expectTypeOf<ReturnType<(typeof arr)["multiEntry"]>>().toBeString();
-		expect(() => arr.multiEntry({})).toThrow();
+		expect(() => arr.multiEntry({})).toThrow(DrizzlidbError);
 	});
 
 	it("should not allow `.unique()` to be called twice", () => {
 		const arr = ArrayColumnBuilder().unique({ name: "duplicate_idx" });
 
 		expectTypeOf<ReturnType<(typeof arr)["unique"]>>().toBeString();
-		expect(() => arr.unique({ name: "duplicate_idx" })).toThrow();
+		expect(() => arr.unique({ name: "duplicate_idx" })).toThrow(DrizzlidbError);
 	});
 });

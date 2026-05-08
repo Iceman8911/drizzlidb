@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbError } from "../shared/error";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { StringColumnBuilder } from "./string";
 
@@ -83,7 +84,7 @@ describe(StringColumnBuilder.name, () => {
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 	});
 
 	it("should type-level reject generated after an update value", () => {
@@ -93,6 +94,6 @@ describe(StringColumnBuilder.name, () => {
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}).toThrow();
+		}).toThrow(DrizzlidbError);
 	});
 });

@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
 import type { PartialDeep, Promisable } from "type-fest";
+import type { ColumnTypeEnum } from "../shared/column";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
 	clone,
 	getRandomUuid,
@@ -14,6 +16,8 @@ export const DEFAULT_COLUMN_BUILDER_CONFIG =
 	{} as const satisfies SharedColumnTypeUtil.Config.BaseColumnBuilder;
 
 export const DUPLICATED_CHAINER_ERROR_TEXT = "🚨 Can't call it twice either.";
+
+const { ColumnInvalid } = DrizzlidbErrorCodeEnum;
 
 // TODO: add a type-level error for custom column builders with data types not directly supported by structclone and wothout a propert transform
 /** Do not add private or protected properties to this or it's sub classes since it messes up with inference.
@@ -71,6 +75,8 @@ export abstract class BaseColumnBuilder<
 	 */
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
+	abstract readonly [ColumnBuilderHelper.Type]: ColumnTypeEnum;
+
 	/** If specified, this name will be pritoritzed as the column name when built. */
 	readonly name?: TName;
 
@@ -116,6 +122,17 @@ export abstract class BaseColumnBuilder<
 		});
 	}
 
+	[ColumnBuilderHelper.Throw](err: string) {
+		throw new DrizzlidbError({
+			code: ColumnInvalid,
+			details: {
+				name: this.name,
+				type: this[ColumnBuilderHelper.Type],
+			},
+			message: err,
+		});
+	}
+
 	/** Brand the columns type for better uniqueness.
 	 *
 	 * Runtime-only.
@@ -155,7 +172,7 @@ export abstract class BaseColumnBuilder<
 		const { computation } = this[ColumnBuilderHelper.Config];
 
 		if (isNotUndefined(computation))
-			throw Error(this[ColumnBuilderHelper.Err].computed);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].computed);
 
 		return this[ColumnBuilderHelper.Factory]({
 			computation() {
@@ -195,7 +212,7 @@ export abstract class BaseColumnBuilder<
 		const { computation, defaultVal } = this[ColumnBuilderHelper.Config];
 
 		if (isNotUndefined(computation) || isNotUndefined(defaultVal))
-			throw Error(this[ColumnBuilderHelper.Err].default);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].default);
 
 		return this[ColumnBuilderHelper.Factory]({
 			defaultVal: value,
@@ -226,7 +243,7 @@ export abstract class BaseColumnBuilder<
 		const oldIdxName = this[ColumnBuilderHelper.Config].indexName;
 
 		if (isNotUndefined(oldIdxName))
-			throw Error(this[ColumnBuilderHelper.Err].index);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].index);
 
 		return this[ColumnBuilderHelper.Factory]({
 			idxPaths: opts?.paths,
@@ -251,7 +268,7 @@ export abstract class BaseColumnBuilder<
 			this[ColumnBuilderHelper.Config];
 
 		if (isUniqueIndex || isPrimaryKey || isNullable)
-			throw Error(this[ColumnBuilderHelper.Err].nullable);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].nullable);
 
 		return this[ColumnBuilderHelper.Factory]({
 			isNullable: true,
@@ -281,7 +298,7 @@ export abstract class BaseColumnBuilder<
 		? SharedColumnTypeUtil.Build.PrimaryIdx<TSelf, TIdxName>
 		: TSelf[ColumnBuilderHelper.Err]["primary"] {
 		if (this[ColumnBuilderHelper.Config].isPrimaryKey)
-			throw Error(this[ColumnBuilderHelper.Err].primary);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].primary);
 
 		return this[ColumnBuilderHelper.Factory]({
 			idxPaths: opts?.paths,
@@ -307,7 +324,7 @@ export abstract class BaseColumnBuilder<
 		? SharedColumnTypeUtil.Build.Readonly<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["readonly"] {
 		if (this[ColumnBuilderHelper.Config].isReadonly)
-			throw Error(this[ColumnBuilderHelper.Err].readonly);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].readonly);
 
 		return this[ColumnBuilderHelper.Factory]({
 			isNullable: false,
@@ -344,7 +361,7 @@ export abstract class BaseColumnBuilder<
 			this[ColumnBuilderHelper.Config];
 
 		if (isReadonly || isNotUndefined(computation) || isNotUndefined(updater))
-			throw Error(this[ColumnBuilderHelper.Err].updater);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].updater);
 
 		return this[ColumnBuilderHelper.Factory]({
 			isNullable: false,
@@ -375,7 +392,7 @@ export abstract class BaseColumnBuilder<
 		? SharedColumnTypeUtil.Build.UniqueIdx<TSelf, TIdxName>
 		: TSelf[ColumnBuilderHelper.Err]["unique"] {
 		if (this[ColumnBuilderHelper.Config].isUniqueIndex)
-			throw Error(this[ColumnBuilderHelper.Err].unique);
+			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].unique);
 
 		return this[ColumnBuilderHelper.Factory]({
 			idxPaths: opts?.paths,

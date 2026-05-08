@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { ColumnTypeEnum } from "../shared/column";
 import type { IndexedDbType, Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -87,6 +88,8 @@ class _JsonColumnBuilder<
 > extends BaseColumnBuilder<TName, TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: JsonColumnBuilderConfig;
+
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Json;
 
 	constructor(
 		name?: TName,

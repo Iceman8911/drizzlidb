@@ -92,7 +92,7 @@ export namespace GeneratedColumnBuilderUtil {
 			isNotUndefined(updater) ||
 			isNotUndefined(computation)
 		)
-			throw Error(err);
+			builder[ColumnBuilderHelper.Throw](err);
 
 		return builder[ColumnBuilderHelper.Factory]<
 			TBuilder,

@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import { ColumnTypeEnum } from "../shared/column";
 import type { IndexedDbType, Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -83,6 +84,8 @@ class _BinaryColumnBuilder<
 > extends BaseColumnBuilder<TName, TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BinaryColumnBuilderConfig;
+
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Binary;
 
 	constructor(
 		name?: TName,

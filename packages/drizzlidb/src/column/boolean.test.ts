@@ -32,7 +32,7 @@ describe(BooleanColumnBuilder.name, () => {
 	it("should preserve default and readonly boolean chains and built column surfaces", () => {
 		const flagBuilder = BooleanColumnBuilder("flag")
 			.default({ value: true })
-			.readonly({});
+			.readonly();
 		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper.State];
 		const flagColumn = flagBuilder[ColumnBuilderHelper.Build]("flag");
 		type flagColumn = typeof flagColumn.$infer;

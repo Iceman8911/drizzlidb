@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -63,6 +64,8 @@ class _NumberColumnBuilder<
 	override readonly [ColumnBuilderHelper.Config]: NumberColumnBuilderConfig;
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Number;
+
 	constructor(
 		name?: TName,
 		config: NumberColumnBuilderConfig = clone(
@@ -86,7 +89,7 @@ class _NumberColumnBuilder<
 			this[ColumnBuilderHelper.Config];
 
 		if (!isPrimaryKey || isAutoIncrementing)
-			throw Error(this[NumberError].autoIncrement);
+			this[ColumnBuilderHelper.Throw](this[NumberError].autoIncrement);
 
 		return this[ColumnBuilderHelper.Factory]<
 			_NumberColumnBuilder,

@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { PartialDeep } from "type-fest";
+import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
 import {
@@ -60,6 +61,8 @@ class _BooleanColumnBuilder<
 > extends BaseColumnBuilder<TName, TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BooleanColumnBuilderConfig;
+
+	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Boolean;
 
 	constructor(
 		name?: TName,
