@@ -1,39 +1,69 @@
+import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
+import type { Satisfies } from "./types";
+
 /**
  * Discriminated error codes for Drizzlidb.
  */
-export type DrizzlidbErrorCode =
-	| "schema_invalid"
-	| "query_invalid"
-	| "validation_failed"
-	| "constraint_violation"
-	| "record_not_found"
-	| "transaction_aborted"
-	| "database_blocked"
-	| "quota_exceeded"
-	| "serialization_failed"
-	| "adapter_error"
-	| "internal_error";
+export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
+	valueType: "key",
+})
+	.$("SchemaInvalid")
+	.$("QueryInvalid")
+	.$("ValidationFailed")
+	.$("ConstraintValidation")
+	.$("RecordNotFound")
+	.$("TransactionAborted")
+	.$("DatabaseBlocked")
+	.$("QuotaExceeded")
+	.$("SerializationFailed")
+	.$("AdapterError")
+	.$("InternalError")
+	.$("ColumnInvalid")
+	.build();
+export type DrizzlidbErrorCodeEnum =
+	typeof DrizzlidbErrorCodeEnum.$.infer.values;
 
 /**
  * Details map for each discriminated code.
  */
-export type DrizzlidbErrorDetailsMap = {
-	schema_invalid: { path?: string; reason?: string };
-	query_invalid: { operation?: string };
-	validation_failed: { field?: string; value?: unknown };
-	constraint_violation: {
-		constraint?: string;
-		key?: IDBValidKey;
-		fields?: string[];
-	};
-	record_not_found: { key?: IDBValidKey };
-	transaction_aborted: { transactionId?: string };
-	database_blocked: { oldVersion?: number; newVersion?: number };
-	quota_exceeded: Record<string, never>;
-	serialization_failed: { column?: string; value?: unknown };
-	adapter_error: { adapterName?: string };
-	internal_error: Record<string, never>;
-};
+export type DrizzlidbErrorDetailsMap = Satisfies<
+	{
+		[DrizzlidbErrorCodeEnum.AdapterError]: {
+			/** Adapter name */
+			name: string;
+		};
+		[DrizzlidbErrorCodeEnum.ColumnInvalid]: {
+			/** Column name */
+			name?: string;
+			/** The column type */
+			type: string;
+		};
+		[DrizzlidbErrorCodeEnum.ConstraintValidation]: {
+			constraint?: string;
+			key?: IDBValidKey;
+			fields?: string[];
+		};
+		[DrizzlidbErrorCodeEnum.DatabaseBlocked]: {
+			oldVersion?: number;
+			newVersion?: number;
+		};
+		[DrizzlidbErrorCodeEnum.InternalError]: Record<string, never>;
+		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
+		[DrizzlidbErrorCodeEnum.QuotaExceeded]: Record<string, never>;
+		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
+		[DrizzlidbErrorCodeEnum.SchemaInvalid]: { path?: string; reason?: string };
+		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
+			column?: string;
+			value?: unknown;
+		};
+		[DrizzlidbErrorCodeEnum.TransactionAborted]: { transactionId?: string };
+		[DrizzlidbErrorCodeEnum.ValidationFailed]: {
+			field?: string;
+			value?: unknown;
+		};
+	},
+	Record<DrizzlidbErrorCodeEnum, unknown>
+>;
 
 /**
  * Shared metadata for constructing errors.
@@ -50,7 +80,7 @@ export type DrizzlidbErrorOptions = {
  * Single discriminated error class for Drizzlidb.
  */
 export class DrizzlidbError<
-	C extends DrizzlidbErrorCode = DrizzlidbErrorCode,
+	C extends DrizzlidbErrorCodeEnum = DrizzlidbErrorCodeEnum,
 > extends Error {
 	readonly code: C;
 	readonly details: DrizzlidbErrorDetailsMap[C];
@@ -60,12 +90,17 @@ export class DrizzlidbError<
 	readonly transactionId?: string;
 	readonly retryable?: boolean;
 
-	constructor(
-		code: C,
-		message: string,
-		details: DrizzlidbErrorDetailsMap[C],
-		options?: DrizzlidbErrorOptions,
-	) {
+	constructor({
+		code,
+		details,
+		message,
+		options,
+	}: {
+		code: C;
+		message: string;
+		details: DrizzlidbErrorDetailsMap[C];
+		options?: DrizzlidbErrorOptions;
+	}) {
 		super(message, options);
 		this.name = "DrizzlidbError";
 		this.code = code;
