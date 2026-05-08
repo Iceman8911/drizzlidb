@@ -4,7 +4,7 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
 describe(BinaryColumnBuilder.name, () => {
 	it("should preserve chained binary types and built column surfaces", () => {
-		const blobBuilder = BinaryColumnBuilder("payload").type("blob").nullable();
+		const blobBuilder = BinaryColumnBuilder("payload").type(Blob).nullable();
 		type blobBuilder = (typeof blobBuilder)[ColumnBuilderHelper.State];
 		const blobColumn = blobBuilder[ColumnBuilderHelper.Build]("payload");
 		type blobColumn = typeof blobColumn.$infer;
@@ -24,11 +24,11 @@ describe(BinaryColumnBuilder.name, () => {
 			payload?: Blob | null;
 		}>();
 
-		const bufferBuilder = BinaryColumnBuilder("files")
-			.type("arrayBuffer")
+		const bufferBuilder = BinaryColumnBuilder("buffer")
+			.type(ArrayBuffer)
 			.default({ value: new ArrayBuffer(0) });
 		type bufferBuilder = (typeof bufferBuilder)[ColumnBuilderHelper.State];
-		const bufferColumn = bufferBuilder[ColumnBuilderHelper.Build]("files");
+		const bufferColumn = bufferBuilder[ColumnBuilderHelper.Build]("buffer");
 		type bufferColumn = typeof bufferColumn.$infer;
 
 		expectTypeOf<
@@ -37,19 +37,19 @@ describe(BinaryColumnBuilder.name, () => {
 				bufferBuilder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<ArrayBuffer>();
 		expectTypeOf<bufferColumn["insert"]>().toEqualTypeOf<{
-			files?: ArrayBuffer;
+			buffer?: ArrayBuffer;
 		}>();
 		expectTypeOf<bufferColumn["select"]>().toEqualTypeOf<{
-			files: ArrayBuffer;
+			buffer: ArrayBuffer;
 		}>();
 		expectTypeOf<bufferColumn["update"]>().toEqualTypeOf<{
-			files?: ArrayBuffer;
+			buffer?: ArrayBuffer;
 		}>();
 	});
 
 	it("should require key paths for blobs and files", () => {
 		const blobBuilder = BinaryColumnBuilder()
-			.type("blob")
+			.type(Blob)
 			.index({
 				paths: ["size", "type"],
 			});
@@ -59,7 +59,7 @@ describe(BinaryColumnBuilder.name, () => {
 		]);
 
 		const fileBuilder = BinaryColumnBuilder()
-			.type("file")
+			.type(File)
 			.index({
 				paths: ["size", "type", "lastModified", "webkitRelativePath", "name"],
 			});

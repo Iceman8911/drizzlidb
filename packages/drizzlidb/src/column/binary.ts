@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+
 import { ColumnTypeEnum } from "../shared/column";
 import type { IndexedDbType, Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
@@ -11,35 +12,29 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { SharedColumnTypeUtil } from "./shared/types";
 
-interface UnionToBinary {
-	arrayBuffer: ArrayBuffer;
-	blob: Blob;
-	file: File;
-	uint8Array: Uint8Array;
+interface BinaryConstructor {
+	prototype: IndexedDbType.Binary;
 }
-
-type Binary = Satisfies<
-	UnionToBinary[keyof UnionToBinary],
-	IndexedDbType.Binary
->;
 
 interface BinaryColumnState
 	extends SharedColumnTypeUtil.Shape.BaseColumnState {}
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
-	TType extends keyof UnionToBinary,
+	TType extends IndexedDbType.Binary,
 > = SharedColumnTypeUtil.Mutate.WithPatch<
 	TBuilder,
 	{
-		other: { dbType: UnionToBinary[TType] };
-		insertSurface: { valueType: UnionToBinary[TType] };
-		selectSurface: { valueType: UnionToBinary[TType] };
-		updateSurface: { valueType: UnionToBinary[TType] };
+		other: { dbType: TType };
+		insertSurface: { valueType: TType };
+		selectSurface: { valueType: TType };
+		updateSurface: { valueType: TType };
 	}
 >;
 
-type DefaultBinaryColumnState<TType extends Binary = Binary> = Satisfies<
+type DefaultBinaryColumnState<
+	TType extends IndexedDbType.Binary = IndexedDbType.Binary,
+> = Satisfies<
 	{
 		other: {
 			dbType: TType;
@@ -102,10 +97,10 @@ class _BinaryColumnBuilder<
 	 *
 	 * @param _type no runtime use. purely for type inference.
 	 */
-	type<TType extends keyof UnionToBinary, TSelf extends BaseColumnBuilder>(
+	type<TType extends BinaryConstructor, TSelf extends BaseColumnBuilder>(
 		this: TSelf,
 		_type: TType,
-	): WithType<TSelf, TType> {
+	): WithType<TSelf, TType["prototype"]> {
 		return this as never;
 	}
 
@@ -128,7 +123,7 @@ class _BinaryColumnBuilder<
 
 export const BinaryColumnBuilder = <
 	const TName extends string,
-	TType extends Binary,
+	TType extends IndexedDbType.Binary,
 >(
 	name?: TName,
 ) => new _BinaryColumnBuilder<TName, DefaultBinaryColumnState<TType>>(name);
