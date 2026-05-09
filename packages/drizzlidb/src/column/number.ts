@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
+import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types";
 import { clone } from "../shared/util";
@@ -35,11 +36,14 @@ type CanAutoIncrement<TGenerics extends NumberColumnState> =
 
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
-	TUpdates extends Partial<NumberColumnState>,
+	TUpdates extends PartialDeep<NumberColumnState>,
 > = SharedColumnTypeUtil.Mutate.WithPatch<TBuilder, TUpdates>;
 
 type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
-	WithNumberColumnBuilderState<TBuilder, { isAutoIncrementing: true }>;
+	WithNumberColumnBuilderState<
+		TBuilder,
+		{ isAutoIncrementing: true; insertSurface: { presence: "optional" } }
+	>;
 
 let generatedLastAt = 0,
 	generatedCounter = 0;
