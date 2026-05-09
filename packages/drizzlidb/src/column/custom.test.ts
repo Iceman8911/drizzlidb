@@ -1,6 +1,7 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { IndexedDbType } from "../shared/types";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
@@ -98,12 +99,12 @@ describe(CustomColumnBuilder.name, () => {
 			toDb: (val) => val.toIdb(),
 		});
 
-		expect(() =>
+		expectToThrowDrizzlidbError(() => {
 			classBuilder.codec({
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
-			}),
-		).toThrow(DrizzlidbError);
+			});
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should require key paths for custom indexable objects", () => {

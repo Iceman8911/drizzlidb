@@ -2,11 +2,12 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { Tagged } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { Satisfies } from "../shared/types";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import type { ColumnHelper } from "./shared/column-helpers";
+import { ColumnHelper } from "./shared/column-helpers";
 import type { SharedColumnTypeUtil } from "./shared/types";
 
 type StringColumnState = Satisfies<
@@ -78,7 +79,9 @@ export class TestColumn<
 	TName extends string = string,
 	const TGenerics extends
 		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
-> extends BaseColumn<TName, TGenerics> {}
+> extends BaseColumn<TName, TGenerics> {
+	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+}
 
 describe(BaseColumnBuilder.name, () => {
 	it("should preserve the name on its type and during runtime", () => {
@@ -234,36 +237,40 @@ describe(BaseColumnBuilder.name, () => {
 			compute: () => "",
 		});
 
-		expect(() => {
+		expectToThrowDrizzlidbError(() => {
 			const doubleComputed = computedBuilder.computed({
 				compute: () => "",
 			});
 			expectTypeOf(doubleComputed).toBeString();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 
 		const defaultBuilder = new TestColumnBuilder<"col", StringColumnState>(
 			"col",
 		).default({ value: "hello" });
 
-		expect(() =>
-			expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
-		).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 
 		const nullableBuilder = new TestColumnBuilder<
 			"nullable",
 			StringColumnState
 		>("nullable").nullable();
 
-		expect(() => expectTypeOf(nullableBuilder.nullable()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(nullableBuilder.nullable()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
 		const primaryBuilder = new TestColumnBuilder<"id", StringColumnState>(
 			"id",
 		).primary({ name: "id_primary_idx" });
 
-		expect(() => expectTypeOf(primaryBuilder.primary()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(primaryBuilder.primary()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
 		const readonlyBuilder = new TestColumnBuilder<
@@ -271,27 +278,34 @@ describe(BaseColumnBuilder.name, () => {
 			StringColumnState
 		>("readonly").readonly();
 
-		expect(() => expectTypeOf(readonlyBuilder.readonly()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(readonlyBuilder.readonly()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
 		const updateBuilder = new TestColumnBuilder<"updated", StringColumnState>(
 			"updated",
 		).update({ value: () => "next" });
 
-		expect(() =>
-			expectTypeOf(updateBuilder.update({ value: () => "next" })).toBeString(),
-		).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(
+					updateBuilder.update({ value: () => "next" }),
+				).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 
 		const uniqueBuilder = new TestColumnBuilder<"email", StringColumnState>(
 			"email",
 		).unique({ name: "email_unique_idx" });
 
-		expect(() =>
-			expectTypeOf(
-				uniqueBuilder.unique({ name: "email_unique_idx" }),
-			).toBeString(),
-		).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(
+					uniqueBuilder.unique({ name: "email_unique_idx" }),
+				).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {

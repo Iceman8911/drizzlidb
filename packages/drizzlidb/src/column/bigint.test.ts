@@ -1,6 +1,7 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { BigIntColumnBuilder } from "./bigint";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import type { GeneratedColumnBuilderUtil } from "./shared/generated";
@@ -106,7 +107,9 @@ describe(BigIntColumnBuilder.name, () => {
 	it("should reject multiple generated calls on the same builder", () => {
 		const builder = BigIntColumnBuilder("id").unique().generated();
 
-		expect(() => builder.generated()).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(() => {
+			builder.generated();
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should encode sortable bytes for indexed bigint columns", async () => {

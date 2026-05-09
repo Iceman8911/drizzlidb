@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ArrayColumnBuilder } from "./array";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
@@ -117,30 +118,36 @@ describe(ArrayColumnBuilder.name, () => {
 	});
 
 	it("should be incompatible with the combination of `.unique()` and `.multiEntry()`", () => {
-		expect(() => {
+		expectToThrowDrizzlidbError(() => {
 			const arr1 = ArrayColumnBuilder().unique().multiEntry({});
 			expectTypeOf(arr1).toBeString();
 			expectTypeOf(arr1).not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 
-		expect(() => {
+		expectToThrowDrizzlidbError(() => {
 			const arr2 = ArrayColumnBuilder().multiEntry({}).unique();
 			expectTypeOf(arr2).toBeString();
 			expectTypeOf(arr2).not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should not allow `.multiEntry()` to be called twice", () => {
 		const arr = ArrayColumnBuilder().multiEntry({});
 
 		expectTypeOf<ReturnType<(typeof arr)["multiEntry"]>>().toBeString();
-		expect(() => arr.multiEntry({})).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() => arr.multiEntry({}),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 	});
 
 	it("should not allow `.unique()` to be called twice", () => {
 		const arr = ArrayColumnBuilder().unique({ name: "duplicate_idx" });
 
 		expectTypeOf<ReturnType<(typeof arr)["unique"]>>().toBeString();
-		expect(() => arr.unique({ name: "duplicate_idx" })).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() => arr.unique({ name: "duplicate_idx" }),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 	});
 });

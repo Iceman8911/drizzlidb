@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { StringColumnBuilder } from "./string";
 
@@ -78,22 +79,22 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should type-level reject generated after a default value", () => {
-		expect(() => {
+		expectToThrowDrizzlidbError(() => {
 			const GeneratedAfterDefault = StringColumnBuilder("id")
 				.default({ value: "1" })
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should type-level reject generated after an update value", () => {
-		expect(() => {
+		expectToThrowDrizzlidbError(() => {
 			const GeneratedAfterUpdate = StringColumnBuilder("id")
 				.update({ value: "1" })
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 });
