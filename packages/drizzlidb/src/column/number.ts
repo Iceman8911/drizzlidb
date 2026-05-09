@@ -194,6 +194,8 @@ export class NumberColumn<
 > extends BaseColumn<TName, TState> {
 	override [ColumnHelper.Config]: NumberColumnBuilderConfig<TState>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Number;
+
 	constructor(name: TName, config: NumberColumnBuilderConfig<TState>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

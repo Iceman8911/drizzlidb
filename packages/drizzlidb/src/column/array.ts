@@ -302,6 +302,8 @@ export class ArrayColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: ArrayColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Array;
+
 	constructor(name: TName, config: ArrayColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

@@ -382,6 +382,8 @@ export class BigIntColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: BigIntColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Bigint;
+
 	constructor(name: TName, config: BigIntColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

@@ -134,6 +134,8 @@ export class BinaryColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: BinaryColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Binary;
+
 	constructor(name: TName, config: BinaryColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

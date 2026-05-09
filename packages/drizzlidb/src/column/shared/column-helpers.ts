@@ -15,6 +15,9 @@ export namespace ColumnHelper {
 	export const Config = Symbol(getSymbolName("config"));
 	export type Config = typeof Config;
 
+	export const Type = Symbol(getSymbolName("type"));
+	export type Type = typeof Type;
+
 	/** Prioritizes the column name if present, but otherwise falls back to the key name in the given table */
 	export type PickColumnName<
 		TColumnName extends string,

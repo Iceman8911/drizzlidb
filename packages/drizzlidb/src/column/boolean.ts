@@ -131,6 +131,8 @@ export class BooleanColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: BooleanColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Boolean;
+
 	constructor(name: TName, config: BooleanColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

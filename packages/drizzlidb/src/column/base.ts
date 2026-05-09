@@ -17,7 +17,7 @@ export const DEFAULT_COLUMN_BUILDER_CONFIG =
 
 export const DUPLICATED_CHAINER_ERROR_TEXT = "🚨 Can't call it twice either.";
 
-const { ColumnInvalid } = DrizzlidbErrorCodeEnum;
+const { SchemaInvalid } = DrizzlidbErrorCodeEnum;
 
 // TODO: add a type-level error for custom column builders with data types not directly supported by structclone and wothout a propert transform
 /** Do not add private or protected properties to this or it's sub classes since it messes up with inference.
@@ -124,7 +124,7 @@ export abstract class BaseColumnBuilder<
 
 	[ColumnBuilderHelper.Throw](err: string) {
 		throw new DrizzlidbError({
-			code: ColumnInvalid,
+			code: SchemaInvalid,
 			details: {
 				name: this.name,
 				type: this[ColumnBuilderHelper.Type],
@@ -441,6 +441,8 @@ export abstract class BaseColumn<
 	TGenerics extends
 		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
 > {
+	abstract [ColumnHelper.Type]: ColumnTypeEnum;
+
 	declare $infer: {
 		insert: ColumnHelper.InferInsertObjectType<BaseColumn<TName, TGenerics>>;
 		select: ColumnHelper.InferSelectObjectType<BaseColumn<TName, TGenerics>>;

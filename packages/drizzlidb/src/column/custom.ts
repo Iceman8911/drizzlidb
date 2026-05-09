@@ -190,6 +190,8 @@ export class CustomColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: CustomColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+
 	constructor(name: TName, config: CustomColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

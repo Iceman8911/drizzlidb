@@ -114,6 +114,8 @@ export class DateColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: DateColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Date;
+
 	constructor(name: TName, config: DateColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

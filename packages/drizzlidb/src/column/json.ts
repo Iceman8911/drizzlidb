@@ -161,6 +161,8 @@ export class JsonColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: JsonColumnBuilderConfig<TGenerics>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.Json;
+
 	constructor(name: TName, config: JsonColumnBuilderConfig<TGenerics>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;

@@ -8,7 +8,7 @@ import type { Satisfies } from "./types";
 export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	valueType: "key",
 })
-	// .$("SchemaInvalid")
+	.$("SchemaInvalid")
 	.$("QueryInvalid")
 	.$("ValidationFailed")
 	.$("ConstraintValidation")
@@ -19,7 +19,6 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("SerializationFailed")
 	.$("AdapterError")
 	.$("InternalError")
-	.$("ColumnInvalid")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -33,7 +32,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** Adapter name */
 			name: string;
 		};
-		[DrizzlidbErrorCodeEnum.ColumnInvalid]: {
+		[DrizzlidbErrorCodeEnum.SchemaInvalid]: {
 			/** Column name */
 			name?: string;
 			/** The column type */
@@ -52,7 +51,6 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
 		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
 		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
-		// [DrizzlidbErrorCodeEnum.SchemaInvalid]: { path?: string; reason?: string };
 		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
 			column?: string;
 			value?: unknown;

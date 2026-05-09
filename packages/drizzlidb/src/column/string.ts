@@ -160,6 +160,8 @@ export class StringColumn<
 > extends BaseColumn<TName, TState> {
 	override [ColumnHelper.Config]: StringColumnBuilderConfig<TState>;
 
+	[ColumnHelper.Type] = ColumnTypeEnum.String;
+
 	constructor(name: TName, config: StringColumnBuilderConfig<TState>) {
 		super(name, config);
 		this[ColumnHelper.Config] = config;
