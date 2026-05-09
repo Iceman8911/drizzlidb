@@ -84,10 +84,7 @@ export class DrizzlidbError<
 	readonly details: DrizzlidbErrorDetailsMap[C];
 	override readonly name: C;
 
-	readonly operation?: string;
-	readonly table?: string;
-	readonly transactionId?: string;
-	readonly retryable?: boolean;
+	readonly options?: DrizzlidbErrorOptions;
 
 	constructor({
 		code,
@@ -108,10 +105,6 @@ export class DrizzlidbError<
 		super(message, options);
 		this.name = code;
 		this.details = details ?? ("" as never);
-
-		this.operation = options?.operation;
-		this.table = options?.table;
-		this.transactionId = options?.transactionId;
-		this.retryable = options?.retryable;
+		this.options = options;
 	}
 }
