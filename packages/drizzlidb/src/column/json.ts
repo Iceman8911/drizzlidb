@@ -143,6 +143,11 @@ class _JsonColumnBuilder<
 	}
 }
 
+/**
+ *
+ * NOTE: The generic parameters are: Column Name (use `string` if the name isn't important), and the actual schema to respect.
+ *
+ */
 export const JsonColumnBuilder = <
 	const TName extends string,
 	TSchema extends IndexedDbType.Json,
