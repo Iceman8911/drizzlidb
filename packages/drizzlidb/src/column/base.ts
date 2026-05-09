@@ -408,15 +408,11 @@ export abstract class BaseColumnBuilder<
 	 */
 	validate<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-		{
-			fns,
-		}: {
-			fns: Array<
-				(
-					val: TSelf[ColumnBuilderHelper.State]["insertSurface"]["valueType"],
-				) => Promisable<boolean | string>
-			>;
-		},
+		...fns: Array<
+			(
+				val: TSelf[ColumnBuilderHelper.State]["insertSurface"]["valueType"],
+			) => Promisable<boolean | string>
+		>
 	): TSelf {
 		return this[ColumnBuilderHelper.Factory]({
 			validator: fns,

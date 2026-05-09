@@ -219,7 +219,7 @@ describe(BaseColumnBuilder.name, () => {
 		const validatedBuilder = new TestColumnBuilder<
 			"validated",
 			StringColumnState
-		>("validated").validate({ fns: [(val) => val.length > 0] });
+		>("validated").validate((val) => val.length > 0);
 
 		expect(
 			validatedBuilder[ColumnBuilderHelper.Config].validator?.[0],
@@ -300,7 +300,7 @@ describe(BaseColumnBuilder.name, () => {
 			StringColumnState
 		>("nickname")
 			.nullable()
-			.validate({ fns: [(val) => val.length > 0] });
+			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
 		const nullableColumn =
 			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
@@ -397,7 +397,7 @@ describe(BaseColumnBuilder.name, () => {
 			StringColumnState
 		>("nickname")
 			.nullable()
-			.validate({ fns: [(val) => val.length > 0] });
+			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
 		const nullableColumn =
 			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
