@@ -81,8 +81,8 @@ export type DrizzlidbErrorOptions = {
 export class DrizzlidbError<
 	C extends DrizzlidbErrorCodeEnum = DrizzlidbErrorCodeEnum,
 > extends Error {
-	readonly code: C;
 	readonly details: DrizzlidbErrorDetailsMap[C];
+	override readonly name: C;
 
 	readonly operation?: string;
 	readonly table?: string;
@@ -106,8 +106,7 @@ export class DrizzlidbError<
 				details: DrizzlidbErrorDetailsMap[C];
 			})) {
 		super(message, options);
-		this.name = "DrizzlidbError";
-		this.code = code;
+		this.name = code;
 		this.details = details ?? ("" as never);
 
 		this.operation = options?.operation;
