@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { json, number, string } from "../column";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
+import { tableCompositeIdxMethodRecord } from "./composite-index-callback";
 import { createTable } from "./table";
 
 describe("Table-level composite indexes", () => {
@@ -17,27 +19,49 @@ describe("Table-level composite indexes", () => {
 				name: string(),
 				seed: number().generated(),
 			},
-			(columns, compositeIdx) => {
+			(columns, { index, primary, unique }) => {
 				// Can't redeclare a new primary key constraint when one exists
-				expect(() => {
-					expectTypeOf(compositeIdx.primary).not.toBeFunction();
-
-					//@ts-expect-error For testing
-					compositeIdx.primary(columns.name, columns.id);
-				}).toThrow(DrizzlidbError);
+				expectToThrowDrizzlidbError(() => {
+					expectTypeOf(
+						//@ts-expect-error For testing
+						primary(columns.name, columns.id),
+					).not.toBeFunction();
+				}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 
 				// Can't use nullable colums with unique composites
-				expect(() => {
-					//@ts-expect-error For testing
-					compositeIdx.unique(columns.meta, columns.seed);
-				}).toThrow(DrizzlidbError);
+				expectToThrowDrizzlidbError(() => {
+					expectTypeOf(
+						//@ts-expect-error For testing
+						unique(columns.meta, columns.seed),
+					).not.toBeFunction();
+				}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 
 				return [
-					compositeIdx.index("custom-name-age-idx", columns.name, columns.age),
-					compositeIdx.unique(columns.name, columns.seed),
+					index("custom_name_age_idx", columns.name, columns.age),
+					unique(columns.name, columns.seed),
 				];
 			},
 		);
+
+		expect(
+			tableCompositeIdxMethodRecord.index(
+				"custom_name_age_idx",
+				Users.cols.name,
+				Users.cols.age,
+			),
+		).toStrictEqual({
+			columns: [Users.cols.name, Users.cols.age],
+			name: "custom_name_age_idx",
+			type: "index",
+		});
+
+		expect(
+			tableCompositeIdxMethodRecord.unique(Users.cols.name, Users.cols.seed),
+		).toStrictEqual({
+			columns: [Users.cols.name, Users.cols.seed],
+			name: `${Users.cols.name.name}_${Users.cols.seed.name}_unique_idx`,
+			type: "unique",
+		});
 
 		await Users.init();
 
@@ -47,7 +71,19 @@ describe("Table-level composite indexes", () => {
 				orderId: string(),
 				productId: string(),
 			},
-			(columns, { primary }) => [primary(columns.orderId, columns.productId)],
+			(columns, { primary }) => {
+				const primaryIdx = primary(columns.orderId, columns.productId);
+
+				expect(primaryIdx).toStrictEqual({
+					columns: [columns.orderId, columns.productId],
+					name: `${columns.orderId.name}_${columns.productId.name}_primary_idx`,
+					type: "primary",
+				});
+
+				return [primaryIdx];
+			},
 		);
+
+		await OrderAndProducts.init();
 	});
 });

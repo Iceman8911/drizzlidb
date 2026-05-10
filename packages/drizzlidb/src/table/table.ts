@@ -1,7 +1,14 @@
 import type { SimplifyDeep, UnionToIntersection } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
-import type { TableCompositeIndexCallback } from "./composite-index-callback";
+import { ColumnHelper } from "../column/shared/column-helpers";
+import type { ColumnTypeEnum } from "../shared/column";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+import {
+	type TableCompositeIdxCallback,
+	type TableCompositeIdxObject,
+	tableCompositeIdxMethodRecord,
+} from "./composite-index-callback";
 import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
@@ -55,8 +62,11 @@ class Table<
 		columns: MapBuilderRecordToColumns<TColumnBuilders>;
 	};
 
+	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
+	// #migrations = [];
+
 	readonly #version: number = 1;
 
 	// Intialize to an empty object since it will be filled up in the constructor
@@ -66,20 +76,54 @@ class Table<
 	constructor(
 		public readonly name: TName,
 		columnBuilders: TColumnBuilders,
-		compositeIdxCbs?: TableCompositeIndexCallback<typeof this._type.columns>,
+		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.columns>,
 	) {
+		let existingPrimaryIdx:
+			| {
+					name: string;
+					type: ColumnTypeEnum;
+			  }
+			| undefined;
+
 		for (const key in columnBuilders) {
-			//@ts-expect-error converting column builders to their respective types
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			this.cols[key] = columnBuilders[key]![ColumnBuilderHelper.Build](key);
+			const column = columnBuilders[key]![ColumnBuilderHelper.Build](key);
+
+			if (column[ColumnHelper.Config].isPrimaryKey) {
+				existingPrimaryIdx = {
+					name: column.name,
+					type: column[ColumnHelper.Type],
+				};
+			}
+
+			//@ts-expect-error converting column builders to their respective types
+			this.cols[key] = column;
 		}
+
+		const compositeIdxs =
+			compositeIdxCb?.(this.cols, tableCompositeIdxMethodRecord) ?? [];
+
+		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
+		if (
+			compositeIdxs.some((val) => val.type === "primary") &&
+			existingPrimaryIdx
+		) {
+			throw new DrizzlidbError({
+				code: DrizzlidbErrorCodeEnum.SchemaInvalid,
+				details: existingPrimaryIdx,
+				message:
+					"Pre-existing primary key conflicts with composite key creation.",
+			});
+		}
+
+		this.#compositeIdxs = compositeIdxs;
 	}
 
 	async export() {}
 
 	async import() {}
 
-	/** Lazy intialization of a table.
+	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * @returns the same table instance
 	 */
@@ -88,7 +132,9 @@ class Table<
 
 		if (this.#initPromise) return this.#initPromise;
 
-		this.#initPromise = new Promise<this>((res, rej) => {});
+		this.#initPromise = new Promise<this>((res, rej) => {
+			res(this);
+		});
 
 		return this.#initPromise;
 	}
@@ -108,7 +154,7 @@ export const createTable = <
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	compositeIdxCbs?: TableCompositeIndexCallback<
+	compositeIdxCbs?: TableCompositeIdxCallback<
 		MapBuilderRecordToColumns<TColumnBuilders>
 	>,
 ) => new Table<TName, TColumnBuilders>(name, columnBuilders, compositeIdxCbs);
