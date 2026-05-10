@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import * as v from "valibot";
 import z from "zod";
-import type { IndexedDbType } from "../shared/types";
+import type { IndexedDbType } from "../shared/types/idb";
 import { JsonColumnBuilder } from "./json";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 

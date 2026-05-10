@@ -3,7 +3,7 @@
 import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import {
 	BaseColumn,

@@ -1,5 +1,5 @@
 import type { OrAll, PartialDeep } from "type-fest";
-import type { Not, Satisfies } from "../../shared/types";
+import type { Not, Satisfies } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
 import type { BaseColumnBuilder } from "../base";
 import { ColumnBuilderHelper } from "./column-builder-helpers";

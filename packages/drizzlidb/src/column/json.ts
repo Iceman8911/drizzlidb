@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType, Satisfies } from "../shared/types";
+import type { IndexedDbType } from "../shared/types/idb";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import {
 	BaseColumn,

@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone, getRandomUuid } from "../shared/util";
 import {
 	BaseColumn,

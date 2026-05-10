@@ -1,6 +1,6 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 import type { ColumnTypeEnum } from "./column";
-import type { Satisfies } from "./types";
+import type { Satisfies } from "./types/util";
 
 /**
  * Discriminated error codes for Drizzlidb.

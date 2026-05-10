@@ -2,7 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { IndexedDbType } from "../shared/types";
+import type { IndexedDbType } from "../shared/types/idb";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 

@@ -4,7 +4,7 @@ import type { Tagged } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";

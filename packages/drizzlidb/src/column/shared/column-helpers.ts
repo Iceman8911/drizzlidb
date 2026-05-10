@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
 import type { And, Simplify } from "type-fest";
 import { LIBRARY_NAME } from "../../shared/constants";
-import type { Satisfies } from "../../shared/types";
+import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumn } from "../base";
 import type { SharedColumnTypeUtil } from "./types";
 

@@ -2,7 +2,7 @@
 
 import type { MergeDeep, PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import {
 	BaseColumn,

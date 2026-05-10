@@ -8,7 +8,8 @@ import type {
 	Promisable,
 	Tagged,
 } from "type-fest";
-import type { IndexedDbType, Satisfies } from "../../shared/types";
+import type { IndexedDbType } from "../../shared/types/idb";
+import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumnBuilder } from "../base";
 import type { ColumnBuilderHelper } from "./column-builder-helpers";
 
