@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType } from "../shared/types/idb";
+import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import { BaseColumn, BaseColumnBuilder } from "./base";
@@ -14,13 +14,13 @@ const CustomError = Symbol(ColumnBuilderHelper.getSymbolName("customErr"));
 
 interface CustomColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {
 	other: {
-		dbType: IndexedDbType.Compatible;
+		dbType: IdbType.Compatible;
 	};
 }
 
 type DefaultCustomColumnState<
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 > = Satisfies<
 	{
 		other: {
@@ -56,7 +56,7 @@ type DefaultCustomColumnState<
 type CodecConfig<
 	TSelf extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 > = CustomColumnBuilderConfig<{
 	other: {
 		dbType: TDbType;
@@ -91,7 +91,7 @@ const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 > = SharedColumnTypeUtil.Mutate.WithPatch<
 	TBuilder,
 	{
@@ -135,7 +135,7 @@ class _CustomColumnBuilder<
 		TSelf extends _CustomColumnBuilder,
 		TType = TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"],
 		TDbType extends
-			IndexedDbType.Compatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
+			IdbType.Compatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
@@ -177,7 +177,7 @@ class _CustomColumnBuilder<
 export const CustomColumnBuilder = <
 	const TName extends string,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 >(
 	name?: TName,
 ) =>

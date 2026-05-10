@@ -4,7 +4,7 @@ import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { IndexedDbLikeAdapter } from "../shared/types/idb";
+import type { IdbLikeAdapter } from "../shared/types/idb";
 import {
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
@@ -128,7 +128,7 @@ class Table<
 	 *
 	 * @returns the same table instance
 	 */
-	async init(adapter: IndexedDbLikeAdapter): Promise<this> {
+	async init(adapter: IdbLikeAdapter): Promise<this> {
 		if (this.#isInitialized) return this;
 
 		if (this.#initPromise) return this.#initPromise;

@@ -1,6 +1,6 @@
 import type { TypedArray } from "type-fest";
 
-export namespace IndexedDbType {
+export namespace IdbType {
 	export type Primitive = number | string | boolean | null | bigint;
 
 	export type Binary = ArrayBuffer | TypedArray | Blob | File;
@@ -41,4 +41,4 @@ export namespace IndexedDbType {
 				: never;
 	}[keyof T & string];
 }
-export type IndexedDbLikeAdapter = typeof indexedDB;
+export type IdbLikeAdapter = typeof indexedDB;

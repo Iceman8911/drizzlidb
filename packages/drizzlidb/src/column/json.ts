@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType } from "../shared/types/idb";
+import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import {
@@ -15,39 +15,38 @@ import type { SharedColumnTypeUtil } from "./shared/types";
 
 interface JsonColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
 
-type DefaultJsonColumnState<
-	TSchema extends IndexedDbType.Json = IndexedDbType.Json,
-> = Satisfies<
-	{
-		other: {
+type DefaultJsonColumnState<TSchema extends IdbType.Json = IdbType.Json> =
+	Satisfies<
+		{
+			other: {
+				dbType: TSchema;
+			};
 			dbType: TSchema;
-		};
-		dbType: TSchema;
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TSchema;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TSchema;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TSchema;
-			hasUpdateVal: false;
-		};
-	},
-	JsonColumnState
->;
+			indexMeta: {
+				isEnabled: false;
+				isUnique: false;
+				isPrimaryKey: false;
+				name: string;
+			};
+			insertSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TSchema;
+			};
+			selectSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TSchema;
+			};
+			updateSurface: {
+				nullable: false;
+				presence: "optional";
+				valueType: TSchema;
+				hasUpdateVal: false;
+			};
+		},
+		JsonColumnState
+	>;
 
 interface JsonColumnBuilderConfig<
 	TGenerics extends JsonColumnState = JsonColumnState,
@@ -58,12 +57,12 @@ const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 } as const satisfies JsonColumnBuilderConfig;
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferInput<TSchema> extends IndexedDbType.Json
+	StandardSchemaV1.InferInput<TSchema> extends IdbType.Json
 		? StandardSchemaV1.InferInput<TSchema>
 		: "🚨 Input schema is not a compatible JSON object.";
 
 type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferOutput<TSchema> extends IndexedDbType.Json
+	StandardSchemaV1.InferOutput<TSchema> extends IdbType.Json
 		? StandardSchemaV1.InferOutput<TSchema>
 		: "🚨 Output schema is not a compatible JSON object.";
 
@@ -151,7 +150,7 @@ class _JsonColumnBuilder<
  */
 export const JsonColumnBuilder = <
 	const TName extends string,
-	TSchema extends IndexedDbType.Json,
+	TSchema extends IdbType.Json,
 >(
 	name?: TName,
 ) => new _JsonColumnBuilder<TName, DefaultJsonColumnState<TSchema>>(name);

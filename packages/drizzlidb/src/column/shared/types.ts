@@ -8,7 +8,7 @@ import type {
 	Promisable,
 	Tagged,
 } from "type-fest";
-import type { IndexedDbType } from "../../shared/types/idb";
+import type { IdbType } from "../../shared/types/idb";
 import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumnBuilder } from "../base";
 import type { ColumnBuilderHelper } from "./column-builder-helpers";
@@ -65,7 +65,7 @@ export namespace SharedColumnTypeUtil {
 
 			other: {
 				/** What data type is persisted in idb */
-				dbType: IndexedDbType.Compatible;
+				dbType: IdbType.Compatible;
 			};
 
 			selectSurface: Merge<
@@ -100,7 +100,7 @@ export namespace SharedColumnTypeUtil {
 		export type DefaultBaseColumnState = Satisfies<
 			{
 				other: {
-					dbType: IndexedDbType.Compatible;
+					dbType: IdbType.Compatible;
 				};
 				indexMeta: {
 					isEnabled: false;
@@ -440,18 +440,18 @@ export namespace SharedColumnTypeUtil {
 	export namespace Props {
 		export type IndexBuilder<
 			TName extends string,
-			TDbType extends IndexedDbType.Compatible,
+			TDbType extends IdbType.Compatible,
 		> = {
 			name?: TName;
 		} & (true extends And<
 			// Require paths if the stored db type is an object and not directly indexable via idb
 			TDbType extends object ? true : false,
-			TDbType extends IndexedDbType.DirectlyIndexable ? false : true
+			TDbType extends IdbType.DirectlyIndexable ? false : true
 		>
 			? {
 					/** All the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
 					 */
-					paths: IndexedDbType.GetIndexablePaths<TDbType>[];
+					paths: IdbType.GetIndexablePaths<TDbType>[];
 				}
 			: {
 					/** No valid paths available */

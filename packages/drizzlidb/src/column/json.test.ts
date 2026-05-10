@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import * as v from "valibot";
 import z from "zod";
-import type { IndexedDbType } from "../shared/types/idb";
+import type { IdbType } from "../shared/types/idb";
 import { JsonColumnBuilder } from "./json";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
@@ -94,7 +94,7 @@ describe(JsonColumnBuilder.name, () => {
 				region: string;
 			};
 		};
-		type JsonIndexablePaths = IndexedDbType.GetIndexablePaths<JsonIndexable>;
+		type JsonIndexablePaths = IdbType.GetIndexablePaths<JsonIndexable>;
 
 		expectTypeOf<JsonIndexablePaths>().toEqualTypeOf<
 			"user.id" | "user.age" | "flags" | "meta.region"

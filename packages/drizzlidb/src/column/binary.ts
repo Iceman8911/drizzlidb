@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType } from "../shared/types/idb";
+import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import {
@@ -14,7 +14,7 @@ import { ColumnHelper } from "./shared/column-helpers";
 import type { SharedColumnTypeUtil } from "./shared/types";
 
 interface BinaryConstructor {
-	prototype: IndexedDbType.Binary;
+	prototype: IdbType.Binary;
 }
 
 interface BinaryColumnState
@@ -22,7 +22,7 @@ interface BinaryColumnState
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
-	TType extends IndexedDbType.Binary,
+	TType extends IdbType.Binary,
 > = SharedColumnTypeUtil.Mutate.WithPatch<
 	TBuilder,
 	{
@@ -33,38 +33,37 @@ type WithType<
 	}
 >;
 
-type DefaultBinaryColumnState<
-	TType extends IndexedDbType.Binary = IndexedDbType.Binary,
-> = Satisfies<
-	{
-		other: {
-			dbType: TType;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TType;
-			hasUpdateVal: false;
-		};
-	},
-	BinaryColumnState
->;
+type DefaultBinaryColumnState<TType extends IdbType.Binary = IdbType.Binary> =
+	Satisfies<
+		{
+			other: {
+				dbType: TType;
+			};
+			indexMeta: {
+				isEnabled: false;
+				isUnique: false;
+				isPrimaryKey: false;
+				name: string;
+			};
+			insertSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TType;
+			};
+			selectSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TType;
+			};
+			updateSurface: {
+				nullable: false;
+				presence: "optional";
+				valueType: TType;
+				hasUpdateVal: false;
+			};
+		},
+		BinaryColumnState
+	>;
 
 interface BinaryColumnBuilderConfig<
 	TGenerics extends BinaryColumnState = BinaryColumnState,
@@ -124,7 +123,7 @@ class _BinaryColumnBuilder<
 
 export const BinaryColumnBuilder = <
 	const TName extends string,
-	TType extends IndexedDbType.Binary,
+	TType extends IdbType.Binary,
 >(
 	name?: TName,
 ) => new _BinaryColumnBuilder<TName, DefaultBinaryColumnState<TType>>(name);
