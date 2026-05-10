@@ -41,4 +41,3 @@ export namespace IdbType {
 				: never;
 	}[keyof T & string];
 }
-export type IdbLikeAdapter = typeof indexedDB;
