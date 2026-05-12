@@ -1,10 +1,10 @@
+/** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 import type { SimplifyDeep, UnionToIntersection } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { IdbLikeAdapter } from "../shared/types/idb";
 import {
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
@@ -14,6 +14,12 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./shared/column";
+import type { Adapter } from "../shared/types/adapter";
+import type {
+	TableMigrationAdd,
+	TableMigrationDrop,
+	TableMigrationOutput,
+} from "./migrator";
 
 type ConvertBuilderToColumn<
 	TBuilder extends BaseColumnBuilder,
@@ -37,9 +43,10 @@ type InferTablePayload<
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support compound indexes
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
-class Table<
-	const TName extends string,
-	const TColumnBuilders extends TableColumnBuilderRecord,
+export class Table<
+	const TName extends string = string,
+	const TColumnBuilders extends
+		TableColumnBuilderRecord = TableColumnBuilderRecord,
 > {
 	declare $infer: {
 		insert: InferTablePayload<
@@ -66,7 +73,7 @@ class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	// #migrations = [];
+	#migrations: TableMigrationOutput<this>[] = [];
 
 	readonly #version: number = 1;
 
@@ -126,9 +133,11 @@ class Table<
 
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
+	 * Uses the column builders and other provided data to intialize the table and apply migrations, if needed.
+	 *
 	 * @returns the same table instance
 	 */
-	async init(adapter: IdbLikeAdapter): Promise<this> {
+	async init(adapter: Adapter): Promise<this> {
 		if (this.#isInitialized) return this;
 
 		if (this.#initPromise) return this.#initPromise;
@@ -142,10 +151,28 @@ class Table<
 
 	/** Chainable migrations.
 	 *
+	 * Migrations are performed additions first, then deletions.
+	 *
 	 * @returns a new table instance
 	 */
-	migrate(): this {
-		return this;
+	migrate<
+		const TAdd extends TableMigrationAdd<this>,
+		const TDrop extends TableMigrationDrop<this> = TableMigrationDrop<this>,
+	>(
+		migrator: (
+			columns: this["cols"],
+		) => TableMigrationOutput<this, TAdd, TDrop>,
+	): Table<
+		TName,
+		Omit<TColumnBuilders, TDrop[number]["name"]> & {
+			[K in keyof TAdd]: TAdd[K]["column"];
+		}
+	> {
+		const migration = migrator(this.cols);
+
+		this.#migrations.push(migration);
+
+		return this as never;
 	}
 }
 
