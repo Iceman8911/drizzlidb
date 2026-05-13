@@ -45,15 +45,18 @@ describe("Table", () => {
 	});
 
 	it("should properly type migrations", () => {
-		const Users1 = Users.migrate((cols) => ({
-			add: {
-				fullName: {
+		const Users1 = Users.migrate((migrator, cols) =>
+			migrator
+				.add({
 					column: string(),
-					from: { deps: [cols.name], map: (name) => name },
-				},
-			},
-			drop: [cols.meta, cols.name],
-		}));
+					from: {
+						deps: [cols.name] as const,
+						map: (name) => name,
+					},
+					name: "fullName",
+				})
+				.drop(cols.meta, cols.name),
+		);
 		type Users1 = typeof Users1.$infer;
 
 		expectTypeOf<Users1["insert"]>().toEqualTypeOf<{
@@ -79,9 +82,9 @@ describe("Table", () => {
 			fullName?: string | undefined;
 		}>();
 
-		const Users2 = Users1.migrate((cols) => ({
-			add: {
-				ageGroup: {
+		const Users2 = Users1.migrate((migrator, cols) =>
+			migrator
+				.add({
 					column: string().enum([
 						"oldMan",
 						"youngBoy",
@@ -91,26 +94,39 @@ describe("Table", () => {
 						"youngPerson",
 					]),
 					from: {
-						deps: [cols.age, cols.gender],
+						deps: [cols.age, cols.gender] as const,
 						map: (age, gender) => {
-							switch (gender) {
+							if (age >= 60) {
+								if (gender === "M") return "oldMan";
+								if (gender === "F") return "oldWoman";
+								return "oldPerson";
 							}
+
+							if (gender === "M") return "youngBoy";
+							if (gender === "F") return "youngGirl";
+							return "youngPerson";
 						},
 					},
-				},
-				color: { column: string() },
-				seed2: {
-					column: number().generated("always"),
-				},
-				ssn: {
-					column: number().nullable(),
-				},
-			},
-		}));
+					name: "ageGroup",
+				})
+				.add({
+					column: string().nullable(),
+					from: { map: () => null },
+					name: "color",
+				})
+				.add({ column: number().generated("always"), name: "seed2" })
+				.add({
+					column: number().nullable().default({ value: null }),
+					name: "ssn",
+				}),
+		);
 		type Users2 = typeof Users2.$infer;
 
 		expectTypeOf<Users2["insert"]>().toEqualTypeOf<{
 			age: number;
+			gender?: "M" | "F" | "NB" | "NA" | undefined;
+			id?: number | undefined;
+			fullName: string;
 			ageGroup:
 				| "oldMan"
 				| "youngBoy"
@@ -119,10 +135,7 @@ describe("Table", () => {
 				| "oldPerson"
 				| "youngPerson";
 			color: string;
-			ssn: string | null;
-			fullName: string;
-			gender?: "M" | "F" | "NB" | "NA";
-			id?: number | undefined;
+			ssn: number | null;
 		}>();
 
 		expectTypeOf<Users2["select"]>().toEqualTypeOf<{
@@ -135,7 +148,7 @@ describe("Table", () => {
 				| "oldPerson"
 				| "youngPerson";
 			color: string;
-			ssn: string | null;
+			ssn: number | null;
 			seed2: number;
 			fullName: string;
 			gender: "M" | "F" | "NB" | "NA";
@@ -153,23 +166,19 @@ describe("Table", () => {
 				| "oldPerson"
 				| "youngPerson";
 			color?: string;
-			ssn?: string | null;
+			ssn?: number | null;
 			gender?: "M" | "F" | "NB" | "NA" | undefined;
 			id?: number | undefined;
 			seed?: number | undefined;
 			fullName?: string | undefined;
 		}>();
 
-		Users.migrate((cols) => ({
-			add: {
+		Users.migrate((migrator, _cols) =>
+			migrator
 				//@ts-expect-error Can't redeclare `name` since it already exists
-				name: { column: string() },
-			},
-			drop: [
-				cols.meta,
+				.add({ column: string(), name: "name" })
 				//@ts-expect-error Can't remove columns that don't exist on the table
-				Users1.cols.fullName,
-			],
-		}));
+				.drop(Users1.cols.fullName),
+		);
 	});
 });

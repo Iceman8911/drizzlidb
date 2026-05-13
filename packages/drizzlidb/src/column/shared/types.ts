@@ -140,7 +140,7 @@ export namespace SharedColumnTypeUtil {
 			TPatch extends Shape.BaseColumnStatePatch,
 		> = TState extends TPatch ? true : false;
 
-		type ApplyPatchToState<
+		export type ApplyPatchToState<
 			TState extends Shape.BaseColumnState,
 			TPatch extends Shape.BaseColumnStatePatch,
 		> = {

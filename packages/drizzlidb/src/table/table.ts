@@ -15,10 +15,10 @@ import type {
 	TableColumnRecord,
 } from "./shared/column";
 import type { Adapter } from "../shared/types/adapter";
-import type {
-	TableMigrationAdd,
-	TableMigrationDrop,
-	TableMigrationOutput,
+import {
+	TableMigrationBuilder,
+	TableMigrationBuilderBuildKey,
+	type TableMigrationColumnsAddedOrDropped,
 } from "./migrator";
 
 type ConvertBuilderToColumn<
@@ -43,6 +43,7 @@ type InferTablePayload<
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support compound indexes
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
+// TODO: Add a 3rd generic that represents the new column builder state + migrations, and change the second to represent the initial batch
 export class Table<
 	const TName extends string = string,
 	const TColumnBuilders extends
@@ -73,7 +74,7 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	#migrations: TableMigrationOutput<this>[] = [];
+	#migrations: TableMigrationColumnsAddedOrDropped[] = [];
 
 	readonly #version: number = 1;
 
@@ -155,22 +156,19 @@ export class Table<
 	 *
 	 * @returns a new table instance
 	 */
-	migrate<
-		const TAdd extends TableMigrationAdd<this>,
-		const TDrop extends TableMigrationDrop<this> = TableMigrationDrop<this>,
-	>(
+	migrate<const TMigrationBuilder extends TableMigrationBuilder<this>>(
 		migrator: (
+			/** Chained builder for ergonomically adding or dropping columns. */
+			migrator: TableMigrationBuilder<this>,
+			/** Columns from the table instance */
 			columns: this["cols"],
-		) => TableMigrationOutput<this, TAdd, TDrop>,
-	): Table<
-		TName,
-		Omit<TColumnBuilders, TDrop[number]["name"]> & {
-			[K in keyof TAdd]: TAdd[K]["column"];
-		}
-	> {
-		const migration = migrator(this.cols);
+		) => TMigrationBuilder,
+	): TMigrationBuilder extends TableMigrationBuilder<infer RTable>
+		? RTable
+		: never {
+		const migration = migrator(new TableMigrationBuilder(), this.cols);
 
-		this.#migrations.push(migration);
+		this.#migrations.push(migration[TableMigrationBuilderBuildKey]());
 
 		return this as never;
 	}
