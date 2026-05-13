@@ -182,6 +182,11 @@ export namespace SharedColumnTypeUtil {
 			TOption extends Shape.SurfacePresence,
 		> = TSurface["presence"] extends TOption ? true : false;
 
+		type MaybeNull<
+			TType,
+			TSurface extends Shape.ColumnSurface,
+		> = true extends TSurface["nullable"] ? TType | null : NonNullable<TType>;
+
 		/**
 		 * Describes the runtime config shape stored on
 		 * builders; it's derived from a `Shape.ColumnState` parameter.
@@ -196,18 +201,37 @@ export namespace SharedColumnTypeUtil {
 			idxPaths?: string[];
 
 			defaultVal?:
-				| NonNullable<TState["insertSurface"]["valueType"]>
-				| (() => Promisable<NonNullable<TState["insertSurface"]["valueType"]>>);
+				| MaybeNull<
+						TState["insertSurface"]["valueType"],
+						TState["insertSurface"]
+				  >
+				| (() => Promisable<
+						MaybeNull<
+							TState["insertSurface"]["valueType"],
+							TState["insertSurface"]
+						>
+				  >);
 			updater?:
-				| NonNullable<TState["updateSurface"]["valueType"]>
-				| (() => Promisable<NonNullable<TState["updateSurface"]["valueType"]>>);
+				| MaybeNull<
+						TState["updateSurface"]["valueType"],
+						TState["updateSurface"]
+				  >
+				| (() => Promisable<
+						MaybeNull<
+							TState["updateSurface"]["valueType"],
+							TState["updateSurface"]
+						>
+				  >);
 			validator?: Array<
 				(
-					val: TState["insertSurface"]["valueType"],
+					val: MaybeNull<
+						TState["insertSurface"]["valueType"],
+						TState["insertSurface"]
+					>,
 				) => Promisable<boolean | string>
 			>;
 			computation?: () => Promisable<
-				NonNullable<TState["selectSurface"]["valueType"]>
+				MaybeNull<TState["selectSurface"]["valueType"], TState["selectSurface"]>
 			>;
 
 			isNullable?: boolean;

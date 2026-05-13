@@ -191,18 +191,16 @@ export abstract class BaseColumnBuilder<
 	 *
 	 * The column will be optional in it's `insert` type.
 	 *
-	 * NOTE: Overrides `.nullable()`. Is overidden by `.computed({ compute })`.
+	 * NOTE: Is overidden by `.computed({ compute })`.
 	 */
 	default<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
 		{
 			value,
 		}: {
-			value: NonNullable<
-				SharedColumnTypeUtil.Config.BaseColumnBuilder<
-					TSelf[ColumnBuilderHelper.State]
-				>["defaultVal"]
-			>;
+			value: SharedColumnTypeUtil.Config.BaseColumnBuilder<
+				TSelf[ColumnBuilderHelper.State]
+			>["defaultVal"];
 		},
 	): true extends SharedColumnTypeUtil.CanBe.Default<
 		TSelf[ColumnBuilderHelper.State]
@@ -346,11 +344,9 @@ export abstract class BaseColumnBuilder<
 		{
 			value,
 		}: {
-			value: NonNullable<
-				SharedColumnTypeUtil.Config.BaseColumnBuilder<
-					TSelf[ColumnBuilderHelper.State]
-				>["updater"]
-			>;
+			value: SharedColumnTypeUtil.Config.BaseColumnBuilder<
+				TSelf[ColumnBuilderHelper.State]
+			>["updater"];
 		},
 	): true extends SharedColumnTypeUtil.CanBe.Update<
 		TSelf[ColumnBuilderHelper.State]
