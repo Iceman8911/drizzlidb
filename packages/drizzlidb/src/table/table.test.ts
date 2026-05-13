@@ -50,8 +50,13 @@ describe("Table", () => {
 				.add({
 					column: string(),
 					from: {
-						deps: [cols.name] as const,
-						map: (name) => name,
+						deps: [cols.name, cols.gender] as const,
+						map: (name, gender) =>
+							gender === "F"
+								? `Miss ${name}`
+								: gender === "M"
+									? `Mr ${name}`
+									: name,
 					},
 					name: "fullName",
 				})
@@ -134,8 +139,8 @@ describe("Table", () => {
 				| "youngGirl"
 				| "oldPerson"
 				| "youngPerson";
-			color: string;
-			ssn: number | null;
+			color: string | null;
+			ssn?: number | null;
 		}>();
 
 		expectTypeOf<Users2["select"]>().toEqualTypeOf<{
@@ -147,7 +152,7 @@ describe("Table", () => {
 				| "youngGirl"
 				| "oldPerson"
 				| "youngPerson";
-			color: string;
+			color: string | null;
 			ssn: number | null;
 			seed2: number;
 			fullName: string;
@@ -165,7 +170,7 @@ describe("Table", () => {
 				| "youngGirl"
 				| "oldPerson"
 				| "youngPerson";
-			color?: string;
+			color?: string | null;
 			ssn?: number | null;
 			gender?: "M" | "F" | "NB" | "NA" | undefined;
 			id?: number | undefined;

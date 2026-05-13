@@ -1,13 +1,13 @@
 import type { ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
+import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import type { SharedColumnTypeUtil } from "../column/shared/types";
 import type { Table } from "./table";
-import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 
 type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 
 type MapDependenciesToSelectValues<TDeps extends ColumnReadonlyArray> =
-	TDeps extends [
+	TDeps extends readonly [
 		infer RDep extends BaseColumn,
 		...infer ROtherDeps extends ColumnReadonlyArray,
 	]
@@ -15,7 +15,7 @@ type MapDependenciesToSelectValues<TDeps extends ColumnReadonlyArray> =
 				ValueOf<RDep["$infer"]["select"]>,
 				...MapDependenciesToSelectValues<ROtherDeps>,
 			]
-		: ValueOf<TDeps[number]["$infer"]["select"]>;
+		: readonly [];
 
 interface MigrationAddColumnDeps<
 	TBuilderName extends string = string,
@@ -53,14 +53,6 @@ type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
 	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
 		SharedColumnTypeUtil.Shape.BaseColumnState,
 		{ insertSurface: { presence: "optional" } }
-	>
->;
-
-type ColumnBuilderWithRequiredInsert = BaseColumnBuilder<
-	string,
-	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
-		SharedColumnTypeUtil.Shape.BaseColumnState,
-		{ insertSurface: { presence: "required" } }
 	>
 >;
 
@@ -111,52 +103,32 @@ export class TableMigrationBuilder<const TTable extends Table> {
 	// 	from?: never;
 	// }): never;
 
-	/** Add a column that must have a default initial insert value. */
+	/** Add a new column. */
 	add<
 		TColumnName extends string,
-		TBuilderToAdd extends ColumnBuilderWithRequiredInsert,
+		TBuilderToAdd extends BaseColumnBuilder,
 		TDeps extends ReadonlyArray<ValueOf<TTable["cols"]>> = readonly [],
-	>(arg: {
-		/** Column Name */
-		name: TColumnName;
+	>(
+		arg: {
+			/** Column Name */
+			name: TColumnName;
 
-		/** Column Builder */
-		column: TBuilderToAdd;
-
-		/** What value should initialize the column? */
-		from: MigrationAddColumnDeps<TColumnName, TBuilderToAdd, TDeps>;
-	}): AddColumnBuildersToMigrationBuilder<TTable, TColumnName, TBuilderToAdd>;
-
-	/** Add a column that can optionally have data inserted. */
-	add<
-		TColumnName extends string,
-		TBuilderToAdd extends ColumnBuilderWithOptionalInsert,
-		TDeps extends ReadonlyArray<ValueOf<TTable["cols"]>> = readonly [],
-	>(arg: {
-		/** Column Name */
-		name: TColumnName;
-
-		/** Column Builder */
-		column: TBuilderToAdd;
-
-		/** What value should initialize the column? */
-		from?: MigrationAddColumnDeps<TColumnName, TBuilderToAdd, TDeps>;
-	}): AddColumnBuildersToMigrationBuilder<TTable, TColumnName, TBuilderToAdd>;
-
-	/** Add a column that cannot have any data inserted. */
-	add<
-		TColumnName extends string,
-		TBuilderToAdd extends ColumnBuilderWithNoInsert,
-	>(arg: {
-		/** Column Name */
-		name: TColumnName;
-
-		/** Column Builder */
-		column: TBuilderToAdd;
-	}): AddColumnBuildersToMigrationBuilder<TTable, TColumnName, TBuilderToAdd>;
-
-	add(arg: MigrationAddColumn) {
-		this.#add.push(arg);
+			/** Column Builder */
+			column: TBuilderToAdd;
+		} & (TBuilderToAdd extends ColumnBuilderWithNoInsert
+			? // biome-ignore lint/complexity/noBannedTypes: <Need a way to represent an empty object>
+				{}
+			: TBuilderToAdd extends ColumnBuilderWithOptionalInsert
+				? {
+						/** What value should initialize the column? */
+						from?: MigrationAddColumnDeps<TColumnName, TBuilderToAdd, TDeps>;
+					}
+				: {
+						/** What value should initialize the column? */
+						from: MigrationAddColumnDeps<TColumnName, TBuilderToAdd, TDeps>;
+					}),
+	): AddColumnBuildersToMigrationBuilder<TTable, TColumnName, TBuilderToAdd> {
+		this.#add.push(arg as MigrationAddColumn);
 
 		return this;
 	}
