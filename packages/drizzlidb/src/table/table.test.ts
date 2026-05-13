@@ -1,11 +1,11 @@
 import { describe, expectTypeOf, it } from "bun:test";
-import { json, number, string } from "../column";
+import { bigint, json, number, string } from "../column";
 import { createTable } from "./table";
 
 describe("Table", () => {
 	type UserMeta = { foo: string; bar: { baz: number } };
 
-	const Users = createTable("Bob", {
+	const Users = createTable("Users", {
 		age: number().validate((age) => age >= 0 && age <= 125),
 		gender: string().enum(["M", "F", "NB", "NA"]).default({ value: "NA" }),
 		id: number().primary().autoIncrement(),
@@ -50,7 +50,7 @@ describe("Table", () => {
 				.add({
 					column: string(),
 					from: {
-						deps: [cols.name, cols.gender] as const,
+						deps: [cols.name, cols.gender],
 						map: (name, gender) =>
 							gender === "F"
 								? `Miss ${name}`
@@ -99,7 +99,7 @@ describe("Table", () => {
 						"youngPerson",
 					]),
 					from: {
-						deps: [cols.age, cols.gender] as const,
+						deps: [cols.age, cols.gender],
 						map: (age, gender) => {
 							if (age >= 60) {
 								if (gender === "M") return "oldMan";
@@ -181,7 +181,15 @@ describe("Table", () => {
 		Users.migrate((migrator, _cols) =>
 			migrator
 				//@ts-expect-error Can't redeclare `name` since it already exists
-				.add({ column: string(), name: "name" })
+				.add({ column: string(), from: { map: () => "" }, name: "name" })
+				.add({
+					column: number().generated(),
+					//@ts-expect-error Columns without inserts shouldn't have a `from`
+					from: { map: () => Math.random() },
+					name: "seed2",
+				})
+				//@ts-expect-error Columns without a way of defaulting the initial value must have an intializer
+				.add({ column: bigint(), name: "favouriteInteger" })
 				//@ts-expect-error Can't remove columns that don't exist on the table
 				.drop(Users1.cols.fullName),
 		);

@@ -22,7 +22,10 @@ interface MigrationAddColumnDeps<
 	TBuilder extends BaseColumnBuilder = BaseColumnBuilder,
 	TColumns extends ColumnReadonlyArray = readonly [],
 > {
+	/** Same-table column dependencies whose values are required in intiializing the added column. */
 	deps?: TColumns;
+
+	/** Callback that will be ran with the required column values (if need be), to produce the initial value. */
 	map(
 		...args: MapDependenciesToSelectValues<TColumns>
 	): ValueOf<
@@ -61,10 +64,15 @@ type AddColumnBuildersToMigrationBuilder<
 	TColumnName extends string,
 	TBuilderToAdd extends BaseColumnBuilder,
 > = TableMigrationBuilder<
-	TTable extends Table<infer RTableName, infer RTableColumnBuilders>
+	TTable extends Table<
+		infer RTableName,
+		infer RTableColumnBuilders,
+		infer RMigratedTableColumnBuilders
+	>
 		? Table<
 				RTableName,
-				RTableColumnBuilders & Record<TColumnName, TBuilderToAdd>
+				RTableColumnBuilders,
+				RMigratedTableColumnBuilders & Record<TColumnName, TBuilderToAdd>
 			>
 		: never
 >;
@@ -73,8 +81,16 @@ type DropColumnBuildersFromMigrationBuilder<
 	TTable extends Table,
 	TColumns extends ColumnReadonlyArray,
 > = TableMigrationBuilder<
-	TTable extends Table<infer RTableName, infer RTableColumnBuilders>
-		? Table<RTableName, Omit<RTableColumnBuilders, TColumns[number]["name"]>>
+	TTable extends Table<
+		infer RTableName,
+		infer RInitialTableColumnBuilders,
+		infer RMigratedTableColumnBuilders
+	>
+		? Table<
+				RTableName,
+				RInitialTableColumnBuilders,
+				Omit<RMigratedTableColumnBuilders, TColumns[number]["name"]>
+			>
 		: never
 >;
 
@@ -96,25 +112,21 @@ export class TableMigrationBuilder<const TTable extends Table> {
 	/** Columns to drop */
 	#drop: MigrationDropColumn = [];
 
-	/** 🚨 CANNOT ADD A COLUMN THAT ALREADY EXISTS */
-	// add<TColumnName extends keyof TTable["cols"]>(arg: {
-	// 	name: TColumnName;
-	// 	column: never;
-	// 	from?: never;
-	// }): never;
-
-	/** Add a new column. */
+	/** Add a new column.
+	 *
+	 * NOTE: Don't try to overwrite a column directly. Instead, drop it first and re-add it, or if you need it's data, create a new dummy column based off the old one, drop the old one, and re-add it with using the dummy one's data.
+	 */
 	add<
-		TColumnName extends string,
-		TBuilderToAdd extends BaseColumnBuilder,
-		TDeps extends ReadonlyArray<ValueOf<TTable["cols"]>> = readonly [],
+		const TColumnName extends string,
+		const TBuilderToAdd extends BaseColumnBuilder,
+		const TDeps extends ReadonlyArray<ValueOf<TTable["cols"]>> = readonly [],
 	>(
 		arg: {
 			/** Column Name */
-			name: TColumnName;
+			name: TColumnName extends keyof TTable["cols"] ? never : TColumnName;
 
 			/** Column Builder */
-			column: TBuilderToAdd;
+			column: TColumnName extends keyof TTable["cols"] ? never : TBuilderToAdd;
 		} & (TBuilderToAdd extends ColumnBuilderWithNoInsert
 			? // biome-ignore lint/complexity/noBannedTypes: <Need a way to represent an empty object>
 				{}
@@ -137,7 +149,7 @@ export class TableMigrationBuilder<const TTable extends Table> {
 	 *
 	 * NOTE: It's advisable to chain this AFTER you're done adding the columns you want.
 	 */
-	drop<TColumnsToDrop extends ReadonlyArray<ValueOf<TTable["cols"]>>>(
+	drop<const TColumnsToDrop extends ReadonlyArray<ValueOf<TTable["cols"]>>>(
 		...columns: TColumnsToDrop
 	): DropColumnBuildersFromMigrationBuilder<TTable, TColumnsToDrop> {
 		this.#drop.push(...columns);

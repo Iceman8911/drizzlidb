@@ -5,21 +5,21 @@ import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+import type { Adapter } from "../shared/types/adapter";
 import {
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
 	tableCompositeIdxMethodRecord,
 } from "./composite-index-callback";
-import type {
-	TableColumnBuilderRecord,
-	TableColumnRecord,
-} from "./shared/column";
-import type { Adapter } from "../shared/types/adapter";
 import {
 	TableMigrationBuilder,
 	TableMigrationBuilderBuildKey,
 	type TableMigrationColumnsAddedOrDropped,
 } from "./migrator";
+import type {
+	TableColumnBuilderRecord,
+	TableColumnRecord,
+} from "./shared/column";
 
 type ConvertBuilderToColumn<
 	TBuilder extends BaseColumnBuilder,
@@ -46,29 +46,32 @@ type InferTablePayload<
 // TODO: Add a 3rd generic that represents the new column builder state + migrations, and change the second to represent the initial batch
 export class Table<
 	const TName extends string = string,
-	const TColumnBuilders extends
+	const TIntialColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
+	const TColumnBuildersAfterMigrations extends
+		TableColumnBuilderRecord = TIntialColumnBuilders,
 > {
 	declare $infer: {
 		insert: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuilders>,
+			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
 			"insert"
 		>;
 
 		select: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuilders>,
+			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
 			"select"
 		>;
 
 		update: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuilders>,
+			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
 			"update"
 		>;
 	};
 
 	/** Solely to reduce type repetition */
 	private declare _type: {
-		columns: MapBuilderRecordToColumns<TColumnBuilders>;
+		intialColumns: MapBuilderRecordToColumns<TIntialColumnBuilders>;
+		columnsAfterMigrations: MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>;
 	};
 
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
@@ -80,12 +83,12 @@ export class Table<
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
-	cols: typeof this._type.columns = {} as never;
+	cols: typeof this._type.intialColumns = {} as never;
 
 	constructor(
 		public readonly name: TName,
-		columnBuilders: TColumnBuilders,
-		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.columns>,
+		columnBuilders: TIntialColumnBuilders,
+		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.intialColumns>,
 	) {
 		let existingPrimaryIdx:
 			| {
