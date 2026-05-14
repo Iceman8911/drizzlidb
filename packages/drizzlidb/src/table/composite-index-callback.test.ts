@@ -2,8 +2,46 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { json, number, string } from "../column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
+import type { Adapter } from "../shared/types/adapter";
 import { tableCompositeIdxMethodRecord } from "./composite-index-callback";
 import { createTable } from "./table";
+
+const testAdapter = {
+	capabilities: {
+		autoIncrement: true,
+		compoundIndexes: true,
+		compoundKeys: true,
+		indexes: true,
+		multiTableTransactions: true,
+		rangeScans: true,
+		reverseScans: true,
+		schema: true,
+		streaming: true,
+		transactions: true,
+		uniqueIndexes: true,
+		versioning: true,
+	},
+	close: async () => {},
+	name: "test",
+	schema: {
+		createIndex: async () => {},
+		createTable: async () => {},
+		deleteIndex: async () => {},
+		deleteTable: async () => {},
+		listIndexes: async () => [],
+		listTables: async () => [],
+	},
+	table: () => ({}) as never,
+	transaction: async <T>() =>
+		({
+			abort: async () => {
+				throw new Error("Not implemented in test adapter");
+			},
+			mode: "readonly" as const,
+			table: () => ({}) as never,
+		}) as T,
+	version: 1,
+} satisfies Adapter;
 
 describe("Table-level composite indexes", () => {
 	it("should reject incompatible combinations on the type level and at runtime", async () => {
@@ -63,7 +101,7 @@ describe("Table-level composite indexes", () => {
 			type: "unique",
 		});
 
-		await Users.init();
+		await Users.init(testAdapter);
 
 		const OrderAndProducts = createTable(
 			"orders-and-products",
@@ -84,6 +122,6 @@ describe("Table-level composite indexes", () => {
 			},
 		);
 
-		await OrderAndProducts.init();
+		await OrderAndProducts.init(testAdapter);
 	});
 });

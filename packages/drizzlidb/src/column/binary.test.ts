@@ -61,13 +61,12 @@ describe(BinaryColumnBuilder.name, () => {
 		const fileBuilder = BinaryColumnBuilder()
 			.type(File)
 			.index({
-				paths: ["size", "type", "lastModified", "webkitRelativePath", "name"],
+				paths: ["size", "type", "lastModified", "name"],
 			});
 		expect(fileBuilder[ColumnBuilderHelper.Config].idxPaths).toEqual([
 			"size",
 			"type",
 			"lastModified",
-			"webkitRelativePath",
 			"name",
 		]);
 	});
