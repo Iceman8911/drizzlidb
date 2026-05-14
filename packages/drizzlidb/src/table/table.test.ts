@@ -45,22 +45,22 @@ describe("Table", () => {
 	});
 
 	it("should properly type migrations", () => {
-		const Users1 = Users.migrate((migrator, cols) =>
+		const Users1 = Users.migrate((migrator) =>
 			migrator
-				.add({
-					column: string(),
-					from: {
-						deps: [cols.name, cols.gender],
-						map: (name, gender) =>
+				.add((cols, adder) =>
+					adder
+						.column("fullName", string())
+						.from(cols.name, cols.gender)
+						.map((name, gender) =>
 							gender === "F"
 								? `Miss ${name}`
 								: gender === "M"
 									? `Mr ${name}`
 									: name,
-					},
-					name: "fullName",
-				})
-				.drop(cols.meta, cols.name),
+						)
+						.build(),
+				)
+				.drop((cols) => [cols.meta, cols.name]),
 		);
 		type Users1 = typeof Users1.$infer;
 
@@ -87,20 +87,23 @@ describe("Table", () => {
 			fullName?: string | undefined;
 		}>();
 
-		const Users2 = Users1.migrate((migrator, cols) =>
+		const Users2 = Users1.migrate((migrator) =>
 			migrator
-				.add({
-					column: string().enum([
-						"oldMan",
-						"youngBoy",
-						"oldWoman",
-						"youngGirl",
-						"oldPerson",
-						"youngPerson",
-					]),
-					from: {
-						deps: [cols.age, cols.gender],
-						map: (age, gender) => {
+				.add((cols, adder) =>
+					adder
+						.column(
+							"ageGroup",
+							string().enum([
+								"oldMan",
+								"youngBoy",
+								"oldWoman",
+								"youngGirl",
+								"oldPerson",
+								"youngPerson",
+							]),
+						)
+						.from(cols.age, cols.gender)
+						.map((age, gender) => {
 							if (age >= 60) {
 								if (gender === "M") return "oldMan";
 								if (gender === "F") return "oldWoman";
@@ -110,20 +113,24 @@ describe("Table", () => {
 							if (gender === "M") return "youngBoy";
 							if (gender === "F") return "youngGirl";
 							return "youngPerson";
-						},
-					},
-					name: "ageGroup",
-				})
-				.add({
-					column: string().nullable(),
-					from: { map: () => null },
-					name: "color",
-				})
-				.add({ column: number().generated("always"), name: "seed2" })
-				.add({
-					column: number().nullable().default({ value: null }),
-					name: "ssn",
-				}),
+						})
+						.build(),
+				)
+				.add((_cols, adder) =>
+					adder
+						.column("color", string().nullable())
+						.from()
+						.map(() => null)
+						.build(),
+				)
+				.add((_cols, adder) =>
+					adder.column("seed2", number().generated("always")).build(),
+				)
+				.add((_cols, adder) =>
+					adder
+						.column("ssn", number().nullable().default({ value: null }))
+						.build(),
+				),
 		);
 		type Users2 = typeof Users2.$infer;
 
@@ -178,20 +185,28 @@ describe("Table", () => {
 			fullName?: string | undefined;
 		}>();
 
-		Users.migrate((migrator, _cols) =>
+		Users.migrate((migrator) =>
 			migrator
-				//@ts-expect-error Can't redeclare `name` since it already exists
-				.add({ column: string(), from: { map: () => "" }, name: "name" })
-				.add({
-					column: number().generated(),
-					//@ts-expect-error Columns without inserts shouldn't have a `from`
-					from: { map: () => Math.random() },
-					name: "seed2",
-				})
-				//@ts-expect-error Columns without a way of defaulting the initial value must have an intializer
-				.add({ column: bigint(), name: "favouriteInteger" })
+				.add((_cols, adder) =>
+					//@ts-expect-error Can't redeclare `name` since it already exists
+					adder
+						.column("name", string())
+						.map(() => "")
+						.build(),
+				)
+				.add((_cols, adder) =>
+					//@ts-expect-error Columns that cannot be inserted to cannot use `.map()` or `.from()`
+					adder
+						.column("seed2", number().generated())
+						.map(() => Math.random())
+						.build(),
+				)
+				.add((_cols, adder) =>
+					//@ts-expect-error Columns without a way of defaulting the initial value must have an intializer
+					adder.column("favInteger", bigint()).build(),
+				)
 				//@ts-expect-error Can't remove columns that don't exist on the table
-				.drop(Users1.cols.fullName),
+				.drop((_cols) => Users1.cols.fullName),
 		);
 	});
 });

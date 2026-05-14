@@ -17,21 +17,10 @@ import {
 	type TableMigrationColumnsAddedOrDropped,
 } from "./migrator";
 import type {
+	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./shared/column";
-
-type ConvertBuilderToColumn<
-	TBuilder extends BaseColumnBuilder,
-	TKeyName extends string,
-> =
-	TBuilder extends BaseColumnBuilder<infer RName, infer RState>
-		? BaseColumn<string extends RName ? TKeyName : RName, RState>
-		: never;
-
-type MapBuilderRecordToColumns<TBuilders extends TableColumnBuilderRecord> = {
-	[K in keyof TBuilders & string]: ConvertBuilderToColumn<TBuilders[K], K>;
-};
 
 type InferTablePayload<
 	TColumns extends TableColumnRecord,
@@ -155,21 +144,17 @@ export class Table<
 
 	/** Chainable migrations.
 	 *
-	 * Migrations are performed additions first, then deletions.
-	 *
 	 * @returns a new table instance
 	 */
-	migrate<const TMigrationBuilder extends TableMigrationBuilder<this>>(
+	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
 		migrator: (
 			/** Chained builder for ergonomically adding or dropping columns. */
-			migrator: TableMigrationBuilder<this>,
-			/** Columns from the table instance */
-			columns: this["cols"],
-		) => TMigrationBuilder,
-	): TMigrationBuilder extends TableMigrationBuilder<infer RTable>
-		? RTable
-		: never {
-		const migration = migrator(new TableMigrationBuilder(), this.cols);
+			migrator: TableMigrationBuilder<TColumnBuildersAfterMigrations>,
+		) => TableMigrationBuilder<TMigratedBuilders>,
+	): Table<TName, TIntialColumnBuilders, TMigratedBuilders> {
+		const migration = migrator(
+			new TableMigrationBuilder<TColumnBuildersAfterMigrations>(),
+		);
 
 		this.#migrations.push(migration[TableMigrationBuilderBuildKey]());
 

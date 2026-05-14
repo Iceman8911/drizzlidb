@@ -19,6 +19,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("SerializationFailed")
 	.$("AdapterError")
 	.$("InternalError")
+	.$("MigrationError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -48,6 +49,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			newVersion?: number;
 		};
 		[DrizzlidbErrorCodeEnum.InternalError]: never;
+		[DrizzlidbErrorCodeEnum.MigrationError]: { name?: string };
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
 		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
 		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
