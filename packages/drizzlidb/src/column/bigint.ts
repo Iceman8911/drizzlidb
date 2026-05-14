@@ -346,23 +346,14 @@ class _BigIntColumnBuilder<
 	[ColumnBuilderHelper.Build]<
 		TSelf extends BaseColumnBuilder,
 		TKey extends string,
-	>(
-		this: TSelf,
-		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
+	>(this: TSelf, key: TKey): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build]<
 		TSelf extends _BigIntColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		key: TKey,
-	): BigIntColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
+	): BigIntColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build](key: string) {
 		return new BigIntColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}

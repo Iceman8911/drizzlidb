@@ -108,10 +108,7 @@ class _BooleanColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): BooleanColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): BooleanColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new BooleanColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

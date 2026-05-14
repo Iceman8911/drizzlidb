@@ -18,12 +18,6 @@ export namespace ColumnHelper {
 	export const Type = Symbol(getSymbolName("type"));
 	export type Type = typeof Type;
 
-	/** Prioritizes the column name if present, but otherwise falls back to the key name in the given table */
-	export type PickColumnName<
-		TColumnName extends string,
-		TTableKey extends string,
-	> = string extends TColumnName ? TTableKey : TColumnName;
-
 	type IsColumnInsertRemoved<TColumn extends BaseColumn> =
 		Satisfies<
 			"removed",

@@ -129,10 +129,7 @@ class _JsonColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): JsonColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): JsonColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new JsonColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

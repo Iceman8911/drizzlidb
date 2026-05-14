@@ -108,10 +108,7 @@ class _BinaryColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): BinaryColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): BinaryColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new BinaryColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

@@ -138,10 +138,7 @@ class _StringColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new StringColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

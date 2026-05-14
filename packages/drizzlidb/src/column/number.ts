@@ -138,10 +138,7 @@ class _NumberColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): NumberColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): NumberColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new NumberColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

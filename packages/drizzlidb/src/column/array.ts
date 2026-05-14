@@ -283,10 +283,7 @@ class _ArrayColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): ArrayColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): ArrayColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new ArrayColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

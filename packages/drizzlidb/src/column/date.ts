@@ -92,10 +92,7 @@ class _DateColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): DateColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): DateColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new DateColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

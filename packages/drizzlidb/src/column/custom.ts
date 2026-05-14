@@ -159,10 +159,7 @@ class _CustomColumnBuilder<
 	>(
 		this: TSelf,
 		key: TKey,
-	): CustomColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): CustomColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new CustomColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }

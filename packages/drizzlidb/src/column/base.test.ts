@@ -49,23 +49,11 @@ class TestColumnBuilder<
 	[ColumnBuilderHelper.Build]<
 		TSelf extends BaseColumnBuilder,
 		TKey extends string,
-	>(
-		this: TSelf,
-		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
+	>(this: TSelf, key: TKey): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build]<
 		TSelf extends TestColumnBuilder,
 		TKey extends string,
-	>(
-		this: TSelf,
-		key: TKey,
-	): TestColumn<
-		ColumnHelper.PickColumnName<string, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
+	>(this: TSelf, key: TKey): TestColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build](key: string) {
 		return new TestColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
