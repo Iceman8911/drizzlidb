@@ -38,7 +38,7 @@ Raw IndexedDB gives you control, but it also leaves you assembling schema rules,
 - Tables are intended to map to IndexedDB object stores.
 - Nullable columns are opt-in instead of opt-out, which keeps schema intent explicit.
 - Undefined values are ignored during inserts and updates, while `null` is stored as data.
-- Column builders are the current public focus while the broader ORM surface continues to evolve.
+- Column builders are the current public focus while the broader ORM surface continues to evolve. 
 
 ## Development
 

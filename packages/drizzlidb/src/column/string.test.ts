@@ -6,7 +6,7 @@ import { StringColumnBuilder } from "./string";
 
 describe(StringColumnBuilder.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {
-		const strBuilder = StringColumnBuilder("status")
+		const strBuilder = StringColumnBuilder()
 			.primary({ name: "status_primary_idx" })
 			.enum(["a", "b"]);
 		type strBuilder = (typeof strBuilder)[ColumnBuilderHelper.State];
@@ -37,10 +37,10 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should allow generated string columns and preserve generated state", () => {
-		const insert = StringColumnBuilder("inserted_status")
+		const insert = StringColumnBuilder()
 			.enum(["draft", "published"])
 			.generated("insert");
-		const always = StringColumnBuilder("updated_status")
+		const always = StringColumnBuilder()
 			.enum(["draft", "published"])
 			.generated("always");
 
@@ -80,7 +80,7 @@ describe(StringColumnBuilder.name, () => {
 
 	it("should type-level reject generated after a default value", () => {
 		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterDefault = StringColumnBuilder("id")
+			const GeneratedAfterDefault = StringColumnBuilder()
 				.default({ value: "1" })
 				.generated("insert");
 
@@ -90,7 +90,7 @@ describe(StringColumnBuilder.name, () => {
 
 	it("should type-level reject generated after an update value", () => {
 		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterUpdate = StringColumnBuilder("id")
+			const GeneratedAfterUpdate = StringColumnBuilder()
 				.update({ value: "1" })
 				.generated("always");
 

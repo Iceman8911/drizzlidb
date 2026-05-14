@@ -56,21 +56,19 @@ const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 } as const satisfies BooleanColumnBuilderConfig;
 
 class _BooleanColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BooleanColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Boolean;
 
 	constructor(
-		name?: TName,
 		config: BooleanColumnBuilderConfig = clone(
 			DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -111,19 +109,15 @@ class _BooleanColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): BooleanColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new BooleanColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new BooleanColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
-export const BooleanColumnBuilder = <const TName extends string>(
-	name?: TName,
-) => new _BooleanColumnBuilder<TName, DefaultBooleanColumnState>(name);
+export const BooleanColumnBuilder = () =>
+	new _BooleanColumnBuilder<DefaultBooleanColumnState>();
 
 export class BooleanColumn<
 	TName extends string = string,

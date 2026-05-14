@@ -6,7 +6,7 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
 describe(ArrayColumnBuilder.name, () => {
 	it("should update types upon init with generics", () => {
-		const arr1 = ArrayColumnBuilder<string, string>();
+		const arr1 = ArrayColumnBuilder<string>();
 		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
 		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
 			string[]
@@ -19,7 +19,7 @@ describe(ArrayColumnBuilder.name, () => {
 		>();
 
 		type arr2Type = string | number | Date | bigint;
-		const arr2 = ArrayColumnBuilder<string, arr2Type>();
+		const arr2 = ArrayColumnBuilder<arr2Type>();
 		type arr2 = (typeof arr2)[ColumnBuilderHelper.State];
 		expectTypeOf<arr2["insertSurface"]["valueType"]>().toEqualTypeOf<
 			arr2Type[]
@@ -86,7 +86,7 @@ describe(ArrayColumnBuilder.name, () => {
 	});
 
 	it("should update types and config with `.multiEntry()`", () => {
-		const arr1 = ArrayColumnBuilder("tags")
+		const arr1 = ArrayColumnBuilder()
 			.of(String, Number)
 			.multiEntry({ name: "tags_multi_entry_idx" });
 		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];

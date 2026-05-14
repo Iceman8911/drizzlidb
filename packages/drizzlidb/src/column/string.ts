@@ -70,10 +70,9 @@ const StringError = Symbol(ColumnBuilderHelper.getSymbolName("strErr"));
 type StringError = typeof StringError;
 
 class _StringColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends StringColumnState = StringColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	/** @internal */
@@ -88,12 +87,11 @@ class _StringColumnBuilder<
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.String;
 
 	constructor(
-		name?: TName,
 		config: StringColumnBuilderConfig = clone(
 			DEFAULT_STRING_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -141,18 +139,15 @@ class _StringColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): BaseColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new StringColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new StringColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
-export const StringColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _StringColumnBuilder<TName, DefaultStringColumnState>(name);
+export const StringColumnBuilder = () =>
+	new _StringColumnBuilder<DefaultStringColumnState>();
 
 export class StringColumn<
 	const TName extends string,

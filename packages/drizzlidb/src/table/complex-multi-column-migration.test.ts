@@ -22,7 +22,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		flags: array().of(String).nullable(),
 		id: number().primary().autoIncrement(),
 		lastSeen: date().nullable(),
-		profile: json<string, { displayName: string }>().nullable(),
+		profile: json<{ displayName: string }>().nullable(),
 		rev: bigint().generated(),
 		score: number().default({ value: 0 }),
 		username: string(),
@@ -55,7 +55,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				)
 				.add((_cols, adder) =>
 					adder
-						.column("address", json<string, Address>().nullable())
+						.column("address", json<Address>().nullable())
 						.from()
 						.map(() => null)
 						.build(),
@@ -136,7 +136,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 			m
 				.add((cols, adder) =>
 					adder
-						.column("meta", json<string, { x: number }>().nullable())
+						.column("meta", json<{ x: number }>().nullable())
 						.from(cols.address, cols.status, cols.loginCount)
 						.map((address, _status, loginCount) => ({
 							x: address ? 1 : loginCount ? 1 : 0,
@@ -189,7 +189,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				.drop((cols) => [cols.address])
 				.add((_cols, adder) =>
 					adder
-						.column("address", json<string, Address>().nullable())
+						.column("address", json<Address>().nullable())
 						.from()
 						.map(() => null)
 						.build(),

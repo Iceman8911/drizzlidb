@@ -74,21 +74,19 @@ const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 } as const satisfies BinaryColumnBuilderConfig;
 
 class _BinaryColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends BinaryColumnState = BinaryColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BinaryColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Binary;
 
 	constructor(
-		name?: TName,
 		config: BinaryColumnBuilderConfig = clone(
 			DEFAULT_BINARY_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -111,22 +109,15 @@ class _BinaryColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): BinaryColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new BinaryColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new BinaryColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
-export const BinaryColumnBuilder = <
-	const TName extends string,
-	TType extends IdbType.Binary,
->(
-	name?: TName,
-) => new _BinaryColumnBuilder<TName, DefaultBinaryColumnState<TType>>(name);
+export const BinaryColumnBuilder = <TType extends IdbType.Binary>() =>
+	new _BinaryColumnBuilder<DefaultBinaryColumnState<TType>>();
 
 export class BinaryColumn<
 	TName extends string = string,

@@ -5,7 +5,7 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
 describe(BooleanColumnBuilder.name, () => {
 	it("should preserve nullable boolean chains and built column surfaces", () => {
-		const flagBuilder = BooleanColumnBuilder("flag")
+		const flagBuilder = BooleanColumnBuilder()
 			.nullable()
 			.index({ name: "flag_idx" });
 		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper.State];
@@ -30,7 +30,7 @@ describe(BooleanColumnBuilder.name, () => {
 	});
 
 	it("should preserve default and readonly boolean chains and built column surfaces", () => {
-		const flagBuilder = BooleanColumnBuilder("flag")
+		const flagBuilder = BooleanColumnBuilder()
 			.default({ value: true })
 			.readonly();
 		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper.State];

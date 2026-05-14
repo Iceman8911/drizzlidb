@@ -26,17 +26,12 @@ const { SchemaInvalid } = DrizzlidbErrorCodeEnum;
  *
  */
 export abstract class BaseColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends
 		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
 > {
 	/** @internal */
 	readonly [ColumnBuilderHelper.Ctor] = this.constructor as {
-		new <
-			const TName extends string,
-			const TGenerics extends SharedColumnTypeUtil.Shape.BaseColumnState,
-		>(
-			name?: TName,
+		new <const TGenerics extends SharedColumnTypeUtil.Shape.BaseColumnState>(
 			config?: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
 		): any;
 	};
@@ -63,7 +58,7 @@ export abstract class BaseColumnBuilder<
 		updater: `🚨 Cannot add \`.update({ value })\` when \`.readonly({})\` or \`.computed({ compute })\`. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
 	} as const;
 
-	/** If `.name` is specified, this is set to `.name` else a randomly generated string.
+	/** Randomly generated string used for creating default index names.
 	 *
 	 * @internal
 	 */
@@ -77,17 +72,12 @@ export abstract class BaseColumnBuilder<
 
 	abstract readonly [ColumnBuilderHelper.Type]: ColumnTypeEnum;
 
-	/** If specified, this name will be pritoritzed as the column name when built. */
-	readonly name?: TName;
-
 	constructor(
-		name?: TName,
 		config: SharedColumnTypeUtil.Config.BaseColumnBuilder = clone(
 			DEFAULT_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		this.name = name;
-		this[ColumnBuilderHelper.RandName] = name ?? getRandomUuid();
+		this[ColumnBuilderHelper.RandName] = getRandomUuid();
 		this[ColumnBuilderHelper.Config] = config;
 	}
 
@@ -110,7 +100,7 @@ export abstract class BaseColumnBuilder<
 	): SharedColumnTypeUtil.Mutate.WithPatch<TSelf, TUpdates> {
 		const oldConfig = this[ColumnBuilderHelper.Config];
 
-		return new this[ColumnBuilderHelper.Ctor](this.name, {
+		return new this[ColumnBuilderHelper.Ctor]({
 			...oldConfig,
 			...updates,
 			idxPaths: normalizeOptionalArray(oldConfig.idxPaths).concat(
@@ -126,7 +116,6 @@ export abstract class BaseColumnBuilder<
 		throw new DrizzlidbError({
 			code: SchemaInvalid,
 			details: {
-				name: this.name,
 				type: this[ColumnBuilderHelper.Type],
 			},
 			message: err,
@@ -226,7 +215,7 @@ export abstract class BaseColumnBuilder<
 	 */
 	index<
 		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${TName}_idx`,
+		const TIdxName extends string = string,
 	>(
 		this: TSelf,
 		opts?: SharedColumnTypeUtil.Props.IndexBuilder<
@@ -283,7 +272,7 @@ export abstract class BaseColumnBuilder<
 	 */
 	primary<
 		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${TName}_primary_idx`,
+		const TIdxName extends string = string,
 	>(
 		this: TSelf,
 		opts?: SharedColumnTypeUtil.Props.IndexBuilder<
@@ -375,7 +364,7 @@ export abstract class BaseColumnBuilder<
 	 */
 	unique<
 		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${TName}_unique_idx`,
+		const TIdxName extends string = string,
 	>(
 		this: TSelf,
 		opts?: SharedColumnTypeUtil.Props.IndexBuilder<

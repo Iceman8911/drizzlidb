@@ -104,9 +104,8 @@ type WithTransform<
 
 /** For custom types without a specific builder here. Like custom classes. */
 class _CustomColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends CustomColumnState = CustomColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	override readonly [ColumnBuilderHelper.Config]: CustomColumnBuilderConfig;
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
@@ -117,12 +116,11 @@ class _CustomColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: CustomColumnBuilderConfig = clone(
 			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -162,28 +160,19 @@ class _CustomColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): CustomColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new CustomColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new CustomColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
 // TODO: Consider if it's better to force codecs in the constructor arg.
 /** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
 export const CustomColumnBuilder = <
-	const TName extends string,
 	TType,
 	TDbType extends IdbType.Compatible,
->(
-	name?: TName,
-) =>
-	new _CustomColumnBuilder<TName, DefaultCustomColumnState<TType, TDbType>>(
-		name,
-	);
+>() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
 
 export class CustomColumn<
 	TName extends string = string,

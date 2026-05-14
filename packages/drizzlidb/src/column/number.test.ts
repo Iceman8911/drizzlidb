@@ -7,9 +7,11 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {
-		const namedBuilder = NumberColumnBuilder("count");
+		const namedBuilder = NumberColumnBuilder();
 
-		expect(namedBuilder.name).toBe("count");
+		const namedColumn = namedBuilder[ColumnBuilderHelper.Build]("count");
+
+		expect(namedColumn.name).toBe("count");
 		expect(!!namedBuilder[ColumnBuilderHelper.Config].isAutoIncrementing).toBe(
 			false,
 		);
@@ -24,7 +26,7 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should allow primary keys to auto increment", () => {
-		const autoIncrementBuilder = NumberColumnBuilder("id")
+		const autoIncrementBuilder = NumberColumnBuilder()
 			.primary({ name: "id_primary_idx" })
 			.autoIncrement();
 		type autoIncrementBuilder =
@@ -56,10 +58,10 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should allow generated number columns and preserve generated state", () => {
-		const insert = NumberColumnBuilder("inserted_id")
+		const insert = NumberColumnBuilder()
 			.primary({ name: "inserted_id_primary_idx" })
 			.generated("insert");
-		const always = NumberColumnBuilder("updated_id")
+		const always = NumberColumnBuilder()
 			.primary({ name: "updated_id_primary_idx" })
 			.generated("always");
 
@@ -99,7 +101,7 @@ describe(NumberColumnBuilder.name, () => {
 
 	it("should type-level reject generated after a default value", () => {
 		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterDefault = NumberColumnBuilder("id")
+			const GeneratedAfterDefault = NumberColumnBuilder()
 				.default({ value: 1 })
 				.generated("insert");
 
@@ -109,7 +111,7 @@ describe(NumberColumnBuilder.name, () => {
 
 	it("should type-level reject generated after an update value", () => {
 		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterUpdate = NumberColumnBuilder("id")
+			const GeneratedAfterUpdate = NumberColumnBuilder()
 				.update({ value: 1 })
 				.generated("always");
 
@@ -118,7 +120,7 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
-		const builder = NumberColumnBuilder("score");
+		const builder = NumberColumnBuilder();
 
 		expectToThrowDrizzlidbError(() => {
 			builder.autoIncrement();
@@ -126,7 +128,7 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
-		const builder = NumberColumnBuilder("order").primary({});
+		const builder = NumberColumnBuilder().primary({});
 
 		const first = builder.autoIncrement();
 

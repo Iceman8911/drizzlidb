@@ -53,19 +53,17 @@ const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 } as const satisfies DateColumnBuilderConfig;
 
 class _DateColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends DateColumnState = DateColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: DateColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Date;
 
 	constructor(
-		name?: TName,
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -95,18 +93,15 @@ class _DateColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): DateColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new DateColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new DateColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
-export const DateColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _DateColumnBuilder<TName, DefaultDateColumnState>(name);
+export const DateColumnBuilder = () =>
+	new _DateColumnBuilder<DefaultDateColumnState>();
 
 export class DateColumn<
 	TName extends string = string,

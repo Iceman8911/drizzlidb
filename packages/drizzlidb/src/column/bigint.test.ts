@@ -22,9 +22,11 @@ describe(BigIntColumnBuilder.name, () => {
 	};
 
 	it("should preserve the builder name and default bigint config", () => {
-		const builder = BigIntColumnBuilder("count");
+		const builder = BigIntColumnBuilder();
 
-		expect(builder.name).toBe("count");
+		const column = builder[ColumnBuilderHelper.Build]("count");
+
+		expect(column.name).toBe("count");
 		expect(!!builder[ColumnBuilderHelper.Config].defaultVal).toBe(false);
 
 		type builder = (typeof builder)[ColumnBuilderHelper.State];
@@ -40,10 +42,10 @@ describe(BigIntColumnBuilder.name, () => {
 	});
 
 	it("should allow generated bigint columns", () => {
-		const onInsertBuilder = BigIntColumnBuilder("inserted_id")
+		const onInsertBuilder = BigIntColumnBuilder()
 			.unique({ name: "inserted_id_unique_idx" })
 			.generated("insert");
-		const alwaysBuilder = BigIntColumnBuilder("updated_id")
+		const alwaysBuilder = BigIntColumnBuilder()
 			.generated("always")
 			.unique({ name: "updated_id_unique_idx" });
 
@@ -105,7 +107,7 @@ describe(BigIntColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple generated calls on the same builder", () => {
-		const builder = BigIntColumnBuilder("id").unique().generated();
+		const builder = BigIntColumnBuilder().unique().generated();
 
 		expectToThrowDrizzlidbError(() => {
 			builder.generated();
@@ -113,7 +115,7 @@ describe(BigIntColumnBuilder.name, () => {
 	});
 
 	it("should encode sortable bytes for indexed bigint columns", async () => {
-		const builder = BigIntColumnBuilder("value").index({
+		const builder = BigIntColumnBuilder().index({
 			name: "value_idx",
 		});
 		const codec = builder[ColumnBuilderHelper.Config].codec;

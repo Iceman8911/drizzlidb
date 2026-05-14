@@ -4,7 +4,7 @@ import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 
 describe(BinaryColumnBuilder.name, () => {
 	it("should preserve chained binary types and built column surfaces", () => {
-		const blobBuilder = BinaryColumnBuilder("payload").type(Blob).nullable();
+		const blobBuilder = BinaryColumnBuilder().type(Blob).nullable();
 		type blobBuilder = (typeof blobBuilder)[ColumnBuilderHelper.State];
 		const blobColumn = blobBuilder[ColumnBuilderHelper.Build]("payload");
 		type blobColumn = typeof blobColumn.$infer;
@@ -24,7 +24,7 @@ describe(BinaryColumnBuilder.name, () => {
 			payload?: Blob | null;
 		}>();
 
-		const bufferBuilder = BinaryColumnBuilder("buffer")
+		const bufferBuilder = BinaryColumnBuilder()
 			.type(ArrayBuffer)
 			.default({ value: new ArrayBuffer(0) });
 		type bufferBuilder = (typeof bufferBuilder)[ColumnBuilderHelper.State];

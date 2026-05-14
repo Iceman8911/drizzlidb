@@ -71,7 +71,6 @@ type MigrationDropColumn = (
 
 /** For computed, generated, etc columns that'd make no sense to have a given input. */
 type ColumnBuilderWithNoInsert = BaseColumnBuilder<
-	string,
 	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
 		SharedColumnTypeUtil.Shape.BaseColumnState,
 		{ insertSurface: { presence: "removed" } }
@@ -80,7 +79,6 @@ type ColumnBuilderWithNoInsert = BaseColumnBuilder<
 
 /** For columns that have a default insert value of some kind. */
 type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
-	string,
 	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
 		SharedColumnTypeUtil.Shape.BaseColumnState,
 		{ insertSurface: { presence: "optional" } }
@@ -88,7 +86,6 @@ type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
 >;
 
 type ColumnBuilderWithRequiredInsert = BaseColumnBuilder<
-	string,
 	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
 		SharedColumnTypeUtil.Shape.BaseColumnState,
 		{ insertSurface: { presence: "required" } }

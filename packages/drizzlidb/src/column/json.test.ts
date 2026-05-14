@@ -12,7 +12,7 @@ describe(JsonColumnBuilder.name, () => {
 			b: string[];
 		};
 
-		const j = JsonColumnBuilder<"schema", TestType>();
+		const j = JsonColumnBuilder<TestType>();
 
 		expectTypeOf<
 			(typeof j)[ColumnBuilderHelper.State]["insertSurface"]["valueType"]
@@ -100,7 +100,7 @@ describe(JsonColumnBuilder.name, () => {
 			"user.id" | "user.age" | "flags" | "meta.region"
 		>();
 
-		const indexBuilder = JsonColumnBuilder<"payload", JsonIndexable>().index({
+		const indexBuilder = JsonColumnBuilder<JsonIndexable>().index({
 			paths: ["user.id", "user.age", "flags", "meta.region"],
 		});
 

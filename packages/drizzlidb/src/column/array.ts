@@ -153,9 +153,8 @@ const ArrayError = Symbol(ColumnBuilderHelper.getSymbolName("arrErr"));
 type ArrayError = typeof ArrayError;
 
 class _ArrayColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: ArrayColumnBuilderConfig;
 
@@ -167,12 +166,11 @@ class _ArrayColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: ArrayColumnBuilderConfig = clone(
 			DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -221,7 +219,7 @@ class _ArrayColumnBuilder<
 
 	multiEntry<
 		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${TName}_multi_entry_idx`,
+		const TIdxName extends string = `${string}_multi_entry_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -246,7 +244,7 @@ class _ArrayColumnBuilder<
 
 	override unique<
 		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${TName}_unique_idx`,
+		const TIdxName extends string = `${string}_unique_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -258,7 +256,7 @@ class _ArrayColumnBuilder<
 
 	override unique<
 		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${TName}_unique_idx`,
+		const TIdxName extends string = `${string}_unique_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -286,13 +284,10 @@ class _ArrayColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): ArrayColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new ArrayColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new ArrayColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
@@ -323,11 +318,5 @@ export class ArrayColumn<
  * const numberArrBuilder = array("numberArr").of(Number);
  */
 export const ArrayColumnBuilder = <
-	const TName extends string,
 	TTPrimitiveType extends InferPrimitive<PrimitiveCtor>,
->(
-	name?: TName,
-) =>
-	new _ArrayColumnBuilder<TName, DefaultArrayColumnState<TTPrimitiveType>>(
-		name,
-	);
+>() => new _ArrayColumnBuilder<DefaultArrayColumnState<TTPrimitiveType>>();

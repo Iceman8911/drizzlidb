@@ -81,21 +81,18 @@ type WithStandardSchema<
 	}
 >;
 
-/** TODO: add standard schema support */
 class _JsonColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends JsonColumnState = JsonColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: JsonColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Json;
 
 	constructor(
-		name?: TName,
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -133,13 +130,10 @@ class _JsonColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): JsonColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new JsonColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new JsonColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
@@ -148,12 +142,8 @@ class _JsonColumnBuilder<
  * NOTE: The generic parameters are: Column Name (use `string` if the name isn't important), and the actual schema to respect.
  *
  */
-export const JsonColumnBuilder = <
-	const TName extends string,
-	TSchema extends IdbType.Json,
->(
-	name?: TName,
-) => new _JsonColumnBuilder<TName, DefaultJsonColumnState<TSchema>>(name);
+export const JsonColumnBuilder = <TSchema extends IdbType.Json>() =>
+	new _JsonColumnBuilder<DefaultJsonColumnState<TSchema>>();
 
 export class JsonColumn<
 	TName extends string = string,

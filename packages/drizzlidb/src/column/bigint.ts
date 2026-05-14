@@ -261,10 +261,9 @@ const BigIntErr = Symbol(ColumnBuilderHelper.getSymbolName("bigIntErr"));
 type BigIntErr = typeof BigIntErr;
 
 class _BigIntColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends BigIntColumnState = BigIntColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
@@ -278,12 +277,11 @@ class _BigIntColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: BigIntColumnBuilderConfig = clone(
 			DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -352,7 +350,7 @@ class _BigIntColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): BaseColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	>;
 	[ColumnBuilderHelper.Build]<
@@ -362,19 +360,16 @@ class _BigIntColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): BigIntColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	>;
 	[ColumnBuilderHelper.Build](key: string) {
-		return new BigIntColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new BigIntColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
-export const BigIntColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _BigIntColumnBuilder<TName, DefaultBigIntColumnState>(name);
+export const BigIntColumnBuilder = () =>
+	new _BigIntColumnBuilder<DefaultBigIntColumnState>();
 
 export class BigIntColumn<
 	TName extends string = string,

@@ -7,8 +7,8 @@ type ConvertBuilderToColumn<
 	TBuilder extends BaseColumnBuilder,
 	TKeyName extends string,
 > =
-	TBuilder extends BaseColumnBuilder<infer RName, infer RState>
-		? BaseColumn<string extends RName ? TKeyName : RName, RState>
+	TBuilder extends BaseColumnBuilder<infer RState>
+		? BaseColumn<TKeyName, RState>
 		: never;
 
 export type MapBuilderRecordToColumns<

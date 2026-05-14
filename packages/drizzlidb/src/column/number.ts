@@ -52,10 +52,9 @@ const NumberError = Symbol(ColumnBuilderHelper.getSymbolName("numErr"));
 type NumberError = typeof NumberError;
 
 class _NumberColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends NumberColumnState = NumberColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	/** @internal */
@@ -71,12 +70,11 @@ class _NumberColumnBuilder<
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Number;
 
 	constructor(
-		name?: TName,
 		config: NumberColumnBuilderConfig = clone(
 			DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -141,13 +139,10 @@ class _NumberColumnBuilder<
 		this: TSelf,
 		key: TKey,
 	): NumberColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
+		ColumnHelper.PickColumnName<string, TKey>,
 		TSelf[ColumnBuilderHelper.State]
 	> {
-		return new NumberColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+		return new NumberColumn(key, this[ColumnBuilderHelper.Config]) as never;
 	}
 }
 
@@ -185,8 +180,8 @@ type DefaultNumberColumnState = Satisfies<
 >;
 
 /** Don't try indexing a column that may have the value of NaN */
-export const NumberColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _NumberColumnBuilder<TName, DefaultNumberColumnState>(name);
+export const NumberColumnBuilder = () =>
+	new _NumberColumnBuilder<DefaultNumberColumnState>();
 
 export class NumberColumn<
 	TName extends string = string,

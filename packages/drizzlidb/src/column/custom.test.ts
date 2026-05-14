@@ -35,7 +35,6 @@ type CustomIndexablePaths = IdbType.GetIndexablePaths<SerializedCustomClass>;
 describe(CustomColumnBuilder.name, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = CustomColumnBuilder<
-			string,
 			CustomClass,
 			SerializedCustomClass
 		>()
@@ -66,7 +65,7 @@ describe(CustomColumnBuilder.name, () => {
 	});
 
 	it("should strongly type itself with `.codec()`", () => {
-		const classBuilder = CustomColumnBuilder("custom_person").codec({
+		const classBuilder = CustomColumnBuilder().codec({
 			fromDb: CustomClass.fromIdb,
 			toDb: (val) => val.toIdb(),
 		});
@@ -110,7 +109,6 @@ describe(CustomColumnBuilder.name, () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
 
 		const indexBuilder = CustomColumnBuilder<
-			"custom_payload",
 			CustomClass,
 			SerializedCustomClass
 		>()
