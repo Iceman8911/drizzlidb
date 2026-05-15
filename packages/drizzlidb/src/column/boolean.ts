@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { PartialDeep } from "type-fest";
+
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
@@ -77,9 +77,10 @@ class _BooleanColumnBuilder<
 
 	override [ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<ColumnShape.BaseColumnState>,
-		TConfig extends PartialDeep<ColumnConfig.BaseColumnBuilder> = PartialDeep<
-			ColumnConfig.BaseColumnBuilder<TSelf[ColumnBuilderHelper.State]>
+		TUpdates extends ColumnShape.BaseColumnStatePatch,
+		TConfig extends
+			ColumnConfig.BaseColumnBuilder = ColumnConfig.BaseColumnBuilder<
+			TSelf[ColumnBuilderHelper.State]
 		>,
 	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form

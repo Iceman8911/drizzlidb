@@ -1,8 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-import type { Merge, PartialDeep } from "type-fest";
+import type { Merge } from "type-fest";
 import type { IdbType } from "../../../shared/types/idb";
-import type { Satisfies } from "../../../shared/types/util";
+import type { DeepPartial, Satisfies } from "../../../shared/types/util";
 
 /**
  * ColumnShape: core, canonical types representing column surfaces and state
@@ -73,7 +73,7 @@ export namespace ColumnShape {
 	}
 
 	/** Deep-partial convenience for `ColumnState`. */
-	export type BaseColumnStatePatch = PartialDeep<BaseColumnState>;
+	export type BaseColumnStatePatch = DeepPartial<BaseColumnState>;
 
 	/**
 	 * DefaultColumnState: canonical default values for new columns.

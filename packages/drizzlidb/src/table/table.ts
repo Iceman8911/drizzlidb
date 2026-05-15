@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
-import type { SimplifyDeep, UnionToIntersection } from "type-fest";
+import type { Simplify, UnionToIntersection } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
@@ -25,9 +25,7 @@ import type {
 type InferTablePayload<
 	TColumns extends TableColumnRecord,
 	TMode extends keyof BaseColumn["$infer"],
-> = SimplifyDeep<
-	UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>
->;
+> = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support compound indexes

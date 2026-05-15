@@ -1,12 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-import type { AndAll, ValueOf } from "type-fest";
+import type { ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import type { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnMutate } from "../column/shared/types/column-mutate";
 import type { ColumnShape } from "../column/shared/types/column-shape";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Not } from "../shared/types/util";
 import { isNotUndefined } from "../shared/util";
 import type {
 	MapBuilderRecordToColumns,
@@ -59,6 +58,23 @@ type MigrationAddColumn = (
 type MigrationDropColumn = (
 	sourceColumns: TableColumnRecord,
 ) => ReadonlyArray<BaseColumn>;
+
+type TableMigrationAddColumnBuilderInitialState<
+	TBuilders extends TableColumnBuilderRecord,
+> = {
+	builder: BaseColumnBuilder;
+	deps: ConvertColumnRecordToReadonlyArray<
+		MapBuilderRecordToColumns<TBuilders>
+	>;
+	name: string;
+
+	/** Whether a builder method has been called already */
+	used: {
+		add: false;
+		from: false;
+		map: false;
+	};
+};
 
 /** For computed, generated, etc columns that'd make no sense to have a given input. */
 type ColumnBuilderWithNoInsert = BaseColumnBuilder<
@@ -119,23 +135,80 @@ interface TableMigrationAddColumnBuilderState<
 	};
 }
 
+type TableMigrationAddColumnBuilderCanAdd<
+	TPreviousBuilders extends TableColumnBuilderRecord,
+	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+	TColumnName extends string,
+> = TState["used"]["add"] extends true
+	? false
+	: TState["used"]["from"] extends true
+		? false
+		: TState["used"]["map"] extends true
+			? false
+			: TColumnName extends keyof TPreviousBuilders
+				? false
+				: true;
+
+type TableMigrationAddColumnBuilderCanFrom<
+	TPreviousBuilders extends TableColumnBuilderRecord,
+	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+> = TState["used"]["from"] extends true
+	? false
+	: TState["used"]["map"] extends true
+		? false
+		: TState["used"]["add"] extends true
+			? TState["builder"] extends ColumnBuilderWithNoInsert
+				? false
+				: true
+			: false;
+
+type TableMigrationAddColumnBuilderCanMap<
+	TPreviousBuilders extends TableColumnBuilderRecord,
+	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+> = TState["used"]["map"] extends true
+	? false
+	: TState["used"]["add"] extends true
+		? TState["builder"] extends ColumnBuilderWithNoInsert
+			? false
+			: true
+		: false;
+
+type TableMigrationAddColumnBuilderCanBuild<
+	TState extends {
+		builder: BaseColumnBuilder;
+		used: {
+			add: boolean;
+			from: boolean;
+			map: boolean;
+		};
+	},
+> = TState["builder"] extends ColumnBuilderWithOptionalInsert
+	? TState["used"]["add"] extends true
+		? true
+		: false
+	: TState["builder"] extends ColumnBuilderWithNoInsert
+		? TState["used"]["add"] extends true
+			? TState["used"]["from"] extends false
+				? TState["used"]["map"] extends false
+					? true
+					: false
+				: false
+			: false
+		: TState["builder"] extends ColumnBuilderWithRequiredInsert
+			? TState["used"]["add"] extends true
+				? TState["used"]["from"] extends true
+					? TState["used"]["map"] extends true
+						? true
+						: false
+					: false
+				: false
+			: false;
+
 /** For proper type safety when adding columns since typescript sucks at object prop sibling inference. */
 class TableMigrationAddColumnBuilder<
 	const TPreviousBuilders extends TableColumnBuilderRecord,
 	const TState extends
-		TableMigrationAddColumnBuilderState<TPreviousBuilders> = {
-		builder: BaseColumnBuilder;
-		deps: ConvertColumnRecordToReadonlyArray<
-			MapBuilderRecordToColumns<TPreviousBuilders>
-		>;
-		name: string;
-
-		used: {
-			add: false;
-			from: false;
-			map: false;
-		};
-	},
+		TableMigrationAddColumnBuilderState<TPreviousBuilders> = TableMigrationAddColumnBuilderInitialState<TPreviousBuilders>,
 > {
 	#name: string | undefined;
 	#builder: BaseColumnBuilder | undefined;
@@ -148,13 +221,10 @@ class TableMigrationAddColumnBuilder<
 		const TColumnBuilder extends BaseColumnBuilder,
 	>(
 		// This should be the first method to be called
-		this: true extends AndAll<
-			[
-				Not<TState["used"]["add"]>,
-				Not<TState["used"]["from"]>,
-				Not<TState["used"]["map"]>,
-				TColumnName extends keyof TPreviousBuilders ? false : true,
-			]
+		this: true extends TableMigrationAddColumnBuilderCanAdd<
+			TPreviousBuilders,
+			TState,
+			TColumnName
 		>
 			? this
 			: never,
@@ -182,13 +252,9 @@ class TableMigrationAddColumnBuilder<
 		>,
 	>(
 		// `from` should only be available when the column's name and builder haven been added, the method itself nor `map` have been called before, and the column can accept inserts.
-		this: true extends AndAll<
-			[
-				Not<TState["used"]["from"]>,
-				Not<TState["used"]["map"]>,
-				TState["used"]["add"],
-				TState["builder"] extends ColumnBuilderWithNoInsert ? false : true,
-			]
+		this: true extends TableMigrationAddColumnBuilderCanFrom<
+			TPreviousBuilders,
+			TState
 		>
 			? this
 			: never,
@@ -210,12 +276,9 @@ class TableMigrationAddColumnBuilder<
 	/** Add the callback that will be ran to produce the required value */
 	map(
 		// `map` should only be available when the column's name and builder have been added and the method itself hasn't been called before, and the column can accept inserts
-		this: true extends AndAll<
-			[
-				TState["used"]["add"],
-				Not<TState["used"]["map"]>,
-				TState["builder"] extends ColumnBuilderWithNoInsert ? false : true,
-			]
+		this: true extends TableMigrationAddColumnBuilderCanMap<
+			TPreviousBuilders,
+			TState
 		>
 			? this
 			: never,
@@ -238,40 +301,9 @@ class TableMigrationAddColumnBuilder<
 
 	/** Get the actual migration object based off the builder */
 	build(
-		this: true extends AndAll<
-			[
-				TState["builder"] extends ColumnBuilderWithOptionalInsert
-					? true
-					: false,
-				TState["used"] extends { add: true; from: boolean; map: boolean }
-					? true
-					: false,
-			]
-		>
+		this: true extends TableMigrationAddColumnBuilderCanBuild<TState>
 			? this
-			: true extends AndAll<
-						[
-							TState["builder"] extends ColumnBuilderWithNoInsert
-								? true
-								: false,
-							TState["used"] extends { add: true; from: false; map: false }
-								? true
-								: false,
-						]
-					>
-				? this
-				: true extends AndAll<
-							[
-								TState["builder"] extends ColumnBuilderWithRequiredInsert
-									? true
-									: false,
-								TState["used"] extends { add: true; from: true; map: true }
-									? true
-									: false,
-							]
-						>
-					? this
-					: never,
+			: never,
 	): MigrationAddColumnReturnObject<TState["name"], TState["builder"]> {
 		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
 			throw new DrizzlidbError({

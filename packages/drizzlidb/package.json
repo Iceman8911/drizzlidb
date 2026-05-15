@@ -28,7 +28,7 @@
 	},
 	"scripts": {
 		"build": "bunup",
-		"check-types": "tsc --noEmit",
+		"check-types": "tsc --noEmit & tsc -p tsconfig.test.json --noEmit",
 		"dev": "bunup --watch",
 		"format": "biome format .",
 		"format:fix": "biome format --write .",
@@ -39,6 +39,7 @@
 		"test": "bun test",
 		"test:coverage": "bun test --coverage",
 		"test:watch": "bun test --watch",
+		"trace-types": "tsc --generateTrace trace.json --noEmit && bunx @typescript/analyze-trace ./trace.json && rm -rf trace.json",
 		"tsc": "tsc --noEmit"
 	},
 	"type": "module",

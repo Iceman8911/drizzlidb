@@ -1,8 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import type { MergeDeep, PartialDeep } from "type-fest";
+import type { MergeDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types/util";
+import type { DeepPartial, Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
 import {
@@ -52,7 +52,7 @@ type ArrayColumnState = MergeDeep<
 	{ indexMeta: { isMultiEntry: boolean } }
 >;
 
-type SatisfiesArrayColumnStatePatch<T extends PartialDeep<ArrayColumnState>> =
+type SatisfiesArrayColumnStatePatch<T extends DeepPartial<ArrayColumnState>> =
 	T;
 
 type DefaultArrayColumnState<

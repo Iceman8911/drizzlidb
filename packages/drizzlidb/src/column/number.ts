@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types/util";
+import type { DeepPartial, Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
 import {
@@ -17,6 +16,8 @@ import type { ColumnMutate } from "./shared/types/column-mutate";
 export interface NumberColumnState extends GeneratedColumnBuilderUtil.Generics {
 	isAutoIncrementing: boolean;
 }
+
+type NumberColumnStatePatch = DeepPartial<NumberColumnState>;
 
 interface NumberColumnBuilderConfig<
 	TGenerics extends NumberColumnState = NumberColumnState,
@@ -37,7 +38,7 @@ type CanAutoIncrement<TGenerics extends NumberColumnState> =
 
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
-	TUpdates extends PartialDeep<NumberColumnState>,
+	TUpdates extends NumberColumnStatePatch,
 > = ColumnMutate.WithPatch<TBuilder, TUpdates>;
 
 type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =

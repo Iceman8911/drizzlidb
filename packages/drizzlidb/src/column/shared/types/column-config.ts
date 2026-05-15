@@ -24,52 +24,63 @@ export namespace ColumnConfig {
 	 */
 	export type BaseColumnBuilder<
 		TState extends ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
-	> = Readonly<{
-		/** If present, the column is mean to be an index */
-		indexName?: string;
-		// TODO: use idx over index
-		/** All the paths to be indexed for the stored data type, if relevant */
-		idxPaths?: string[];
+	> = Partial<
+		Readonly<{
+			/** If present, the column is mean to be an index */
+			indexName: string;
+			// TODO: use idx over index
+			/** All the paths to be indexed for the stored data type, if relevant */
+			idxPaths: string[];
 
-		defaultVal?:
-			| MaybeNull<TState["insertSurface"]["valueType"], TState["insertSurface"]>
-			| (() => Promisable<
-					MaybeNull<
+			defaultVal:
+				| MaybeNull<
 						TState["insertSurface"]["valueType"],
 						TState["insertSurface"]
-					>
-			  >);
-		updater?:
-			| MaybeNull<TState["updateSurface"]["valueType"], TState["updateSurface"]>
-			| (() => Promisable<
-					MaybeNull<
+				  >
+				| (() => Promisable<
+						MaybeNull<
+							TState["insertSurface"]["valueType"],
+							TState["insertSurface"]
+						>
+				  >);
+			updater:
+				| MaybeNull<
 						TState["updateSurface"]["valueType"],
 						TState["updateSurface"]
-					>
-			  >);
-		validator?: Array<
-			(
-				val: MaybeNull<
-					TState["insertSurface"]["valueType"],
-					TState["insertSurface"]
-				>,
-			) => Promisable<boolean | string>
-		>;
-		computation?: () => {
-			/** Dependent columns to derive values with */
-			deps: ReadonlyArray<BaseColumn>;
-
-			/** Callback that is executed to get the column's value. */
-			cb: (
-				...depValues: never[]
-			) => Promisable<
-				MaybeNull<TState["selectSurface"]["valueType"], TState["selectSurface"]>
+				  >
+				| (() => Promisable<
+						MaybeNull<
+							TState["updateSurface"]["valueType"],
+							TState["updateSurface"]
+						>
+				  >);
+			validator: Array<
+				(
+					val: MaybeNull<
+						TState["insertSurface"]["valueType"],
+						TState["insertSurface"]
+					>,
+				) => Promisable<boolean | string>
 			>;
-		};
+			computation: () => {
+				/** Dependent columns to derive values with */
+				deps: ReadonlyArray<BaseColumn>;
 
-		isNullable?: boolean;
-		isUniqueIndex?: boolean;
-		isPrimaryKey?: boolean;
-		isReadonly?: boolean;
-	}>;
+				/** Callback that is executed to get the column's value. */
+				cb: (
+					...depValues: never[]
+				) => Promisable<
+					MaybeNull<
+						TState["selectSurface"]["valueType"],
+						TState["selectSurface"]
+					>
+				>;
+			};
+
+			isNullable: boolean;
+			isUniqueIndex: boolean;
+			isPrimaryKey: boolean;
+			isReadonly: boolean;
+		}>
+	>;
 }

@@ -78,6 +78,9 @@ export namespace ColumnHelper {
 
 	type InferSelectType<TColumn extends BaseColumn> =
 		TColumn[State]["selectSurface"]["valueType"];
+	type InferSelectValue<TColumn extends BaseColumn> = ValueOf<
+		TColumn["$infer"]["select"]
+	>;
 	/** For consistency with the others */
 	export type InferSelectObjectType<TColumn extends BaseColumn> = Simplify<
 		true extends IsColumnSelectNullableAndOptional<TColumn>
@@ -124,13 +127,7 @@ export namespace ColumnHelper {
 
 	export type MapColumnsToSelectValues<
 		TDeps extends ReadonlyArray<BaseColumn>,
-	> = TDeps extends readonly [
-		infer RDep extends BaseColumn,
-		...infer ROtherDeps extends ReadonlyArray<BaseColumn>,
-	]
-		? [
-				ValueOf<RDep["$infer"]["select"]>,
-				...MapColumnsToSelectValues<ROtherDeps>,
-			]
-		: readonly [];
+	> = {
+		readonly [K in keyof TDeps]: InferSelectValue<TDeps[K]>;
+	};
 }

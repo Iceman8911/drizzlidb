@@ -1,6 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 /** biome-ignore-all lint/style/noNonNullAssertion: <perf> */
-import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
@@ -291,9 +290,10 @@ class _BigIntColumnBuilder<
 
 	override [ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<ColumnShape.BaseColumnState>,
-		TConfig extends PartialDeep<ColumnConfig.BaseColumnBuilder> = PartialDeep<
-			ColumnConfig.BaseColumnBuilder<TSelf[ColumnBuilderHelper.State]>
+		TUpdates extends ColumnShape.BaseColumnStatePatch,
+		TConfig extends
+			ColumnConfig.BaseColumnBuilder = ColumnConfig.BaseColumnBuilder<
+			TSelf[ColumnBuilderHelper.State]
 		>,
 	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form

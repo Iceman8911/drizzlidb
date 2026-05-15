@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
-import type { PartialDeep, Promisable } from "type-fest";
+import type { Promisable } from "type-fest";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -94,9 +94,10 @@ export abstract class BaseColumnBuilder<
 	 */
 	[ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<ColumnShape.BaseColumnState>,
-		TConfig extends PartialDeep<ColumnConfig.BaseColumnBuilder> = PartialDeep<
-			ColumnConfig.BaseColumnBuilder<TSelf[ColumnBuilderHelper.State]>
+		TUpdates extends ColumnShape.BaseColumnStatePatch,
+		TConfig extends
+			ColumnConfig.BaseColumnBuilder = ColumnConfig.BaseColumnBuilder<
+			TSelf[ColumnBuilderHelper.State]
 		>,
 	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		const oldConfig = this[ColumnBuilderHelper.Config];
