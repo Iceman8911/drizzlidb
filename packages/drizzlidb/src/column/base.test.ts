@@ -5,6 +5,7 @@ import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { Satisfies } from "../shared/types/util";
+import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
@@ -49,13 +50,25 @@ class TestColumnBuilder<
 	[ColumnBuilderHelper.Build]<
 		TSelf extends BaseColumnBuilder,
 		TKey extends string,
-	>(this: TSelf, key: TKey): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
+	>(
+		this: TSelf,
+		table: Table,
+		key: TKey,
+	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build]<
 		TSelf extends TestColumnBuilder,
 		TKey extends string,
-	>(this: TSelf, key: TKey): TestColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
-	[ColumnBuilderHelper.Build](key: string) {
-		return new TestColumn(key, this[ColumnBuilderHelper.Config]) as never;
+	>(
+		this: TSelf,
+		table: Table,
+		key: TKey,
+	): TestColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
+	[ColumnBuilderHelper.Build](table: Table, key: string) {
+		return new TestColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -65,14 +78,24 @@ export class TestColumn<
 		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
+	) {
+		super(table, name, config);
+	}
 }
 
 describe(BaseColumnBuilder.name, () => {
 	it("builders derive column names from the build key", () => {
 		const builder = new TestColumnBuilder();
-		const col = builder[ColumnBuilderHelper.Build]("colName");
+		const table = {} as Table;
+		const col = builder[ColumnBuilderHelper.Build](table, "colName");
 
 		expect(col.name).toBe("colName");
+		expect(col.table).toBe(table);
 	});
 
 	it("should properly brand its type", () => {
@@ -288,8 +311,10 @@ describe(BaseColumnBuilder.name, () => {
 			.nullable()
 			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
-		const nullableColumn =
-			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
+		const nullableColumn = nullableBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"nickname",
+		);
 		type nullableColumn = typeof nullableColumn.$infer;
 
 		expect(nullableBuilder[ColumnBuilderHelper.Config].validator).toHaveLength(
@@ -318,7 +343,10 @@ describe(BaseColumnBuilder.name, () => {
 			.default({ value: "active" })
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)[ColumnBuilderHelper.State];
-		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build]("status");
+		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"status",
+		);
 		type defaultColumn = typeof defaultColumn.$infer;
 
 		expect(defaultBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -347,8 +375,10 @@ describe(BaseColumnBuilder.name, () => {
 			.readonly()
 			.index({ name: "updated_at_idx" });
 		type readonlyBuilder = (typeof readonlyBuilder)[ColumnBuilderHelper.State];
-		const readonlyColumn =
-			readonlyBuilder[ColumnBuilderHelper.Build]("updated_at");
+		const readonlyColumn = readonlyBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"updated_at",
+		);
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
 		expect(readonlyBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -377,8 +407,10 @@ describe(BaseColumnBuilder.name, () => {
 			.nullable()
 			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
-		const nullableColumn =
-			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
+		const nullableColumn = nullableBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"nickname",
+		);
 		type nullableColumn = typeof nullableColumn.$infer;
 
 		expect(nullableBuilder[ColumnBuilderHelper.Config].validator).toHaveLength(
@@ -407,7 +439,10 @@ describe(BaseColumnBuilder.name, () => {
 			.default({ value: "active" })
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)[ColumnBuilderHelper.State];
-		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build]("status");
+		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"status",
+		);
 		type defaultColumn = typeof defaultColumn.$infer;
 
 		expect(defaultBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -436,8 +471,10 @@ describe(BaseColumnBuilder.name, () => {
 			.readonly()
 			.index({ name: "updated_at_idx" });
 		type readonlyBuilder = (typeof readonlyBuilder)[ColumnBuilderHelper.State];
-		const readonlyColumn =
-			readonlyBuilder[ColumnBuilderHelper.Build]("updated_at");
+		const readonlyColumn = readonlyBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"updated_at",
+		);
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
 		expect(readonlyBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -465,37 +502,40 @@ describe(BaseColumnBuilder.name, () => {
 describe(BaseColumn.name, () => {
 	const makeBuilder = () => new TestColumnBuilder<StringColumnState>();
 
-	const regularStringColumn = makeBuilder()[ColumnBuilderHelper.Build]("foo");
+	const regularStringColumn = makeBuilder()[ColumnBuilderHelper.Build](
+		{} as never,
+		"foo",
+	);
 	type regularStringColumn = typeof regularStringColumn.$infer;
 
 	const computedStringColumn = makeBuilder()
 		.computed({ compute: () => "" })
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type computedStringColumn = typeof computedStringColumn.$infer;
 
 	const defaultStringColumn = makeBuilder()
 		.default({ value: "" })
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type defaultStringColumn = typeof defaultStringColumn.$infer;
 
 	const nullableStringColumn = makeBuilder()
 		.nullable()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type nullableStringColumn = typeof nullableStringColumn.$infer;
 
 	const primaryStringColumn = makeBuilder()
 		.primary()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type primaryStringColumn = typeof primaryStringColumn.$infer;
 
 	const readonlyStringColumn = makeBuilder()
 		.readonly()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type readonlyStringColumn = typeof readonlyStringColumn.$infer;
 
 	const uniqueStringColumn = makeBuilder()
 		.unique()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type uniqueStringColumn = typeof uniqueStringColumn.$infer;
 
 	it("should properly type inserts", () => {

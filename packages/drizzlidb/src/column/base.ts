@@ -8,6 +8,7 @@ import {
 	isNotUndefined,
 	normalizeOptionalArray,
 } from "../shared/util";
+import type { Table } from "../table/table";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { SharedColumnTypeUtil } from "./shared/types";
@@ -412,6 +413,7 @@ export abstract class BaseColumnBuilder<
 	 * @internal
 	 */
 	abstract [ColumnBuilderHelper.Build](
+		table: Table,
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
 	BaseColumn;
@@ -439,6 +441,7 @@ export abstract class BaseColumn<
 	[ColumnHelper.Config]: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>;
 
 	constructor(
+		readonly table: Table,
 		readonly name: TName,
 		config: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
 	) {

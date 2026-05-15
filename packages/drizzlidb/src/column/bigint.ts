@@ -5,6 +5,7 @@ import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -346,16 +347,25 @@ class _BigIntColumnBuilder<
 	[ColumnBuilderHelper.Build]<
 		TSelf extends BaseColumnBuilder,
 		TKey extends string,
-	>(this: TSelf, key: TKey): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
+	>(
+		this: TSelf,
+		table: Table,
+		key: TKey,
+	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build]<
 		TSelf extends _BigIntColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): BigIntColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
-	[ColumnBuilderHelper.Build](key: string) {
-		return new BigIntColumn(key, this[ColumnBuilderHelper.Config]) as never;
+	[ColumnBuilderHelper.Build](table: Table, key: string) {
+		return new BigIntColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -370,8 +380,12 @@ export class BigIntColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Bigint;
 
-	constructor(name: TName, config: BigIntColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: BigIntColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

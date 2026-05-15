@@ -2,6 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DateColumnBuilder } from "./date";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 describe(DateColumnBuilder.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
@@ -9,7 +10,10 @@ describe(DateColumnBuilder.name, () => {
 			.defaultNow()
 			.index({ name: "created_idx" });
 		type createdBuilder = (typeof createdBuilder)[ColumnBuilderHelper.State];
-		const createdColumn = createdBuilder[ColumnBuilderHelper.Build]("created");
+		const createdColumn = createdBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"created",
+		);
 		type createdColumn = typeof createdColumn.$infer;
 
 		expect(
@@ -37,7 +41,10 @@ describe(DateColumnBuilder.name, () => {
 	it("should support chained `.updateNow()` builders and built columns", () => {
 		const updatedBuilder = DateColumnBuilder().updateNow().readonly();
 		type updatedBuilder = (typeof updatedBuilder)[ColumnBuilderHelper.State];
-		const updatedColumn = updatedBuilder[ColumnBuilderHelper.Build]("updated");
+		const updatedColumn = updatedBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated",
+		);
 		type updatedColumn = typeof updatedColumn.$infer;
 
 		expect(updatedBuilder[ColumnBuilderHelper.Config].updater).toBeUndefined();

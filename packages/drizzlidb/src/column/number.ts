@@ -3,6 +3,7 @@ import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -137,9 +138,14 @@ class _NumberColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): NumberColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new NumberColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new NumberColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -188,8 +194,12 @@ export class NumberColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Number;
 
-	constructor(name: TName, config: NumberColumnBuilderConfig<TState>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: NumberColumnBuilderConfig<TState>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

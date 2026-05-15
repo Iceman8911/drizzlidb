@@ -2,6 +2,7 @@
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone, getRandomUuid } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -137,9 +138,14 @@ class _StringColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new StringColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new StringColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -154,8 +160,12 @@ export class StringColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.String;
 
-	constructor(name: TName, config: StringColumnBuilderConfig<TState>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: StringColumnBuilderConfig<TState>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

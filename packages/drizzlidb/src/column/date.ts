@@ -2,6 +2,7 @@
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -91,9 +92,14 @@ class _DateColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): DateColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new DateColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new DateColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -108,8 +114,12 @@ export class DateColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Date;
 
-	constructor(name: TName, config: DateColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: DateColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

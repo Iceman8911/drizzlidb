@@ -88,7 +88,10 @@ export class Table<
 
 		for (const key in columnBuilders) {
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			const column = columnBuilders[key]![ColumnBuilderHelper.Build](key);
+			const column = columnBuilders[key]![ColumnBuilderHelper.Build](
+				this as never,
+				key,
+			);
 
 			if (column[ColumnHelper.Config].isPrimaryKey) {
 				existingPrimaryIdx = {

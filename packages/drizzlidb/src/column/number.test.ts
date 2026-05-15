@@ -4,12 +4,16 @@ import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { NumberColumnBuilder } from "./number";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {
 		const namedBuilder = NumberColumnBuilder();
 
-		const namedColumn = namedBuilder[ColumnBuilderHelper.Build]("count");
+		const namedColumn = namedBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"count",
+		);
 
 		expect(namedColumn.name).toBe("count");
 		expect(!!namedBuilder[ColumnBuilderHelper.Config].isAutoIncrementing).toBe(
@@ -32,8 +36,10 @@ describe(NumberColumnBuilder.name, () => {
 		type autoIncrementBuilder =
 			(typeof autoIncrementBuilder)[ColumnBuilderHelper.State];
 		const config = autoIncrementBuilder[ColumnBuilderHelper.Config];
-		const autoIncrementColumn =
-			autoIncrementBuilder[ColumnBuilderHelper.Build]("id");
+		const autoIncrementColumn = autoIncrementBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"id",
+		);
 		type autoIncrementColumn = typeof autoIncrementColumn.$infer;
 
 		expect(config.isPrimaryKey).toBe(true);
@@ -70,8 +76,14 @@ describe(NumberColumnBuilder.name, () => {
 
 		const insertConfig = insert[ColumnBuilderHelper.Config];
 		const alwaysConfig = always[ColumnBuilderHelper.Config];
-		const insertColumn = insert[ColumnBuilderHelper.Build]("inserted_id");
-		const alwaysColumn = always[ColumnBuilderHelper.Build]("updated_id");
+		const insertColumn = insert[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_id",
+		);
+		const alwaysColumn = always[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_id",
+		);
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 

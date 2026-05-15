@@ -4,6 +4,7 @@ import { ColumnTypeEnum } from "../shared/column";
 import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -128,9 +129,14 @@ class _JsonColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): JsonColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new JsonColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new JsonColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -150,8 +156,12 @@ export class JsonColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Json;
 
-	constructor(name: TName, config: JsonColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: JsonColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

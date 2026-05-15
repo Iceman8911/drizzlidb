@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 import { StringColumnBuilder } from "./string";
 
 describe(StringColumnBuilder.name, () => {
@@ -10,7 +11,10 @@ describe(StringColumnBuilder.name, () => {
 			.primary({ name: "status_primary_idx" })
 			.enum(["a", "b"]);
 		type strBuilder = (typeof strBuilder)[ColumnBuilderHelper.State];
-		const strColumn = strBuilder[ColumnBuilderHelper.Build]("status");
+		const strColumn = strBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"status",
+		);
 		type strColumn = typeof strColumn.$infer;
 
 		expect(
@@ -49,8 +53,14 @@ describe(StringColumnBuilder.name, () => {
 
 		const insertConfig = insert[ColumnBuilderHelper.Config];
 		const alwaysConfig = always[ColumnBuilderHelper.Config];
-		const insertColumn = insert[ColumnBuilderHelper.Build]("inserted_status");
-		const alwaysColumn = always[ColumnBuilderHelper.Build]("updated_status");
+		const insertColumn = insert[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_status",
+		);
+		const alwaysColumn = always[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_status",
+		);
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 

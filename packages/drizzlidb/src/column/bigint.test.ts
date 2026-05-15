@@ -5,6 +5,7 @@ import { expectToThrowDrizzlidbError } from "../shared/test";
 import { BigIntColumnBuilder } from "./bigint";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import type { GeneratedColumnBuilderUtil } from "./shared/generated";
+import { createTableMock } from "./shared/test";
 import type { SharedColumnTypeUtil } from "./shared/types";
 
 describe(BigIntColumnBuilder.name, () => {
@@ -24,7 +25,10 @@ describe(BigIntColumnBuilder.name, () => {
 	it("should preserve the builder name and default bigint config", () => {
 		const builder = BigIntColumnBuilder();
 
-		const column = builder[ColumnBuilderHelper.Build]("count");
+		const column = builder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"count",
+		);
 
 		expect(column.name).toBe("count");
 		expect(!!builder[ColumnBuilderHelper.Config].defaultVal).toBe(false);
@@ -51,9 +55,14 @@ describe(BigIntColumnBuilder.name, () => {
 
 		const onInsertConfig = onInsertBuilder[ColumnBuilderHelper.Config];
 		const alwaysConfig = alwaysBuilder[ColumnBuilderHelper.Config];
-		const onInsertColumn =
-			onInsertBuilder[ColumnBuilderHelper.Build]("inserted_id");
-		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper.Build]("updated_id");
+		const onInsertColumn = onInsertBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_id",
+		);
+		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_id",
+		);
 
 		expect(onInsertConfig.defaultVal).toBeFunction();
 		expect(onInsertConfig.generated).toBe("insert");

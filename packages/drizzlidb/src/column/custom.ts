@@ -4,6 +4,7 @@ import { ColumnTypeEnum } from "../shared/column";
 import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
@@ -158,9 +159,14 @@ class _CustomColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): CustomColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new CustomColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new CustomColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -179,8 +185,12 @@ export class CustomColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
 
-	constructor(name: TName, config: CustomColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: CustomColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

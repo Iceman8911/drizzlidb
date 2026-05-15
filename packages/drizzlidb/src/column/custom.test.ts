@@ -5,6 +5,7 @@ import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { IdbType } from "../shared/types/idb";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
 	name: string;
@@ -43,7 +44,10 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
 			});
-		const classColumn = classBuilder[ColumnBuilderHelper.Build]("person");
+		const classColumn = classBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"person",
+		);
 
 		type ClassBuilder = (typeof classBuilder)[ColumnBuilderHelper.State];
 		type ClassColumn = typeof classColumn.$infer;
@@ -69,8 +73,10 @@ describe(CustomColumnBuilder.name, () => {
 			fromDb: CustomClass.fromIdb,
 			toDb: (val) => val.toIdb(),
 		});
-		const classColumn =
-			classBuilder[ColumnBuilderHelper.Build]("custom_person");
+		const classColumn = classBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"custom_person",
+		);
 
 		type classBuilder = (typeof classBuilder)[ColumnBuilderHelper.State];
 		type classColumn = typeof classColumn.$infer;

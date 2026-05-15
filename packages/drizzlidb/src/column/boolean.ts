@@ -3,6 +3,7 @@ import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -107,9 +108,14 @@ class _BooleanColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): BooleanColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new BooleanColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new BooleanColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -124,8 +130,12 @@ export class BooleanColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Boolean;
 
-	constructor(name: TName, config: BooleanColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: BooleanColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

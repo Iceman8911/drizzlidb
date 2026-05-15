@@ -4,6 +4,7 @@ import { ColumnTypeEnum } from "../shared/column";
 import type { IdbType } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -107,9 +108,14 @@ class _BinaryColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): BinaryColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new BinaryColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new BinaryColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -124,8 +130,12 @@ export class BinaryColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Binary;
 
-	constructor(name: TName, config: BinaryColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: BinaryColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

@@ -3,6 +3,7 @@ import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ArrayColumnBuilder } from "./array";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 describe(ArrayColumnBuilder.name, () => {
 	it("should update types upon init with generics", () => {
@@ -90,7 +91,10 @@ describe(ArrayColumnBuilder.name, () => {
 			.of(String, Number)
 			.multiEntry({ name: "tags_multi_entry_idx" });
 		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
-		const tagsColumn = arr1[ColumnBuilderHelper.Build]("tags");
+		const tagsColumn = arr1[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"tags",
+		);
 		type tagsColumn = typeof tagsColumn.$infer;
 
 		expect(arr1[ColumnBuilderHelper.Config].isMultiEntryIndex).toBe(true);

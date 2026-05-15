@@ -4,6 +4,7 @@ import type { MergeDeep, PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -282,9 +283,14 @@ class _ArrayColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
 	): ArrayColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new ArrayColumn(key, this[ColumnBuilderHelper.Config]) as never;
+		return new ArrayColumn(
+			table,
+			key,
+			this[ColumnBuilderHelper.Config],
+		) as never;
 	}
 }
 
@@ -296,8 +302,12 @@ export class ArrayColumn<
 
 	[ColumnHelper.Type] = ColumnTypeEnum.Array;
 
-	constructor(name: TName, config: ArrayColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	constructor(
+		table: Table,
+		name: TName,
+		config: ArrayColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }
