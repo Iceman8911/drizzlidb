@@ -6,7 +6,7 @@ import { BigIntColumnBuilder } from "./bigint";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import type { GeneratedColumnBuilderUtil } from "./shared/generated";
 import { createTableMock } from "./shared/test";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnCanBe } from "./shared/types/column-guards";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
@@ -40,9 +40,7 @@ describe(BigIntColumnBuilder.name, () => {
 				builder["selectSurface"]["valueType"] &
 				builder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Default<builder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Default<builder>>().toEqualTypeOf<true>();
 	});
 
 	it("should allow generated bigint columns", () => {
@@ -86,9 +84,7 @@ describe(BigIntColumnBuilder.name, () => {
 				alwaysBuilder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
 
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<onInsertBuilder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Readonly<onInsertBuilder>>().toEqualTypeOf<true>();
 		expectTypeOf<
 			GeneratedColumnBuilderUtil.CanBeGenerated<onInsertBuilder>
 		>().toEqualTypeOf<false>();
@@ -101,9 +97,7 @@ describe(BigIntColumnBuilder.name, () => {
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<alwaysBuilder>
-		>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Readonly<alwaysBuilder>>().toEqualTypeOf<false>();
 		expectTypeOf<
 			GeneratedColumnBuilderUtil.CanBeGenerated<alwaysBuilder>
 		>().toEqualTypeOf<false>();

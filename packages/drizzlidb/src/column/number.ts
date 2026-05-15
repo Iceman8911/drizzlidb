@@ -12,7 +12,7 @@ import {
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
 
 export interface NumberColumnState extends GeneratedColumnBuilderUtil.Generics {
 	isAutoIncrementing: boolean;
@@ -38,7 +38,7 @@ type CanAutoIncrement<TGenerics extends NumberColumnState> =
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
 	TUpdates extends PartialDeep<NumberColumnState>,
-> = SharedColumnTypeUtil.Mutate.WithPatch<TBuilder, TUpdates>;
+> = ColumnMutate.WithPatch<TBuilder, TUpdates>;
 
 type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
 	WithNumberColumnBuilderState<

@@ -9,11 +9,12 @@ import { BaseColumn, BaseColumnBuilder } from "./base";
 import { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 const CustomError = Symbol(ColumnBuilderHelper.getSymbolName("customErr"));
 
-interface CustomColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {
+interface CustomColumnState extends ColumnShape.BaseColumnState {
 	other: {
 		dbType: IdbType.Compatible;
 	};
@@ -93,7 +94,7 @@ type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
 	TDbType extends IdbType.Compatible,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		dbType: TDbType;

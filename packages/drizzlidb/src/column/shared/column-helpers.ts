@@ -3,7 +3,7 @@ import type { And, Simplify } from "type-fest";
 import { LIBRARY_NAME } from "../../shared/constants";
 import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumn } from "../base";
-import type { SharedColumnTypeUtil } from "./types";
+import type { ColumnShape } from "./types/column-shape";
 
 export namespace ColumnHelper {
 	export const getSymbolName = <TName extends string>(name: TName) =>
@@ -21,14 +21,14 @@ export namespace ColumnHelper {
 	type IsColumnInsertRemoved<TColumn extends BaseColumn> =
 		Satisfies<
 			"removed",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["insertSurface"]["presence"]
 			? true
 			: false;
 	type IsColumnInsertOptional<TColumn extends BaseColumn> =
 		Satisfies<
 			"optional",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["insertSurface"]["presence"]
 			? true
 			: false;
@@ -65,7 +65,7 @@ export namespace ColumnHelper {
 	type IsColumnSelectOptional<TColumn extends BaseColumn> =
 		Satisfies<
 			"optional",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["selectSurface"]["presence"]
 			? true
 			: false;
@@ -100,7 +100,7 @@ export namespace ColumnHelper {
 	type IsColumnUpdateRemoved<TColumn extends BaseColumn> =
 		Satisfies<
 			"removed",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["updateSurface"]["presence"]
 			? true
 			: false;

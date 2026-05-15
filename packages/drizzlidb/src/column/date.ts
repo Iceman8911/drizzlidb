@@ -10,9 +10,11 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnBuild } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnShape } from "./shared/types/column-shape";
 
-interface DateColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface DateColumnState extends ColumnShape.BaseColumnState {}
 
 type DefaultDateColumnState = Satisfies<
 	{
@@ -47,7 +49,7 @@ type DefaultDateColumnState = Satisfies<
 
 interface DateColumnBuilderConfig<
 	TGenerics extends DateColumnState = DateColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
@@ -72,7 +74,7 @@ class _DateColumnBuilder<
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): SharedColumnTypeUtil.Build.Default<TSelf> {
+	): ColumnBuild.Default<TSelf> {
 		return this[ColumnBuilderHelper.Factory]({
 			defaultVal: () => new Date(),
 		}) as never;
@@ -81,7 +83,7 @@ class _DateColumnBuilder<
 	/** Like `.update({ value })` but uses the current date. */
 	updateNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): SharedColumnTypeUtil.Build.Update<TSelf> {
+	): ColumnBuild.Update<TSelf> {
 		return this[ColumnBuilderHelper.Factory]({
 			updater: () => new Date(),
 		}) as never;

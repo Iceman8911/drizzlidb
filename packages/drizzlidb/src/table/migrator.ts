@@ -2,7 +2,8 @@
 import type { AndAll, ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
-import type { SharedColumnTypeUtil } from "../column/shared/types";
+import type { ColumnMutate } from "../column/shared/types/column-mutate";
+import type { ColumnShape } from "../column/shared/types/column-shape";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Not } from "../shared/types/util";
 import { isNotUndefined } from "../shared/util";
@@ -71,23 +72,23 @@ type MigrationDropColumn = (
 
 /** For computed, generated, etc columns that'd make no sense to have a given input. */
 type ColumnBuilderWithNoInsert = BaseColumnBuilder<
-	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
-		SharedColumnTypeUtil.Shape.BaseColumnState,
+	ColumnMutate.ApplyPatchToState<
+		ColumnShape.BaseColumnState,
 		{ insertSurface: { presence: "removed" } }
 	>
 >;
 
 /** For columns that have a default insert value of some kind. */
 type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
-	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
-		SharedColumnTypeUtil.Shape.BaseColumnState,
+	ColumnMutate.ApplyPatchToState<
+		ColumnShape.BaseColumnState,
 		{ insertSurface: { presence: "optional" } }
 	>
 >;
 
 type ColumnBuilderWithRequiredInsert = BaseColumnBuilder<
-	SharedColumnTypeUtil.Mutate.ApplyPatchToState<
-		SharedColumnTypeUtil.Shape.BaseColumnState,
+	ColumnMutate.ApplyPatchToState<
+		ColumnShape.BaseColumnState,
 		{ insertSurface: { presence: "required" } }
 	>
 >;

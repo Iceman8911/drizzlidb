@@ -14,5 +14,5 @@ type ConvertBuilderToColumn<
 export type MapBuilderRecordToColumns<
 	TBuilders extends TableColumnBuilderRecord,
 > = {
-	[K in keyof TBuilders & string]: ConvertBuilderToColumn<TBuilders[K], K>;
+	[K in keyof TBuilders & string]-?: ConvertBuilderToColumn<TBuilders[K], K>;
 };

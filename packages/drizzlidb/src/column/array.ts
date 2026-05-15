@@ -13,7 +13,9 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 type PrimitiveCtor =
 	| StringConstructor
@@ -46,7 +48,7 @@ type InferPrimitives<TPrimitives extends PrimitiveCtor[]> =
 		: [];
 
 type ArrayColumnState = MergeDeep<
-	SharedColumnTypeUtil.Shape.BaseColumnState,
+	ColumnShape.BaseColumnState,
 	{ indexMeta: { isMultiEntry: boolean } }
 >;
 
@@ -89,7 +91,7 @@ type DefaultArrayColumnState<
 
 interface ArrayColumnBuilderConfig<
 	TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {
 	isMultiEntryIndex?: boolean;
 }
 
@@ -99,7 +101,7 @@ const DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG = {
 
 /** For simplicity, unique indexes cannot be multi entry, since while technically legal, the uniqueness is checked per array element, so having 2 rows with ["a"], and ["a", "b"] is invalid in IDB. */
 type CanHaveUniqueOrMultiEntryIndex<
-	TGenerics extends SharedColumnTypeUtil.Shape.BaseColumnState,
+	TGenerics extends ColumnShape.BaseColumnState,
 > = true extends TGenerics["indexMeta"]["isUnique"]
 	? false
 	: TGenerics extends ArrayColumnState
@@ -111,7 +113,7 @@ type CanHaveUniqueOrMultiEntryIndex<
 type WithOf<
 	TBuilder extends _ArrayColumnBuilder,
 	TType extends InferPrimitive<PrimitiveCtor>,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		other: { dbType: TType[] };
@@ -124,7 +126,7 @@ type WithOf<
 type WithUniqueIndex<
 	TBuilder extends BaseColumnBuilder,
 	TIdxName extends string,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		indexMeta: {
@@ -139,7 +141,7 @@ type WithUniqueIndex<
 type WithMultiEntryIndex<
 	TBuilder extends BaseColumnBuilder,
 	TIdxName extends string,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		indexMeta: {

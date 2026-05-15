@@ -9,7 +9,9 @@ import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnCanBe } from "./shared/types/column-guards";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 type StringColumnState = Satisfies<
 	{
@@ -37,13 +39,13 @@ type StringColumnState = Satisfies<
 			hasUpdateVal: false;
 		};
 	},
-	SharedColumnTypeUtil.Shape.BaseColumnState
+	ColumnShape.BaseColumnState
 >;
 
 /** Since `BaseColumnBuilder` is abstract, we extend it with a dummy wrapper. */
 class TestColumnBuilder<
 	const TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.DefaultBaseColumnState,
+		ColumnShape.BaseColumnState = ColumnShape.DefaultBaseColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Custom;
 
@@ -75,14 +77,14 @@ class TestColumnBuilder<
 export class TestColumn<
 	TName extends string = string,
 	const TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
+		ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
 
 	constructor(
 		table: Table,
 		name: TName,
-		config: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
+		config: ColumnConfig.BaseColumnBuilder<TGenerics>,
 	) {
 		super(table, name, config);
 	}
@@ -131,7 +133,7 @@ describe(BaseColumnBuilder.name, () => {
 			builderWithComputation[ColumnBuilderHelper.Config].computation,
 		).not.toBeUndefined();
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Computed<builderWithComputation>
+			ColumnCanBe.Computed<builderWithComputation>
 		>().toEqualTypeOf<false>();
 	});
 
@@ -144,12 +146,8 @@ describe(BaseColumnBuilder.name, () => {
 
 		expect(defaultBuilderConfig.defaultVal).toBe("hello");
 		expect(defaultBuilderConfig.isNullable).toBe(false);
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Default<defaultBuilder>
-		>().toEqualTypeOf<false>();
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Nullable<defaultBuilder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Default<defaultBuilder>>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Nullable<defaultBuilder>>().toEqualTypeOf<true>();
 	});
 
 	it("should create indexed and unique index configuration", () => {
@@ -165,7 +163,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expect(indexBuilder[ColumnBuilderHelper.Config].indexName).toBe("name_idx");
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.RegularIndex<indexBuilder>
+			ColumnCanBe.RegularIndex<indexBuilder>
 		>().toEqualTypeOf<false>();
 
 		const uniqueBuilderConfig = uniqueBuilder[ColumnBuilderHelper.Config];
@@ -173,7 +171,7 @@ describe(BaseColumnBuilder.name, () => {
 		expect(uniqueBuilderConfig.indexName).toBe("email_unique_idx");
 		expect(uniqueBuilderConfig.isUniqueIndex).toBe(true);
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.UniqueIndex<uniqueBuilder>
+			ColumnCanBe.UniqueIndex<uniqueBuilder>
 		>().toEqualTypeOf<false>();
 	});
 
@@ -191,7 +189,7 @@ describe(BaseColumnBuilder.name, () => {
 		expect(primaryBuilderConfig.isUniqueIndex).toBe(true);
 		expect(primaryBuilderConfig.isNullable).toBe(false);
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.PrimaryIndex<primaryBuilder>
+			ColumnCanBe.PrimaryIndex<primaryBuilder>
 		>().toEqualTypeOf<false>();
 	});
 
@@ -204,7 +202,7 @@ describe(BaseColumnBuilder.name, () => {
 		expect(readonlyBuilderConfig.isReadonly).toBe(true);
 		expect(readonlyBuilderConfig.updater).toBeUndefined();
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<readonlyBuilder>
+			ColumnCanBe.Readonly<readonlyBuilder>
 		>().toEqualTypeOf<false>();
 
 		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
@@ -215,9 +213,7 @@ describe(BaseColumnBuilder.name, () => {
 		expect(updateBuilder[ColumnBuilderHelper.Config].updater).toBeInstanceOf(
 			Function,
 		);
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Update<updateBuilder>
-		>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Update<updateBuilder>>().toEqualTypeOf<false>();
 	});
 
 	it("should configure validation callbacks", () => {

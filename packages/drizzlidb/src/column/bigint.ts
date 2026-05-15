@@ -15,7 +15,9 @@ import type { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 interface BigIntColumnState extends GeneratedColumnBuilderUtil.Generics {}
 
@@ -289,17 +291,11 @@ class _BigIntColumnBuilder<
 
 	override [ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<SharedColumnTypeUtil.Shape.BaseColumnState>,
-		TConfig extends
-			PartialDeep<SharedColumnTypeUtil.Config.BaseColumnBuilder> = PartialDeep<
-			SharedColumnTypeUtil.Config.BaseColumnBuilder<
-				TSelf[ColumnBuilderHelper.State]
-			>
+		TUpdates extends PartialDeep<ColumnShape.BaseColumnState>,
+		TConfig extends PartialDeep<ColumnConfig.BaseColumnBuilder> = PartialDeep<
+			ColumnConfig.BaseColumnBuilder<TSelf[ColumnBuilderHelper.State]>
 		>,
-	>(
-		this: TSelf,
-		updates: TConfig,
-	): SharedColumnTypeUtil.Mutate.WithPatch<TSelf, TUpdates> {
+	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form
 		if (updates.indexName) {
 			const newUpdates: BigIntColumnBuilderConfig = {

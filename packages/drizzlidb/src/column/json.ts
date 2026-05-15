@@ -12,9 +12,11 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
-interface JsonColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface JsonColumnState extends ColumnShape.BaseColumnState {}
 
 type DefaultJsonColumnState<TSchema extends IdbType.Json = IdbType.Json> =
 	Satisfies<
@@ -51,7 +53,7 @@ type DefaultJsonColumnState<TSchema extends IdbType.Json = IdbType.Json> =
 
 interface JsonColumnBuilderConfig<
 	TGenerics extends JsonColumnState = JsonColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
@@ -70,7 +72,7 @@ type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
 type WithStandardSchema<
 	TBuilder extends _JsonColumnBuilder,
 	TSchema extends StandardSchemaV1,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		other: {

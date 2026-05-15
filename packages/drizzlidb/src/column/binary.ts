@@ -12,19 +12,20 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 interface BinaryConstructor {
 	prototype: IdbType.Binary;
 }
 
-interface BinaryColumnState
-	extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface BinaryColumnState extends ColumnShape.BaseColumnState {}
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
 	TType extends IdbType.Binary,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		other: { dbType: TType };
@@ -68,7 +69,7 @@ type DefaultBinaryColumnState<TType extends IdbType.Binary = IdbType.Binary> =
 
 interface BinaryColumnBuilderConfig<
 	TGenerics extends BinaryColumnState = BinaryColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

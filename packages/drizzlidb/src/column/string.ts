@@ -11,7 +11,7 @@ import {
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
 
 interface StringColumnState extends GeneratedColumnBuilderUtil.Generics {}
 
@@ -58,7 +58,7 @@ const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 type WithEnum<
 	TBuilder extends _StringColumnBuilder,
 	TValues extends readonly string[],
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		insertSurface: { valueType: TValues[number] };

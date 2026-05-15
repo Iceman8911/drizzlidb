@@ -11,10 +11,15 @@ import {
 import type { Table } from "../table/table";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnBuild } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnCanBe } from "./shared/types/column-guards";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnProps } from "./shared/types/column-props";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 export const DEFAULT_COLUMN_BUILDER_CONFIG =
-	{} as const satisfies SharedColumnTypeUtil.Config.BaseColumnBuilder;
+	{} as const satisfies ColumnConfig.BaseColumnBuilder;
 
 export const DUPLICATED_CHAINER_ERROR_TEXT = "🚨 Can't call it twice either.";
 
@@ -28,12 +33,12 @@ const { SchemaInvalid } = DrizzlidbErrorCodeEnum;
  */
 export abstract class BaseColumnBuilder<
 	const TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
+		ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
 > {
 	/** @internal */
 	readonly [ColumnBuilderHelper.Ctor] = this.constructor as {
-		new <const TGenerics extends SharedColumnTypeUtil.Shape.BaseColumnState>(
-			config?: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
+		new <const TGenerics extends ColumnShape.BaseColumnState>(
+			config?: ColumnConfig.BaseColumnBuilder<TGenerics>,
 		): any;
 	};
 
@@ -41,7 +46,7 @@ export abstract class BaseColumnBuilder<
 	 *
 	 * @internal
 	 */
-	readonly [ColumnBuilderHelper.Config]: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>;
+	readonly [ColumnBuilderHelper.Config]: ColumnConfig.BaseColumnBuilder<TGenerics>;
 
 	/** Error messages.
 	 *
@@ -74,7 +79,7 @@ export abstract class BaseColumnBuilder<
 	abstract readonly [ColumnBuilderHelper.Type]: ColumnTypeEnum;
 
 	constructor(
-		config: SharedColumnTypeUtil.Config.BaseColumnBuilder = clone(
+		config: ColumnConfig.BaseColumnBuilder = clone(
 			DEFAULT_COLUMN_BUILDER_CONFIG,
 		),
 	) {
@@ -88,17 +93,11 @@ export abstract class BaseColumnBuilder<
 	 */
 	[ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<SharedColumnTypeUtil.Shape.BaseColumnState>,
-		TConfig extends
-			PartialDeep<SharedColumnTypeUtil.Config.BaseColumnBuilder> = PartialDeep<
-			SharedColumnTypeUtil.Config.BaseColumnBuilder<
-				TSelf[ColumnBuilderHelper.State]
-			>
+		TUpdates extends PartialDeep<ColumnShape.BaseColumnState>,
+		TConfig extends PartialDeep<ColumnConfig.BaseColumnBuilder> = PartialDeep<
+			ColumnConfig.BaseColumnBuilder<TSelf[ColumnBuilderHelper.State]>
 		>,
-	>(
-		this: TSelf,
-		updates: TConfig,
-	): SharedColumnTypeUtil.Mutate.WithPatch<TSelf, TUpdates> {
+	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		const oldConfig = this[ColumnBuilderHelper.Config];
 
 		return new this[ColumnBuilderHelper.Ctor]({
@@ -130,7 +129,7 @@ export abstract class BaseColumnBuilder<
 	brand<const TBrand extends string, TSelf extends BaseColumnBuilder>(
 		this: TSelf,
 		_brand: TBrand,
-	): SharedColumnTypeUtil.Build.Brand<TSelf, TBrand> {
+	): ColumnBuild.Brand<TSelf, TBrand> {
 		return this as never;
 	}
 
@@ -154,10 +153,8 @@ export abstract class BaseColumnBuilder<
 				>
 			>;
 		},
-	): true extends SharedColumnTypeUtil.CanBe.Computed<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.Computed<TSelf>
+	): true extends ColumnCanBe.Computed<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.Computed<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["computed"] {
 		const { computation } = this[ColumnBuilderHelper.Config];
 
@@ -188,14 +185,12 @@ export abstract class BaseColumnBuilder<
 		{
 			value,
 		}: {
-			value: SharedColumnTypeUtil.Config.BaseColumnBuilder<
+			value: ColumnConfig.BaseColumnBuilder<
 				TSelf[ColumnBuilderHelper.State]
 			>["defaultVal"];
 		},
-	): true extends SharedColumnTypeUtil.CanBe.Default<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.Default<TSelf>
+	): true extends ColumnCanBe.Default<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.Default<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["default"] {
 		const { computation, defaultVal } = this[ColumnBuilderHelper.Config];
 
@@ -219,14 +214,12 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: SharedColumnTypeUtil.Props.IndexBuilder<
+		opts?: ColumnProps.IndexBuilder<
 			TIdxName,
 			TSelf[ColumnBuilderHelper.State]["other"]["dbType"]
 		>,
-	): true extends SharedColumnTypeUtil.CanBe.RegularIndex<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.RegularIdx<TSelf>
+	): true extends ColumnCanBe.RegularIndex<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.RegularIdx<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["index"] {
 		const oldIdxName = this[ColumnBuilderHelper.Config].indexName;
 
@@ -247,10 +240,8 @@ export abstract class BaseColumnBuilder<
 	 */
 	nullable<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-	): true extends SharedColumnTypeUtil.CanBe.Nullable<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.Nullable<TSelf>
+	): true extends ColumnCanBe.Nullable<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.Nullable<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["nullable"] {
 		const { isPrimaryKey, isNullable, isUniqueIndex } =
 			this[ColumnBuilderHelper.Config];
@@ -276,14 +267,12 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: SharedColumnTypeUtil.Props.IndexBuilder<
+		opts?: ColumnProps.IndexBuilder<
 			TIdxName,
 			TSelf[ColumnBuilderHelper.State]["other"]["dbType"]
 		>,
-	): true extends SharedColumnTypeUtil.CanBe.PrimaryIndex<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.PrimaryIdx<TSelf, TIdxName>
+	): true extends ColumnCanBe.PrimaryIndex<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.PrimaryIdx<TSelf, TIdxName>
 		: TSelf[ColumnBuilderHelper.Err]["primary"] {
 		if (this[ColumnBuilderHelper.Config].isPrimaryKey)
 			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].primary);
@@ -306,10 +295,8 @@ export abstract class BaseColumnBuilder<
 	 */
 	readonly<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-	): true extends SharedColumnTypeUtil.CanBe.Readonly<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.Readonly<TSelf>
+	): true extends ColumnCanBe.Readonly<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.Readonly<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["readonly"] {
 		if (this[ColumnBuilderHelper.Config].isReadonly)
 			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].readonly);
@@ -334,14 +321,12 @@ export abstract class BaseColumnBuilder<
 		{
 			value,
 		}: {
-			value: SharedColumnTypeUtil.Config.BaseColumnBuilder<
+			value: ColumnConfig.BaseColumnBuilder<
 				TSelf[ColumnBuilderHelper.State]
 			>["updater"];
 		},
-	): true extends SharedColumnTypeUtil.CanBe.Update<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.Update<TSelf>
+	): true extends ColumnCanBe.Update<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.Update<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["updater"] {
 		const { isReadonly, computation, updater } =
 			this[ColumnBuilderHelper.Config];
@@ -368,14 +353,12 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: SharedColumnTypeUtil.Props.IndexBuilder<
+		opts?: ColumnProps.IndexBuilder<
 			TIdxName,
 			TSelf[ColumnBuilderHelper.State]["other"]["dbType"]
 		>,
-	): true extends SharedColumnTypeUtil.CanBe.UniqueIndex<
-		TSelf[ColumnBuilderHelper.State]
-	>
-		? SharedColumnTypeUtil.Build.UniqueIdx<TSelf, TIdxName>
+	): true extends ColumnCanBe.UniqueIndex<TSelf[ColumnBuilderHelper.State]>
+		? ColumnBuild.UniqueIdx<TSelf, TIdxName>
 		: TSelf[ColumnBuilderHelper.Err]["unique"] {
 		if (this[ColumnBuilderHelper.Config].isUniqueIndex)
 			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].unique);
@@ -425,8 +408,7 @@ export abstract class BaseColumnBuilder<
  */
 export abstract class BaseColumn<
 	TName extends string = string,
-	TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
+	TGenerics extends ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
 > {
 	abstract [ColumnHelper.Type]: ColumnTypeEnum;
 
@@ -438,12 +420,12 @@ export abstract class BaseColumn<
 
 	declare [ColumnHelper.State]: TGenerics;
 
-	[ColumnHelper.Config]: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>;
+	[ColumnHelper.Config]: ColumnConfig.BaseColumnBuilder<TGenerics>;
 
 	constructor(
 		readonly table: Table,
 		readonly name: TName,
-		config: SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics>,
+		config: ColumnConfig.BaseColumnBuilder<TGenerics>,
 	) {
 		this[ColumnHelper.Config] = config;
 	}
