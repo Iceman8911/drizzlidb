@@ -80,7 +80,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				)
 				.add((_cols, adder) =>
 					adder
-						.column("status", string().enum(["ok", "suspended"]).nullable())
+						.column("status", string().enum("ok", "suspended").nullable())
 						.from()
 						.map(() => "ok")
 						.build(),
@@ -128,7 +128,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 					adder.column("mustHave", string()).build(),
 				)
 				// @ts-expect-error can't drop non-existing column
-				.drop((_cols) => AccountsV1.cols.nonExistent as unknown as never),
+				.drop((_cols) => AccountsV1.cols.nonExistent),
 		);
 
 		// V3: add meta, tagCounts, epoch; drop flags

@@ -7,7 +7,7 @@ describe("Table", () => {
 
 	const Users = createTable("Users", {
 		age: number().validate((age) => age >= 0 && age <= 125),
-		gender: string().enum(["M", "F", "NB", "NA"]).default({ value: "NA" }),
+		gender: string().enum("M", "F", "NB", "NA").default({ value: "NA" }),
 		id: number().primary().autoIncrement(),
 		meta: json<UserMeta>().nullable(),
 		name: string(),
@@ -93,14 +93,14 @@ describe("Table", () => {
 					adder
 						.column(
 							"ageGroup",
-							string().enum([
+							string().enum(
 								"oldMan",
 								"youngBoy",
 								"oldWoman",
 								"youngGirl",
 								"oldPerson",
 								"youngPerson",
-							]),
+							),
 						)
 						.from(cols.age, cols.gender)
 						.map((age, gender) => {

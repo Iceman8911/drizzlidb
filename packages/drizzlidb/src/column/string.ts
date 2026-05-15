@@ -101,8 +101,8 @@ class _StringColumnBuilder<
 	enum<
 		TSelf extends _StringColumnBuilder,
 		const TValues extends ReadonlyArray<string>,
-	>(this: TSelf, values: TValues): WithEnum<TSelf, TValues> {
-		if (!Array.isArray(values) || values.length === 0)
+	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
+		if (values.length === 0)
 			this[ColumnBuilderHelper.Throw](this[StringError].enum);
 
 		return this[ColumnBuilderHelper.Factory]<

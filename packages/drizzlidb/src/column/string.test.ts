@@ -9,7 +9,7 @@ describe(StringColumnBuilder.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {
 		const strBuilder = StringColumnBuilder()
 			.primary({ name: "status_primary_idx" })
-			.enum(["a", "b"]);
+			.enum("a", "b");
 		type strBuilder = (typeof strBuilder)[ColumnBuilderHelper.State];
 		const strColumn = strBuilder[ColumnBuilderHelper.Build](
 			createTableMock(),
@@ -42,10 +42,10 @@ describe(StringColumnBuilder.name, () => {
 
 	it("should allow generated string columns and preserve generated state", () => {
 		const insert = StringColumnBuilder()
-			.enum(["draft", "published"])
+			.enum("draft", "published")
 			.generated("insert");
 		const always = StringColumnBuilder()
-			.enum(["draft", "published"])
+			.enum("draft", "published")
 			.generated("always");
 
 		type insert = (typeof insert)[ColumnBuilderHelper.State];
