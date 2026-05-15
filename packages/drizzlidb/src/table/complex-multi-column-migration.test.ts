@@ -17,6 +17,15 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 
 	const Accounts = createTable("Accounts", {
 		active: boolean().default({ value: true }),
+		combinedName: string().computed((computer) =>
+			computer
+				.from(Accounts.cols.username, Accounts.cols.profile)
+				.map((username, profile) =>
+					profile
+						? `Display: ${profile}. User: ${username}`
+						: `User: ${username}`,
+				),
+		),
 		createdAt: date().defaultNow(),
 		email: string().nullable().default({ value: null }),
 		flags: array().of(String).nullable(),
@@ -40,6 +49,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		expectTypeOf<Infer["select"]["rev"]>().toEqualTypeOf<bigint>();
 		expectTypeOf<Infer["select"]["createdAt"]>().toEqualTypeOf<Date>();
 		expectTypeOf<Infer["select"]["active"]>().toEqualTypeOf<boolean>();
+		expectTypeOf<Infer["select"]["combinedName"]>().toEqualTypeOf<string>();
 	});
 	it("applies complex migrations and preserves typing across chained changes", () => {
 		const AccountsV1 = Accounts.migrate((m) =>
@@ -145,9 +155,16 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				)
 				.add((cols, adder) =>
 					adder
-						.column("tagCounts", array().of(Number))
-						.from(cols.flags)
-						.map((flags) => (flags ? flags.map(() => 1) : []))
+						.column(
+							"tagCounts",
+							array()
+								.of(Number)
+								.computed((computer) =>
+									computer
+										.from(cols.flags)
+										.map((flags) => flags?.map(() => 1) ?? []),
+								),
+						)
 						.build(),
 				)
 				.add((_cols, adder) =>
@@ -159,7 +176,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		type V3 = typeof AccountsV3.$infer;
 
 		expectTypeOf<V3["select"]["epoch"]>().toEqualTypeOf<number>();
-		expectTypeOf<V3["insert"]["tagCounts"]>().toEqualTypeOf<number[]>();
+		expectTypeOf<V3["select"]["tagCounts"]>().toEqualTypeOf<number[]>();
 		expectTypeOf<V3["select"]["meta"]>().toEqualTypeOf<{ x: number } | null>();
 
 		// V4: re-normalize email, add lookupKey, add scoreHistory, drop address then re-add differently

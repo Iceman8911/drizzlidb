@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
 import type { Promisable } from "type-fest";
+import type { BaseColumn } from "../../base";
 import type { ColumnShape } from "./column-shape";
 
 /**
@@ -54,9 +55,17 @@ export namespace ColumnConfig {
 				>,
 			) => Promisable<boolean | string>
 		>;
-		computation?: () => Promisable<
-			MaybeNull<TState["selectSurface"]["valueType"], TState["selectSurface"]>
-		>;
+		computation?: () => {
+			/** Dependent columns to derive values with */
+			deps: ReadonlyArray<BaseColumn>;
+
+			/** Callback that is executed to get the column's value. */
+			cb: (
+				...depValues: never[]
+			) => Promisable<
+				MaybeNull<TState["selectSurface"]["valueType"], TState["selectSurface"]>
+			>;
+		};
 
 		isNullable?: boolean;
 		isUniqueIndex?: boolean;

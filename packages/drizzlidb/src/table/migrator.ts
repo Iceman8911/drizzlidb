@@ -2,6 +2,7 @@
 import type { AndAll, ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
+import type { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnMutate } from "../column/shared/types/column-mutate";
 import type { ColumnShape } from "../column/shared/types/column-shape";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
@@ -17,17 +18,6 @@ type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 
 type ConvertColumnRecordToReadonlyArray<TColumns extends TableColumnRecord> =
 	ReadonlyArray<ValueOf<TColumns>>;
-
-type MapDependenciesToSelectValues<TDeps extends ColumnReadonlyArray> =
-	TDeps extends readonly [
-		infer RDep extends BaseColumn,
-		...infer ROtherDeps extends ColumnReadonlyArray,
-	]
-		? [
-				ValueOf<RDep["$infer"]["select"]>,
-				...MapDependenciesToSelectValues<ROtherDeps>,
-			]
-		: readonly [];
 
 type MigrationInsertValue<
 	TBuilderName extends string,
@@ -49,7 +39,7 @@ type MigrationFromObject<
 
 	/** Mapper method that produces the actual initial column value based off the given dependencies (if available) */
 	map: (
-		...values: MapDependenciesToSelectValues<TDeps>
+		...values: ColumnHelper.MapColumnsToSelectValues<TDeps>
 	) => MigrationInsertValue<TBuilderName, TBuilder>;
 };
 
@@ -230,7 +220,7 @@ class TableMigrationAddColumnBuilder<
 			? this
 			: never,
 		cb: (
-			...deps: MapDependenciesToSelectValues<TState["deps"]>
+			...deps: ColumnHelper.MapColumnsToSelectValues<TState["deps"]>
 		) => MigrationInsertValue<TState["name"], TState["builder"]>,
 	): TableMigrationAddColumnBuilder<
 		TPreviousBuilders,

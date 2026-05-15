@@ -5,13 +5,15 @@ import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+import { createTable, type Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
+import { NumberColumnBuilder } from "./number";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnCanBe } from "./shared/types/column-guards";
 import type { ColumnShape } from "./shared/types/column-shape";
+import { StringColumnBuilder } from "./string";
 
 type StringColumnState = Satisfies<
 	{
@@ -74,7 +76,7 @@ class TestColumnBuilder<
 	}
 }
 
-export class TestColumn<
+class TestColumn<
 	TName extends string = string,
 	const TGenerics extends
 		ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
@@ -89,6 +91,11 @@ export class TestColumn<
 		super(table, name, config);
 	}
 }
+
+const TestTable = createTable("Test", {
+	bar: NumberColumnBuilder(),
+	foo: StringColumnBuilder(),
+});
 
 describe(BaseColumnBuilder.name, () => {
 	it("builders derive column names from the build key", () => {
@@ -123,9 +130,11 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should store a computation callback typewise and during runtime", () => {
-		const builderWithComputation = new TestColumnBuilder().computed({
-			compute: () => "foo",
-		});
+		const builderWithComputation = new TestColumnBuilder().computed((builder) =>
+			builder
+				.from(TestTable.cols.foo, TestTable.cols.bar)
+				.map((foo, bar) => `${foo} ${bar}`),
+		);
 		type builderWithComputation =
 			(typeof builderWithComputation)[ColumnBuilderHelper.State];
 
@@ -231,14 +240,16 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should not allow repeat chaining for repeated builder calls", () => {
-		const computedBuilder = new TestColumnBuilder().computed({
-			compute: () => "",
-		});
+		const computedBuilder = new TestColumnBuilder().computed((builder) =>
+			builder.from(TestTable.cols.bar).map((bar) => bar + 1),
+		);
 
 		expectToThrowDrizzlidbError(() => {
-			const doubleComputed = computedBuilder.computed({
-				compute: () => "",
-			});
+			const doubleComputed = computedBuilder.computed((builder) =>
+				builder
+					.from(TestTable.cols.foo, TestTable.cols.bar)
+					.map((foo, bar) => `${foo} ${bar}`),
+			);
 			expectTypeOf(doubleComputed).toBeString();
 		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 
@@ -505,7 +516,11 @@ describe(BaseColumn.name, () => {
 	type regularStringColumn = typeof regularStringColumn.$infer;
 
 	const computedStringColumn = makeBuilder()
-		.computed({ compute: () => "" })
+		.computed((builder) =>
+			builder
+				.from(TestTable.cols.foo, TestTable.cols.bar)
+				.map((foo, bar) => `${foo} ${bar}`),
+		)
 		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type computedStringColumn = typeof computedStringColumn.$infer;
 

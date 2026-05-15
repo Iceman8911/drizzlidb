@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
-import type { And, Simplify } from "type-fest";
+import type { And, Simplify, ValueOf } from "type-fest";
 import { LIBRARY_NAME } from "../../shared/constants";
 import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumn } from "../base";
@@ -121,4 +121,16 @@ export namespace ColumnHelper {
 						[K in TColumn["name"]]?: InferUpdateType<TColumn>;
 					}
 	>;
+
+	export type MapColumnsToSelectValues<
+		TDeps extends ReadonlyArray<BaseColumn>,
+	> = TDeps extends readonly [
+		infer RDep extends BaseColumn,
+		...infer ROtherDeps extends ReadonlyArray<BaseColumn>,
+	]
+		? [
+				ValueOf<RDep["$infer"]["select"]>,
+				...MapColumnsToSelectValues<ROtherDeps>,
+			]
+		: readonly [];
 }

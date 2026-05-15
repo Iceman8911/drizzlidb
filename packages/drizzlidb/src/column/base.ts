@@ -11,6 +11,7 @@ import {
 import type { Table } from "../table/table";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
+import { ColumnComputedCallbackArgBuilder } from "./shared/computed";
 import type { ColumnBuild } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnCanBe } from "./shared/types/column-guards";
@@ -144,15 +145,13 @@ export abstract class BaseColumnBuilder<
 	 */
 	computed<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-		{
-			compute,
-		}: {
-			compute: () => Promisable<
+		arg: (
+			builder: ColumnComputedCallbackArgBuilder<
 				NonNullable<
 					TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"]
 				>
-			>;
-		},
+			>,
+		) => void,
 	): true extends ColumnCanBe.Computed<TSelf[ColumnBuilderHelper.State]>
 		? ColumnBuild.Computed<TSelf>
 		: TSelf[ColumnBuilderHelper.Err]["computed"] {
@@ -161,10 +160,21 @@ export abstract class BaseColumnBuilder<
 		if (isNotUndefined(computation))
 			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].computed);
 
+		// To combat ts issues, we obtain the computation from the internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
+		const fn = () => {
+			const builder = new ColumnComputedCallbackArgBuilder<
+				NonNullable<
+					TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"]
+				>
+			>();
+
+			arg(builder);
+
+			return ColumnComputedCallbackArgBuilder.build(builder);
+		};
+
 		return this[ColumnBuilderHelper.Factory]({
-			computation() {
-				return compute();
-			},
+			computation: fn,
 			defaultVal: undefined,
 			isNullable: true,
 			isReadonly: true,
