@@ -140,12 +140,8 @@ class _StringColumnBuilder<
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new StringColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+	): StringColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+		return new StringColumn(table, key, this[ColumnBuilderHelper.Config]);
 	}
 }
 

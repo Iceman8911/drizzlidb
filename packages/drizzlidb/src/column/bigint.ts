@@ -345,14 +345,6 @@ class _BigIntColumnBuilder<
 	}
 
 	[ColumnBuilderHelper.Build]<
-		TSelf extends BaseColumnBuilder,
-		TKey extends string,
-	>(
-		this: TSelf,
-		table: Table,
-		key: TKey,
-	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
-	[ColumnBuilderHelper.Build]<
 		TSelf extends _BigIntColumnBuilder,
 		TKey extends string,
 	>(
