@@ -7,6 +7,7 @@ import type { ColumnMutate } from "../column/shared/types/column-mutate";
 import type { ColumnShape } from "../column/shared/types/column-shape";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import { isNotUndefined } from "../shared/util";
+import type { TableCompositeIdxCallback } from "./composite-index-callback";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
@@ -116,6 +117,9 @@ export interface TableMigrationColumnsAddedOrDropped {
 
 	/** Columns to drop */
 	drop: ReadonlyArray<MigrationDropColumn>;
+
+	/** Composite indexes to create */
+	index: ReadonlyArray<TableCompositeIdxCallback>;
 }
 
 interface TableMigrationAddColumnBuilderState<
@@ -334,6 +338,9 @@ export class TableMigrationBuilder<
 	/** Columns to drop */
 	#drop: MigrationDropColumn[] = [];
 
+	/** Composite indexes to create */
+	#index: TableCompositeIdxCallback[] = [];
+
 	declare _type: {
 		columns: MapBuilderRecordToColumns<TColumnBuilders>;
 	};
@@ -376,7 +383,16 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
+	/** Add composite indexes */
+	index(
+		compositeIdxCb: TableCompositeIdxCallback<typeof this._type.columns>,
+	): this {
+		this.#index.push(compositeIdxCb as never);
+
+		return this as never;
+	}
+
 	[TableMigrationBuilderBuildKey](): TableMigrationColumnsAddedOrDropped {
-		return { add: this.#add, drop: this.#drop };
+		return { add: this.#add, drop: this.#drop, index: this.#index };
 	}
 }

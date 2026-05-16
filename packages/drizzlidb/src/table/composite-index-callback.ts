@@ -207,7 +207,9 @@ interface CompositeIdxMethodRecord<TColumnRecord extends TableColumnRecord> {
 	>;
 }
 
-export type TableCompositeIdxCallback<TColumns extends TableColumnRecord> = (
+export type TableCompositeIdxCallback<
+	TColumns extends TableColumnRecord = TableColumnRecord,
+> = (
 	columns: TColumns,
 	compositeIdxMethod: CompositeIdxMethodRecord<TColumns>,
 ) => ReadonlyArray<TableCompositeIdxObject>;

@@ -130,7 +130,15 @@ describe("Table", () => {
 					adder
 						.column("ssn", number().nullable().default({ value: null }))
 						.build(),
-				),
+				)
+				.index((cols, { index, unique }) => [
+					index("users_v2_age_gender_idx", cols.age, cols.gender),
+					unique(
+						"users_v2_full_name_age_group_unique_idx",
+						cols.fullName,
+						cols.ageGroup,
+					),
+				]),
 		);
 		type Users2 = typeof Users2.$infer;
 
@@ -185,6 +193,17 @@ describe("Table", () => {
 			fullName?: string | undefined;
 		}>();
 
+		const Users3 = Users2.migrate((migrator) =>
+			migrator.index((cols, { index, unique }) => [
+				index("users_v3_id_seed_idx", cols.id, cols.seed),
+				unique("users_v3_age_full_name_unique_idx", cols.age, cols.fullName),
+			]),
+		);
+		type Users3 = typeof Users3.$infer;
+
+		expectTypeOf<Users3["select"]>().toEqualTypeOf<Users2["select"]>();
+		expectTypeOf<Users3["insert"]>().toEqualTypeOf<Users2["insert"]>();
+
 		Users.migrate((migrator) =>
 			migrator
 				.add((_cols, adder) =>
@@ -205,6 +224,10 @@ describe("Table", () => {
 					//@ts-expect-error Columns without a way of defaulting the initial value must have an intializer
 					adder.column("favInteger", bigint()).build(),
 				)
+				.index((cols, { unique }) => [
+					//@ts-expect-error Composite unique indexes cannot include nullable columns
+					unique(cols.meta, cols.age),
+				])
 				//@ts-expect-error Can't remove columns that don't exist on the table
 				.drop((_cols) => Users1.cols.fullName),
 		);

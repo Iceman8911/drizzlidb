@@ -210,7 +210,20 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 						.from()
 						.map(() => null)
 						.build(),
-				),
+				)
+				.index((cols, { index, unique }) => [
+					index(
+						"accounts_v4_lookup_key_username_idx",
+						cols.lookupKey,
+						cols.username,
+					),
+					index("accounts_v4_last_seen_score_idx", cols.lastSeen, cols.score),
+					unique(
+						"accounts_v4_username_full_name_unique_idx",
+						cols.username,
+						cols.fullName,
+					),
+				]),
 		);
 
 		type V4 = typeof AccountsV4.$infer;
