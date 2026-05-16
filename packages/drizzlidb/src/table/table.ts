@@ -7,9 +7,9 @@ import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Adapter } from "../shared/types/adapter";
 import {
+	makeTableCompositeIdxMethods,
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
-	tableCompositeIdxMethodRecord,
 } from "./composite-index-callback";
 import {
 	TableMigrationBuilder,
@@ -103,7 +103,10 @@ export class Table<
 		}
 
 		const compositeIdxs =
-			compositeIdxCb?.(this.cols, tableCompositeIdxMethodRecord) ?? [];
+			compositeIdxCb?.(
+				this.cols,
+				makeTableCompositeIdxMethods<typeof this._type.intialColumns>(),
+			) ?? [];
 
 		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
 		if (

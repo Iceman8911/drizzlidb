@@ -130,4 +130,7 @@ export namespace ColumnHelper {
 	> = {
 		readonly [K in keyof TDeps]: InferSelectValue<TDeps[K]>;
 	};
+
+	export type InferDbType<TColumn extends BaseColumn> =
+		TColumn[State]["other"]["dbType"];
 }
