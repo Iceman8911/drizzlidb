@@ -334,6 +334,10 @@ export class TableMigrationBuilder<
 	/** Columns to drop */
 	#drop: MigrationDropColumn[] = [];
 
+	declare _type: {
+		columns: MapBuilderRecordToColumns<TColumnBuilders>;
+	};
+
 	/** Add a new column.
 	 *
 	 * NOTE: Don't try to overwrite a column directly. Instead, drop it first and re-add it, or if you need it's data, create a new dummy column based off the old one, drop the old one, and re-add it with using the dummy one's data.
@@ -343,7 +347,7 @@ export class TableMigrationBuilder<
 		const TBuilderToAdd extends BaseColumnBuilder,
 	>(
 		cb: (
-			cols: MapBuilderRecordToColumns<TColumnBuilders>,
+			cols: typeof this._type.columns,
 			columnAdderBuilder: TableMigrationAddColumnBuilder<TColumnBuilders>,
 		) => MigrationAddColumnReturnObject<TColumnName, TBuilderToAdd>,
 	): AddColumnBuildersToMigrationBuilder<
@@ -352,7 +356,7 @@ export class TableMigrationBuilder<
 		TBuilderToAdd
 	> {
 		// Inject a flimsy helper for the sake of type safety :p
-		const _cb = (cols: MapBuilderRecordToColumns<TColumnBuilders>) =>
+		const _cb = (cols: typeof this._type.columns) =>
 			cb(cols, new TableMigrationAddColumnBuilder<TColumnBuilders>());
 
 		this.#add.push(_cb as never);
@@ -360,18 +364,12 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
-	/**
-	 *
-	 * NOTE: It's advisable to chain this AFTER you're done adding the columns you want.
-	 */
 	drop<
 		const TColumnsToDrop extends ConvertColumnRecordToReadonlyArray<
-			MapBuilderRecordToColumns<TColumnBuilders>
+			typeof this._type.columns
 		>,
 	>(
-		cb: (
-			sourceColumns: MapBuilderRecordToColumns<TColumnBuilders>,
-		) => TColumnsToDrop,
+		cb: (sourceColumns: typeof this._type.columns) => TColumnsToDrop,
 	): DropColumnBuildersFromMigrationBuilder<TColumnBuilders, TColumnsToDrop> {
 		this.#drop.push(cb as never);
 
