@@ -1,0 +1,499 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+import type { IndexedDbType } from "../shared/types";
+
+/**
+ * Key type compatible with IndexedDB structured clone keys.
+ *
+ * This is the primary key domain used by the abstraction layer.
+ */
+type StorageKey = IndexedDbType.DirectlyIndexable;
+
+/**
+ * Transaction mode supported by the storage layer.
+ *
+ * `readonly` is for pure reads.
+ * `readwrite` is for mutations.
+ */
+type StorageTransactionMode = "readonly" | "readwrite";
+
+/**
+ * Scan direction for ordered iteration.
+ *
+ * `next` iterates from low to high.
+ * `prev` iterates from high to low.
+ */
+type StorageScanDirection = "next" | "prev";
+
+/**
+ * Range filter used for index and table scans.
+ *
+ * Implementations may translate this into native range objects or apply it
+ * manually when the backend cannot express the range natively.
+ */
+export type StorageKeyRange = {
+	/** Lower exclusive bound. */
+	gt?: StorageKey;
+
+	/** Lower inclusive bound. */
+	gte?: StorageKey;
+
+	/** Upper exclusive bound. */
+	lt?: StorageKey;
+
+	/** Upper inclusive bound. */
+	lte?: StorageKey;
+};
+
+/**
+ * Capability flags describing backend limitations and fast paths.
+ *
+ * These flags let higher layers choose efficient strategies without
+ * guessing which features are native and which must be emulated.
+ */
+export interface StorageCapabilities {
+	/** Whether auto-incrementing primary keys are supported. */
+	readonly autoIncrement: boolean;
+
+	/** Whether compound secondary indexes are supported. */
+	readonly compoundIndexes: boolean;
+
+	/** Whether compound primary keys are supported. */
+	readonly compoundKeys: boolean;
+
+	/** Whether secondary indexes are supported at all. */
+	readonly indexes: boolean;
+
+	/** Whether one transaction can span multiple tables. */
+	readonly multiTableTransactions: boolean;
+
+	/** Whether bounded key-range scans are supported. */
+	readonly rangeScans: boolean;
+
+	/** Whether reverse scans are supported natively. */
+	readonly reverseScans: boolean;
+
+	/**
+	 * Whether schema mutation is supported.
+	 *
+	 * If false, the adapter may still expose a schema object, but operations
+	 * should reject or no-op according to backend policy.
+	 */
+	readonly schema: boolean;
+
+	/**
+	 * Whether iteration can be streamed efficiently.
+	 *
+	 * If false, the adapter may buffer internally to satisfy AsyncIterable.
+	 */
+	readonly streaming: boolean;
+
+	/** Whether transactional semantics are supported. */
+	readonly transactions: boolean;
+
+	/** Whether unique secondary indexes are supported. */
+	readonly uniqueIndexes: boolean;
+
+	/**
+	 * Whether versioned upgrades are supported.
+	 *
+	 * This is primarily relevant for IndexedDB-style backends.
+	 */
+	readonly versioning: boolean;
+}
+
+/**
+ * Scan configuration for streaming queries.
+ *
+ */
+export interface StorageScanOptions {
+	/**
+	 * Scan direction.
+	 *
+	 * Defaults to forward traversal.
+	 */
+	readonly direction?: StorageScanDirection;
+
+	/**
+	 * When true, the implementation may omit values from emitted records.
+	 */
+	readonly keysOnly?: boolean;
+
+	/**
+	 * Maximum number of matching records to emit.
+	 */
+	readonly limit?: number;
+
+	/**
+	 * Number of matching records to skip before emitting results.
+	 */
+	readonly offset?: number;
+
+	/**
+	 * Optional key range constraint.
+	 */
+	readonly range?: StorageKeyRange;
+
+	/**
+	 * Whether the index enforces unique keys.
+	 */
+	readonly unique?: boolean;
+
+	/**
+	 * When true, the implementation may omit keys from emitted records.
+	 */
+	readonly valuesOnly?: boolean;
+}
+
+/**
+ * Record emitted during scans.
+ *
+ * The `key` field is always present. `primaryKey` is useful for index scans.
+ * `value` may be omitted for key-only scans.
+ */
+export interface StorageRecord<T = unknown> {
+	/** The scanned key, or the index key when iterating an index. */
+	readonly key: StorageKey;
+
+	/** The primary key for the underlying record, when applicable. */
+	readonly primaryKey?: StorageKey;
+
+	/** The stored value, when values are included in the scan. */
+	readonly value?: T;
+}
+
+/**
+ * Table abstraction (primary storage unit).
+ *
+ * This is the main read/write access point for a logical collection.
+ */
+export interface StorageTable<T = unknown> {
+	/**
+	 * Inserts a record if the key does not already exist.
+	 *
+	 * Returns the resulting primary key.
+	 */
+	add?(value: T, key?: StorageKey): Promise<StorageKey>;
+
+	/**
+	 * Removes every record from the table.
+	 */
+	clear(): Promise<void>;
+
+	/**
+	 * Counts records that match the provided range.
+	 */
+	count(range?: StorageKeyRange): Promise<number>;
+
+	/**
+	 * Deletes a record by primary key.
+	 *
+	 * Returns whether a record was actually removed.
+	 */
+	delete(key: StorageKey): Promise<boolean>;
+
+	/**
+	 * Deletes many records efficiently.
+	 *
+	 * Backends may batch this natively or emulate it.
+	 */
+	deleteMany?(keys: Iterable<StorageKey>): Promise<void>;
+
+	/**
+	 * Retrieves a record by primary key.
+	 */
+	get(key: StorageKey): Promise<T | undefined>;
+
+	/**
+	 * Retrieves many records by primary key.
+	 *
+	 * Prefer this when the backend can batch lookups efficiently.
+	 */
+	getAll?(options?: StorageScanOptions): Promise<T[]>;
+
+	/**
+	 * Retrieves all matching keys eagerly.
+	 *
+	 * Prefer `scan()` for large result sets when streaming is available.
+	 */
+	getAllKeys?(options?: StorageScanOptions): Promise<StorageKey[]>;
+
+	/**
+	 * Retrieves many records by primary key in request order.
+	 */
+	getMany?(keys: readonly StorageKey[]): Promise<(T | undefined)[]>;
+
+	/**
+	 * Checks whether a key exists.
+	 */
+	has?(key: StorageKey): Promise<boolean>;
+
+	/**
+	 * Retrieves a secondary index handle.
+	 *
+	 * Implementations should reject if the index does not exist.
+	 */
+	index<TIndex = T>(name: string): StorageIndex<TIndex>;
+
+	/**
+	 * Table name.
+	 */
+	readonly name: string;
+
+	/**
+	 * Stores or replaces a record.
+	 *
+	 * Returns the resulting primary key.
+	 */
+	put(value: T, key?: StorageKey): Promise<StorageKey>;
+
+	/**
+	 * Stores or replaces many records efficiently.
+	 */
+	putMany?(entries: Iterable<{ key?: StorageKey; value: T }>): Promise<void>;
+
+	/**
+	 * Streams matching records.
+	 *
+	 * Implementations should avoid materializing the full result set when
+	 * the backend can iterate natively.
+	 */
+	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
+}
+
+/**
+ * Secondary index abstraction.
+ *
+ * This exposes the same query shape as tables, but keyed by the index key.
+ */
+export interface StorageIndex<T = unknown> {
+	/**
+	 * Counts records that match the provided range.
+	 */
+	count(range?: StorageKeyRange): Promise<number>;
+
+	/**
+	 * Retrieves the first matching record by index key.
+	 */
+	get(key: StorageKey): Promise<T | undefined>;
+
+	/**
+	 * Retrieves all matching records eagerly.
+	 */
+	getAll?(options?: StorageScanOptions): Promise<T[]>;
+
+	/**
+	 * Retrieves all matching keys eagerly.
+	 */
+	getAllKeys?(options?: StorageScanOptions): Promise<StorageKey[]>;
+
+	/**
+	 * Index name.
+	 */
+	readonly name: string;
+
+	/**
+	 * Streams matching records from the index.
+	 *
+	 * Each emitted record may include the primary key alongside the index key.
+	 */
+	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
+}
+
+/**
+ * Transaction context.
+ *
+ * All table access inside the callback should be bound to this transaction.
+ */
+export interface StorageTransaction {
+	/**
+	 * Aborts the transaction.
+	 *
+	 * Implementations should reject further use of the transaction after this
+	 * is called.
+	 */
+	abort(reason?: unknown): Promise<never>;
+
+	/**
+	 * Transaction mode.
+	 */
+	readonly mode: StorageTransactionMode;
+
+	/**
+	 * Retrieves a table handle within the active transaction.
+	 */
+	table<T = unknown>(name: string): StorageTable<T>;
+}
+
+/**
+ * Schema management layer.
+ *
+ * This is the place for table and index creation/deletion during upgrades.
+ */
+export interface StorageSchema {
+	/**
+	 * Creates a secondary index on an existing table.
+	 */
+	createIndex(
+		table: string,
+		name: string,
+		keyPath: string | ReadonlyArray<string>,
+		options?: {
+			/** Whether duplicate index keys are forbidden. */
+			unique?: boolean;
+
+			/**
+			 * Whether array values should expand into multiple index entries.
+			 *
+			 * This mirrors IndexedDB multiEntry behavior.
+			 */
+			multiEntry?: boolean;
+		},
+	): Promise<void>;
+
+	/**
+	 * Creates a new table.
+	 */
+	createTable(
+		name: string,
+		options?: {
+			/** Primary key path. */
+			keyPath?: string | ReadonlyArray<string>;
+
+			/** Whether keys should auto-increment. */
+			autoIncrement?: boolean;
+		},
+	): Promise<void>;
+
+	/**
+	 * Deletes a secondary index.
+	 */
+	deleteIndex(table: string, name: string): Promise<void>;
+
+	/**
+	 * Deletes an existing table.
+	 */
+	deleteTable(name: string): Promise<void>;
+
+	/**
+	 * Lists indexes for a table.
+	 */
+	listIndexes(table: string): Promise<ReadonlyArray<string>>;
+
+	/**
+	 * Lists all available tables.
+	 */
+	listTables(): Promise<ReadonlyArray<string>>;
+}
+
+/**
+ * Factory interface for opening database instances.
+ *
+ * Versioning and upgrade lifecycle belong here so backends can mirror the
+ * IndexedDB open/versionchange flow when they support it.
+ */
+export interface StorageDriver {
+	/**
+	 * Deletes a database entirely.
+	 */
+	delete?(name: string): Promise<void>;
+
+	/**
+	 * Lists known databases.
+	 */
+	list?(): Promise<ReadonlyArray<string>>;
+
+	/**
+	 * Opens a database connection.
+	 *
+	 * When a newer version is requested, the upgrade callback receives the live
+	 * adapter and may create or delete schema objects there.
+	 */
+	open(
+		name: string,
+		options?: {
+			/**
+			 * Target database version.
+			 *
+			 * Backends without native versioning may ignore this or treat it as
+			 * metadata.
+			 */
+			version?: number;
+
+			/**
+			 * Schema upgrade callback.
+			 *
+			 * This is the place to create or delete tables and indexes during a
+			 * versioned open.
+			 */
+			upgrade?: (
+				db: StorageAdapter,
+				oldVersion: number,
+				newVersion: number,
+			) => Promise<void> | void;
+		},
+	): Promise<StorageAdapter>;
+}
+
+/**
+ * Unified storage adapter abstraction.
+ *
+ * This is the live database handle returned by a driver.
+ */
+export interface StorageAdapter {
+	/**
+	 * Backend capability flags.
+	 */
+	readonly capabilities: StorageCapabilities;
+
+	/**
+	 * Close the active connection.
+	 *
+	 * Once closed, the adapter should reject new work.
+	 */
+	close(): Promise<void>;
+
+	/**
+	 * Destroys the database if the backend supports deletion through the live
+	 * adapter.
+	 */
+	destroy?(): Promise<void>;
+
+	/**
+	 * Database name.
+	 */
+	readonly name: string;
+
+	/**
+	 * Mutable schema interface, when supported by the backend.
+	 *
+	 * For KV-style backends this may still exist but reject unsupported
+	 * operations depending on implementation policy.
+	 */
+	readonly schema?: StorageSchema;
+
+	/**
+	 * Access a table outside an explicit transaction scope.
+	 *
+	 * Backends may create implicit read-only work when this is called.
+	 */
+	table<T = unknown>(name: string): StorageTable<T>;
+
+	/**
+	 * Executes a transactional block across multiple tables.
+	 *
+	 * The callback should commit if it resolves and abort if it throws.
+	 */
+	transaction<T>(
+		tables: ReadonlyArray<string>,
+		mode: StorageTransactionMode,
+		fn: (tx: StorageTransaction) => Promise<T>,
+	): Promise<T>;
+
+	/**
+	 * Current database version.
+	 *
+	 * Backends without native versioning may treat this as a constant.
+	 */
+	readonly version: number;
+}
