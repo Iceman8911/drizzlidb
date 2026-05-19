@@ -354,16 +354,19 @@ export interface StorageSchema {
 	/**
 	 * Creates a new table.
 	 */
-	createTable(
+	createTable<TValue>(
 		name: string,
 		options?: {
-			/** Primary key path. */
+			/** Primary key path.
+			 *
+			 * Can either be an idb-compliant keypath for a single primary index, or an array of idb-compliant keypaths for a composite primary index.
+			 */
 			keyPath?: string | ReadonlyArray<string>;
 
 			/** Whether keys should auto-increment. */
 			autoIncrement?: boolean;
 		},
-	): Promise<void>;
+	): Promise<StorageTable<TValue>>;
 
 	/**
 	 * Deletes a secondary index.
@@ -374,6 +377,11 @@ export interface StorageSchema {
 	 * Deletes an existing table.
 	 */
 	deleteTable(name: string): Promise<void>;
+
+	/**
+	 * Returns a table handle if it exists, or null if it doesn't.
+	 */
+	getTable<TValue>(name: string): Promise<StorageTable<TValue> | null>;
 
 	/**
 	 * Lists indexes for a table.
@@ -465,19 +473,19 @@ export interface StorageAdapter {
 	readonly name: string;
 
 	/**
-	 * Mutable schema interface, when supported by the backend.
+	 * Schema interface, when supported by the backend.
 	 *
 	 * For KV-style backends this may still exist but reject unsupported
 	 * operations depending on implementation policy.
 	 */
-	readonly schema?: StorageSchema;
+	readonly schema: StorageSchema;
 
-	/**
-	 * Access a table outside an explicit transaction scope.
-	 *
-	 * Backends may create implicit read-only work when this is called.
-	 */
-	table<T = unknown>(name: string): StorageTable<T>;
+	// /**
+	//  * Access a table.
+	//  *
+	//  * Creates a new table or returns an existing one.
+	//  */
+	// table<T = unknown>(name: string): StorageTable<T>;
 
 	/**
 	 * Executes a transactional block across multiple tables.

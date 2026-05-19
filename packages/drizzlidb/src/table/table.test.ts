@@ -232,4 +232,8 @@ describe("Table", () => {
 				.drop((_cols) => Users1.cols.fullName),
 		);
 	});
+
+	it("should throw runtime errors for invalid configurations", () => {
+		// TODO
+	});
 });

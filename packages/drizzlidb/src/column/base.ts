@@ -278,7 +278,7 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: ColumnProps.IndexBuilder<
+		opts?: ColumnProps.PrimaryIndexBuilder<
 			TIdxName,
 			TSelf[ColumnBuilderHelper.State]["other"]["dbType"]
 		>,
@@ -289,7 +289,7 @@ export abstract class BaseColumnBuilder<
 			this[ColumnBuilderHelper.Throw](this[ColumnBuilderHelper.Err].primary);
 
 		return this[ColumnBuilderHelper.Factory]({
-			idxPaths: opts?.paths,
+			idxPaths: opts?.path ? [opts.path] : undefined,
 			indexName:
 				opts?.name ?? `${this[ColumnBuilderHelper.RandName]}_primary_idx`,
 			isNullable: false,

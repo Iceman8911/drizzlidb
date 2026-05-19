@@ -2,6 +2,7 @@
 import type { Simplify, UnionToIntersection } from "type-fest";
 import type { StorageAdapter } from "../adapter/base";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
+import { NumberColumn } from "../column/number";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
@@ -22,10 +23,24 @@ import type {
 	TableColumnRecord,
 } from "./shared/column";
 
+/** Normalized column and paths for indexing */
+interface ColumnAndPaths {
+	column: BaseColumn;
+	path?: string[];
+}
+
+/** Normalized primary column and path for indexing */
+interface PrimaryColumnAndPath {
+	column: BaseColumn;
+	path?: string;
+}
+
 type InferTablePayload<
 	TColumns extends TableColumnRecord,
 	TMode extends keyof BaseColumn["$infer"],
 > = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
+
+const { SchemaInvalid, InternalError } = DrizzlidbErrorCodeEnum;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support compound indexes
@@ -64,6 +79,8 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
+	/** Metadata tables are special internal tables that store metadata about other tables */
+	#isMetadataTable: boolean;
 	#migrations: TableMigrationColumnsAddedOrDropped[] = [];
 
 	readonly #version: number = 1;
@@ -76,7 +93,10 @@ export class Table<
 		public readonly name: TName,
 		columnBuilders: TIntialColumnBuilders,
 		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.intialColumns>,
+		isMetadataTable = false,
 	) {
+		this.#isMetadataTable = isMetadataTable;
+
 		let existingPrimaryIdx:
 			| {
 					name: string;
@@ -92,6 +112,15 @@ export class Table<
 			);
 
 			if (column[ColumnHelper.Config].isPrimaryKey) {
+				// Enforce a maximum of 1 primary keys
+				if (existingPrimaryIdx) {
+					throw new DrizzlidbError({
+						code: SchemaInvalid,
+						details: { name: column.name, type: column[ColumnHelper.Type] },
+						message: `Cannot have more than a single primary key constraint in ${this.name}. Tried to replace column '${existingPrimaryIdx.name}'.`,
+					});
+				}
+
 				existingPrimaryIdx = {
 					name: column.name,
 					type: column[ColumnHelper.Type],
@@ -114,14 +143,78 @@ export class Table<
 			existingPrimaryIdx
 		) {
 			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.SchemaInvalid,
+				code: SchemaInvalid,
 				details: existingPrimaryIdx,
-				message:
-					"Pre-existing primary key conflicts with composite key creation.",
+				message: `Pre-existing primary key in ${this.name} conflicts with composite key creation.`,
 			});
 		}
 
 		this.#compositeIdxs = compositeIdxs;
+	}
+
+	/**
+	 * @returns the primary key column(s) of the table, or `null` if none exists.
+	 */
+	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
+		for (const columnKey in this.cols) {
+			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be nullish>
+			const column = this.cols[columnKey]!;
+			const columnConfig = column[ColumnHelper.Config];
+
+			if (columnConfig.isPrimaryKey) {
+				return { column, path: columnConfig.idxPaths?.[0] };
+			}
+		}
+
+		const primaryIdx = this.#compositeIdxs.find(
+			(idx) => idx.type === "primary",
+		);
+
+		if (primaryIdx) {
+			return primaryIdx.columns.map((resolvedCol) => ({
+				column: resolvedCol.column,
+				path: resolvedCol.type === "path" ? resolvedCol.path : undefined,
+			}));
+		}
+
+		throw new DrizzlidbError({
+			code: InternalError,
+			message: `No primary key constraint found for table ${this.name}. Every table must have a single primary key constraint.`,
+		});
+	}
+
+	/** Intializes the underlying table in the adapter and returns it */
+	async #createAdapterTable(adapter: StorageAdapter) {
+		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
+
+		if (!primaryKeyConstraint) {
+			return adapter.schema.createTable(this.name);
+		} else {
+			const isConstraintArray = Array.isArray(primaryKeyConstraint);
+
+			// Auto increment is only valid for a single non-composite numeric primary key
+			const isAutoIncrement = !!(
+				!isConstraintArray &&
+				primaryKeyConstraint.column instanceof NumberColumn &&
+				primaryKeyConstraint.column[ColumnHelper.Config].isAutoIncrementing
+			);
+
+			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
+			const keyPath = !isConstraintArray
+				? primaryKeyConstraint.path
+					? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
+					: primaryKeyConstraint.column.name
+				: primaryKeyConstraint.map(({ column: { name }, path }) =>
+						path ? `${name}.${path}` : name,
+					);
+
+			return adapter.schema.createTable(
+				this.name,
+				primaryKeyConstraint
+					? { autoIncrement: isAutoIncrement, keyPath }
+					: undefined,
+			);
+		}
 	}
 
 	async export() {}
@@ -132,19 +225,29 @@ export class Table<
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.
 	 *
-	 * For consistency, this method does not perform migrations created via the `.migrate()` method. Those are instead carried out when the db itself if initialized and upgraded.
+	 * NOTE: For consistency, this must be called only during database upgrades (to abide to indexedDB semantics).
 	 *
 	 * @throws if the adapter fails to initialize the table in storage, or the table underneath doesn't match the expected schema.
 	 * @returns the same table instance
 	 */
-	async init(adapter: StorageAdapter): Promise<this> {
+	async init(
+		// TODO: create proper db class type and use it to fetch and store data in the metabale
+		db: never,
+		adapter: StorageAdapter,
+	): Promise<this> {
 		if (this.#isInitialized) return this;
 
 		if (this.#initPromise) return this.#initPromise;
 
-		this.#initPromise = new Promise<this>((res, rej) => {
-			res(this);
-		});
+		this.#initPromise = new Promise<this>((res, rej) =>
+			(async () => {
+				const adapterTableInstance =
+					(await adapter.schema.getTable(this.name)) ??
+					(await this.#createAdapterTable(adapter));
+
+				res(this);
+			})(),
+		);
 
 		return this.#initPromise;
 	}
@@ -178,4 +281,11 @@ export const createTable = <
 	compositeIdxCbs?: TableCompositeIdxCallback<
 		MapBuilderRecordToColumns<TColumnBuilders>
 	>,
-) => new Table<TName, TColumnBuilders>(name, columnBuilders, compositeIdxCbs);
+	isMetadataTable = false,
+) =>
+	new Table<TName, TColumnBuilders>(
+		name,
+		columnBuilders,
+		compositeIdxCbs,
+		isMetadataTable,
+	);

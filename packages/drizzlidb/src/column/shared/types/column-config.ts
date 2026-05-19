@@ -29,7 +29,10 @@ export namespace ColumnConfig {
 			/** If present, the column is mean to be an index */
 			indexName: string;
 			// TODO: use idx over index
-			/** All the paths to be indexed for the stored data type, if relevant */
+			/** All the paths to be indexed for the stored data type, if relevant.
+			 *
+			 * If this is a primary column, only the first path will be used, and it will be used to create the primary key. If this is an index column, all paths will be used to create index keys.
+			 */
 			idxPaths: string[];
 
 			defaultVal:

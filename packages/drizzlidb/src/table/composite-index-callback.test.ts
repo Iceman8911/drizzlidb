@@ -28,10 +28,11 @@ const testAdapter = {
 		createTable: async () => {},
 		deleteIndex: async () => {},
 		deleteTable: async () => {},
+		getTable: async () => "" as never,
 		listIndexes: async () => [],
 		listTables: async () => [],
 	},
-	table: () => ({}) as never,
+	// table: () => ({}) as never,
 	trx: async <T>() =>
 		({
 			abort: async () => {
