@@ -1,4 +1,4 @@
-import type { PromisfyMethodReturnType } from "../../shared/types";
+import type { PromisfyMethodReturnType } from "../../shared/types/util";
 
 export interface OrmSelectQueryBuilder {
 	limit(num: number): unknown;

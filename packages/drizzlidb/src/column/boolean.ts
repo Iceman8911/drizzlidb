@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { PartialDeep } from "type-fest";
+
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -11,10 +12,11 @@ import {
 import type { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
-interface BooleanColumnState
-	extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface BooleanColumnState extends ColumnShape.BaseColumnState {}
 
 type DefaultBooleanColumnState = Satisfies<
 	{
@@ -56,38 +58,31 @@ const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 } as const satisfies BooleanColumnBuilderConfig;
 
 class _BooleanColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: BooleanColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Boolean;
 
 	constructor(
-		name?: TName,
 		config: BooleanColumnBuilderConfig = clone(
 			DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
 
 	override [ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<SharedColumnTypeUtil.Shape.BaseColumnState>,
+		TUpdates extends ColumnShape.BaseColumnStatePatch,
 		TConfig extends
-			PartialDeep<SharedColumnTypeUtil.Config.BaseColumnBuilder> = PartialDeep<
-			SharedColumnTypeUtil.Config.BaseColumnBuilder<
-				TSelf[ColumnBuilderHelper.State]
-			>
+			ColumnConfig.BaseColumnBuilder = ColumnConfig.BaseColumnBuilder<
+			TSelf[ColumnBuilderHelper.State]
 		>,
-	>(
-		this: TSelf,
-		updates: TConfig,
-	): SharedColumnTypeUtil.Mutate.WithPatch<TSelf, TUpdates> {
+	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form
 		if (updates.indexName) {
 			const newUpdates: BooleanColumnBuilderConfig = {
@@ -109,21 +104,19 @@ class _BooleanColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): BooleanColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): BooleanColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new BooleanColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
 }
 
-export const BooleanColumnBuilder = <const TName extends string>(
-	name?: TName,
-) => new _BooleanColumnBuilder<TName, DefaultBooleanColumnState>(name);
+export const BooleanColumnBuilder = () =>
+	new _BooleanColumnBuilder<DefaultBooleanColumnState>();
 
 export class BooleanColumn<
 	TName extends string = string,
@@ -131,8 +124,14 @@ export class BooleanColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: BooleanColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: BooleanColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Boolean;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: BooleanColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

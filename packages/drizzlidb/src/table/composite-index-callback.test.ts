@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { json, number, string } from "../column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { AdapterNS } from "../adapter/base";
+import type { Adapter } from "../shared/types/adapter";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
 import { createTable } from "./table";
 
@@ -41,7 +41,7 @@ const testAdapter = {
 			table: () => ({}) as never,
 		}) as T,
 	version: 1,
-} satisfies AdapterNS;
+} satisfies Adapter;
 
 describe("Table-level composite indexes", () => {
 	it("should reject incompatible combinations on the type level and at runtime", async () => {

@@ -1,14 +1,21 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { NumberColumnBuilder } from "./number";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {
-		const namedBuilder = NumberColumnBuilder("count");
+		const namedBuilder = NumberColumnBuilder();
 
-		expect(namedBuilder.name).toBe("count");
+		const namedColumn = namedBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"count",
+		);
+
+		expect(namedColumn.name).toBe("count");
 		expect(!!namedBuilder[ColumnBuilderHelper.Config].isAutoIncrementing).toBe(
 			false,
 		);
@@ -23,14 +30,16 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should allow primary keys to auto increment", () => {
-		const autoIncrementBuilder = NumberColumnBuilder("id")
+		const autoIncrementBuilder = NumberColumnBuilder()
 			.primary({ name: "id_primary_idx" })
 			.autoIncrement();
 		type autoIncrementBuilder =
 			(typeof autoIncrementBuilder)[ColumnBuilderHelper.State];
 		const config = autoIncrementBuilder[ColumnBuilderHelper.Config];
-		const autoIncrementColumn =
-			autoIncrementBuilder[ColumnBuilderHelper.Build]("id");
+		const autoIncrementColumn = autoIncrementBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"id",
+		);
 		type autoIncrementColumn = typeof autoIncrementColumn.$infer;
 
 		expect(config.isPrimaryKey).toBe(true);
@@ -44,7 +53,7 @@ describe(NumberColumnBuilder.name, () => {
 			autoIncrementBuilder["isAutoIncrementing"]
 		>().toEqualTypeOf<true>();
 		expectTypeOf<autoIncrementColumn["insert"]>().toEqualTypeOf<{
-			id: number;
+			id?: number | undefined;
 		}>();
 		expectTypeOf<autoIncrementColumn["select"]>().toEqualTypeOf<{
 			id: number;
@@ -55,10 +64,10 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should allow generated number columns and preserve generated state", () => {
-		const insert = NumberColumnBuilder("inserted_id")
+		const insert = NumberColumnBuilder()
 			.primary({ name: "inserted_id_primary_idx" })
 			.generated("insert");
-		const always = NumberColumnBuilder("updated_id")
+		const always = NumberColumnBuilder()
 			.primary({ name: "updated_id_primary_idx" })
 			.generated("always");
 
@@ -67,8 +76,14 @@ describe(NumberColumnBuilder.name, () => {
 
 		const insertConfig = insert[ColumnBuilderHelper.Config];
 		const alwaysConfig = always[ColumnBuilderHelper.Config];
-		const insertColumn = insert[ColumnBuilderHelper.Build]("inserted_id");
-		const alwaysColumn = always[ColumnBuilderHelper.Build]("updated_id");
+		const insertColumn = insert[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_id",
+		);
+		const alwaysColumn = always[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_id",
+		);
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
@@ -97,37 +112,41 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should type-level reject generated after a default value", () => {
-		expect(() => {
-			const GeneratedAfterDefault = NumberColumnBuilder("id")
+		expectToThrowDrizzlidbError(() => {
+			const GeneratedAfterDefault = NumberColumnBuilder()
 				.default({ value: 1 })
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should type-level reject generated after an update value", () => {
-		expect(() => {
-			const GeneratedAfterUpdate = NumberColumnBuilder("id")
+		expectToThrowDrizzlidbError(() => {
+			const GeneratedAfterUpdate = NumberColumnBuilder()
 				.update({ value: 1 })
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
-		const builder = NumberColumnBuilder("score");
+		const builder = NumberColumnBuilder();
 
-		expect(() => builder.autoIncrement()).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(() => {
+			builder.autoIncrement();
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
-		const builder = NumberColumnBuilder("order").primary({});
+		const builder = NumberColumnBuilder().primary({});
 
 		const first = builder.autoIncrement();
 
 		expect(first[ColumnBuilderHelper.Config].isAutoIncrementing).toBe(true);
-		expect(() => first.autoIncrement()).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(() => {
+			first.autoIncrement();
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 });

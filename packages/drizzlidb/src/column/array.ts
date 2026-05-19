@@ -1,9 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import type { MergeDeep, PartialDeep } from "type-fest";
+import type { MergeDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { DeepPartial, Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -12,7 +13,9 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 type PrimitiveCtor =
 	| StringConstructor
@@ -45,11 +48,11 @@ type InferPrimitives<TPrimitives extends PrimitiveCtor[]> =
 		: [];
 
 type ArrayColumnState = MergeDeep<
-	SharedColumnTypeUtil.Shape.BaseColumnState,
+	ColumnShape.BaseColumnState,
 	{ indexMeta: { isMultiEntry: boolean } }
 >;
 
-type SatisfiesArrayColumnStatePatch<T extends PartialDeep<ArrayColumnState>> =
+type SatisfiesArrayColumnStatePatch<T extends DeepPartial<ArrayColumnState>> =
 	T;
 
 type DefaultArrayColumnState<
@@ -88,7 +91,7 @@ type DefaultArrayColumnState<
 
 interface ArrayColumnBuilderConfig<
 	TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {
 	isMultiEntryIndex?: boolean;
 }
 
@@ -98,7 +101,7 @@ const DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG = {
 
 /** For simplicity, unique indexes cannot be multi entry, since while technically legal, the uniqueness is checked per array element, so having 2 rows with ["a"], and ["a", "b"] is invalid in IDB. */
 type CanHaveUniqueOrMultiEntryIndex<
-	TGenerics extends SharedColumnTypeUtil.Shape.BaseColumnState,
+	TGenerics extends ColumnShape.BaseColumnState,
 > = true extends TGenerics["indexMeta"]["isUnique"]
 	? false
 	: TGenerics extends ArrayColumnState
@@ -110,7 +113,7 @@ type CanHaveUniqueOrMultiEntryIndex<
 type WithOf<
 	TBuilder extends _ArrayColumnBuilder,
 	TType extends InferPrimitive<PrimitiveCtor>,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		other: { dbType: TType[] };
@@ -123,7 +126,7 @@ type WithOf<
 type WithUniqueIndex<
 	TBuilder extends BaseColumnBuilder,
 	TIdxName extends string,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		indexMeta: {
@@ -138,7 +141,7 @@ type WithUniqueIndex<
 type WithMultiEntryIndex<
 	TBuilder extends BaseColumnBuilder,
 	TIdxName extends string,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	SatisfiesArrayColumnStatePatch<{
 		indexMeta: {
@@ -153,9 +156,8 @@ const ArrayError = Symbol(ColumnBuilderHelper.getSymbolName("arrErr"));
 type ArrayError = typeof ArrayError;
 
 class _ArrayColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: ArrayColumnBuilderConfig;
 
@@ -167,12 +169,11 @@ class _ArrayColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: ArrayColumnBuilderConfig = clone(
 			DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -221,7 +222,7 @@ class _ArrayColumnBuilder<
 
 	multiEntry<
 		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${TName}_multi_entry_idx`,
+		const TIdxName extends string = `${string}_multi_entry_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -246,7 +247,7 @@ class _ArrayColumnBuilder<
 
 	override unique<
 		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${TName}_unique_idx`,
+		const TIdxName extends string = `${string}_unique_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -258,7 +259,7 @@ class _ArrayColumnBuilder<
 
 	override unique<
 		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${TName}_unique_idx`,
+		const TIdxName extends string = `${string}_unique_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
@@ -284,13 +285,12 @@ class _ArrayColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): ArrayColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): ArrayColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new ArrayColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
@@ -302,8 +302,14 @@ export class ArrayColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: ArrayColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: ArrayColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Array;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: ArrayColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }
@@ -321,11 +327,5 @@ export class ArrayColumn<
  * const numberArrBuilder = array("numberArr").of(Number);
  */
 export const ArrayColumnBuilder = <
-	const TName extends string,
 	TTPrimitiveType extends InferPrimitive<PrimitiveCtor>,
->(
-	name?: TName,
-) =>
-	new _ArrayColumnBuilder<TName, DefaultArrayColumnState<TTPrimitiveType>>(
-		name,
-	);
+>() => new _ArrayColumnBuilder<DefaultArrayColumnState<TTPrimitiveType>>();

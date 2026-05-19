@@ -1,8 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType, Satisfies } from "../shared/types";
+import type { IdbType } from "../shared/types/idb";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -10,66 +12,67 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
-interface JsonColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface JsonColumnState extends ColumnShape.BaseColumnState {}
 
-type DefaultJsonColumnState<
-	TSchema extends IndexedDbType.Json = IndexedDbType.Json,
-> = Satisfies<
-	{
-		other: {
+type DefaultJsonColumnState<TSchema extends IdbType.Json = IdbType.Json> =
+	Satisfies<
+		{
+			other: {
+				dbType: TSchema;
+			};
 			dbType: TSchema;
-		};
-		dbType: TSchema;
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TSchema;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TSchema;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TSchema;
-			hasUpdateVal: false;
-		};
-	},
-	JsonColumnState
->;
+			indexMeta: {
+				isEnabled: false;
+				isUnique: false;
+				isPrimaryKey: false;
+				name: string;
+			};
+			insertSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TSchema;
+			};
+			selectSurface: {
+				nullable: false;
+				presence: "required";
+				valueType: TSchema;
+			};
+			updateSurface: {
+				nullable: false;
+				presence: "optional";
+				valueType: TSchema;
+				hasUpdateVal: false;
+			};
+		},
+		JsonColumnState
+	>;
 
 interface JsonColumnBuilderConfig<
 	TGenerics extends JsonColumnState = JsonColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies JsonColumnBuilderConfig;
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferInput<TSchema> extends IndexedDbType.Json
+	StandardSchemaV1.InferInput<TSchema> extends IdbType.Json
 		? StandardSchemaV1.InferInput<TSchema>
 		: "🚨 Input schema is not a compatible JSON object.";
 
 type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferOutput<TSchema> extends IndexedDbType.Json
+	StandardSchemaV1.InferOutput<TSchema> extends IdbType.Json
 		? StandardSchemaV1.InferOutput<TSchema>
 		: "🚨 Output schema is not a compatible JSON object.";
 
 type WithStandardSchema<
 	TBuilder extends _JsonColumnBuilder,
 	TSchema extends StandardSchemaV1,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		other: {
@@ -81,21 +84,18 @@ type WithStandardSchema<
 	}
 >;
 
-/** TODO: add standard schema support */
 class _JsonColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends JsonColumnState = JsonColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: JsonColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Json;
 
 	constructor(
-		name?: TName,
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -131,13 +131,12 @@ class _JsonColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): JsonColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): JsonColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new JsonColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
@@ -148,12 +147,8 @@ class _JsonColumnBuilder<
  * NOTE: The generic parameters are: Column Name (use `string` if the name isn't important), and the actual schema to respect.
  *
  */
-export const JsonColumnBuilder = <
-	const TName extends string,
-	TSchema extends IndexedDbType.Json,
->(
-	name?: TName,
-) => new _JsonColumnBuilder<TName, DefaultJsonColumnState<TSchema>>(name);
+export const JsonColumnBuilder = <TSchema extends IdbType.Json>() =>
+	new _JsonColumnBuilder<DefaultJsonColumnState<TSchema>>();
 
 export class JsonColumn<
 	TName extends string = string,
@@ -161,8 +156,14 @@ export class JsonColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: JsonColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: JsonColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Json;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: JsonColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

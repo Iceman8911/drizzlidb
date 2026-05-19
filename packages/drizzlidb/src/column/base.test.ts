@@ -2,12 +2,18 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { Tagged } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbError } from "../shared/error";
-import type { Satisfies } from "../shared/types";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
+import type { Satisfies } from "../shared/types/util";
+import { createTable, type Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
+import { NumberColumnBuilder } from "./number";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import type { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import { ColumnHelper } from "./shared/column-helpers";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnCanBe } from "./shared/types/column-guards";
+import type { ColumnShape } from "./shared/types/column-shape";
+import { StringColumnBuilder } from "./string";
 
 type StringColumnState = Satisfies<
 	{
@@ -35,15 +41,14 @@ type StringColumnState = Satisfies<
 			hasUpdateVal: false;
 		};
 	},
-	SharedColumnTypeUtil.Shape.BaseColumnState
+	ColumnShape.BaseColumnState
 >;
 
 /** Since `BaseColumnBuilder` is abstract, we extend it with a dummy wrapper. */
 class TestColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.DefaultBaseColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+		ColumnShape.BaseColumnState = ColumnShape.DefaultBaseColumnState,
+> extends BaseColumnBuilder<TGenerics> {
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Custom;
 
 	[ColumnBuilderHelper.Build]<
@@ -51,48 +56,59 @@ class TestColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
+	): BaseColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
 	[ColumnBuilderHelper.Build]<
 		TSelf extends TestColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): TestColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
-	[ColumnBuilderHelper.Build](key: string) {
+	): TestColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
+	[ColumnBuilderHelper.Build](table: Table, key: string) {
 		return new TestColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
 }
 
-export class TestColumn<
+class TestColumn<
 	TName extends string = string,
 	const TGenerics extends
-		SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
-> extends BaseColumn<TName, TGenerics> {}
+		ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
+> extends BaseColumn<TName, TGenerics> {
+	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: ColumnConfig.BaseColumnBuilder<TGenerics>,
+	) {
+		super(table, name, config);
+	}
+}
+
+const TestTable = createTable("Test", {
+	bar: NumberColumnBuilder(),
+	foo: StringColumnBuilder(),
+});
 
 describe(BaseColumnBuilder.name, () => {
-	it("should preserve the name on its type and during runtime", () => {
-		const namedBuilderName = "namedBuilder";
-		const namedBuilder = new TestColumnBuilder(namedBuilderName);
+	it("builders derive column names from the build key", () => {
+		const builder = new TestColumnBuilder();
+		const table = {} as Table;
+		const col = builder[ColumnBuilderHelper.Build](table, "colName");
 
-		expect(namedBuilder.name).toBe(namedBuilderName);
-		expectTypeOf(namedBuilderName).toEqualTypeOf(namedBuilderName);
+		expect(col.name).toBe("colName");
+		expect(col.table).toBe(table);
 	});
 
 	it("should properly brand its type", () => {
-		const builder = new TestColumnBuilder<"toBrand", StringColumnState>(
-			"toBrand",
-		);
+		const builder = new TestColumnBuilder<StringColumnState>();
 		type builder = (typeof builder)[ColumnBuilderHelper.State];
 
 		expectTypeOf<builder["insertSurface"]["valueType"]>().toBeString();
@@ -114,9 +130,11 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should store a computation callback typewise and during runtime", () => {
-		const builderWithComputation = new TestColumnBuilder().computed({
-			compute: () => "foo",
-		});
+		const builderWithComputation = new TestColumnBuilder().computed((builder) =>
+			builder
+				.from(TestTable.cols.foo, TestTable.cols.bar)
+				.map((foo, bar) => `${foo} ${bar}`),
+		);
 		type builderWithComputation =
 			(typeof builderWithComputation)[ColumnBuilderHelper.State];
 
@@ -124,41 +142,37 @@ describe(BaseColumnBuilder.name, () => {
 			builderWithComputation[ColumnBuilderHelper.Config].computation,
 		).not.toBeUndefined();
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Computed<builderWithComputation>
+			ColumnCanBe.Computed<builderWithComputation>
 		>().toEqualTypeOf<false>();
 	});
 
 	it("should apply default configuration and preserve type-level state", () => {
-		const defaultBuilder = new TestColumnBuilder<"col", StringColumnState>(
-			"col",
-		).default({ value: "hello" });
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
+			value: "hello",
+		});
 		const defaultBuilderConfig = defaultBuilder[ColumnBuilderHelper.Config];
 		type defaultBuilder = (typeof defaultBuilder)[ColumnBuilderHelper.State];
 
 		expect(defaultBuilderConfig.defaultVal).toBe("hello");
 		expect(defaultBuilderConfig.isNullable).toBe(false);
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Default<defaultBuilder>
-		>().toEqualTypeOf<false>();
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Nullable<defaultBuilder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Default<defaultBuilder>>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Nullable<defaultBuilder>>().toEqualTypeOf<true>();
 	});
 
 	it("should create indexed and unique index configuration", () => {
-		const indexBuilder = new TestColumnBuilder<"name", StringColumnState>(
-			"name",
-		).index({ name: "name_idx" });
+		const indexBuilder = new TestColumnBuilder<StringColumnState>().index({
+			name: "name_idx",
+		});
 		type indexBuilder = (typeof indexBuilder)[ColumnBuilderHelper.State];
 
-		const uniqueBuilder = new TestColumnBuilder<"email", StringColumnState>(
-			"email",
-		).unique({ name: "email_unique_idx" });
+		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
+			name: "email_unique_idx",
+		});
 		type uniqueBuilder = (typeof uniqueBuilder)[ColumnBuilderHelper.State];
 
 		expect(indexBuilder[ColumnBuilderHelper.Config].indexName).toBe("name_idx");
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.RegularIndex<indexBuilder>
+			ColumnCanBe.RegularIndex<indexBuilder>
 		>().toEqualTypeOf<false>();
 
 		const uniqueBuilderConfig = uniqueBuilder[ColumnBuilderHelper.Config];
@@ -166,14 +180,14 @@ describe(BaseColumnBuilder.name, () => {
 		expect(uniqueBuilderConfig.indexName).toBe("email_unique_idx");
 		expect(uniqueBuilderConfig.isUniqueIndex).toBe(true);
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.UniqueIndex<uniqueBuilder>
+			ColumnCanBe.UniqueIndex<uniqueBuilder>
 		>().toEqualTypeOf<false>();
 	});
 
 	it("should configure primary key columns correctly", () => {
-		const primaryBuilder = new TestColumnBuilder<"id", StringColumnState>(
-			"id",
-		).primary({ name: "id_primary_idx" });
+		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
+			name: "id_primary_idx",
+		});
 
 		const primaryBuilderConfig = primaryBuilder[ColumnBuilderHelper.Config];
 
@@ -184,42 +198,38 @@ describe(BaseColumnBuilder.name, () => {
 		expect(primaryBuilderConfig.isUniqueIndex).toBe(true);
 		expect(primaryBuilderConfig.isNullable).toBe(false);
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.PrimaryIndex<primaryBuilder>
+			ColumnCanBe.PrimaryIndex<primaryBuilder>
 		>().toEqualTypeOf<false>();
 	});
 
 	it("should apply readonly and update configuration correctly", () => {
-		const readonlyBuilder = new TestColumnBuilder<
-			"readonly",
-			StringColumnState
-		>("readonly").readonly();
+		const readonlyBuilder =
+			new TestColumnBuilder<StringColumnState>().readonly();
 		type readonlyBuilder = (typeof readonlyBuilder)[ColumnBuilderHelper.State];
 		const readonlyBuilderConfig = readonlyBuilder[ColumnBuilderHelper.Config];
 
 		expect(readonlyBuilderConfig.isReadonly).toBe(true);
 		expect(readonlyBuilderConfig.updater).toBeUndefined();
 		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<readonlyBuilder>
+			ColumnCanBe.Readonly<readonlyBuilder>
 		>().toEqualTypeOf<false>();
 
-		const updateBuilder = new TestColumnBuilder<"updated", StringColumnState>(
-			"updated",
-		).update({ value: () => "next" });
+		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
+			value: () => "next",
+		});
 		type updateBuilder = (typeof updateBuilder)[ColumnBuilderHelper.State];
 
 		expect(updateBuilder[ColumnBuilderHelper.Config].updater).toBeInstanceOf(
 			Function,
 		);
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Update<updateBuilder>
-		>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Update<updateBuilder>>().toEqualTypeOf<false>();
 	});
 
 	it("should configure validation callbacks", () => {
-		const validatedBuilder = new TestColumnBuilder<
-			"validated",
-			StringColumnState
-		>("validated").validate((val) => val.length > 0);
+		const validatedBuilder =
+			new TestColumnBuilder<StringColumnState>().validate(
+				(val) => val.length > 0,
+			);
 
 		expect(
 			validatedBuilder[ColumnBuilderHelper.Config].validator?.[0],
@@ -230,80 +240,88 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should not allow repeat chaining for repeated builder calls", () => {
-		const computedBuilder = new TestColumnBuilder().computed({
-			compute: () => "",
+		const computedBuilder = new TestColumnBuilder().computed((builder) =>
+			builder.from(TestTable.cols.bar).map((bar) => bar + 1),
+		);
+
+		expectToThrowDrizzlidbError(() => {
+			const doubleComputed = computedBuilder.computed((builder) =>
+				builder
+					.from(TestTable.cols.foo, TestTable.cols.bar)
+					.map((foo, bar) => `${foo} ${bar}`),
+			);
+			expectTypeOf(doubleComputed).toBeString();
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
+			value: "hello",
 		});
 
-		expect(() => {
-			const doubleComputed = computedBuilder.computed({
-				compute: () => "",
-			});
-			expectTypeOf(doubleComputed).toBeString();
-		}).toThrow(DrizzlidbError);
-
-		const defaultBuilder = new TestColumnBuilder<"col", StringColumnState>(
-			"col",
-		).default({ value: "hello" });
-
-		expect(() =>
-			expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
-		).toThrow(DrizzlidbError);
-
-		const nullableBuilder = new TestColumnBuilder<
-			"nullable",
-			StringColumnState
-		>("nullable").nullable();
-
-		expect(() => expectTypeOf(nullableBuilder.nullable()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
-		const primaryBuilder = new TestColumnBuilder<"id", StringColumnState>(
-			"id",
-		).primary({ name: "id_primary_idx" });
+		const nullableBuilder =
+			new TestColumnBuilder<StringColumnState>().nullable();
 
-		expect(() => expectTypeOf(primaryBuilder.primary()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(nullableBuilder.nullable()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
-		const readonlyBuilder = new TestColumnBuilder<
-			"readonly",
-			StringColumnState
-		>("readonly").readonly();
+		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
+			name: "id_primary_idx",
+		});
 
-		expect(() => expectTypeOf(readonlyBuilder.readonly()).toBeString()).toThrow(
-			DrizzlidbError,
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(primaryBuilder.primary()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
 		);
 
-		const updateBuilder = new TestColumnBuilder<"updated", StringColumnState>(
-			"updated",
-		).update({ value: () => "next" });
+		const readonlyBuilder =
+			new TestColumnBuilder<StringColumnState>().readonly();
 
-		expect(() =>
-			expectTypeOf(updateBuilder.update({ value: () => "next" })).toBeString(),
-		).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() => expectTypeOf(readonlyBuilder.readonly()).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 
-		const uniqueBuilder = new TestColumnBuilder<"email", StringColumnState>(
-			"email",
-		).unique({ name: "email_unique_idx" });
+		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
+			value: () => "next",
+		});
 
-		expect(() =>
-			expectTypeOf(
-				uniqueBuilder.unique({ name: "email_unique_idx" }),
-			).toBeString(),
-		).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(
+					updateBuilder.update({ value: () => "next" }),
+				).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
+
+		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
+			name: "email_unique_idx",
+		});
+
+		expectToThrowDrizzlidbError(
+			() =>
+				expectTypeOf(
+					uniqueBuilder.unique({ name: "email_unique_idx" }),
+				).toBeString(),
+			DrizzlidbErrorCodeEnum.SchemaInvalid,
+		);
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {
-		const nullableBuilder = new TestColumnBuilder<
-			"nickname",
-			StringColumnState
-		>("nickname")
+		const nullableBuilder = new TestColumnBuilder<StringColumnState>()
 			.nullable()
 			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
-		const nullableColumn =
-			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
+		const nullableColumn = nullableBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"nickname",
+		);
 		type nullableColumn = typeof nullableColumn.$infer;
 
 		expect(nullableBuilder[ColumnBuilderHelper.Config].validator).toHaveLength(
@@ -328,13 +346,14 @@ describe(BaseColumnBuilder.name, () => {
 			nickname?: string | null;
 		}>();
 
-		const defaultBuilder = new TestColumnBuilder<"status", StringColumnState>(
-			"status",
-		)
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
 			.default({ value: "active" })
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)[ColumnBuilderHelper.State];
-		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build]("status");
+		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"status",
+		);
 		type defaultColumn = typeof defaultColumn.$infer;
 
 		expect(defaultBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -359,15 +378,14 @@ describe(BaseColumnBuilder.name, () => {
 			status?: string;
 		}>();
 
-		const readonlyBuilder = new TestColumnBuilder<
-			"updated_at",
-			StringColumnState
-		>("updated_at")
+		const readonlyBuilder = new TestColumnBuilder<StringColumnState>()
 			.readonly()
 			.index({ name: "updated_at_idx" });
 		type readonlyBuilder = (typeof readonlyBuilder)[ColumnBuilderHelper.State];
-		const readonlyColumn =
-			readonlyBuilder[ColumnBuilderHelper.Build]("updated_at");
+		const readonlyColumn = readonlyBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"updated_at",
+		);
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
 		expect(readonlyBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -392,15 +410,14 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {
-		const nullableBuilder = new TestColumnBuilder<
-			"nickname",
-			StringColumnState
-		>("nickname")
+		const nullableBuilder = new TestColumnBuilder<StringColumnState>()
 			.nullable()
 			.validate((val) => val.length > 0);
 		type nullableBuilder = (typeof nullableBuilder)[ColumnBuilderHelper.State];
-		const nullableColumn =
-			nullableBuilder[ColumnBuilderHelper.Build]("nickname");
+		const nullableColumn = nullableBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"nickname",
+		);
 		type nullableColumn = typeof nullableColumn.$infer;
 
 		expect(nullableBuilder[ColumnBuilderHelper.Config].validator).toHaveLength(
@@ -425,13 +442,14 @@ describe(BaseColumnBuilder.name, () => {
 			nickname?: string | null;
 		}>();
 
-		const defaultBuilder = new TestColumnBuilder<"status", StringColumnState>(
-			"status",
-		)
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
 			.default({ value: "active" })
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)[ColumnBuilderHelper.State];
-		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build]("status");
+		const defaultColumn = defaultBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"status",
+		);
 		type defaultColumn = typeof defaultColumn.$infer;
 
 		expect(defaultBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -456,15 +474,14 @@ describe(BaseColumnBuilder.name, () => {
 			status?: string;
 		}>();
 
-		const readonlyBuilder = new TestColumnBuilder<
-			"updated_at",
-			StringColumnState
-		>("updated_at")
+		const readonlyBuilder = new TestColumnBuilder<StringColumnState>()
 			.readonly()
 			.index({ name: "updated_at_idx" });
 		type readonlyBuilder = (typeof readonlyBuilder)[ColumnBuilderHelper.State];
-		const readonlyColumn =
-			readonlyBuilder[ColumnBuilderHelper.Build]("updated_at");
+		const readonlyColumn = readonlyBuilder[ColumnBuilderHelper.Build](
+			{} as never,
+			"updated_at",
+		);
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
 		expect(readonlyBuilder[ColumnBuilderHelper.Config].indexName).toBe(
@@ -490,39 +507,46 @@ describe(BaseColumnBuilder.name, () => {
 });
 
 describe(BaseColumn.name, () => {
-	const makeBuilder = () => new TestColumnBuilder<string, StringColumnState>();
+	const makeBuilder = () => new TestColumnBuilder<StringColumnState>();
 
-	const regularStringColumn = makeBuilder()[ColumnBuilderHelper.Build]("foo");
+	const regularStringColumn = makeBuilder()[ColumnBuilderHelper.Build](
+		{} as never,
+		"foo",
+	);
 	type regularStringColumn = typeof regularStringColumn.$infer;
 
 	const computedStringColumn = makeBuilder()
-		.computed({ compute: () => "" })
-		[ColumnBuilderHelper.Build]("foo");
+		.computed((builder) =>
+			builder
+				.from(TestTable.cols.foo, TestTable.cols.bar)
+				.map((foo, bar) => `${foo} ${bar}`),
+		)
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type computedStringColumn = typeof computedStringColumn.$infer;
 
 	const defaultStringColumn = makeBuilder()
 		.default({ value: "" })
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type defaultStringColumn = typeof defaultStringColumn.$infer;
 
 	const nullableStringColumn = makeBuilder()
 		.nullable()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type nullableStringColumn = typeof nullableStringColumn.$infer;
 
 	const primaryStringColumn = makeBuilder()
 		.primary()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type primaryStringColumn = typeof primaryStringColumn.$infer;
 
 	const readonlyStringColumn = makeBuilder()
 		.readonly()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type readonlyStringColumn = typeof readonlyStringColumn.$infer;
 
 	const uniqueStringColumn = makeBuilder()
 		.unique()
-		[ColumnBuilderHelper.Build]("foo");
+		[ColumnBuilderHelper.Build]({} as never, "foo");
 	type uniqueStringColumn = typeof uniqueStringColumn.$infer;
 
 	it("should properly type inserts", () => {

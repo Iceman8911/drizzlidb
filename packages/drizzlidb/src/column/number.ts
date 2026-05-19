@@ -1,8 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { DeepPartial, Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -11,11 +11,13 @@ import {
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
 
 export interface NumberColumnState extends GeneratedColumnBuilderUtil.Generics {
 	isAutoIncrementing: boolean;
 }
+
+type NumberColumnStatePatch = DeepPartial<NumberColumnState>;
 
 interface NumberColumnBuilderConfig<
 	TGenerics extends NumberColumnState = NumberColumnState,
@@ -36,8 +38,8 @@ type CanAutoIncrement<TGenerics extends NumberColumnState> =
 
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
-	TUpdates extends PartialDeep<NumberColumnState>,
-> = SharedColumnTypeUtil.Mutate.WithPatch<TBuilder, TUpdates>;
+	TUpdates extends NumberColumnStatePatch,
+> = ColumnMutate.WithPatch<TBuilder, TUpdates>;
 
 type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
 	WithNumberColumnBuilderState<
@@ -52,10 +54,9 @@ const NumberError = Symbol(ColumnBuilderHelper.getSymbolName("numErr"));
 type NumberError = typeof NumberError;
 
 class _NumberColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends NumberColumnState = NumberColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	/** @internal */
@@ -71,12 +72,11 @@ class _NumberColumnBuilder<
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Number;
 
 	constructor(
-		name?: TName,
 		config: NumberColumnBuilderConfig = clone(
 			DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -139,13 +139,12 @@ class _NumberColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): NumberColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): NumberColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new NumberColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
@@ -185,8 +184,8 @@ type DefaultNumberColumnState = Satisfies<
 >;
 
 /** Don't try indexing a column that may have the value of NaN */
-export const NumberColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _NumberColumnBuilder<TName, DefaultNumberColumnState>(name);
+export const NumberColumnBuilder = () =>
+	new _NumberColumnBuilder<DefaultNumberColumnState>();
 
 export class NumberColumn<
 	TName extends string = string,
@@ -194,8 +193,14 @@ export class NumberColumn<
 > extends BaseColumn<TName, TState> {
 	override [ColumnHelper.Config]: NumberColumnBuilderConfig<TState>;
 
-	constructor(name: TName, config: NumberColumnBuilderConfig<TState>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Number;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: NumberColumnBuilderConfig<TState>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

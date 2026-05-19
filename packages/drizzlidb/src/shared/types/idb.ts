@@ -1,17 +1,6 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <generics> */
-/** biome-ignore-all lint/complexity/noBannedTypes: <generics> */
-
 import type { TypedArray } from "type-fest";
 
-export type PromisfyMethodReturnType<TObj extends Record<string, unknown>> = {
-	[K in keyof TObj]: TObj[K] extends (...args: unknown[]) => unknown
-		? Promise<ReturnType<TObj[K]>>
-		: TObj[K];
-};
-
-export type Satisfies<TNarrow extends TWide, TWide> = TNarrow;
-
-export namespace IndexedDbType {
+export namespace IdbType {
 	export type Primitive = number | string | boolean | null | bigint;
 
 	export type Binary = ArrayBuffer | TypedArray | Blob | File;
@@ -52,5 +41,3 @@ export namespace IndexedDbType {
 				: never;
 	}[keyof T & string];
 }
-
-export type Not<T extends boolean> = [T] extends [true] ? false : true;

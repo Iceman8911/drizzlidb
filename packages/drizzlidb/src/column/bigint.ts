@@ -1,10 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 /** biome-ignore-all lint/style/noNonNullAssertion: <perf> */
-import type { PartialDeep } from "type-fest";
 import { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -14,7 +14,9 @@ import type { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 interface BigIntColumnState extends GeneratedColumnBuilderUtil.Generics {}
 
@@ -261,10 +263,9 @@ const BigIntErr = Symbol(ColumnBuilderHelper.getSymbolName("bigIntErr"));
 type BigIntErr = typeof BigIntErr;
 
 class _BigIntColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends BigIntColumnState = BigIntColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
@@ -278,29 +279,23 @@ class _BigIntColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: BigIntColumnBuilderConfig = clone(
 			DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
 
 	override [ColumnBuilderHelper.Factory]<
 		TSelf extends BaseColumnBuilder,
-		TUpdates extends PartialDeep<SharedColumnTypeUtil.Shape.BaseColumnState>,
+		TUpdates extends ColumnShape.BaseColumnStatePatch,
 		TConfig extends
-			PartialDeep<SharedColumnTypeUtil.Config.BaseColumnBuilder> = PartialDeep<
-			SharedColumnTypeUtil.Config.BaseColumnBuilder<
-				TSelf[ColumnBuilderHelper.State]
-			>
+			ColumnConfig.BaseColumnBuilder = ColumnConfig.BaseColumnBuilder<
+			TSelf[ColumnBuilderHelper.State]
 		>,
-	>(
-		this: TSelf,
-		updates: TConfig,
-	): SharedColumnTypeUtil.Mutate.WithPatch<TSelf, TUpdates> {
+	>(this: TSelf, updates: TConfig): ColumnMutate.WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form
 		if (updates.indexName) {
 			const newUpdates: BigIntColumnBuilderConfig = {
@@ -346,35 +341,24 @@ class _BigIntColumnBuilder<
 	}
 
 	[ColumnBuilderHelper.Build]<
-		TSelf extends BaseColumnBuilder,
-		TKey extends string,
-	>(
-		this: TSelf,
-		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
-	[ColumnBuilderHelper.Build]<
 		TSelf extends _BigIntColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): BigIntColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	>;
-	[ColumnBuilderHelper.Build](key: string) {
+	): BigIntColumn<TKey, TSelf[ColumnBuilderHelper.State]>;
+	[ColumnBuilderHelper.Build](table: Table, key: string) {
 		return new BigIntColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
 }
 
-export const BigIntColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _BigIntColumnBuilder<TName, DefaultBigIntColumnState>(name);
+export const BigIntColumnBuilder = () =>
+	new _BigIntColumnBuilder<DefaultBigIntColumnState>();
 
 export class BigIntColumn<
 	TName extends string = string,
@@ -382,8 +366,14 @@ export class BigIntColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: BigIntColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: BigIntColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Bigint;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: BigIntColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

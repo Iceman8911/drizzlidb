@@ -1,11 +1,10 @@
 import type { Promisable } from "type-fest";
 import { DEFAULT_COLUMN_BUILDER_CONFIG } from "../base";
-import type { SharedColumnTypeUtil } from "./types";
+import type { ColumnConfig } from "./types/column-config";
+import type { ColumnShape } from "./types/column-shape";
 
 export namespace CodecColumnBuilderUtil {
-	interface CodecConfigProp<
-		TState extends SharedColumnTypeUtil.Shape.BaseColumnState,
-	> {
+	interface CodecConfigProp<TState extends ColumnShape.BaseColumnState> {
 		fromDb(
 			val: TState["other"]["dbType"],
 		): Promisable<TState["selectSurface"]["valueType"]>;
@@ -15,10 +14,9 @@ export namespace CodecColumnBuilderUtil {
 	}
 
 	export type Config<
-		TState extends
-			SharedColumnTypeUtil.Shape.BaseColumnState = SharedColumnTypeUtil.Shape.BaseColumnState,
+		TState extends ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
 		TRequired extends boolean = true,
-	> = SharedColumnTypeUtil.Config.BaseColumnBuilder<TState> &
+	> = ColumnConfig.BaseColumnBuilder<TState> &
 		(true extends TRequired
 			? {
 					codec: CodecConfigProp<TState>;

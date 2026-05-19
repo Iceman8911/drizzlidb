@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
-import type { And, Simplify } from "type-fest";
+import type { And, Simplify, ValueOf } from "type-fest";
 import { LIBRARY_NAME } from "../../shared/constants";
-import type { Satisfies } from "../../shared/types";
+import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumn } from "../base";
-import type { SharedColumnTypeUtil } from "./types";
+import type { ColumnShape } from "./types/column-shape";
 
 export namespace ColumnHelper {
 	export const getSymbolName = <TName extends string>(name: TName) =>
@@ -15,23 +15,20 @@ export namespace ColumnHelper {
 	export const Config = Symbol(getSymbolName("config"));
 	export type Config = typeof Config;
 
-	/** Prioritizes the column name if present, but otherwise falls back to the key name in the given table */
-	export type PickColumnName<
-		TColumnName extends string,
-		TTableKey extends string,
-	> = string extends TColumnName ? TTableKey : TColumnName;
+	export const Type = Symbol(getSymbolName("type"));
+	export type Type = typeof Type;
 
 	type IsColumnInsertRemoved<TColumn extends BaseColumn> =
 		Satisfies<
 			"removed",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["insertSurface"]["presence"]
 			? true
 			: false;
 	type IsColumnInsertOptional<TColumn extends BaseColumn> =
 		Satisfies<
 			"optional",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["insertSurface"]["presence"]
 			? true
 			: false;
@@ -68,7 +65,7 @@ export namespace ColumnHelper {
 	type IsColumnSelectOptional<TColumn extends BaseColumn> =
 		Satisfies<
 			"optional",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["selectSurface"]["presence"]
 			? true
 			: false;
@@ -81,6 +78,9 @@ export namespace ColumnHelper {
 
 	type InferSelectType<TColumn extends BaseColumn> =
 		TColumn[State]["selectSurface"]["valueType"];
+	type InferSelectValue<TColumn extends BaseColumn> = ValueOf<
+		TColumn["$infer"]["select"]
+	>;
 	/** For consistency with the others */
 	export type InferSelectObjectType<TColumn extends BaseColumn> = Simplify<
 		true extends IsColumnSelectNullableAndOptional<TColumn>
@@ -103,7 +103,7 @@ export namespace ColumnHelper {
 	type IsColumnUpdateRemoved<TColumn extends BaseColumn> =
 		Satisfies<
 			"removed",
-			SharedColumnTypeUtil.Shape.SurfacePresence
+			ColumnShape.SurfacePresence
 		> extends TColumn[State]["updateSurface"]["presence"]
 			? true
 			: false;
@@ -124,4 +124,13 @@ export namespace ColumnHelper {
 						[K in TColumn["name"]]?: InferUpdateType<TColumn>;
 					}
 	>;
+
+	export type MapColumnsToSelectValues<
+		TDeps extends ReadonlyArray<BaseColumn>,
+	> = {
+		readonly [K in keyof TDeps]: InferSelectValue<TDeps[K]>;
+	};
+
+	export type InferDbType<TColumn extends BaseColumn> =
+		TColumn[State]["other"]["dbType"];
 }
