@@ -1,4 +1,5 @@
 export { ArrayColumnBuilder as array } from "./array";
+export { BigIntColumnBuilder as bigint } from "./bigint";
 export { BinaryColumnBuilder as binary } from "./binary";
 export { BooleanColumnBuilder as boolean } from "./boolean";
 export { CustomColumnBuilder as custom } from "./custom";

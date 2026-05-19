@@ -1,6 +1,11 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 import type { ColumnTypeEnum } from "./column";
-import type { Satisfies } from "./types";
+import type { IdbType } from "./types/idb";
+import type { Satisfies } from "./types/util";
+
+type IDBValidKey =
+	| IdbType.DirectlyIndexable
+	| readonly IdbType.DirectlyIndexable[];
 
 /**
  * Discriminated error codes for Drizzlidb.
@@ -8,7 +13,7 @@ import type { Satisfies } from "./types";
 export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	valueType: "key",
 })
-	// .$("SchemaInvalid")
+	.$("SchemaInvalid")
 	.$("QueryInvalid")
 	.$("ValidationFailed")
 	.$("ConstraintValidation")
@@ -19,7 +24,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("SerializationFailed")
 	.$("AdapterError")
 	.$("InternalError")
-	.$("ColumnInvalid")
+	.$("MigrationError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -33,7 +38,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** Adapter name */
 			name: string;
 		};
-		[DrizzlidbErrorCodeEnum.ColumnInvalid]: {
+		[DrizzlidbErrorCodeEnum.SchemaInvalid]: {
 			/** Column name */
 			name?: string;
 			/** The column type */
@@ -49,10 +54,10 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			newVersion?: number;
 		};
 		[DrizzlidbErrorCodeEnum.InternalError]: never;
+		[DrizzlidbErrorCodeEnum.MigrationError]: { name?: string };
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
 		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
 		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
-		// [DrizzlidbErrorCodeEnum.SchemaInvalid]: { path?: string; reason?: string };
 		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
 			column?: string;
 			value?: unknown;
@@ -83,13 +88,10 @@ export type DrizzlidbErrorOptions = {
 export class DrizzlidbError<
 	C extends DrizzlidbErrorCodeEnum = DrizzlidbErrorCodeEnum,
 > extends Error {
-	readonly code: C;
 	readonly details: DrizzlidbErrorDetailsMap[C];
+	override readonly name: C;
 
-	readonly operation?: string;
-	readonly table?: string;
-	readonly transactionId?: string;
-	readonly retryable?: boolean;
+	readonly options?: DrizzlidbErrorOptions;
 
 	constructor({
 		code,
@@ -108,13 +110,8 @@ export class DrizzlidbError<
 				details: DrizzlidbErrorDetailsMap[C];
 			})) {
 		super(message, options);
-		this.name = "DrizzlidbError";
-		this.code = code;
+		this.name = code;
 		this.details = details ?? ("" as never);
-
-		this.operation = options?.operation;
-		this.table = options?.table;
-		this.transactionId = options?.transactionId;
-		this.retryable = options?.retryable;
+		this.options = options;
 	}
 }

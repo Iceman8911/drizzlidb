@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone, getRandomUuid } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -10,7 +11,7 @@ import {
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
 
 interface StringColumnState extends GeneratedColumnBuilderUtil.Generics {}
 
@@ -57,7 +58,7 @@ const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 type WithEnum<
 	TBuilder extends _StringColumnBuilder,
 	TValues extends readonly string[],
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		insertSurface: { valueType: TValues[number] };
@@ -70,10 +71,9 @@ const StringError = Symbol(ColumnBuilderHelper.getSymbolName("strErr"));
 type StringError = typeof StringError;
 
 class _StringColumnBuilder<
-		const TName extends string = string,
 		const TGenerics extends StringColumnState = StringColumnState,
 	>
-	extends BaseColumnBuilder<TName, TGenerics>
+	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumnBuilderUtil.Builder
 {
 	/** @internal */
@@ -88,12 +88,11 @@ class _StringColumnBuilder<
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.String;
 
 	constructor(
-		name?: TName,
 		config: StringColumnBuilderConfig = clone(
 			DEFAULT_STRING_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -102,8 +101,8 @@ class _StringColumnBuilder<
 	enum<
 		TSelf extends _StringColumnBuilder,
 		const TValues extends ReadonlyArray<string>,
-	>(this: TSelf, values: TValues): WithEnum<TSelf, TValues> {
-		if (!Array.isArray(values) || values.length === 0)
+	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
+		if (values.length === 0)
 			this[ColumnBuilderHelper.Throw](this[StringError].enum);
 
 		return this[ColumnBuilderHelper.Factory]<
@@ -139,20 +138,15 @@ class _StringColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): BaseColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
-		return new StringColumn(
-			this.name ?? key,
-			this[ColumnBuilderHelper.Config],
-		) as never;
+	): StringColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+		return new StringColumn(table, key, this[ColumnBuilderHelper.Config]);
 	}
 }
 
-export const StringColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _StringColumnBuilder<TName, DefaultStringColumnState>(name);
+export const StringColumnBuilder = () =>
+	new _StringColumnBuilder<DefaultStringColumnState>();
 
 export class StringColumn<
 	const TName extends string,
@@ -160,8 +154,14 @@ export class StringColumn<
 > extends BaseColumn<TName, TState> {
 	override [ColumnHelper.Config]: StringColumnBuilderConfig<TState>;
 
-	constructor(name: TName, config: StringColumnBuilderConfig<TState>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.String;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: StringColumnBuilderConfig<TState>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

@@ -1,25 +1,28 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
-import type { IndexedDbType, Satisfies } from "../shared/types";
+import type { IdbType } from "../shared/types/idb";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
 import { CodecColumnBuilderUtil } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnMutate } from "./shared/types/column-mutate";
+import type { ColumnShape } from "./shared/types/column-shape";
 
 const CustomError = Symbol(ColumnBuilderHelper.getSymbolName("customErr"));
 
-interface CustomColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {
+interface CustomColumnState extends ColumnShape.BaseColumnState {
 	other: {
-		dbType: IndexedDbType.Compatible;
+		dbType: IdbType.Compatible;
 	};
 }
 
 type DefaultCustomColumnState<
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 > = Satisfies<
 	{
 		other: {
@@ -55,7 +58,7 @@ type DefaultCustomColumnState<
 type CodecConfig<
 	TSelf extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
+	TDbType extends IdbType.Compatible,
 > = CustomColumnBuilderConfig<{
 	other: {
 		dbType: TDbType;
@@ -90,8 +93,8 @@ const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
-> = SharedColumnTypeUtil.Mutate.WithPatch<
+	TDbType extends IdbType.Compatible,
+> = ColumnMutate.WithPatch<
 	TBuilder,
 	{
 		dbType: TDbType;
@@ -103,9 +106,8 @@ type WithTransform<
 
 /** For custom types without a specific builder here. Like custom classes. */
 class _CustomColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends CustomColumnState = CustomColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	override readonly [ColumnBuilderHelper.Config]: CustomColumnBuilderConfig;
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 
@@ -116,12 +118,11 @@ class _CustomColumnBuilder<
 	} as const;
 
 	constructor(
-		name?: TName,
 		config: CustomColumnBuilderConfig = clone(
 			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG,
 		),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -134,7 +135,7 @@ class _CustomColumnBuilder<
 		TSelf extends _CustomColumnBuilder,
 		TType = TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"],
 		TDbType extends
-			IndexedDbType.Compatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
+			IdbType.Compatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
@@ -159,13 +160,12 @@ class _CustomColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): CustomColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): CustomColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new CustomColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
@@ -174,15 +174,9 @@ class _CustomColumnBuilder<
 // TODO: Consider if it's better to force codecs in the constructor arg.
 /** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
 export const CustomColumnBuilder = <
-	const TName extends string,
 	TType,
-	TDbType extends IndexedDbType.Compatible,
->(
-	name?: TName,
-) =>
-	new _CustomColumnBuilder<TName, DefaultCustomColumnState<TType, TDbType>>(
-		name,
-	);
+	TDbType extends IdbType.Compatible,
+>() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
 
 export class CustomColumn<
 	TName extends string = string,
@@ -190,8 +184,14 @@ export class CustomColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: CustomColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: CustomColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: CustomColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

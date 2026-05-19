@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types";
+import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
@@ -9,9 +10,11 @@ import {
 } from "./base";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import type { ColumnBuild } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnShape } from "./shared/types/column-shape";
 
-interface DateColumnState extends SharedColumnTypeUtil.Shape.BaseColumnState {}
+interface DateColumnState extends ColumnShape.BaseColumnState {}
 
 type DefaultDateColumnState = Satisfies<
 	{
@@ -46,26 +49,24 @@ type DefaultDateColumnState = Satisfies<
 
 interface DateColumnBuilderConfig<
 	TGenerics extends DateColumnState = DateColumnState,
-> extends SharedColumnTypeUtil.Config.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies DateColumnBuilderConfig;
 
 class _DateColumnBuilder<
-	const TName extends string = string,
 	const TGenerics extends DateColumnState = DateColumnState,
-> extends BaseColumnBuilder<TName, TGenerics> {
+> extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
 	override readonly [ColumnBuilderHelper.Config]: DateColumnBuilderConfig;
 
 	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Date;
 
 	constructor(
-		name?: TName,
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
 	) {
-		super(name, config);
+		super(config);
 
 		this[ColumnBuilderHelper.Config] = config;
 	}
@@ -73,7 +74,7 @@ class _DateColumnBuilder<
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): SharedColumnTypeUtil.Build.Default<TSelf> {
+	): ColumnBuild.Default<TSelf> {
 		return this[ColumnBuilderHelper.Factory]({
 			defaultVal: () => new Date(),
 		}) as never;
@@ -82,7 +83,7 @@ class _DateColumnBuilder<
 	/** Like `.update({ value })` but uses the current date. */
 	updateNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): SharedColumnTypeUtil.Build.Update<TSelf> {
+	): ColumnBuild.Update<TSelf> {
 		return this[ColumnBuilderHelper.Factory]({
 			updater: () => new Date(),
 		}) as never;
@@ -93,20 +94,19 @@ class _DateColumnBuilder<
 		TKey extends string,
 	>(
 		this: TSelf,
+		table: Table,
 		key: TKey,
-	): DateColumn<
-		ColumnHelper.PickColumnName<TName, TKey>,
-		TSelf[ColumnBuilderHelper.State]
-	> {
+	): DateColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
 		return new DateColumn(
-			this.name ?? key,
+			table,
+			key,
 			this[ColumnBuilderHelper.Config],
 		) as never;
 	}
 }
 
-export const DateColumnBuilder = <const TName extends string>(name?: TName) =>
-	new _DateColumnBuilder<TName, DefaultDateColumnState>(name);
+export const DateColumnBuilder = () =>
+	new _DateColumnBuilder<DefaultDateColumnState>();
 
 export class DateColumn<
 	TName extends string = string,
@@ -114,8 +114,14 @@ export class DateColumn<
 > extends BaseColumn<TName, TGenerics> {
 	override [ColumnHelper.Config]: DateColumnBuilderConfig<TGenerics>;
 
-	constructor(name: TName, config: DateColumnBuilderConfig<TGenerics>) {
-		super(name, config);
+	[ColumnHelper.Type] = ColumnTypeEnum.Date;
+
+	constructor(
+		table: Table,
+		name: TName,
+		config: DateColumnBuilderConfig<TGenerics>,
+	) {
+		super(table, name, config);
 		this[ColumnHelper.Config] = config;
 	}
 }

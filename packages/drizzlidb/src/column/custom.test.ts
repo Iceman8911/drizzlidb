@@ -1,9 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
-import type { IndexedDbType } from "../shared/types";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
+import type { IdbType } from "../shared/types/idb";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
 	name: string;
@@ -29,13 +31,11 @@ class CustomClass {
 	}
 }
 
-type CustomIndexablePaths =
-	IndexedDbType.GetIndexablePaths<SerializedCustomClass>;
+type CustomIndexablePaths = IdbType.GetIndexablePaths<SerializedCustomClass>;
 
 describe(CustomColumnBuilder.name, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = CustomColumnBuilder<
-			string,
 			CustomClass,
 			SerializedCustomClass
 		>()
@@ -44,7 +44,10 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
 			});
-		const classColumn = classBuilder[ColumnBuilderHelper.Build]("person");
+		const classColumn = classBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"person",
+		);
 
 		type ClassBuilder = (typeof classBuilder)[ColumnBuilderHelper.State];
 		type ClassColumn = typeof classColumn.$infer;
@@ -66,12 +69,14 @@ describe(CustomColumnBuilder.name, () => {
 	});
 
 	it("should strongly type itself with `.codec()`", () => {
-		const classBuilder = CustomColumnBuilder("custom_person").codec({
+		const classBuilder = CustomColumnBuilder().codec({
 			fromDb: CustomClass.fromIdb,
 			toDb: (val) => val.toIdb(),
 		});
-		const classColumn =
-			classBuilder[ColumnBuilderHelper.Build]("custom_person");
+		const classColumn = classBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"custom_person",
+		);
 
 		type classBuilder = (typeof classBuilder)[ColumnBuilderHelper.State];
 		type classColumn = typeof classColumn.$infer;
@@ -98,19 +103,18 @@ describe(CustomColumnBuilder.name, () => {
 			toDb: (val) => val.toIdb(),
 		});
 
-		expect(() =>
+		expectToThrowDrizzlidbError(() => {
 			classBuilder.codec({
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
-			}),
-		).toThrow(DrizzlidbError);
+			});
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should require key paths for custom indexable objects", () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
 
 		const indexBuilder = CustomColumnBuilder<
-			"custom_payload",
 			CustomClass,
 			SerializedCustomClass
 		>()

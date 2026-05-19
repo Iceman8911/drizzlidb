@@ -1,15 +1,20 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import { createTableMock } from "./shared/test";
 import { StringColumnBuilder } from "./string";
 
 describe(StringColumnBuilder.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {
-		const strBuilder = StringColumnBuilder("status")
+		const strBuilder = StringColumnBuilder()
 			.primary({ name: "status_primary_idx" })
-			.enum(["a", "b"]);
+			.enum("a", "b");
 		type strBuilder = (typeof strBuilder)[ColumnBuilderHelper.State];
-		const strColumn = strBuilder[ColumnBuilderHelper.Build]("status");
+		const strColumn = strBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"status",
+		);
 		type strColumn = typeof strColumn.$infer;
 
 		expect(
@@ -36,11 +41,11 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should allow generated string columns and preserve generated state", () => {
-		const insert = StringColumnBuilder("inserted_status")
-			.enum(["draft", "published"])
+		const insert = StringColumnBuilder()
+			.enum("draft", "published")
 			.generated("insert");
-		const always = StringColumnBuilder("updated_status")
-			.enum(["draft", "published"])
+		const always = StringColumnBuilder()
+			.enum("draft", "published")
 			.generated("always");
 
 		type insert = (typeof insert)[ColumnBuilderHelper.State];
@@ -48,8 +53,14 @@ describe(StringColumnBuilder.name, () => {
 
 		const insertConfig = insert[ColumnBuilderHelper.Config];
 		const alwaysConfig = always[ColumnBuilderHelper.Config];
-		const insertColumn = insert[ColumnBuilderHelper.Build]("inserted_status");
-		const alwaysColumn = always[ColumnBuilderHelper.Build]("updated_status");
+		const insertColumn = insert[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_status",
+		);
+		const alwaysColumn = always[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_status",
+		);
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
@@ -78,22 +89,22 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should type-level reject generated after a default value", () => {
-		expect(() => {
-			const GeneratedAfterDefault = StringColumnBuilder("id")
+		expectToThrowDrizzlidbError(() => {
+			const GeneratedAfterDefault = StringColumnBuilder()
 				.default({ value: "1" })
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should type-level reject generated after an update value", () => {
-		expect(() => {
-			const GeneratedAfterUpdate = StringColumnBuilder("id")
+		expectToThrowDrizzlidbError(() => {
+			const GeneratedAfterUpdate = StringColumnBuilder()
 				.update({ value: "1" })
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}).toThrow(DrizzlidbError);
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 });

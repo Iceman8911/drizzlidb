@@ -1,10 +1,12 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbError } from "../shared/error";
+import { DrizzlidbErrorCodeEnum } from "../shared/error";
+import { expectToThrowDrizzlidbError } from "../shared/test";
 import { BigIntColumnBuilder } from "./bigint";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import type { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { SharedColumnTypeUtil } from "./shared/types";
+import { createTableMock } from "./shared/test";
+import type { ColumnCanBe } from "./shared/types/column-guards";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
@@ -21,9 +23,14 @@ describe(BigIntColumnBuilder.name, () => {
 	};
 
 	it("should preserve the builder name and default bigint config", () => {
-		const builder = BigIntColumnBuilder("count");
+		const builder = BigIntColumnBuilder();
 
-		expect(builder.name).toBe("count");
+		const column = builder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"count",
+		);
+
+		expect(column.name).toBe("count");
 		expect(!!builder[ColumnBuilderHelper.Config].defaultVal).toBe(false);
 
 		type builder = (typeof builder)[ColumnBuilderHelper.State];
@@ -33,24 +40,27 @@ describe(BigIntColumnBuilder.name, () => {
 				builder["selectSurface"]["valueType"] &
 				builder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Default<builder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Default<builder>>().toEqualTypeOf<true>();
 	});
 
 	it("should allow generated bigint columns", () => {
-		const onInsertBuilder = BigIntColumnBuilder("inserted_id")
+		const onInsertBuilder = BigIntColumnBuilder()
 			.unique({ name: "inserted_id_unique_idx" })
 			.generated("insert");
-		const alwaysBuilder = BigIntColumnBuilder("updated_id")
+		const alwaysBuilder = BigIntColumnBuilder()
 			.generated("always")
 			.unique({ name: "updated_id_unique_idx" });
 
 		const onInsertConfig = onInsertBuilder[ColumnBuilderHelper.Config];
 		const alwaysConfig = alwaysBuilder[ColumnBuilderHelper.Config];
-		const onInsertColumn =
-			onInsertBuilder[ColumnBuilderHelper.Build]("inserted_id");
-		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper.Build]("updated_id");
+		const onInsertColumn = onInsertBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"inserted_id",
+		);
+		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper.Build](
+			createTableMock(),
+			"updated_id",
+		);
 
 		expect(onInsertConfig.defaultVal).toBeFunction();
 		expect(onInsertConfig.generated).toBe("insert");
@@ -74,9 +84,7 @@ describe(BigIntColumnBuilder.name, () => {
 				alwaysBuilder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
 
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<onInsertBuilder>
-		>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe.Readonly<onInsertBuilder>>().toEqualTypeOf<true>();
 		expectTypeOf<
 			GeneratedColumnBuilderUtil.CanBeGenerated<onInsertBuilder>
 		>().toEqualTypeOf<false>();
@@ -89,9 +97,7 @@ describe(BigIntColumnBuilder.name, () => {
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<
-			SharedColumnTypeUtil.CanBe.Readonly<alwaysBuilder>
-		>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe.Readonly<alwaysBuilder>>().toEqualTypeOf<false>();
 		expectTypeOf<
 			GeneratedColumnBuilderUtil.CanBeGenerated<alwaysBuilder>
 		>().toEqualTypeOf<false>();
@@ -104,13 +110,15 @@ describe(BigIntColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple generated calls on the same builder", () => {
-		const builder = BigIntColumnBuilder("id").unique().generated();
+		const builder = BigIntColumnBuilder().unique().generated();
 
-		expect(() => builder.generated()).toThrow(DrizzlidbError);
+		expectToThrowDrizzlidbError(() => {
+			builder.generated();
+		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
 	});
 
 	it("should encode sortable bytes for indexed bigint columns", async () => {
-		const builder = BigIntColumnBuilder("value").index({
+		const builder = BigIntColumnBuilder().index({
 			name: "value_idx",
 		});
 		const codec = builder[ColumnBuilderHelper.Config].codec;
