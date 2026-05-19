@@ -1,18 +1,18 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 import type { ValueOf } from "type-fest";
-import type { BaseColumn, BaseColumnBuilder } from "../column/base";
-import type { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
-import type { ColumnHelper } from "../column/shared/column-helpers";
-import type { ColumnMutate } from "../column/shared/types/column-mutate";
-import type { ColumnShape } from "../column/shared/types/column-shape";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import { isNotUndefined } from "../shared/util";
-import type { TableCompositeIdxCallback } from "./composite-index-callback";
+import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
+import type { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
+import type { ColumnHelper } from "../../column/shared/column-helpers";
+import type { ColumnMutate } from "../../column/shared/types/column-mutate";
+import type { ColumnShape } from "../../column/shared/types/column-shape";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
+import { isNotUndefined } from "../../shared/util";
+import type { TableCompositeIdxCallback } from "../composite-index-callback";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
-} from "./shared/column";
+} from "../shared/column";
 
 type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 
@@ -312,7 +312,7 @@ class TableMigrationAddColumnBuilder<
 		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.MigrationError,
-				details: {},
+				details: { name: this.#name ?? "<unknown>" },
 				message:
 					"Missing name or builder when trying to add a column. Try calling `.add(name, builder)` first.",
 			});

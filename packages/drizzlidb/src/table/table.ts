@@ -16,7 +16,7 @@ import {
 	TableMigrationBuilder,
 	TableMigrationBuilderBuildKey,
 	type TableMigrationColumnsAddedOrDropped,
-} from "./migrator";
+} from "./migration/builder";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
@@ -40,7 +40,8 @@ type InferTablePayload<
 	TMode extends keyof BaseColumn["$infer"],
 > = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
 
-const { SchemaInvalid, InternalError } = DrizzlidbErrorCodeEnum;
+const { DuplicatePrimaryKey, PrimaryKeyConflict, InternalError } =
+	DrizzlidbErrorCodeEnum;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support compound indexes
@@ -115,8 +116,12 @@ export class Table<
 				// Enforce a maximum of 1 primary keys
 				if (existingPrimaryIdx) {
 					throw new DrizzlidbError({
-						code: SchemaInvalid,
-						details: { name: column.name, type: column[ColumnHelper.Type] },
+						code: DuplicatePrimaryKey,
+						details: {
+							column: column.name,
+							existingColumn: existingPrimaryIdx.name,
+							table: this.name,
+						},
 						message: `Cannot have more than a single primary key constraint in ${this.name}. Tried to replace column '${existingPrimaryIdx.name}'.`,
 					});
 				}
@@ -134,17 +139,48 @@ export class Table<
 		const compositeIdxs =
 			compositeIdxCb?.(
 				this.cols,
-				makeTableCompositeIdxMethods<typeof this._type.intialColumns>(),
+				makeTableCompositeIdxMethods<typeof this._type.intialColumns>(
+					this.name,
+				),
 			) ?? [];
 
-		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
-		if (
-			compositeIdxs.some((val) => val.type === "primary") &&
-			existingPrimaryIdx
-		) {
+		const compositePrimaryIdxs = compositeIdxs.filter(
+			(idx) => idx.type === "primary",
+		);
+
+		// Enforce a maximum of 1 composite primary key, since multiple composite primary keys on the same table would conflict with each other and indexedDB semantics
+		if (compositePrimaryIdxs.length > 1) {
+			const [firstCompositePrimaryIdx = [], ...otherCompositePrimaryIdxs] =
+				compositePrimaryIdxs.map((idx) =>
+					idx.columns.map((col) => col.column.name),
+				);
+
 			throw new DrizzlidbError({
-				code: SchemaInvalid,
-				details: existingPrimaryIdx,
+				code: PrimaryKeyConflict,
+				details: {
+					conflictingColumns: otherCompositePrimaryIdxs.map((cols) =>
+						cols.join(", "),
+					),
+					existingColumn: firstCompositePrimaryIdx.join(", "),
+					table: this.name,
+				},
+				message:
+					"Multiple composite primary keys defined. Only a single primary key constraint is allowed per table.",
+			});
+		}
+
+		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
+		if (compositePrimaryIdxs.length === 1 && existingPrimaryIdx) {
+			throw new DrizzlidbError({
+				code: PrimaryKeyConflict,
+				details: {
+					// biome-ignore lint/style/noNonNullAssertion: <This can never be nullish since it's checked in the if statement>
+					conflictingColumns: compositePrimaryIdxs[0]!.columns.map(
+						(col) => col.column.name,
+					),
+					existingColumn: existingPrimaryIdx.name,
+					table: this.name,
+				},
 				message: `Pre-existing primary key in ${this.name} conflicts with composite key creation.`,
 			});
 		}
@@ -217,9 +253,7 @@ export class Table<
 		}
 	}
 
-	async export() {}
-
-	async import() {}
+	async #runMigrations() {}
 
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
@@ -241,7 +275,7 @@ export class Table<
 
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
-				const adapterTableInstance =
+				const adapterTable =
 					(await adapter.schema.getTable(this.name)) ??
 					(await this.#createAdapterTable(adapter));
 

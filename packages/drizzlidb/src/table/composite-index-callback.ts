@@ -267,7 +267,9 @@ const getCompositeIdx = ({
 
 export const makeTableCompositeIdxMethods = <
 	TColumnRecord extends TableColumnRecord,
->(): CompositeIdxMethodRecord<TColumnRecord> => ({
+>(
+	tableName: string,
+): CompositeIdxMethodRecord<TColumnRecord> => ({
 	index: (...args) =>
 		getCompositeIdx({ args: args as never, suffix: "", type: "index" }),
 
@@ -283,20 +285,24 @@ export const makeTableCompositeIdxMethods = <
 			cb(col) {
 				const { name } = col;
 				const { isPrimaryKey, isNullable } = col[ColumnHelper.Config];
-				const type = col[ColumnHelper.Type];
 
 				if (isPrimaryKey)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.SchemaInvalid,
-						details: { name, type },
+						code: DrizzlidbErrorCodeEnum.DuplicatePrimaryKey,
+						details: { column: name, existingColumn: name, table: tableName },
 						message:
 							"Pre-existing primary key conflicts with composite key creation.",
 					});
 
 				if (isNullable)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.SchemaInvalid,
-						details: { name, type },
+						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
+						details: {
+							constraintType: "primary",
+							columns: [name],
+							nullableColumn: name,
+							table: tableName,
+						},
 						message: "Composite primary key-pairs cannot be nullable.",
 					});
 			},
@@ -310,8 +316,13 @@ export const makeTableCompositeIdxMethods = <
 			cb(col) {
 				if (col[ColumnHelper.Config].isNullable)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.SchemaInvalid,
-						details: { name: col.name, type: col[ColumnHelper.Type] },
+						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
+						details: {
+							constraintType: "unique",
+							columns: [col.name],
+							nullableColumn: col.name,
+							table: tableName,
+						},
 						message: "Composite unique key-pairs cannot be nullable.",
 					});
 			},

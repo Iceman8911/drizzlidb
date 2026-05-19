@@ -117,9 +117,6 @@ export abstract class BaseColumnBuilder<
 	[ColumnBuilderHelper.Throw](err: string) {
 		throw new DrizzlidbError({
 			code: SchemaInvalid,
-			details: {
-				type: this[ColumnBuilderHelper.Type],
-			},
 			message: err,
 		});
 	}

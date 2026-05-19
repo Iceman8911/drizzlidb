@@ -1,11 +1,8 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
-import type { ColumnTypeEnum } from "./column";
 import type { IdbType } from "./types/idb";
 import type { Satisfies } from "./types/util";
 
-type IDBValidKey =
-	| IdbType.DirectlyIndexable
-	| readonly IdbType.DirectlyIndexable[];
+type IDBValidKey = IdbType.DirectlyIndexable;
 
 /**
  * Discriminated error codes for Drizzlidb.
@@ -15,9 +12,8 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 })
 	.$("SchemaInvalid")
 	.$("QueryInvalid")
-	.$("ValidationFailed")
-	.$("ConstraintValidation")
-	.$("RecordNotFound")
+	.$("ValidationError")
+	.$("ConstraintViolation")
 	.$("TransactionAborted")
 	.$("DatabaseBlocked")
 	.$("QuotaExceeded")
@@ -25,6 +21,10 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("AdapterError")
 	.$("InternalError")
 	.$("MigrationError")
+	.$("DuplicatePrimaryKey")
+	.$("PrimaryKeyConflict")
+	.$("ConstraintNullabilityViolation")
+	.$("CodecError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -38,13 +38,8 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** Adapter name */
 			name: string;
 		};
-		[DrizzlidbErrorCodeEnum.SchemaInvalid]: {
-			/** Column name */
-			name?: string;
-			/** The column type */
-			type: ColumnTypeEnum;
-		};
-		[DrizzlidbErrorCodeEnum.ConstraintValidation]: {
+		[DrizzlidbErrorCodeEnum.SchemaInvalid]: never;
+		[DrizzlidbErrorCodeEnum.ConstraintViolation]: {
 			constraint?: string;
 			key?: IDBValidKey;
 			fields?: string[];
@@ -54,18 +49,40 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			newVersion?: number;
 		};
 		[DrizzlidbErrorCodeEnum.InternalError]: never;
-		[DrizzlidbErrorCodeEnum.MigrationError]: { name?: string };
+		[DrizzlidbErrorCodeEnum.MigrationError]: { name: string };
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
 		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
-		[DrizzlidbErrorCodeEnum.RecordNotFound]: { key?: IDBValidKey };
 		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
 			column?: string;
 			value?: unknown;
 		};
 		[DrizzlidbErrorCodeEnum.TransactionAborted]: { transactionId?: string };
-		[DrizzlidbErrorCodeEnum.ValidationFailed]: {
+		[DrizzlidbErrorCodeEnum.ValidationError]: {
 			field?: string;
 			value?: unknown;
+		};
+		/** Multiple primary key constraints on single table */
+		[DrizzlidbErrorCodeEnum.DuplicatePrimaryKey]: {
+			column: string;
+			existingColumn: string;
+			table: string;
+		};
+		/** Composite primary key conflicts with existing single primary key */
+		[DrizzlidbErrorCodeEnum.PrimaryKeyConflict]: {
+			conflictingColumns: string[];
+			existingColumn: string;
+			table: string;
+		};
+		/** Nullable columns used in unique or primary key constraints */
+		[DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation]: {
+			constraintType: "primary" | "unique";
+			columns: string[];
+			nullableColumn: string;
+			table: string;
+		};
+		/** Bigint/binary encoding or decoding fails during serialization */
+		[DrizzlidbErrorCodeEnum.CodecError]: {
+			operation: "encode" | "decode";
 		};
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>

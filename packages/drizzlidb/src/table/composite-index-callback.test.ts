@@ -25,7 +25,7 @@ const testAdapter = {
 	name: "test",
 	schema: {
 		createIndex: async () => {},
-		createTable: async () => {},
+		createTable: async () => "" as never,
 		deleteIndex: async () => {},
 		deleteTable: async () => {},
 		getTable: async () => "" as never,
@@ -65,7 +65,7 @@ describe("Table-level composite indexes", () => {
 						//@ts-expect-error For testing
 						primary(columns.name, columns.id),
 					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+				}, DrizzlidbErrorCodeEnum.DuplicatePrimaryKey);
 
 				// Can't use nullable colums with unique composites
 				expectToThrowDrizzlidbError(() => {
@@ -73,7 +73,7 @@ describe("Table-level composite indexes", () => {
 						//@ts-expect-error For testing
 						unique(columns.meta, columns.seed),
 					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+				}, DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation);
 
 				return [
 					index("custom_name_age_idx", columns.name, columns.age),
