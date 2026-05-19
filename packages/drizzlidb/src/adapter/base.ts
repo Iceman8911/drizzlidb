@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import type { IndexedDbType } from "../shared/types";
+import type { IdbType } from "../shared/types/idb";
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
  *
  * This is the primary key domain used by the abstraction layer.
  */
-type StorageKey = IndexedDbType.DirectlyIndexable;
+type StorageKey = IdbType.DirectlyIndexable;
 
 /**
  * Transaction mode supported by the storage layer.
@@ -65,7 +65,7 @@ export interface StorageCapabilities {
 	readonly indexes: boolean;
 
 	/** Whether one transaction can span multiple tables. */
-	readonly multiTableTransactions: boolean;
+	readonly multiTableTrxs: boolean;
 
 	/** Whether bounded key-range scans are supported. */
 	readonly rangeScans: boolean;
@@ -89,7 +89,7 @@ export interface StorageCapabilities {
 	readonly streaming: boolean;
 
 	/** Whether transactional semantics are supported. */
-	readonly transactions: boolean;
+	readonly trxs: boolean;
 
 	/** Whether unique secondary indexes are supported. */
 	readonly uniqueIndexes: boolean;
@@ -484,7 +484,7 @@ export interface StorageAdapter {
 	 *
 	 * The callback should commit if it resolves and abort if it throws.
 	 */
-	transaction<T>(
+	trx<T>(
 		tables: ReadonlyArray<string>,
 		mode: StorageTransactionMode,
 		fn: (tx: StorageTransaction) => Promise<T>,

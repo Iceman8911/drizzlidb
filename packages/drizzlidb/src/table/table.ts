@@ -1,11 +1,11 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 import type { Simplify, UnionToIntersection } from "type-fest";
+import type { StorageAdapter } from "../adapter/base";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Adapter } from "../shared/types/adapter";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxCallback,
@@ -130,11 +130,14 @@ export class Table<
 
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
-	 * Uses the column builders and other provided data to intialize the table and apply migrations, if needed.
+	 * Uses the column builders and other provided data to intialize the table, if not present.
 	 *
+	 * For consistency, this method does not perform migrations created via the `.migrate()` method. Those are instead carried out when the db itself if initialized and upgraded.
+	 *
+	 * @throws if the adapter fails to initialize the table in storage, or the table underneath doesn't match the expected schema.
 	 * @returns the same table instance
 	 */
-	async init(adapter: Adapter): Promise<this> {
+	async init(adapter: StorageAdapter): Promise<this> {
 		if (this.#isInitialized) return this;
 
 		if (this.#initPromise) return this.#initPromise;

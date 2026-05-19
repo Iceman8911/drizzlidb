@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import type { StorageAdapter } from "../adapter/base";
 import { json, number, string } from "../column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { Adapter } from "../shared/types/adapter";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
 import { createTable } from "./table";
 
@@ -12,12 +12,12 @@ const testAdapter = {
 		compoundIndexes: true,
 		compoundKeys: true,
 		indexes: true,
-		multiTableTransactions: true,
+		multiTableTrxs: true,
 		rangeScans: true,
 		reverseScans: true,
 		schema: true,
 		streaming: true,
-		transactions: true,
+		trxs: true,
 		uniqueIndexes: true,
 		versioning: true,
 	},
@@ -32,7 +32,7 @@ const testAdapter = {
 		listTables: async () => [],
 	},
 	table: () => ({}) as never,
-	transaction: async <T>() =>
+	trx: async <T>() =>
 		({
 			abort: async () => {
 				throw new Error("Not implemented in test adapter");
@@ -41,7 +41,7 @@ const testAdapter = {
 			table: () => ({}) as never,
 		}) as T,
 	version: 1,
-} satisfies Adapter;
+} satisfies StorageAdapter;
 
 describe("Table-level composite indexes", () => {
 	it("should reject incompatible combinations on the type level and at runtime", async () => {
