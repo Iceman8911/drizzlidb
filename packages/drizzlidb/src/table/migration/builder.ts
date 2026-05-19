@@ -111,7 +111,7 @@ type DropColumnBuildersFromMigrationBuilder<
 	TColumns extends ColumnReadonlyArray,
 > = TableMigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
 
-export interface TableMigrationColumnsAddedOrDropped {
+export interface TableMigrationStagedColumnOperations {
 	/** Columns to add */
 	add: ReadonlyArray<MigrationAddColumn>;
 
@@ -392,7 +392,7 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
-	[TableMigrationBuilderBuildKey](): TableMigrationColumnsAddedOrDropped {
+	[TableMigrationBuilderBuildKey](): TableMigrationStagedColumnOperations {
 		return { add: this.#add, drop: this.#drop, index: this.#index };
 	}
 }

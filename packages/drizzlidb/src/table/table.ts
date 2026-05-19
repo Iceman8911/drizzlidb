@@ -15,8 +15,9 @@ import {
 import {
 	TableMigrationBuilder,
 	TableMigrationBuilderBuildKey,
-	type TableMigrationColumnsAddedOrDropped,
+	type TableMigrationStagedColumnOperations,
 } from "./migration/builder";
+import { executeTableMigrations } from "./migration/executor";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
@@ -82,9 +83,7 @@ export class Table<
 	#isInitialized = false;
 	/** Metadata tables are special internal tables that store metadata about other tables */
 	#isMetadataTable: boolean;
-	#migrations: TableMigrationColumnsAddedOrDropped[] = [];
-
-	readonly #version: number = 1;
+	#migrations: TableMigrationStagedColumnOperations[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
@@ -253,7 +252,10 @@ export class Table<
 		}
 	}
 
-	async #runMigrations() {}
+	/** Minimum version of 1 */
+	get version(): number {
+		return this.#migrations.length + 1;
+	}
 
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
@@ -279,6 +281,14 @@ export class Table<
 					(await adapter.schema.getTable(this.name)) ??
 					(await this.#createAdapterTable(adapter));
 
+				await executeTableMigrations({
+					adapter,
+					migrations: this.#migrations,
+					table: this,
+				});
+
+				this.#isInitialized = true;
+
 				res(this);
 			})(),
 		);
@@ -288,7 +298,9 @@ export class Table<
 
 	/** Chainable migrations.
 	 *
-	 * @returns a new table instance
+	 * You can add, drop, or create composite indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
+	 *
+	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
 	 */
 	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
 		migrator: (
