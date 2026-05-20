@@ -111,16 +111,25 @@ type DropColumnBuildersFromMigrationBuilder<
 	TColumns extends ColumnReadonlyArray,
 > = TableMigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
 
-export interface TableMigrationStagedColumnOperations {
-	/** Columns to add */
-	add: ReadonlyArray<MigrationAddColumn>;
+type TableMigrationStagedColumnOperation =
+	| {
+			type: "add";
+			/** Column to add */
+			op: MigrationAddColumn;
+	  }
+	| {
+			type: "drop";
+			/** Columns to drop */
+			op: MigrationDropColumn;
+	  }
+	| {
+			type: "index";
+			/** Composite indexes to create */
+			op: TableCompositeIdxCallback;
+	  };
 
-	/** Columns to drop */
-	drop: ReadonlyArray<MigrationDropColumn>;
-
-	/** Composite indexes to create */
-	index: ReadonlyArray<TableCompositeIdxCallback>;
-}
+export type TableMigrationStagedColumnOperations =
+	TableMigrationStagedColumnOperation[];
 
 interface TableMigrationAddColumnBuilderState<
 	TBuilders extends TableColumnBuilderRecord,
@@ -327,19 +336,15 @@ class TableMigrationAddColumnBuilder<
 
 export const TableMigrationBuilderBuildKey = Symbol();
 
-/** To make migrations more ergonomic. */
+/** To make migrations more ergonomic.
+ *
+ * Migration operations are stored in order of insertion.
+ */
 export class TableMigrationBuilder<
 	const TColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
 > {
-	/** Columns to add */
-	#add: MigrationAddColumn[] = [];
-
-	/** Columns to drop */
-	#drop: MigrationDropColumn[] = [];
-
-	/** Composite indexes to create */
-	#index: TableCompositeIdxCallback[] = [];
+	#operations: TableMigrationStagedColumnOperation[] = [];
 
 	declare _type: {
 		columns: MapBuilderRecordToColumns<TColumnBuilders>;
@@ -366,7 +371,7 @@ export class TableMigrationBuilder<
 		const _cb = (cols: typeof this._type.columns) =>
 			cb(cols, new TableMigrationAddColumnBuilder<TColumnBuilders>());
 
-		this.#add.push(_cb as never);
+		this.#operations.push({ op: _cb as never, type: "add" });
 
 		return this as never;
 	}
@@ -378,7 +383,7 @@ export class TableMigrationBuilder<
 	>(
 		cb: (sourceColumns: typeof this._type.columns) => TColumnsToDrop,
 	): DropColumnBuildersFromMigrationBuilder<TColumnBuilders, TColumnsToDrop> {
-		this.#drop.push(cb as never);
+		this.#operations.push({ op: cb as never, type: "drop" });
 
 		return this as never;
 	}
@@ -387,12 +392,12 @@ export class TableMigrationBuilder<
 	index(
 		compositeIdxCb: TableCompositeIdxCallback<typeof this._type.columns>,
 	): this {
-		this.#index.push(compositeIdxCb as never);
+		this.#operations.push({ op: compositeIdxCb as never, type: "index" });
 
 		return this as never;
 	}
 
 	[TableMigrationBuilderBuildKey](): TableMigrationStagedColumnOperations {
-		return { add: this.#add, drop: this.#drop, index: this.#index };
+		return this.#operations;
 	}
 }
