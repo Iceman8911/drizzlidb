@@ -50,32 +50,29 @@ const { DuplicatePrimaryKey, PrimaryKeyConflict, InternalError } =
 // TODO: Add a 3rd generic that represents the new column builder state + migrations, and change the second to represent the initial batch
 export class Table<
 	const TName extends string = string,
-	const TIntialColumnBuilders extends
+	const TColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
-	const TColumnBuildersAfterMigrations extends
-		TableColumnBuilderRecord = TIntialColumnBuilders,
 > {
 	declare $infer: {
 		insert: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
+			MapBuilderRecordToColumns<TColumnBuilders>,
 			"insert"
 		>;
 
 		select: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
+			MapBuilderRecordToColumns<TColumnBuilders>,
 			"select"
 		>;
 
 		update: InferTablePayload<
-			MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>,
+			MapBuilderRecordToColumns<TColumnBuilders>,
 			"update"
 		>;
 	};
 
 	/** Solely to reduce type repetition */
 	private declare _type: {
-		intialColumns: MapBuilderRecordToColumns<TIntialColumnBuilders>;
-		columnsAfterMigrations: MapBuilderRecordToColumns<TColumnBuildersAfterMigrations>;
+		cols: MapBuilderRecordToColumns<TColumnBuilders>;
 	};
 
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
@@ -87,14 +84,14 @@ export class Table<
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
-	cols: typeof this._type.intialColumns = {} as never;
+	cols: typeof this._type.cols = {} as never;
 
 	version: number = 1;
 
 	constructor(
 		public readonly name: TName,
-		columnBuilders: TIntialColumnBuilders,
-		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.intialColumns>,
+		columnBuilders: TColumnBuilders,
+		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.cols>,
 		isMetadataTable = false,
 	) {
 		this.#isMetadataTable = isMetadataTable;
@@ -140,9 +137,7 @@ export class Table<
 		const compositeIdxs =
 			compositeIdxCb?.(
 				this.cols,
-				makeTableCompositeIdxMethods<typeof this._type.intialColumns>(
-					this.name,
-				),
+				makeTableCompositeIdxMethods<typeof this._type.cols>(this.name),
 			) ?? [];
 
 		const compositePrimaryIdxs = compositeIdxs.filter(
@@ -320,12 +315,10 @@ export class Table<
 	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
 		migrator: (
 			/** Chained builder for ergonomically adding or dropping columns. */
-			migrator: TableMigrationBuilder<TColumnBuildersAfterMigrations>,
+			migrator: TableMigrationBuilder<TColumnBuilders>,
 		) => TableMigrationBuilder<TMigratedBuilders>,
-	): Table<TName, TIntialColumnBuilders, TMigratedBuilders> {
-		const migration = migrator(
-			new TableMigrationBuilder<TColumnBuildersAfterMigrations>(),
-		);
+	): Table<TName, TMigratedBuilders> {
+		const migration = migrator(new TableMigrationBuilder<TColumnBuilders>());
 
 		this.#migrations.push(migration[TableMigrationBuilderBuildKey]());
 
