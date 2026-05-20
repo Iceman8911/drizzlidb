@@ -89,6 +89,8 @@ export class Table<
 	/** Table columns */
 	cols: typeof this._type.intialColumns = {} as never;
 
+	version: number = 1;
+
 	constructor(
 		public readonly name: TName,
 		columnBuilders: TIntialColumnBuilders,
@@ -252,11 +254,6 @@ export class Table<
 		}
 	}
 
-	/** Minimum version of 1 */
-	get version(): number {
-		return this.#migrations.length + 1;
-	}
-
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.
@@ -277,19 +274,37 @@ export class Table<
 
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
-				const adapterTable =
-					(await adapter.schema.getTable(this.name)) ??
-					(await this.#createAdapterTable(adapter));
+				try {
+					const adapterTable =
+						(await adapter.schema.getTable(this.name)) ??
+						(await this.#createAdapterTable(adapter));
 
-				await executeTableMigrations({
-					adapter,
-					migrations: this.#migrations,
-					table: this,
-				});
+					const versionToMigrateTo = this.#migrations.length + 1;
 
-				this.#isInitialized = true;
+					const { cols, compositeIdxs } = await executeTableMigrations({
+						adapter,
+						migrations: this.#migrations,
+						table: {
+							cols: this.cols,
+							compositeIdxs: this.#compositeIdxs,
+							name: this.name,
+							version: versionToMigrateTo,
+						},
+					});
 
-				res(this);
+					// Replace the table's columns and composite indexes with the migrated ones
+					this.cols = cols as never;
+					this.#compositeIdxs = compositeIdxs;
+
+					// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
+					this.#migrations = [];
+					this.version = versionToMigrateTo;
+					this.#isInitialized = true;
+
+					res(this);
+				} catch (e) {
+					rej(e);
+				}
 			})(),
 		);
 
