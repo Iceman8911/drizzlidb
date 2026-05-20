@@ -52,11 +52,11 @@ interface MigrationAddColumnReturnObject<
 	name: TColumnName;
 }
 
-type MigrationAddColumn = (
+export type TableMigrationAddColumnOperation = (
 	sourceColums: TableColumnRecord,
 ) => MigrationAddColumnReturnObject;
 
-type MigrationDropColumn = (
+export type TableMigrationDropColumnOperation = (
 	sourceColumns: TableColumnRecord,
 ) => ReadonlyArray<BaseColumn>;
 
@@ -115,12 +115,12 @@ type TableMigrationStagedColumnOperation =
 	| {
 			type: "add";
 			/** Column to add */
-			op: MigrationAddColumn;
+			op: TableMigrationAddColumnOperation;
 	  }
 	| {
 			type: "drop";
 			/** Columns to drop */
-			op: MigrationDropColumn;
+			op: TableMigrationDropColumnOperation;
 	  }
 	| {
 			type: "index";

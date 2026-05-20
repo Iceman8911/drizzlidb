@@ -32,6 +32,8 @@ export namespace ColumnConfig {
 			/** All the paths to be indexed for the stored data type, if relevant.
 			 *
 			 * If this is a primary column, only the first path will be used, and it will be used to create the primary key. If this is an index column, all paths will be used to create index keys.
+			 *
+			 * This is NOT used for creating composite indexes; those are done on the table level.
 			 */
 			idxPaths: string[];
 

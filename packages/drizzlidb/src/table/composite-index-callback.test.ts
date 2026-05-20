@@ -83,7 +83,7 @@ describe("Table-level composite indexes", () => {
 			},
 		);
 
-		const testCompositeIdxMethodRecord = makeTableCompositeIdxMethods();
+		const testCompositeIdxMethodRecord = makeTableCompositeIdxMethods("");
 
 		expect(
 			testCompositeIdxMethodRecord.index(

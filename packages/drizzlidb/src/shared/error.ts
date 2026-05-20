@@ -49,7 +49,10 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			newVersion?: number;
 		};
 		[DrizzlidbErrorCodeEnum.InternalError]: never;
-		[DrizzlidbErrorCodeEnum.MigrationError]: { name: string };
+		[DrizzlidbErrorCodeEnum.MigrationError]: {
+			/** Table Name */
+			name: string;
+		};
 		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
 		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
 		[DrizzlidbErrorCodeEnum.SerializationFailed]: {

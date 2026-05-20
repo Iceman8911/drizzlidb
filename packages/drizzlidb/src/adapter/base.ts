@@ -2,6 +2,8 @@
 
 import type { IdbType } from "../shared/types/idb";
 
+type GenericObject = Record<string, unknown>;
+
 /**
  * Key type compatible with IndexedDB structured clone keys.
  *
@@ -151,7 +153,7 @@ export interface StorageScanOptions {
  * The `key` field is always present. `primaryKey` is useful for index scans.
  * `value` may be omitted for key-only scans.
  */
-export interface StorageRecord<T = unknown> {
+export interface StorageRecord<T = GenericObject> {
 	/** The scanned key, or the index key when iterating an index. */
 	readonly key: StorageKey;
 
@@ -167,7 +169,7 @@ export interface StorageRecord<T = unknown> {
  *
  * This is the main read/write access point for a logical collection.
  */
-export interface StorageTable<T = unknown> {
+export interface StorageTable<T = GenericObject> {
 	/**
 	 * Inserts a record if the key does not already exist.
 	 *
@@ -266,7 +268,7 @@ export interface StorageTable<T = unknown> {
  *
  * This exposes the same query shape as tables, but keyed by the index key.
  */
-export interface StorageIndex<T = unknown> {
+export interface StorageIndex<T = GenericObject> {
 	/**
 	 * Counts records that match the provided range.
 	 */
@@ -322,7 +324,7 @@ export interface StorageTransaction {
 	/**
 	 * Retrieves a table handle within the active transaction.
 	 */
-	table<T = unknown>(name: string): StorageTable<T>;
+	table<T = GenericObject>(name: string): StorageTable<T>;
 }
 
 /**
@@ -381,7 +383,14 @@ export interface StorageSchema {
 	/**
 	 * Returns a table handle if it exists, or null if it doesn't.
 	 */
-	getTable<TValue>(name: string): Promise<StorageTable<TValue> | null>;
+	getTable<TValue extends GenericObject>(
+		name: string,
+	): Promise<StorageTable<TValue> | null>;
+
+	/**
+	 * Checks if a secondary index exists on a table.
+	 */
+	hasIndex(table: string, index: string): Promise<boolean>;
 
 	/**
 	 * Lists indexes for a table.
@@ -485,7 +494,7 @@ export interface StorageAdapter {
 	//  *
 	//  * Creates a new table or returns an existing one.
 	//  */
-	// table<T = unknown>(name: string): StorageTable<T>;
+	// table<T = GenericObject>(name: string): StorageTable<T>;
 
 	/**
 	 * Executes a transactional block across multiple tables.

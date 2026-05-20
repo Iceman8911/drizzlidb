@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 import type { Simplify, UnionToIntersection } from "type-fest";
 import type { StorageAdapter } from "../adapter/base";
+import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
 import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
@@ -184,13 +185,130 @@ export class Table<
 		this.#compositeIdxs = compositeIdxs;
 	}
 
+	/** Initializes the indexes for the table in the adapter (if needed) */
+	async #ensureAdapterIndexes(adapter: StorageAdapter): Promise<void> {
+		const {
+			indexes: indexesCapability,
+			compoundIndexes: compoundIndexesCapability,
+			uniqueIndexes: uniqueIndexesCapability,
+		} = adapter.capabilities;
+
+		if (!indexesCapability) return;
+
+		// Process single column indexes
+		for (const column of this.#iterableCols()) {
+			const { indexName, idxPaths, isUniqueIndex } =
+				column[ColumnHelper.Config];
+
+			const isUniqueIndexSupported = isUniqueIndex && uniqueIndexesCapability;
+
+			const isMultiEntryIdx = !!(
+				column instanceof ArrayColumn &&
+				column[ColumnHelper.Config].isMultiEntryIndex
+			);
+
+			// If we're dealing with an index
+			if (indexName && !(await adapter.schema.hasIndex(this.name, indexName))) {
+				if (idxPaths?.length) {
+					// Create indexes for each path
+					for (const path of idxPaths) {
+						await adapter.schema.createIndex(
+							this.name,
+							indexName,
+							`${column.name}.${path}`,
+							{ multiEntry: isMultiEntryIdx, unique: isUniqueIndexSupported },
+						);
+					}
+				} else {
+					await adapter.schema.createIndex(this.name, indexName, column.name, {
+						multiEntry: isMultiEntryIdx,
+						unique: isUniqueIndexSupported,
+					});
+				}
+			}
+		}
+
+		// Process composite indexes
+		if (compoundIndexesCapability) {
+			for (const idx of this.#compositeIdxs) {
+				switch (idx.type) {
+					case "unique":
+					case "index": {
+						if (!(await adapter.schema.hasIndex(this.name, idx.name))) {
+							await adapter.schema.createIndex(
+								this.name,
+								idx.name,
+								idx.columns.map((col) =>
+									col.type === "path"
+										? `${col.column.name}.${col.path}`
+										: col.column.name,
+								),
+								{
+									unique: idx.type === "unique" && uniqueIndexesCapability,
+								},
+							);
+						}
+
+						break;
+					}
+
+					default:
+						break;
+				}
+			}
+		}
+	}
+
+	/** Intializes the underlying table in the adapter (if needed) and returns it */
+	async ensureAdapterTableExists(adapter: StorageAdapter) {
+		const { autoIncrement, compoundKeys } = adapter.capabilities;
+
+		const existingAdapterTable = await adapter.schema.getTable(this.name);
+
+		if (existingAdapterTable) {
+			return existingAdapterTable;
+		}
+
+		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
+
+		if (!primaryKeyConstraint) {
+			return adapter.schema.createTable(this.name);
+		} else {
+			const isConstraintArray = Array.isArray(primaryKeyConstraint);
+
+			// Auto increment is only valid for a single non-composite numeric primary key
+			const isAutoIncrement = !!(
+				autoIncrement &&
+				!isConstraintArray &&
+				primaryKeyConstraint.column instanceof NumberColumn &&
+				primaryKeyConstraint.column[ColumnHelper.Config].isAutoIncrementing
+			);
+
+			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
+			const keyPath = !isConstraintArray
+				? primaryKeyConstraint.path
+					? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
+					: primaryKeyConstraint.column.name
+				: compoundKeys
+					? primaryKeyConstraint.map(({ column: { name }, path }) =>
+							path ? `${name}.${path}` : name,
+						)
+					: undefined;
+
+			return adapter.schema.createTable(
+				this.name,
+				primaryKeyConstraint
+					? { autoIncrement: isAutoIncrement, keyPath }
+					: undefined,
+			);
+		}
+	}
+
 	/**
 	 * @returns the primary key column(s) of the table, or `null` if none exists.
 	 */
 	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
-		for (const columnKey in this.cols) {
-			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be nullish>
-			const column = this.cols[columnKey]!;
+		for (const column of this.#iterableCols()) {
 			const columnConfig = column[ColumnHelper.Config];
 
 			if (columnConfig.isPrimaryKey) {
@@ -215,37 +333,10 @@ export class Table<
 		});
 	}
 
-	/** Intializes the underlying table in the adapter and returns it */
-	async #createAdapterTable(adapter: StorageAdapter) {
-		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
-
-		if (!primaryKeyConstraint) {
-			return adapter.schema.createTable(this.name);
-		} else {
-			const isConstraintArray = Array.isArray(primaryKeyConstraint);
-
-			// Auto increment is only valid for a single non-composite numeric primary key
-			const isAutoIncrement = !!(
-				!isConstraintArray &&
-				primaryKeyConstraint.column instanceof NumberColumn &&
-				primaryKeyConstraint.column[ColumnHelper.Config].isAutoIncrementing
-			);
-
-			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
-			const keyPath = !isConstraintArray
-				? primaryKeyConstraint.path
-					? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
-					: primaryKeyConstraint.column.name
-				: primaryKeyConstraint.map(({ column: { name }, path }) =>
-						path ? `${name}.${path}` : name,
-					);
-
-			return adapter.schema.createTable(
-				this.name,
-				primaryKeyConstraint
-					? { autoIncrement: isAutoIncrement, keyPath }
-					: undefined,
-			);
+	*#iterableCols() {
+		for (const key in this.cols) {
+			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be nullish>
+			yield this.cols[key]!;
 		}
 	}
 
@@ -270,21 +361,17 @@ export class Table<
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					const adapterTable =
-						(await adapter.schema.getTable(this.name)) ??
-						(await this.#createAdapterTable(adapter));
-
 					const versionToMigrateTo = this.#migrations.length + 1;
+
+					await this.ensureAdapterTableExists(adapter);
+
+					await this.#ensureAdapterIndexes(adapter);
 
 					const { cols, compositeIdxs } = await executeTableMigrations({
 						adapter,
+						compositeIdxs: this.#compositeIdxs,
 						migrations: this.#migrations,
-						table: {
-							cols: this.cols,
-							compositeIdxs: this.#compositeIdxs,
-							name: this.name,
-							version: versionToMigrateTo,
-						},
+						table: this as never,
 					});
 
 					// Replace the table's columns and composite indexes with the migrated ones
@@ -310,6 +397,8 @@ export class Table<
 	 *
 	 * You can add, drop, or create composite indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
 	 *
+	 * Adding or removing primary key constraints (single or composite) is not allowed since it requires a full table rebuild (which is out-of-scope for this method), and will throw runtime errors. Use `.recreate()` for such
+	 *
 	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
 	 */
 	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
@@ -323,6 +412,13 @@ export class Table<
 		this.#migrations.push(migration[TableMigrationBuilderBuildKey]());
 
 		return this as never;
+	}
+
+	/**
+	 * Recreates the entire table from scratch. This is useful for when you want to make breaking changes to the table schema, such as changing primary key constraints, that are not supported by the `.migrate()` method, while additionally allowing you to map the data from the old schema to the new one within the callback. Note that this will be significantly more expensive than using `migrate`, especially with large tables, so it should only be used when necessary.
+	 */
+	recreate() {
+		// TODO
 	}
 }
 
