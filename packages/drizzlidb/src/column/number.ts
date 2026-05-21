@@ -53,7 +53,7 @@ let generatedLastAt = 0,
 const NumberError = Symbol(ColumnBuilderHelper.getSymbolName("numErr"));
 type NumberError = typeof NumberError;
 
-class _NumberColumnBuilder<
+export class _NumberColumnBuilder<
 		const TGenerics extends NumberColumnState = NumberColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>

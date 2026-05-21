@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
+// biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff just to extract what I'm looking for>
 import type { ValueOf } from "type-fest";
+import type { ArrayColumn } from "../column/array";
 import { BaseColumn } from "../column/base";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
@@ -8,12 +10,14 @@ import type { TableColumnRecord } from "./shared/column";
 
 type CompositeIdxType = "index" | "primary" | "unique";
 
+/** Majority of columns */
 interface ResolvedNormalColumn<TColumn extends BaseColumn = BaseColumn> {
 	column: TColumn;
 	type: "col";
 }
 
-interface ResolvedObjectLikeColumnWithIndexablePath<
+/** Columns that store object-like vlaues with indexable sub-properties like Blobs and arbitrary JSON. */
+interface ResolvedPathColumn<
 	TColumn extends BaseColumn = BaseColumn,
 	TPath extends string = string,
 > {
@@ -23,9 +27,18 @@ interface ResolvedObjectLikeColumnWithIndexablePath<
 	type: "path";
 }
 
+/** Columns that store non-nested array values whose directly elements are indexable */
+interface ResolvedMultiEntryColumn<
+	TColumn extends ArrayColumn<any, any> = ArrayColumn<any, any>,
+> {
+	column: TColumn;
+	type: "multi";
+}
+
 type AnyResolvedColumn =
 	| ResolvedNormalColumn
-	| ResolvedObjectLikeColumnWithIndexablePath;
+	| ResolvedPathColumn
+	| ResolvedMultiEntryColumn;
 
 type AnyColumnLikeArg = AnyResolvedColumn | BaseColumn;
 
@@ -154,25 +167,35 @@ type CompositeIdxPrimaryMethod<
 	): ResolvePrimaryIdxErrorAndValue<TColumnArgs, TColumnRecord, "result">;
 };
 
-type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
-	<
-		TColumn extends TAllowed,
-		TPath extends IdbType.GetIndexablePaths<ColumnHelper.InferDbType<TColumn>>,
-	>(
-		column: TColumn,
-		path: TPath,
-	) => ResolvedObjectLikeColumnWithIndexablePath<TColumn, TPath>;
+type CreateResolvedPathColumn<TAllowed extends BaseColumn = BaseColumn> = <
+	TColumn extends TAllowed,
+	TPath extends IdbType.GetIndexablePaths<ColumnHelper.InferDbType<TColumn>>,
+>(
+	column: TColumn,
+	path: TPath,
+) => ResolvedPathColumn<TColumn, TPath>;
+
+type CreateResolvedMultiEntryColumn<
+	TAllowed extends ArrayColumn = ArrayColumn,
+> = <TColumn extends TAllowed>(
+	column: TColumn,
+) => ResolvedMultiEntryColumn<TColumn>;
 
 type GetColumnsInRecord<TColumnRecord extends TableColumnRecord> =
 	ValueOf<TColumnRecord>;
+
+type EnsureArrayColumn<TColumn extends BaseColumn> = TColumn extends ArrayColumn
+	? TColumn
+	: Extract<TColumn, ArrayColumn<any, any>>;
 
 type GetPossibleArgVariantsForBaseColumn<
 	TColumnRecord extends TableColumnRecord,
 > =
 	| GetColumnsInRecord<TColumnRecord>
 	| ResolvedNormalColumn<GetColumnsInRecord<TColumnRecord>>
-	| ResolvedObjectLikeColumnWithIndexablePath<
-			GetColumnsInRecord<TColumnRecord>
+	| ResolvedPathColumn<GetColumnsInRecord<TColumnRecord>>
+	| ResolvedMultiEntryColumn<
+			EnsureArrayColumn<GetColumnsInRecord<TColumnRecord>>
 	  >;
 
 interface CompositeIdxMethodRecord<TColumnRecord extends TableColumnRecord> {
@@ -181,11 +204,16 @@ interface CompositeIdxMethodRecord<TColumnRecord extends TableColumnRecord> {
 		GetPossibleArgVariantsForBaseColumn<TColumnRecord>
 	>;
 
+	/** Useful for columns storing non-nested array values with indexable elements as multi-entry indexes. */
+	multiEntry: CreateResolvedMultiEntryColumn<
+		EnsureArrayColumn<GetColumnsInRecord<TColumnRecord>>
+	>;
+
 	/** Useful for columns with object-like values but have indexable properties / sub-properties like Blobs and custom json.
 	 *
 	 * Use it like `index("idx_name", path(columnThatStoresJson, "path.to.indexable.prop"))`
 	 */
-	path: CreateResolvedObjectLikeColumn<GetColumnsInRecord<TColumnRecord>>;
+	path: CreateResolvedPathColumn<GetColumnsInRecord<TColumnRecord>>;
 
 	/** Creates a unique primary key-based composite / compound Idx between 2 or more columns.
 	 *
@@ -273,6 +301,11 @@ export const makeTableCompositeIdxMethods = <
 	index: (...args) =>
 		getCompositeIdx({ args: args as never, suffix: "", type: "index" }),
 
+	multiEntry: (column) => ({
+		column,
+		type: "multi",
+	}),
+
 	path: (column, path) => ({
 		column,
 		path,
@@ -298,8 +331,8 @@ export const makeTableCompositeIdxMethods = <
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {
-							constraintType: "primary",
 							columns: [name],
+							constraintType: "primary",
 							nullableColumn: name,
 							table: tableName,
 						},
@@ -318,8 +351,8 @@ export const makeTableCompositeIdxMethods = <
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {
-							constraintType: "unique",
 							columns: [col.name],
+							constraintType: "unique",
 							nullableColumn: col.name,
 							table: tableName,
 						},

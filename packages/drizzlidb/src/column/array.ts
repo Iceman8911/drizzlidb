@@ -155,7 +155,7 @@ type WithMultiEntryIndex<
 const ArrayError = Symbol(ColumnBuilderHelper.getSymbolName("arrErr"));
 type ArrayError = typeof ArrayError;
 
-class _ArrayColumnBuilder<
+export class _ArrayColumnBuilder<
 	const TGenerics extends ArrayColumnState = ArrayColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;

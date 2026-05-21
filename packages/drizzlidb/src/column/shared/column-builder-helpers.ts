@@ -1,5 +1,14 @@
 import { LIBRARY_NAME } from "../../shared/constants";
+import type { _ArrayColumnBuilder, ArrayColumn } from "../array";
 import type { BaseColumn, BaseColumnBuilder } from "../base";
+import type { _BigIntColumnBuilder, BigIntColumn } from "../bigint";
+import type { _BinaryColumnBuilder, BinaryColumn } from "../binary";
+import type { _BooleanColumnBuilder, BooleanColumn } from "../boolean";
+import type { _CustomColumnBuilder, CustomColumn } from "../custom";
+import type { _DateColumnBuilder, DateColumn } from "../date";
+import type { _JsonColumnBuilder, JsonColumn } from "../json";
+import type { _NumberColumnBuilder, NumberColumn } from "../number";
+import type { _StringColumnBuilder, StringColumn } from "../string";
 
 /** Due to limitations with regular private and protected properties in typescript as well as the need to introspect into internal state from type-transforming helpers, symbol keys are used instead for the column builder properties.
  *
@@ -47,8 +56,28 @@ export namespace ColumnBuilderHelper {
 	export const Throw = Symbol(getSymbolName("throw"));
 	export type Throw = typeof Throw;
 
+	// Believe it or not, manually writing this long ass ternary is the easier path, cus the other option won't infer the column's name/key properly and required a lot of changes to builder code to even feasibly "worK".
+	// NOTE: Any new column builder and built types should go here.
 	export type GetBuiltColumnType<
 		TBuilder extends BaseColumnBuilder,
 		TColumnKey extends string,
-	> = BaseColumn<TColumnKey, TBuilder[State]>["$infer"];
+	> = TBuilder extends _ArrayColumnBuilder
+		? ArrayColumn<TColumnKey, TBuilder[State]>
+		: TBuilder extends _NumberColumnBuilder
+			? NumberColumn<TColumnKey, TBuilder[State]>
+			: TBuilder extends _StringColumnBuilder
+				? StringColumn<TColumnKey, TBuilder[State]>
+				: TBuilder extends _BinaryColumnBuilder
+					? BinaryColumn<TColumnKey, TBuilder[State]>
+					: TBuilder extends _BigIntColumnBuilder
+						? BigIntColumn<TColumnKey, TBuilder[State]>
+						: TBuilder extends _CustomColumnBuilder
+							? CustomColumn<TColumnKey, TBuilder[State]>
+							: TBuilder extends _JsonColumnBuilder
+								? JsonColumn<TColumnKey, TBuilder[State]>
+								: TBuilder extends _DateColumnBuilder
+									? DateColumn<TColumnKey, TBuilder[State]>
+									: TBuilder extends _BooleanColumnBuilder
+										? BooleanColumn<TColumnKey, TBuilder[State]>
+										: BaseColumn<TColumnKey, TBuilder[State]>;
 }

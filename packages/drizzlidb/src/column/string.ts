@@ -70,7 +70,7 @@ type WithEnum<
 const StringError = Symbol(ColumnBuilderHelper.getSymbolName("strErr"));
 type StringError = typeof StringError;
 
-class _StringColumnBuilder<
+export class _StringColumnBuilder<
 		const TGenerics extends StringColumnState = StringColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>

@@ -57,7 +57,7 @@ const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies BooleanColumnBuilderConfig;
 
-class _BooleanColumnBuilder<
+export class _BooleanColumnBuilder<
 	const TGenerics extends BooleanColumnState = BooleanColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
