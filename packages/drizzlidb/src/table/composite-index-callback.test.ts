@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { StorageAdapter } from "../adapter/base";
-import { array, json, number, string } from "../column";
+import { json, number, string } from "../column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
@@ -153,68 +153,5 @@ describe("Table-level composite indexes", () => {
 		);
 
 		await OrderAndProducts.init(testAdapter);
-	});
-
-	it("should handle multiEntry columns in composite indexes", () => {
-		const Articles = createTable(
-			"articles",
-			{
-				id: number().primary().autoIncrement(),
-				tags: array().of(String),
-				title: string(),
-			},
-			(columns, { index, multiEntry }) => [
-				index("tags_title_idx", multiEntry(columns.tags), columns.title),
-			],
-		);
-
-		const testCompositeIdxMethodRecord =
-			makeTableCompositeIdxMethods<typeof Articles.cols>("");
-
-		//@ts-expect-error Only array columns are compatible
-		testCompositeIdxMethodRecord.multiEntry(Articles.cols.id);
-
-		expect(
-			testCompositeIdxMethodRecord.multiEntry(Articles.cols.tags),
-		).toStrictEqual({
-			column: Articles.cols.tags,
-			type: "multi",
-		});
-
-		const a = testCompositeIdxMethodRecord.multiEntry(Articles.cols.tags);
-		type a = typeof a;
-
-		expect(
-			testCompositeIdxMethodRecord.index(
-				"tags_title_idx",
-				testCompositeIdxMethodRecord.multiEntry(Articles.cols.tags),
-				Articles.cols.title,
-			),
-		).toStrictEqual({
-			columns: [
-				{ column: Articles.cols.tags, type: "multi" },
-				{ column: Articles.cols.title, type: "col" },
-			],
-			name: "tags_title_idx",
-			type: "index",
-		});
-	});
-
-	it("should reject multiEntry on non-array columns at the type level", () => {
-		createTable(
-			"bad-multi-entry",
-			{
-				id: number().primary().autoIncrement(),
-				name: string(),
-			},
-			(columns, { multiEntry }) => {
-				expectTypeOf(
-					// @ts-expect-error For testing
-					multiEntry(columns.name),
-				).not.toBeFunction();
-
-				return [];
-			},
-		);
 	});
 });

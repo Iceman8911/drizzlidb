@@ -84,7 +84,7 @@ type WithStandardSchema<
 	}
 >;
 
-export class _JsonColumnBuilder<
+class _JsonColumnBuilder<
 	const TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;

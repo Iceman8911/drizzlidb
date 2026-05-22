@@ -105,7 +105,7 @@ type WithTransform<
 >;
 
 /** For custom types without a specific builder here. Like custom classes. */
-export class _CustomColumnBuilder<
+class _CustomColumnBuilder<
 	const TGenerics extends CustomColumnState = CustomColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	override readonly [ColumnBuilderHelper.Config]: CustomColumnBuilderConfig;

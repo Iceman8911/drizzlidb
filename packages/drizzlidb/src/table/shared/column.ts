@@ -1,14 +1,18 @@
 import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
-import type { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
 
 export type TableColumnBuilderRecord = Record<string, BaseColumnBuilder>;
 export type TableColumnRecord = Record<string, BaseColumn>;
 
+type ConvertBuilderToColumn<
+	TBuilder extends BaseColumnBuilder,
+	TKeyName extends string,
+> =
+	TBuilder extends BaseColumnBuilder<infer RState>
+		? BaseColumn<TKeyName, RState>
+		: never;
+
 export type MapBuilderRecordToColumns<
 	TBuilders extends TableColumnBuilderRecord,
 > = {
-	[K in keyof TBuilders & string]-?: ColumnBuilderHelper.GetBuiltColumnType<
-		TBuilders[K],
-		K
-	>;
+	[K in keyof TBuilders & string]-?: ConvertBuilderToColumn<TBuilders[K], K>;
 };

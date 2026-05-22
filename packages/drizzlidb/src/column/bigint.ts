@@ -269,7 +269,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 const BigIntErr = Symbol(ColumnBuilderHelper.getSymbolName("bigIntErr"));
 type BigIntErr = typeof BigIntErr;
 
-export class _BigIntColumnBuilder<
+class _BigIntColumnBuilder<
 		const TGenerics extends BigIntColumnState = BigIntColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>

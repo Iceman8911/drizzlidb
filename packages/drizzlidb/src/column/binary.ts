@@ -75,7 +75,7 @@ const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies BinaryColumnBuilderConfig;
 
-export class _BinaryColumnBuilder<
+class _BinaryColumnBuilder<
 	const TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;

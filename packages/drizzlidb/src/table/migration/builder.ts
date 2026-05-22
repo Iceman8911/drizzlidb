@@ -23,10 +23,7 @@ type MigrationInsertValue<
 	TBuilderName extends string,
 	TBuilder extends BaseColumnBuilder,
 > = ValueOf<
-	ColumnBuilderHelper.GetBuiltColumnType<
-		TBuilder,
-		TBuilderName
-	>["$infer"]["insert"]
+	ColumnBuilderHelper.GetBuiltColumnType<TBuilder, TBuilderName>["insert"]
 >;
 
 /** Due to typescript limitations a helper must be used to preserve inference between sibling props */

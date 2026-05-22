@@ -55,7 +55,7 @@ const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies DateColumnBuilderConfig;
 
-export class _DateColumnBuilder<
+class _DateColumnBuilder<
 	const TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly [ColumnBuilderHelper.State]: TGenerics;
