@@ -10,16 +10,12 @@ import {
 } from "../composite-index-callback";
 import type { TableColumnRecord } from "../shared/column";
 import type { Table } from "../table";
-import type {
-	TableMigrationDropColumnOperation,
-	TableMigrationStagedColumnOperations,
-} from "./builder";
+import type { TableMigrationStagedColumnOperations } from "./builder";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
 
 interface MigrationContext {
 	adapter: StorageAdapter;
-	compositeIdxs: ReadonlyArray<TableCompositeIdxObject>;
 	migrations: TableMigrationStagedColumnOperations[];
 	/** Minimal table metadata */
 	table: Table;
@@ -47,13 +43,23 @@ interface AddOrDropIndexMigrationContext {
 	tableName: string;
 }
 
-const dropColumnIndexes = async ({
+// TODO: Keep track of a metadata table / map for column names -> set of indexes that use the columns
+const dropRegularIndexes = async ({
 	cols: columnsToDrop,
 	tableName,
 	adapter,
 }: AddOrDropIndexMigrationContext): Promise<void> => {
+	/** Any keypath that starts with a value in here will be dropped, including composites.
+	 *
+	 * This is mostly just used to find composite indexes easily
+	 */
+	const keyPathPrefixesOfIdxsToDrop = new Set<string>();
+	const idxNamesToDrop = new Set<string>();
+
 	for (const col of columnsToDrop) {
-		const { isPrimaryKey, indexName } = col[ColumnHelper.Config];
+		keyPathPrefixesOfIdxsToDrop.add(col.name);
+
+		const { isPrimaryKey } = col[ColumnHelper.Config];
 
 		if (isPrimaryKey) {
 			throw new DrizzlidbError({
@@ -62,15 +68,36 @@ const dropColumnIndexes = async ({
 				message: `Cannot drop primary key column ${col.name} in a migration. You might want to \`.recreate()\` the table instead.`,
 			});
 		}
+	}
 
-		// If an index exists
-		if (indexName) {
-			await adapter.schema.deleteIndex(tableName, indexName);
+	// Also drop composite indexes including this column too
+	const adapterTable = await adapter.schema.getTable(tableName);
+
+	for (const idxName of await adapter.schema.listIndexes(tableName)) {
+		const keyPath = adapterTable?.index(idxName).keyPath;
+
+		if (!keyPath) continue;
+
+		const normalizedKeyPaths =
+			typeof keyPath === "string" ? [keyPath] : keyPath;
+
+		// Get the keypath prefix (aka the column name that was used to create index) and compare with the set earlier.
+		for (const compositeIdxPart of normalizedKeyPaths) {
+			const [prefix] = compositeIdxPart.split(".");
+
+			if (prefix && keyPathPrefixesOfIdxsToDrop.has(prefix)) {
+				idxNamesToDrop.add(idxName);
+				break;
+			}
 		}
+	}
+
+	for (const idxName of idxNamesToDrop) {
+		await adapter.schema.deleteIndex(tableName, idxName);
 	}
 };
 
-const addColumnIndexes = async ({
+const addRegularIndexes = async ({
 	adapter,
 	cols: columnsToAdd,
 	tableName,
@@ -112,19 +139,69 @@ const addColumnIndexes = async ({
 	}
 };
 
+const convertResolvedCompositeIdxColumnArgsToKeyPaths = (
+	cols: TableCompositeIdxObject["columns"],
+): ReadonlyArray<string> =>
+	cols.map((col) =>
+		col.type === "path" ? `${col.column.name}.${col.path}` : col.column.name,
+	);
+
 interface AddCompositeColumnIndexesContext {
 	adapter: StorageAdapter;
 	idxs: ReadonlyArray<TableCompositeIdxObject>;
 	tableName: string;
 }
 
-const addCompositeColumnIndexes = async ({
+const addCompositeIndexes = async ({
 	adapter,
 	idxs: compositeIdxsToAdd,
 	tableName,
-}: AddCompositeColumnIndexesContext): Promise<void> => {};
+}: AddCompositeColumnIndexesContext): Promise<void> => {
+	const {
+		compoundIndexes: supportsCompoundIndexes,
+		uniqueIndexes: supportsUniqueIndex,
+	} = adapter.capabilities;
 
-interface PreMigrationStepContext {
+	if (!supportsCompoundIndexes) return;
+
+	for (const { name: idxName, columns, type: idxType } of compositeIdxsToAdd) {
+		switch (idxType) {
+			case "multi":
+			case "unique":
+			case "index": {
+				const isUnique = idxType === "unique" && supportsUniqueIndex;
+				const isMultiEntry = idxType === "multi";
+
+				await adapter.schema.createIndex(
+					tableName,
+					idxName,
+					convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
+					{ multiEntry: isMultiEntry, unique: isUnique },
+				);
+
+				break;
+			}
+			case "primary": {
+				throw new DrizzlidbError({
+					code: MigrationError,
+					details: { name: tableName },
+					message: `Cannot add primary composite key ${idxName} in a migration. Primary composite keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
+				});
+			}
+
+			default: {
+				const _exhaustive: never = idxType;
+
+				throw new DrizzlidbError({
+					code: InternalError,
+					message: `Unexpected index type: ${_exhaustive}`,
+				});
+			}
+		}
+	}
+};
+
+interface IndexMigrationContext {
 	adapter: StorageAdapter;
 	cols: TableColumnRecord;
 	migration: TableMigrationStagedColumnOperations;
@@ -136,7 +213,7 @@ const runIndexMigrations = async ({
 	cols,
 	migration,
 	table,
-}: PreMigrationStepContext) => {
+}: IndexMigrationContext) => {
 	const compositeIdxMethods = makeTableCompositeIdxMethods(table.name);
 
 	for (const step of migration) {
@@ -151,7 +228,7 @@ const runIndexMigrations = async ({
 
 				const newCol = columnBuilder[ColumnBuilderHelper.Build](table, name);
 
-				await addColumnIndexes({
+				await addRegularIndexes({
 					adapter,
 					cols: [newCol],
 					tableName: table.name,
@@ -161,7 +238,7 @@ const runIndexMigrations = async ({
 			case "drop": {
 				const colsToDrop = step.op(cols);
 
-				await dropColumnIndexes({
+				await dropRegularIndexes({
 					adapter,
 					cols: colsToDrop,
 					tableName: table.name,
@@ -171,7 +248,7 @@ const runIndexMigrations = async ({
 			case "index": {
 				const compositeIdxs = step.op(cols, compositeIdxMethods);
 
-				await addCompositeColumnIndexes({
+				await addCompositeIndexes({
 					adapter,
 					idxs: compositeIdxs,
 					tableName: table.name,
@@ -179,15 +256,19 @@ const runIndexMigrations = async ({
 
 				break;
 			}
-			default:
+			default: {
+				const _exhaustive: never = step;
+
 				throw new DrizzlidbError({
 					code: InternalError,
-					//@ts-expect-error -- Exhaustiveness check
-					message: `Unknown migration step type ${step.type}`,
+					message: `Unknown migration step: ${_exhaustive}`,
 				});
+			}
 		}
 	}
 };
+
+const runColumnMigrations = async () => {};
 
 /** Runs the given migrations for a table and applies it to the underlying schema within the adapter. If it throws, the adapter should be left in a consistent state as if no migration had been attempted.
  *
@@ -199,7 +280,6 @@ const runIndexMigrations = async ({
  */
 export const executeTableMigrations = async ({
 	adapter,
-	compositeIdxs,
 	migrations,
 	table,
 }: MigrationContext): Promise<{
@@ -217,7 +297,6 @@ export const executeTableMigrations = async ({
 	}
 
 	const clonedCols = { ...table.cols };
-	const clonedCompositeIdxs = [...compositeIdxs];
 
 	const currentVersion = await getTableVersion(adapter, table.name);
 

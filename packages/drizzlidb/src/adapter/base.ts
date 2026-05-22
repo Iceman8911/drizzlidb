@@ -289,6 +289,9 @@ export interface StorageIndex<T = GenericObject> {
 	 */
 	getAllKeys?(options?: StorageScanOptions): Promise<StorageKey[]>;
 
+	/** The key path of the index */
+	keyPath?: string | ReadonlyArray<string> | null;
+
 	/**
 	 * Index name.
 	 */

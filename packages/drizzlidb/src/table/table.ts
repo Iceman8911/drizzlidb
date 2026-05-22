@@ -367,16 +367,14 @@ export class Table<
 
 					await this.#ensureAdapterIndexes(adapter);
 
-					const { cols, compositeIdxs } = await executeTableMigrations({
+					const { cols } = await executeTableMigrations({
 						adapter,
-						compositeIdxs: this.#compositeIdxs,
 						migrations: this.#migrations,
 						table: this as never,
 					});
 
-					// Replace the table's columns and composite indexes with the migrated ones
+					// Replace the table's columns
 					this.cols = cols as never;
-					this.#compositeIdxs = compositeIdxs;
 
 					// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
 					this.#migrations = [];
