@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-import type { ValueOf } from "type-fest";
+import type { Promisable, ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
 import type { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
 import type { ColumnHelper } from "../../column/shared/column-helpers";
@@ -40,10 +40,13 @@ type MigrationFromObject<
 	/** Column dependencies whose underlying values are needed to intialize the added column. */
 	deps?: TDeps;
 
-	/** Mapper method that produces the actual initial column value based off the given dependencies (if available) */
+	/** Mapper method that produces the actual initial column value based off the given dependencies (if available).
+	 *
+	 * May return a promise-wrapped value.
+	 */
 	map: (
 		...values: ColumnHelper.MapColumnsToSelectValues<TDeps>
-	) => MigrationInsertValue<TBuilderName, TBuilder>;
+	) => Promisable<MigrationInsertValue<TBuilderName, TBuilder>>;
 };
 
 interface MigrationAddColumnReturnObject<
@@ -300,7 +303,7 @@ class TableMigrationAddColumnBuilder<
 			: never,
 		cb: (
 			...deps: ColumnHelper.MapColumnsToSelectValues<TState["deps"]>
-		) => MigrationInsertValue<TState["name"], TState["builder"]>,
+		) => Promisable<MigrationInsertValue<TState["name"], TState["builder"]>>,
 	): TableMigrationAddColumnBuilder<
 		TPreviousBuilders,
 		{
