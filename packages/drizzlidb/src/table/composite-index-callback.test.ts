@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { StorageAdapter } from "../adapter/base";
-import { json, number, string } from "../column";
+import { array, json, number, string } from "../column";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
@@ -57,8 +57,9 @@ describe("Table-level composite indexes", () => {
 				meta: json<UserMeta>().nullable(),
 				name: string(),
 				seed: number().generated(),
+				tags: array().of(String),
 			},
-			(columns, { index, path, primary, unique }) => {
+			(columns, { index, multiEntry, path, primary, unique }) => {
 				// Can't redeclare a new primary key constraint when one exists
 				expectToThrowDrizzlidbError(() => {
 					expectTypeOf(
@@ -79,6 +80,7 @@ describe("Table-level composite indexes", () => {
 					index("custom_name_age_idx", columns.name, columns.age),
 					unique(columns.name, columns.seed),
 					index(path(columns.meta, "bar.baz"), columns.age),
+					multiEntry(columns.tags, columns.seed),
 				];
 			},
 		);
@@ -126,6 +128,17 @@ describe("Table-level composite indexes", () => {
 			],
 			name: `${Users.cols.name.name}_${Users.cols.seed.name}_unique_idx`,
 			type: "unique",
+		});
+
+		expect(
+			testCompositeIdxMethodRecord.multiEntry(Users.cols.tags, Users.cols.seed),
+		).toStrictEqual({
+			columns: [
+				{ column: Users.cols.tags, type: "col" },
+				{ column: Users.cols.seed, type: "col" },
+			],
+			name: `${Users.cols.tags.name}_${Users.cols.seed.name}_unique_idx`,
+			type: "multi",
 		});
 
 		await Users.init(testAdapter);

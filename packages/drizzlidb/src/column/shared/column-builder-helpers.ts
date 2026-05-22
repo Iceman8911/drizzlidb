@@ -50,5 +50,5 @@ export namespace ColumnBuilderHelper {
 	export type GetBuiltColumnType<
 		TBuilder extends BaseColumnBuilder,
 		TColumnKey extends string,
-	> = BaseColumn<TColumnKey, TBuilder[State]>["$infer"];
+	> = BaseColumn<TColumnKey, TBuilder[State]>;
 }

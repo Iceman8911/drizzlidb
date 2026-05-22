@@ -6,7 +6,7 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { IdbType } from "../shared/types/idb";
 import type { TableColumnRecord } from "./shared/column";
 
-type CompositeIdxType = "index" | "primary" | "unique";
+type CompositeIdxType = "index" | "primary" | "unique" | "multi";
 
 interface ResolvedNormalColumn<TColumn extends BaseColumn = BaseColumn> {
 	column: TColumn;
@@ -103,6 +103,18 @@ type CompositeIdxCreateMethod<
 	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 };
 
+type CompositeIdxMultiEntryMethod<
+	TAllowed extends AnyColumnLikeArg = AnyColumnLikeArg,
+> = {
+	<TColumnArgs extends AtLeastTwo<TAllowed>>(
+		...args: TColumnArgs
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
+
+	<TColumnArgs extends AtLeastTwo<TAllowed>>(
+		...args: readonly [string, ...TColumnArgs]
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
+};
+
 type ResolveUniqueIdxErrorAndValue<
 	TColumnArgs extends AtLeastTwo<AnyColumnLikeArg>,
 	TMode extends "result" | "arg",
@@ -178,6 +190,14 @@ type GetPossibleArgVariantsForBaseColumn<
 interface CompositeIdxMethodRecord<TColumnRecord extends TableColumnRecord> {
 	/** Creates a regular composite / compound Idx between 2 or more columns. */
 	index: CompositeIdxCreateMethod<
+		GetPossibleArgVariantsForBaseColumn<TColumnRecord>
+	>;
+
+	/** Only useful when you have a column storing non-nested array values with directly indexable elements like numbers, strings, dates, buffers, etc and you wish to individually index each element.
+	 *
+	 * This is intentionally incompatible with `.unique()` since mixing either is normally a mistake and blows up complexity.
+	 */
+	multiEntry: CompositeIdxMultiEntryMethod<
 		GetPossibleArgVariantsForBaseColumn<TColumnRecord>
 	>;
 
@@ -273,6 +293,9 @@ export const makeTableCompositeIdxMethods = <
 	index: (...args) =>
 		getCompositeIdx({ args: args as never, suffix: "", type: "index" }),
 
+	multiEntry: (...args) =>
+		getCompositeIdx({ args: args as never, suffix: "", type: "multi" }),
+
 	path: (column, path) => ({
 		column,
 		path,
@@ -298,8 +321,8 @@ export const makeTableCompositeIdxMethods = <
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {
-							constraintType: "primary",
 							columns: [name],
+							constraintType: "primary",
 							nullableColumn: name,
 							table: tableName,
 						},
@@ -318,8 +341,8 @@ export const makeTableCompositeIdxMethods = <
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {
-							constraintType: "unique",
 							columns: [col.name],
+							constraintType: "unique",
 							nullableColumn: col.name,
 							table: tableName,
 						},
