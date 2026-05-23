@@ -53,7 +53,7 @@ interface MigrationAddColumnReturnObject<
 	TColumnName extends string = string,
 	TBuilder extends BaseColumnBuilder = BaseColumnBuilder,
 > {
-	column: TBuilder;
+	builder: TBuilder;
 	from?: MigrationFromObject;
 	name: TColumnName;
 }
@@ -117,7 +117,7 @@ type DropColumnBuildersFromMigrationBuilder<
 	TColumns extends ColumnReadonlyArray,
 > = TableMigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
 
-type TableMigrationStagedColumnOperation =
+export type TableMigrationAnyColumnOperation =
 	| {
 			type: "add";
 			/** Column to add */
@@ -134,8 +134,8 @@ type TableMigrationStagedColumnOperation =
 			op: TableCompositeIdxCallback;
 	  };
 
-export type TableMigrationStagedColumnOperations =
-	TableMigrationStagedColumnOperation[];
+export type TableMigrationAnyColumnOperations =
+	TableMigrationAnyColumnOperation[];
 
 interface TableMigrationAddColumnBuilderState<
 	TBuilders extends TableColumnBuilderRecord,
@@ -333,7 +333,7 @@ class TableMigrationAddColumnBuilder<
 			});
 
 		return {
-			column: this.#builder,
+			builder: this.#builder,
 			from: this.#cb ? { deps: this.#deps, map: this.#cb } : undefined,
 			name: this.#name,
 		};
@@ -350,7 +350,7 @@ export class TableMigrationBuilder<
 	const TColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
 > {
-	#operations: TableMigrationStagedColumnOperation[] = [];
+	#operations: TableMigrationAnyColumnOperation[] = [];
 
 	declare _type: {
 		columns: MapBuilderRecordToColumns<TColumnBuilders>;
@@ -403,7 +403,7 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
-	[TableMigrationBuilderBuildKey](): TableMigrationStagedColumnOperations {
+	[TableMigrationBuilderBuildKey](): TableMigrationAnyColumnOperations {
 		return this.#operations;
 	}
 }

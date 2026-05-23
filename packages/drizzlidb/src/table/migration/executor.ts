@@ -1,29 +1,45 @@
-import type { StorageAdapter } from "../../adapter/base";
+import type {
+	StorageAdapter,
+	StorageRecord,
+	StorageTable,
+} from "../../adapter/base";
 import { ArrayColumn } from "../../column/array";
 import type { BaseColumn } from "../../column/base";
 import { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
+import type { IdbType } from "../../shared/types/idb";
+import type { GenericObject } from "../../shared/types/util";
+import {
+	isNotUndefined,
+	executeCallbackWithResolvedDeps,
+} from "../../shared/util";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
 } from "../composite-index-callback";
-import type { TableColumnRecord } from "../shared/column";
+import { ColumnMetatable, TableMetatable } from "../metadata";
+import type {
+	ReadonlyTableColumnRecord,
+	TableColumnRecord,
+} from "../shared/column";
 import type { Table } from "../table";
-import type { TableMigrationStagedColumnOperations } from "./builder";
+import type {
+	TableMigrationAddColumnOperation,
+	TableMigrationDropColumnOperation,
+	TableMigrationAnyColumnOperations,
+	TableMigrationAnyColumnOperation,
+} from "./builder";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
 
+// TODO: Will need a lot a bunch of changes to account for foreign keys
+
 interface MigrationContext {
 	adapter: StorageAdapter;
-	migrations: TableMigrationStagedColumnOperations[];
+	migrations: TableMigrationAnyColumnOperations[];
 	/** Minimal table metadata */
 	table: Table;
-}
-
-interface DropMigrationResult {
-	/** The record with the dropped columns removed */
-	trimmedRecord: TableColumnRecord;
 }
 
 const { InternalError, MigrationError } = DrizzlidbErrorCodeEnum;
@@ -37,21 +53,25 @@ const getTableVersion = async (
 	return 1;
 };
 
-interface AddOrDropIndexMigrationContext {
+interface DropIndexMigrationContext {
 	adapter: StorageAdapter;
+	/** Columns to remove */
 	cols: ReadonlyArray<BaseColumn>;
 	tableName: string;
 }
 
 // TODO: Keep track of a metadata table / map for column names -> set of indexes that use the columns
+/** Removes all single and composite indexes for the given columna dn returns a new columnr ecord excluding the removes columns */
 const dropRegularIndexes = async ({
 	cols: columnsToDrop,
 	tableName,
 	adapter,
-}: AddOrDropIndexMigrationContext): Promise<void> => {
+}: DropIndexMigrationContext): Promise<void> => {
 	/** Any keypath that starts with a value in here will be dropped, including composites.
 	 *
-	 * This is mostly just used to find composite indexes easily
+	 * This is mostly just used to find composite indexes easily.
+	 *
+	 * NOTE: These are also the names of columns to be dropped
 	 */
 	const keyPathPrefixesOfIdxsToDrop = new Set<string>();
 	const idxNamesToDrop = new Set<string>();
@@ -97,44 +117,51 @@ const dropRegularIndexes = async ({
 	}
 };
 
-const addRegularIndexes = async ({
+interface AddIndexMigrationContext {
+	adapter: StorageAdapter;
+	/** Column to add */
+	col: BaseColumn;
+	tableName: string;
+}
+
+const addRegularIndex = async ({
 	adapter,
-	cols: columnsToAdd,
+	col: columnToAdd,
 	tableName,
-}: AddOrDropIndexMigrationContext): Promise<void> => {
-	for (const col of columnsToAdd) {
-		const { indexName, idxPaths, isPrimaryKey } = col[ColumnHelper.Config];
+}: AddIndexMigrationContext): Promise<void> => {
+	const { indexName, idxPaths, isPrimaryKey } =
+		columnToAdd[ColumnHelper.Config];
 
-		if (isPrimaryKey) {
-			throw new DrizzlidbError({
-				code: MigrationError,
-				details: { name: tableName },
-				message: `Cannot add primary key column ${col.name} in a migration. Primary keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
-			});
-		}
+	if (isPrimaryKey) {
+		throw new DrizzlidbError({
+			code: MigrationError,
+			details: { name: tableName },
+			message: `Cannot add primary key column ${columnToAdd.name} in a migration. Primary keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
+		});
+	}
 
-		const isMultiEntry =
-			col instanceof ArrayColumn && col[ColumnHelper.Config].isMultiEntryIndex;
-		const isUnique =
-			col[ColumnHelper.Config].isUniqueIndex &&
-			adapter.capabilities.uniqueIndexes;
+	const isMultiEntry =
+		columnToAdd instanceof ArrayColumn &&
+		columnToAdd[ColumnHelper.Config].isMultiEntryIndex;
+	const isUnique =
+		columnToAdd[ColumnHelper.Config].isUniqueIndex &&
+		adapter.capabilities.uniqueIndexes;
 
-		if (indexName) {
-			if (idxPaths) {
-				for (const path of idxPaths) {
-					await adapter.schema.createIndex(
-						tableName,
-						indexName,
-						`${col.name}.${path}`,
-						{ multiEntry: isMultiEntry, unique: isUnique },
-					);
-				}
-			} else {
-				await adapter.schema.createIndex(tableName, indexName, col.name, {
-					multiEntry: isMultiEntry,
-					unique: isUnique,
-				});
+	if (indexName) {
+		if (idxPaths) {
+			for (const path of idxPaths) {
+				await adapter.schema.createIndex(
+					tableName,
+					indexName,
+					`${columnToAdd.name}.${path}`,
+					{ multiEntry: isMultiEntry, unique: isUnique },
+				);
 			}
+		} else {
+			await adapter.schema.createIndex(tableName, indexName, columnToAdd.name, {
+				multiEntry: isMultiEntry,
+				unique: isUnique,
+			});
 		}
 	}
 };
@@ -203,72 +230,316 @@ const addCompositeIndexes = async ({
 
 interface IndexMigrationContext {
 	adapter: StorageAdapter;
-	cols: TableColumnRecord;
-	migration: TableMigrationStagedColumnOperations;
+	cols: ReadonlyTableColumnRecord;
+	op: TableMigrationAnyColumnOperation;
 	table: Table;
 }
 
-const runIndexMigrations = async ({
+const migrateIndex = async ({
 	adapter,
 	cols,
-	migration,
+	op: { op, type },
 	table,
-}: IndexMigrationContext) => {
+}: IndexMigrationContext): Promise<void> => {
 	const compositeIdxMethods = makeTableCompositeIdxMethods(table.name);
 
-	for (const step of migration) {
-		switch (step.type) {
-			case "add": {
-				const { column: columnBuilder, name } = step.op(cols);
+	switch (type) {
+		case "add": {
+			const { builder: columnBuilder, name } = op(cols);
 
-				const { indexName } = columnBuilder[ColumnBuilderHelper.Config];
+			const { indexName } = columnBuilder[ColumnBuilderHelper.Config];
 
-				// If no index, then there's no point in doing wasted work
-				if (!indexName) break;
+			// If no index, then there's no point in doing wasted work
+			if (!indexName) break;
 
-				const newCol = columnBuilder[ColumnBuilderHelper.Build](table, name);
+			const newCol = columnBuilder[ColumnBuilderHelper.Build](table, name);
 
-				await addRegularIndexes({
-					adapter,
-					cols: [newCol],
-					tableName: table.name,
-				});
-				break;
-			}
-			case "drop": {
-				const colsToDrop = step.op(cols);
+			await addRegularIndex({
+				adapter,
+				col: newCol,
+				tableName: table.name,
+			});
+			break;
+		}
+		case "drop": {
+			const colsToDrop = op(cols);
 
-				await dropRegularIndexes({
-					adapter,
-					cols: colsToDrop,
-					tableName: table.name,
-				});
-				break;
-			}
-			case "index": {
-				const compositeIdxs = step.op(cols, compositeIdxMethods);
+			await dropRegularIndexes({
+				adapter,
+				cols: colsToDrop,
+				tableName: table.name,
+			});
+			break;
+		}
+		case "index": {
+			const compositeIdxs = op(cols, compositeIdxMethods);
 
-				await addCompositeIndexes({
-					adapter,
-					idxs: compositeIdxs,
-					tableName: table.name,
-				});
+			await addCompositeIndexes({
+				adapter,
+				idxs: compositeIdxs,
+				tableName: table.name,
+			});
 
-				break;
-			}
-			default: {
-				const _exhaustive: never = step;
+			break;
+		}
+		default: {
+			const _exhaustive: never = type;
 
-				throw new DrizzlidbError({
-					code: InternalError,
-					message: `Unknown migration step: ${_exhaustive}`,
-				});
-			}
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: `Unknown migration step: ${_exhaustive}`,
+			});
 		}
 	}
 };
 
-const runColumnMigrations = async () => {};
+const resolveColumnRecordAfterOperation = ({
+	cols,
+	op: { op, type },
+	table,
+}: {
+	cols: ReadonlyTableColumnRecord;
+	op: TableMigrationAnyColumnOperation;
+	table: Table;
+}): TableColumnRecord => {
+	switch (type) {
+		case "add": {
+			const { builder, name } = op(cols);
+
+			const addedColumn = builder[ColumnBuilderHelper.Build](table, name);
+
+			return { ...cols, [name]: addedColumn };
+		}
+		case "drop": {
+			const namesOfColumnsToDrop = new Set<string>();
+
+			for (const columnToDrop of op(cols)) {
+				namesOfColumnsToDrop.add(columnToDrop.name);
+			}
+
+			// Prefer reconstructing a new object to `delete`ing the property for JIT-friendliness
+			const newColumnRecord: TableColumnRecord = {};
+
+			for (const key in cols) {
+				if (!namesOfColumnsToDrop.has(key))
+					// biome-ignore lint/style/noNonNullAssertion: <This is bounded and so cannot be nullish>
+					newColumnRecord[key] = cols[key]!;
+			}
+
+			return newColumnRecord;
+		}
+
+		case "index":
+			return cols;
+
+		default: {
+			const _exhaustive: never = type;
+
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: `Unexpexted operation type: ${_exhaustive}`,
+			});
+		}
+	}
+};
+
+interface PreliminaryWorkContext extends MigrationContext {}
+
+interface OperationPair {
+	/** Columns that may be modified from the previous operation, and to be passed into the associated operation */
+	cols: TableColumnRecord;
+
+	op: TableMigrationAnyColumnOperation;
+}
+
+interface PreliminaryWorkResult {
+	/** The finalized column record after all migrations are successfully applied */
+	finalCols: TableColumnRecord;
+
+	/** To prevent wasted work, this stores the columns that should be passed into a given operation (since operations may add or remove columns) for every operation in all the migrations */
+	operationPairs: ReadonlyArray<OperationPair>;
+}
+
+/** Do work that's independent of each row, like migrating indexes and computing the resolved column record. */
+const performPreliminaryWork = async ({
+	adapter,
+	migrations,
+	table,
+}: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
+	let modifiedColumnRecord: ReadonlyTableColumnRecord = table.cols;
+
+	const operationPairs: OperationPair[] = [];
+
+	for (const migration of migrations) {
+		for (const operation of migration) {
+			operationPairs.push({ cols: modifiedColumnRecord, op: operation });
+
+			await migrateIndex({
+				adapter,
+				cols: modifiedColumnRecord,
+				op: operation,
+				table,
+			});
+
+			modifiedColumnRecord = resolveColumnRecordAfterOperation({
+				cols: modifiedColumnRecord,
+				op: operation,
+				table,
+			});
+		}
+	}
+
+	return { finalCols: modifiedColumnRecord, operationPairs };
+};
+
+interface SharedColumnDataMigrationContext {
+	cols: ReadonlyTableColumnRecord;
+	row: GenericObject;
+	table: Table;
+}
+
+interface AddColumnDataMigrationContext
+	extends SharedColumnDataMigrationContext {
+	op: TableMigrationAddColumnOperation;
+}
+
+const addColumnData = async ({
+	cols,
+	op,
+	row,
+	table,
+}: AddColumnDataMigrationContext): Promise<GenericObject> => {
+	const { builder: columnBuilder, name: columnName, from } = op(cols);
+
+	const { computation, defaultVal, isNullable } =
+		columnBuilder[ColumnBuilderHelper.Config];
+
+	let resolvedInsertionValue: IdbType.Compatible | undefined;
+
+	/** If no intializer, check if a default value cb exists, the column is nullable, or the insert value is auto-generated. If not, throw */
+	if (!from) {
+		if (!computation && !isNotUndefined(defaultVal) && !isNullable) {
+			throw new DrizzlidbError({
+				code: MigrationError,
+				details: {
+					name: table.name,
+				},
+				message: `Column '${columnName}' requires an insertion value and cannot be added to the table without it.`,
+			});
+		}
+
+		if (computation) {
+			// Computed columns don't store values, at least for now, since they're computed on demand, so do nothing here.
+			return row;
+		} else if (isNotUndefined(defaultVal)) {
+			/** `defaultVal` may be a value or promisable callback */
+			const resolvedDefault =
+				defaultVal instanceof Function
+					? await Promise.resolve(defaultVal())
+					: defaultVal;
+
+			resolvedInsertionValue = resolvedDefault;
+		} else if (isNullable) {
+			resolvedInsertionValue = null;
+		}
+	} else {
+		const { deps, map } = from;
+
+		// Map the required dependencies to the row's values and get the insertion value.
+		resolvedInsertionValue = await executeCallbackWithResolvedDeps(
+			{
+				cb: map,
+				deps,
+				row,
+			},
+			(depColumnName) => {
+				if (!(depColumnName in row)) {
+					throw new DrizzlidbError({
+						code: InternalError,
+						message: `Dependent column '${depColumnName}' has no value in the row.`,
+					});
+				}
+			},
+		);
+	}
+
+	return { ...row, [columnName]: resolvedInsertionValue };
+};
+
+interface DropColumnDataMigrationContext
+	extends SharedColumnDataMigrationContext {
+	op: TableMigrationDropColumnOperation;
+}
+
+/** Removes the columns and their values from the row, and returns the new column record after removing it */
+const dropColumnData = ({
+	cols,
+	op,
+	row,
+}: DropColumnDataMigrationContext): GenericObject => {
+	const columnsToDrop = op(cols);
+
+	const columnNamesToDrop = new Set<string>();
+
+	for (const col of columnsToDrop) {
+		columnNamesToDrop.add(col.name);
+	}
+
+	// Reconstructing a new object is often more JIT-friendly than using `delete`
+	const newRowValue: GenericObject = {};
+
+	for (const key in row) {
+		if (!columnNamesToDrop.has(key)) {
+			newRowValue[key] = row[key];
+		}
+	}
+
+	return newRowValue;
+};
+
+interface AnyColumnDataMigrationContext
+	extends SharedColumnDataMigrationContext {
+	op: TableMigrationAnyColumnOperation;
+}
+
+/** Runs a data migration for a single row and returns the modified row value */
+const migrateColumnData = async ({
+	cols,
+	op: { op, type },
+	row,
+	table,
+}: AnyColumnDataMigrationContext): Promise<GenericObject> => {
+	switch (type) {
+		case "add": {
+			return addColumnData({
+				cols,
+				op,
+				row,
+				table,
+			});
+		}
+		case "drop": {
+			return dropColumnData({
+				cols,
+				op,
+				row,
+				table,
+			});
+		}
+		case "index":
+			// Indexes aren't handled here
+			return row;
+
+		default: {
+			const _exhaustive: never = type;
+
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: `Unexpected operation type: ${_exhaustive}`,
+			});
+		}
+	}
+};
 
 /** Runs the given migrations for a table and applies it to the underlying schema within the adapter. If it throws, the adapter should be left in a consistent state as if no migration had been attempted.
  *
@@ -276,53 +547,74 @@ const runColumnMigrations = async () => {};
  *
  * NOTE: This should only be called during database upgrade.
  *
- * @returns the migrated columns and composite indexes to replace the olde ones in the table
+ * @returns a record of the migrated columns.
  */
 export const executeTableMigrations = async ({
 	adapter,
-	migrations,
+	migrations: allMigrations,
 	table,
 }: MigrationContext): Promise<{
 	cols: TableColumnRecord;
-	compositeIdxs: ReadonlyArray<TableCompositeIdxObject>;
+	/** Version number after migrations */
+	version: number;
 }> => {
-	const adapterTable = await adapter.schema.getTable(table.name);
+	const tableName = table.name;
 
-	if (!adapterTable) {
-		// This should've been made beforehand in the table's init method, unless I forgot something :p
-		throw new DrizzlidbError({
-			code: InternalError,
-			message: `Table ${table.name} does not exist in the adapter schema during migration execution`,
-		});
-	}
+	/** If there's only one migration, we should end up on version 2 */
+	const versionToMigrateTo = allMigrations.length + 1;
 
-	const clonedCols = { ...table.cols };
+	const finalizedColumnRecord = await adapter.trx(
+		[tableName, TableMetatable.name, ColumnMetatable.name],
+		"readwrite",
+		async () => {
+			const adapterTable = await adapter.schema.getTable(table.name);
 
-	const currentVersion = await getTableVersion(adapter, table.name);
-
-	// Migrate each row in the table (TODO: pull this out into it's own function later)
-	for await (const row of adapterTable.scan()) {
-		for (let i = currentVersion; i < table.version; i++) {
-			// -1 since migrations are 0 indexed but versions are 1 indexed
-			// biome-ignore lint/style/noNonNullAssertion: <Cannot be null since we check the version range in the for loop condition>
-			const migration = migrations[i - 1]!;
-
-			// Perform any quick pre-migration steps if necessary (e.g. dropping indexes before dropping columns)
-			if (i === currentVersion) {
-				await runIndexMigrations({
-					adapter,
-					cols: clonedCols,
-					migration,
-					table,
+			if (!adapterTable) {
+				// This should've been made beforehand in the table's init method, unless I forgot something :p
+				throw new DrizzlidbError({
+					code: InternalError,
+					message: `Table ${table.name} does not exist in the adapter schema during migration execution`,
 				});
 			}
 
-			for (const step of migration) {
-				switch (step.type) {
-				}
-			}
-		}
-	}
+			const currentVersion = await getTableVersion(adapter, table.name);
 
-	return {} as never;
+			/** With 2 migrations, the version number to end up on is 3. If all migrations need to be carried out, the version number will be 1 (1 minus 1 is 0 so all migrations are ran) */
+			const migrationsToRun = allMigrations.slice(currentVersion - 1);
+
+			const { finalCols: finalizedColumnRecord, operationPairs } =
+				await performPreliminaryWork({
+					adapter,
+					migrations: migrationsToRun,
+					table,
+				});
+
+			for await (const { key: rowKey, value: row } of adapterTable.scan()) {
+				if (!isNotUndefined(row))
+					throw new DrizzlidbError({
+						code: InternalError,
+						message: `Missing row value in table '${table.name}'`,
+					});
+
+				let tempRow = row;
+
+				for (const { cols, op } of operationPairs) {
+					tempRow = await migrateColumnData({
+						cols,
+						op,
+						row: tempRow,
+						table,
+					});
+				}
+
+				await adapterTable.put(tempRow, rowKey);
+			}
+
+			return finalizedColumnRecord;
+		},
+	);
+
+	// TODO: Persist the new version to table metadata
+
+	return { cols: finalizedColumnRecord, version: versionToMigrateTo };
 };

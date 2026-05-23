@@ -16,7 +16,7 @@ import {
 import {
 	TableMigrationBuilder,
 	TableMigrationBuilderBuildKey,
-	type TableMigrationStagedColumnOperations,
+	type TableMigrationAnyColumnOperations,
 } from "./migration/builder";
 import { executeTableMigrations } from "./migration/executor";
 import type {
@@ -81,7 +81,7 @@ export class Table<
 	#isInitialized = false;
 	/** Metadata tables are special internal tables that store metadata about other tables */
 	#isMetadataTable: boolean;
-	#migrations: TableMigrationStagedColumnOperations[] = [];
+	#migrations: TableMigrationAnyColumnOperations[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
@@ -361,13 +361,11 @@ export class Table<
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					const versionToMigrateTo = this.#migrations.length + 1;
-
 					await this.ensureAdapterTableExists(adapter);
 
 					await this.#ensureAdapterIndexes(adapter);
 
-					const { cols } = await executeTableMigrations({
+					const { cols, version } = await executeTableMigrations({
 						adapter,
 						migrations: this.#migrations,
 						table: this as never,
@@ -378,7 +376,7 @@ export class Table<
 
 					// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
 					this.#migrations = [];
-					this.version = versionToMigrateTo;
+					this.version = version;
 					this.#isInitialized = true;
 
 					res(this);

@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { IdbType } from "../shared/types/idb";
-
-type GenericObject = Record<string, unknown>;
+import type { GenericObject } from "../shared/types/util";
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
@@ -153,7 +152,7 @@ export interface StorageScanOptions {
  * The `key` field is always present. `primaryKey` is useful for index scans.
  * `value` may be omitted for key-only scans.
  */
-export interface StorageRecord<T = GenericObject> {
+export interface StorageRecord<T extends GenericObject = GenericObject> {
 	/** The scanned key, or the index key when iterating an index. */
 	readonly key: StorageKey;
 
@@ -169,7 +168,7 @@ export interface StorageRecord<T = GenericObject> {
  *
  * This is the main read/write access point for a logical collection.
  */
-export interface StorageTable<T = GenericObject> {
+export interface StorageTable<T extends GenericObject = GenericObject> {
 	/**
 	 * Inserts a record if the key does not already exist.
 	 *
@@ -235,7 +234,7 @@ export interface StorageTable<T = GenericObject> {
 	 *
 	 * Implementations should reject if the index does not exist.
 	 */
-	index<TIndex = T>(name: string): StorageIndex<TIndex>;
+	index<TIndex extends GenericObject = T>(name: string): StorageIndex<TIndex>;
 
 	/**
 	 * Table name.
@@ -268,7 +267,7 @@ export interface StorageTable<T = GenericObject> {
  *
  * This exposes the same query shape as tables, but keyed by the index key.
  */
-export interface StorageIndex<T = GenericObject> {
+export interface StorageIndex<T extends GenericObject = GenericObject> {
 	/**
 	 * Counts records that match the provided range.
 	 */
@@ -327,7 +326,7 @@ export interface StorageTransaction {
 	/**
 	 * Retrieves a table handle within the active transaction.
 	 */
-	table<T = GenericObject>(name: string): StorageTable<T>;
+	table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
 }
 
 /**
@@ -359,7 +358,7 @@ export interface StorageSchema {
 	/**
 	 * Creates a new table.
 	 */
-	createTable<TValue>(
+	createTable<TValue extends GenericObject>(
 		name: string,
 		options?: {
 			/** Primary key path.
@@ -497,7 +496,7 @@ export interface StorageAdapter {
 	//  *
 	//  * Creates a new table or returns an existing one.
 	//  */
-	// table<T = GenericObject>(name: string): StorageTable<T>;
+	// table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
 
 	/**
 	 * Executes a transactional block across multiple tables.

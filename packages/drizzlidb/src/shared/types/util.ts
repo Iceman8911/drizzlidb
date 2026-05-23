@@ -15,3 +15,5 @@ export type Not<T extends boolean> = [T] extends [true] ? false : true;
 export type DeepPartial<T extends object> = {
 	[K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
 };
+
+export type GenericObject = Record<string, unknown>;
