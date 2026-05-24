@@ -1,13 +1,16 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
+import type { IdbTypeCompatible } from "../shared/types/idb";
 /* IdbType moved to top-level exports in shared/types/idb.ts */
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
-import type { CodecColumnBuilderConfig } from "./shared/codec";
-import { CodecColumnBuilderDefaultConfig } from "./shared/codec";
+import {
+	type CodecColumnBuilderConfig,
+	CodecColumnBuilderDefaultConfig,
+} from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { ColumnMutate } from "./shared/types/column-mutate";
