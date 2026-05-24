@@ -28,11 +28,11 @@ export interface NumberColumnState extends GeneratedColumn_Generics {
 
 type NumberColumnStatePatch = DeepPartial<NumberColumnState>;
 
-interface NumberColumnBuilderConfig<
+type NumberColumnBuilderConfig<
 	TGenerics extends NumberColumnState = NumberColumnState,
-> extends GeneratedColumn_Config<TGenerics> {
+> = GeneratedColumn_Config<TGenerics> & {
 	isAutoIncrementing?: boolean;
-}
+};
 
 const DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

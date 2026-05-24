@@ -82,8 +82,9 @@ export const GeneratedColumn_ERR_TEXT =
 	"🚨 A column must not use `.default({ value })`, `.update({ value })`, `.computed({ compute })`, or `.generate()` beforehand.";
 
 export const GeneratedColumn_setMethod = <
-	TBuilder extends BaseColumnBuilder & {
-		["~cfg"]: GeneratedColumn_Config;
+	TState extends GeneratedColumn_Generics,
+	TBuilder extends BaseColumnBuilder<TState> & {
+		["~cfg"]: GeneratedColumn_Config<TState>;
 	},
 >(arg: {
 	builder: TBuilder;

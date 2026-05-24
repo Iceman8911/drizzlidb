@@ -16,11 +16,11 @@ import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 const CustomError = "~customErr" as const;
 
-interface CustomColumnState extends ColumnShape_BaseColumnState {
+type CustomColumnState = ColumnShape_BaseColumnState & {
 	other: {
 		dbType: IdbTypeCompatible;
 	};
-}
+};
 
 type DefaultCustomColumnState<
 	TType,
@@ -84,9 +84,9 @@ type CodecConfig<
 	};
 }>;
 
-interface CustomColumnBuilderConfig<
+type CustomColumnBuilderConfig<
 	TGenerics extends CustomColumnState = CustomColumnState,
-> extends CodecColumnBuilderConfig<TGenerics> {}
+> = CodecColumnBuilderConfig<TGenerics>;
 
 const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 	...CodecColumnBuilderDefaultConfig,

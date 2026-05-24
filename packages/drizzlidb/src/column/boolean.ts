@@ -17,7 +17,7 @@ import type {
 	ColumnShape_BaseColumnStatePatch,
 } from "./shared/types/column-shape";
 
-interface BooleanColumnState extends ColumnShape_BaseColumnState {}
+type BooleanColumnState = ColumnShape_BaseColumnState;
 
 type DefaultBooleanColumnState = Satisfies<
 	{
@@ -50,9 +50,9 @@ type DefaultBooleanColumnState = Satisfies<
 	BooleanColumnState
 >;
 
-interface BooleanColumnBuilderConfig<
+type BooleanColumnBuilderConfig<
 	TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends CodecColumnBuilderConfig<TGenerics, false> {}
+> = CodecColumnBuilderConfig<TGenerics, false>;
 
 const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

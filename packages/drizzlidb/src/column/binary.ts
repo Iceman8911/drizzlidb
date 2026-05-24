@@ -14,11 +14,11 @@ import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-confi
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-interface BinaryConstructor {
+type BinaryConstructor = {
 	prototype: IdbTypeBinary;
-}
+};
 
-interface BinaryColumnState extends ColumnShape_BaseColumnState {}
+type BinaryColumnState = ColumnShape_BaseColumnState;
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
@@ -65,9 +65,9 @@ type DefaultBinaryColumnState<TType extends IdbTypeBinary = IdbTypeBinary> =
 		BinaryColumnState
 	>;
 
-interface BinaryColumnBuilderConfig<
+type BinaryColumnBuilderConfig<
 	TGenerics extends BinaryColumnState = BinaryColumnState,
-> extends ColumnConfig_BaseColumnBuilder<TGenerics> {}
+> = ColumnConfig_BaseColumnBuilder<TGenerics>;
 
 const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

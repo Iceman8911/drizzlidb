@@ -22,7 +22,7 @@ import {
 } from "./shared/generated";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 
-interface StringColumnState extends GeneratedColumn_Generics {}
+type StringColumnState = GeneratedColumn_Generics;
 
 type DefaultStringColumnState = Satisfies<
 	{
@@ -56,9 +56,9 @@ type DefaultStringColumnState = Satisfies<
 	StringColumnState
 >;
 
-interface StringColumnBuilderConfig<
+type StringColumnBuilderConfig<
 	TGenerics extends StringColumnState = StringColumnState,
-> extends GeneratedColumn_Config<TGenerics> {}
+> = GeneratedColumn_Config<TGenerics>;
 
 const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

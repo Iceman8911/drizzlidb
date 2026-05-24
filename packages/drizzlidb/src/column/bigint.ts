@@ -25,7 +25,7 @@ import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-confi
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnStatePatch } from "./shared/types/column-shape";
 
-interface BigIntColumnState extends GeneratedColumn_Generics {}
+type BigIntColumnState = GeneratedColumn_Generics;
 
 type DefaultBigIntColumnState = Satisfies<
 	{
@@ -57,10 +57,10 @@ type DefaultBigIntColumnState = Satisfies<
 	BigIntColumnState
 >;
 
-interface BigIntColumnBuilderConfig<
+type BigIntColumnBuilderConfig<
 	TGenerics extends BigIntColumnState = BigIntColumnState,
-> extends GeneratedColumn_Config<TGenerics>,
-		CodecColumnBuilderConfig<TGenerics, false> {}
+> = GeneratedColumn_Config<TGenerics> &
+	CodecColumnBuilderConfig<TGenerics, false>;
 
 const DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

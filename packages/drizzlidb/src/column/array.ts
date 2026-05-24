@@ -87,11 +87,11 @@ type DefaultArrayColumnState<
 	ArrayColumnState
 >;
 
-interface ArrayColumnBuilderConfig<
+type ArrayColumnBuilderConfig<
 	TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends ColumnConfig_BaseColumnBuilder<TGenerics> {
+> = ColumnConfig_BaseColumnBuilder<TGenerics> & {
 	isMultiEntryIndex?: boolean;
-}
+};
 
 const DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

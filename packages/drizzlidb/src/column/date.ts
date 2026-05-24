@@ -15,7 +15,7 @@ import type {
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-interface DateColumnState extends ColumnShape_BaseColumnState {}
+type DateColumnState = ColumnShape_BaseColumnState;
 
 type DefaultDateColumnState = Satisfies<
 	{
@@ -48,9 +48,9 @@ type DefaultDateColumnState = Satisfies<
 	DateColumnState
 >;
 
-interface DateColumnBuilderConfig<
+type DateColumnBuilderConfig<
 	TGenerics extends DateColumnState = DateColumnState,
-> extends ColumnConfig_BaseColumnBuilder<TGenerics> {}
+> = ColumnConfig_BaseColumnBuilder<TGenerics>;
 
 const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

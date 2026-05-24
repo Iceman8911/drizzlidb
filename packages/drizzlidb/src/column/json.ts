@@ -14,7 +14,7 @@ import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-confi
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-interface JsonColumnState extends ColumnShape_BaseColumnState {}
+type JsonColumnState = ColumnShape_BaseColumnState;
 
 type DefaultJsonColumnState<TSchema extends IdbTypeJson = IdbTypeJson> =
 	Satisfies<
@@ -49,9 +49,9 @@ type DefaultJsonColumnState<TSchema extends IdbTypeJson = IdbTypeJson> =
 		JsonColumnState
 	>;
 
-interface JsonColumnBuilderConfig<
+type JsonColumnBuilderConfig<
 	TGenerics extends JsonColumnState = JsonColumnState,
-> extends ColumnConfig_BaseColumnBuilder<TGenerics> {}
+> = ColumnConfig_BaseColumnBuilder<TGenerics>;
 
 const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
