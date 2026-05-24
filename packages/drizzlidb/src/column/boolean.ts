@@ -9,7 +9,7 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import type { CodecColumnBuilderUtil } from "./shared/codec";
+import type { CodecColumnBuilderConfig } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -51,7 +51,7 @@ type DefaultBooleanColumnState = Satisfies<
 
 interface BooleanColumnBuilderConfig<
 	TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends CodecColumnBuilderUtil.Config<TGenerics, false> {}
+> extends CodecColumnBuilderConfig<TGenerics, false> {}
 
 const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,

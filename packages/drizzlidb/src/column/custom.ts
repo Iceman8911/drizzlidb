@@ -6,7 +6,8 @@ import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
 import { BaseColumn, BaseColumnBuilder } from "./base";
-import { CodecColumnBuilderUtil } from "./shared/codec";
+import type { CodecColumnBuilderConfig } from "./shared/codec";
+import { CodecColumnBuilderDefaultConfig } from "./shared/codec";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { ColumnHelper } from "./shared/column-helpers";
 import type { ColumnMutate } from "./shared/types/column-mutate";
@@ -84,10 +85,10 @@ type CodecConfig<
 
 interface CustomColumnBuilderConfig<
 	TGenerics extends CustomColumnState = CustomColumnState,
-> extends CodecColumnBuilderUtil.Config<TGenerics> {}
+> extends CodecColumnBuilderConfig<TGenerics> {}
 
 const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
-	...CodecColumnBuilderUtil.DefaultConfig,
+	...CodecColumnBuilderDefaultConfig,
 } as const satisfies CustomColumnBuilderConfig;
 
 type WithTransform<
