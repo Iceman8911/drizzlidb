@@ -1,7 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { BooleanColumnBuilder } from "./boolean";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	type ColumnBuilderHelper_State,
+} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 describe(BooleanColumnBuilder.name, () => {
@@ -9,14 +13,14 @@ describe(BooleanColumnBuilder.name, () => {
 		const flagBuilder = BooleanColumnBuilder()
 			.nullable()
 			.index({ name: "flag_idx" });
-		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper.State];
-		const flagColumn = flagBuilder[ColumnBuilderHelper.Build](
+		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper_State];
+		const flagColumn = flagBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"flag",
 		);
 		type flagColumn = typeof flagColumn.$infer;
 
-		expect(flagBuilder[ColumnBuilderHelper.Config].indexName).toBe("flag_idx");
+		expect(flagBuilder[ColumnBuilderHelper_Config].indexName).toBe("flag_idx");
 		expectTypeOf<
 			flagBuilder["insertSurface"]["valueType"] &
 				flagBuilder["selectSurface"]["valueType"] &
@@ -37,15 +41,15 @@ describe(BooleanColumnBuilder.name, () => {
 		const flagBuilder = BooleanColumnBuilder()
 			.default({ value: true })
 			.readonly();
-		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper.State];
-		const flagColumn = flagBuilder[ColumnBuilderHelper.Build](
+		type flagBuilder = (typeof flagBuilder)[ColumnBuilderHelper_State];
+		const flagColumn = flagBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"flag",
 		);
 		type flagColumn = typeof flagColumn.$infer;
 
-		expect(flagBuilder[ColumnBuilderHelper.Config].defaultVal).toBe(true);
-		expect(flagBuilder[ColumnBuilderHelper.Config].isReadonly).toBe(true);
+		expect(flagBuilder[ColumnBuilderHelper_Config].defaultVal).toBe(true);
+		expect(flagBuilder[ColumnBuilderHelper_Config].isReadonly).toBe(true);
 		expectTypeOf<
 			flagBuilder["insertSurface"]["valueType"] &
 				flagBuilder["selectSurface"]["valueType"] &

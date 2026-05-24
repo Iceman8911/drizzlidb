@@ -1,54 +1,65 @@
 import { LIBRARY_NAME } from "../../shared/constants";
 import type { BaseColumn, BaseColumnBuilder } from "../base";
 
-/** Due to limitations with regular private and protected properties in typescript as well as the need to introspect into internal state from type-transforming helpers, symbol keys are used instead for the column builder properties.
- *
- * NOTE: This has to be a typescript namespace since regular object props loose the `unique symbol` status :p
- *
- * @internal
- */
-export namespace ColumnBuilderHelper {
-	export const getSymbolName = <TName extends string>(name: TName) =>
-		`${LIBRARY_NAME}:columnBuilder:${name}` as const;
+export const ColumnBuilderHelper_getSymbolName = <TName extends string>(
+	name: TName,
+) => `${LIBRARY_NAME}:columnBuilder:${name}` as const;
 
-	/** Self-referencing constructor in the base builder class to always reference the right subclass */
-	export const Ctor = Symbol(getSymbolName("ctor"));
-	export type Ctor = typeof Ctor;
+/** Self-referencing constructor in the base builder class to always reference the right subclass */
+export const ColumnBuilderHelper_Ctor = Symbol(
+	ColumnBuilderHelper_getSymbolName("ctor"),
+);
+export type ColumnBuilderHelper_Ctor = typeof ColumnBuilderHelper_Ctor;
 
-	/** Internal config */
-	export const Config = Symbol(getSymbolName("config"));
-	export type Config = typeof Config;
+/** Internal config */
+export const ColumnBuilderHelper_Config = Symbol(
+	ColumnBuilderHelper_getSymbolName("config"),
+);
+export type ColumnBuilderHelper_Config = typeof ColumnBuilderHelper_Config;
 
-	/** Error messages */
-	export const Err = Symbol(getSymbolName("err"));
-	export type Err = typeof Err;
+/** Error messages */
+export const ColumnBuilderHelper_Err = Symbol(
+	ColumnBuilderHelper_getSymbolName("err"),
+);
+export type ColumnBuilderHelper_Err = typeof ColumnBuilderHelper_Err;
 
-	/** Randomly genned name if needed */
-	export const RandName = Symbol(getSymbolName("randName"));
-	export type RandName = typeof RandName;
+/** Randomly genned name if needed */
+export const ColumnBuilderHelper_RandName = Symbol(
+	ColumnBuilderHelper_getSymbolName("randName"),
+);
+export type ColumnBuilderHelper_RandName = typeof ColumnBuilderHelper_RandName;
 
-	/** Internal type-only state */
-	export const State = Symbol(getSymbolName("state"));
-	export type State = typeof State;
+/** Internal type-only state */
+export const ColumnBuilderHelper_State = Symbol(
+	ColumnBuilderHelper_getSymbolName("state"),
+);
+export type ColumnBuilderHelper_State = typeof ColumnBuilderHelper_State;
 
-	/** Internal factory method to reduce repetition */
-	export const Factory = Symbol(getSymbolName("factory"));
-	export type Factory = typeof Factory;
+/** Internal factory method to reduce repetition */
+export const ColumnBuilderHelper_Factory = Symbol(
+	ColumnBuilderHelper_getSymbolName("factory"),
+);
+export type ColumnBuilderHelper_Factory = typeof ColumnBuilderHelper_Factory;
 
-	/** Internal helper for constructing finalized columns */
-	export const Build = Symbol(getSymbolName("build"));
-	export type Build = typeof Build;
+/** Internal helper for constructing finalized columns */
+export const ColumnBuilderHelper_Build = Symbol(
+	ColumnBuilderHelper_getSymbolName("build"),
+);
+export type ColumnBuilderHelper_Build = typeof ColumnBuilderHelper_Build;
 
-	/** Internal readonly column type */
-	export const Type = Symbol(getSymbolName("type"));
-	export type Type = typeof Type;
+/** Internal readonly column type */
+export const ColumnBuilderHelper_Type = Symbol(
+	ColumnBuilderHelper_getSymbolName("type"),
+);
+export type ColumnBuilderHelper_Type = typeof ColumnBuilderHelper_Type;
 
-	/** Internal helper for throwing errors */
-	export const Throw = Symbol(getSymbolName("throw"));
-	export type Throw = typeof Throw;
+/** Internal helper for throwing errors */
+export const ColumnBuilderHelper_Throw = Symbol(
+	ColumnBuilderHelper_getSymbolName("throw"),
+);
+export type ColumnBuilderHelper_Throw = typeof ColumnBuilderHelper_Throw;
 
-	export type GetBuiltColumnType<
-		TBuilder extends BaseColumnBuilder,
-		TColumnKey extends string,
-	> = BaseColumn<TColumnKey, TBuilder[State]>;
-}
+export type ColumnBuilderHelper_GetBuiltColumnType<
+	TBuilder extends BaseColumnBuilder,
+	TColumnKey extends string,
+> = BaseColumn<TColumnKey, TBuilder[ColumnBuilderHelper_State]>;

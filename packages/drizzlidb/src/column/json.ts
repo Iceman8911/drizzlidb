@@ -10,13 +10,22 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import { ColumnHelper } from "./shared/column-helpers";
-import type { ColumnConfig } from "./shared/types/column-config";
-import type { ColumnMutate } from "./shared/types/column-mutate";
-import type { ColumnShape } from "./shared/types/column-shape";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	ColumnBuilderHelper_Factory,
+	ColumnBuilderHelper_State,
+	ColumnBuilderHelper_Type,
+} from "./shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "./shared/column-helpers";
+import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
+import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-interface JsonColumnState extends ColumnShape.BaseColumnState {}
+interface JsonColumnState extends ColumnShape_BaseColumnState {}
 
 type DefaultJsonColumnState<TSchema extends IdbTypeJson = IdbTypeJson> =
 	Satisfies<
@@ -53,7 +62,7 @@ type DefaultJsonColumnState<TSchema extends IdbTypeJson = IdbTypeJson> =
 
 interface JsonColumnBuilderConfig<
 	TGenerics extends JsonColumnState = JsonColumnState,
-> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig_BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
@@ -72,7 +81,7 @@ type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
 type WithStandardSchema<
 	TBuilder extends _JsonColumnBuilder,
 	TSchema extends StandardSchemaV1,
-> = ColumnMutate.WithPatch<
+> = ColumnMutate_WithPatch<
 	TBuilder,
 	{
 		other: {
@@ -87,17 +96,17 @@ type WithStandardSchema<
 class _JsonColumnBuilder<
 	const TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper.State]: TGenerics;
-	override readonly [ColumnBuilderHelper.Config]: JsonColumnBuilderConfig;
+	declare readonly [ColumnBuilderHelper_State]: TGenerics;
+	override readonly [ColumnBuilderHelper_Config]: JsonColumnBuilderConfig;
 
-	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Json;
+	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Json;
 
 	constructor(
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper.Config] = config;
+		this[ColumnBuilderHelper_Config] = config;
 	}
 
 	/** Attach a standard schema to improve inference and validation (The schema's validation method is automatically called when needed).
@@ -111,7 +120,7 @@ class _JsonColumnBuilder<
 		this: TSelf,
 		schema: TStandardSchema,
 	): WithStandardSchema<TSelf, TStandardSchema> {
-		return this[ColumnBuilderHelper.Factory]<
+		return this[ColumnBuilderHelper_Factory]<
 			_JsonColumnBuilder,
 			Partial<JsonColumnState>,
 			JsonColumnBuilderConfig
@@ -126,18 +135,18 @@ class _JsonColumnBuilder<
 		}) as never;
 	}
 
-	[ColumnBuilderHelper.Build]<
+	[ColumnBuilderHelper_Build]<
 		TSelf extends _JsonColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): JsonColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+	): JsonColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
 		return new JsonColumn(
 			table,
 			key,
-			this[ColumnBuilderHelper.Config],
+			this[ColumnBuilderHelper_Config],
 		) as never;
 	}
 }
@@ -154,9 +163,9 @@ export class JsonColumn<
 	TName extends string = string,
 	TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper.Config]: JsonColumnBuilderConfig<TGenerics>;
+	override [ColumnHelper_Config]: JsonColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper.Type] = ColumnTypeEnum.Json;
+	[ColumnHelper_Type] = ColumnTypeEnum.Json;
 
 	constructor(
 		table: Table,
@@ -164,6 +173,6 @@ export class JsonColumn<
 		config: JsonColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper.Config] = config;
+		this[ColumnHelper_Config] = config;
 	}
 }

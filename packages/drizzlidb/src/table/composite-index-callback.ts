@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 import type { ValueOf } from "type-fest";
 import { BaseColumn } from "../column/base";
-import { ColumnHelper } from "../column/shared/column-helpers";
+import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
+import { ColumnHelper_Config } from "../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import type { TableColumnRecord } from "./shared/column";
@@ -169,7 +170,7 @@ type CompositeIdxPrimaryMethod<
 type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
 	<
 		TColumn extends TAllowed,
-		TPath extends IdbTypeGetIndexablePaths<ColumnHelper.InferDbType<TColumn>>,
+		TPath extends IdbTypeGetIndexablePaths<ColumnHelper_InferDbType<TColumn>>,
 	>(
 		column: TColumn,
 		path: TPath,
@@ -294,7 +295,7 @@ export const makeTableCompositeIdxMethods = <
 		getCompositeIdx({ args: args as never, suffix: "", type: "index" }),
 
 	multiEntry: (...args) =>
-		getCompositeIdx({ args: args as never, suffix: "", type: "multi" }),
+		getCompositeIdx({ args: args as never, suffix: "multi", type: "multi" }),
 
 	path: (column, path) => ({
 		column,
@@ -307,7 +308,7 @@ export const makeTableCompositeIdxMethods = <
 			args: args as never,
 			cb(col) {
 				const { name } = col;
-				const { isPrimaryKey, isNullable } = col[ColumnHelper.Config];
+				const { isPrimaryKey, isNullable } = col[ColumnHelper_Config];
 
 				if (isPrimaryKey)
 					throw new DrizzlidbError({
@@ -337,7 +338,7 @@ export const makeTableCompositeIdxMethods = <
 		getCompositeIdx({
 			args: args as never,
 			cb(col) {
-				if (col[ColumnHelper.Config].isNullable)
+				if (col[ColumnHelper_Config].isNullable)
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {

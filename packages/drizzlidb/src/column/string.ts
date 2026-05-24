@@ -8,12 +8,34 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import { ColumnHelper } from "./shared/column-helpers";
-import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { ColumnMutate } from "./shared/types/column-mutate";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	ColumnBuilderHelper_Factory,
+	ColumnBuilderHelper_getSymbolName,
+	ColumnBuilderHelper_State,
+	ColumnBuilderHelper_Throw,
+	ColumnBuilderHelper_Type,
+} from "./shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "./shared/column-helpers";
+import type {
+	GeneratedColumn_Builder,
+	GeneratedColumn_CanBeGenerated,
+	GeneratedColumn_Config,
+	GeneratedColumn_Generics,
+	GeneratedColumn_Mode,
+	GeneratedColumn_WithGenerated,
+} from "./shared/generated";
+import {
+	GeneratedColumn_ERR_TEXT,
+	GeneratedColumn_setMethod,
+} from "./shared/generated";
+import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 
-interface StringColumnState extends GeneratedColumnBuilderUtil.Generics {}
+interface StringColumnState extends GeneratedColumn_Generics {}
 
 type DefaultStringColumnState = Satisfies<
 	{
@@ -49,7 +71,7 @@ type DefaultStringColumnState = Satisfies<
 
 interface StringColumnBuilderConfig<
 	TGenerics extends StringColumnState = StringColumnState,
-> extends GeneratedColumnBuilderUtil.Config<TGenerics> {}
+> extends GeneratedColumn_Config<TGenerics> {}
 
 const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
@@ -58,7 +80,7 @@ const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 type WithEnum<
 	TBuilder extends _StringColumnBuilder,
 	TValues extends readonly string[],
-> = ColumnMutate.WithPatch<
+> = ColumnMutate_WithPatch<
 	TBuilder,
 	{
 		insertSurface: { valueType: TValues[number] };
@@ -67,25 +89,25 @@ type WithEnum<
 	}
 >;
 
-const StringError = Symbol(ColumnBuilderHelper.getSymbolName("strErr"));
+const StringError = Symbol(ColumnBuilderHelper_getSymbolName("strErr"));
 type StringError = typeof StringError;
 
 class _StringColumnBuilder<
 		const TGenerics extends StringColumnState = StringColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>
-	implements GeneratedColumnBuilderUtil.Builder
+	implements GeneratedColumn_Builder
 {
 	/** @internal */
 	readonly [StringError] = {
 		enum: "🚨 Enum values must be a non-empty array of strings",
-		generated: GeneratedColumnBuilderUtil.ERR_TEXT,
+		generated: GeneratedColumn_ERR_TEXT,
 	} as const;
 
-	override readonly [ColumnBuilderHelper.Config]: StringColumnBuilderConfig;
-	declare readonly [ColumnBuilderHelper.State]: TGenerics;
+	override readonly [ColumnBuilderHelper_Config]: StringColumnBuilderConfig;
+	declare readonly [ColumnBuilderHelper_State]: TGenerics;
 
-	[ColumnBuilderHelper.Type] = ColumnTypeEnum.String;
+	[ColumnBuilderHelper_Type] = ColumnTypeEnum.String;
 
 	constructor(
 		config: StringColumnBuilderConfig = clone(
@@ -94,7 +116,7 @@ class _StringColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper.Config] = config;
+		this[ColumnBuilderHelper_Config] = config;
 	}
 
 	/** Narrow string type to a union of literal values. */
@@ -103,9 +125,9 @@ class _StringColumnBuilder<
 		const TValues extends ReadonlyArray<string>,
 	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
 		if (values.length === 0)
-			this[ColumnBuilderHelper.Throw](this[StringError].enum);
+			this[ColumnBuilderHelper_Throw](this[StringError].enum);
 
-		return this[ColumnBuilderHelper.Factory]<
+		return this[ColumnBuilderHelper_Factory]<
 			_StringColumnBuilder,
 			Partial<StringColumnState>,
 			StringColumnBuilderConfig
@@ -116,16 +138,16 @@ class _StringColumnBuilder<
 
 	generated<
 		TSelf extends _StringColumnBuilder,
-		TMode extends GeneratedColumnBuilderUtil.Mode = "insert",
+		TMode extends GeneratedColumn_Mode = "insert",
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumnBuilderUtil.CanBeGenerated<
-		TSelf[ColumnBuilderHelper.State]
+	): true extends GeneratedColumn_CanBeGenerated<
+		TSelf[ColumnBuilderHelper_State]
 	>
-		? GeneratedColumnBuilderUtil.WithGenerated<TSelf, TMode>
+		? GeneratedColumn_WithGenerated<TSelf, TMode>
 		: TSelf[StringError]["generated"] {
-		return GeneratedColumnBuilderUtil.setMethod({
+		return GeneratedColumn_setMethod({
 			builder: this,
 			cb: getRandomUuid,
 			err: this[StringError].generated,
@@ -133,15 +155,15 @@ class _StringColumnBuilder<
 		});
 	}
 
-	[ColumnBuilderHelper.Build]<
+	[ColumnBuilderHelper_Build]<
 		TSelf extends _StringColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): StringColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
-		return new StringColumn(table, key, this[ColumnBuilderHelper.Config]);
+	): StringColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
+		return new StringColumn(table, key, this[ColumnBuilderHelper_Config]);
 	}
 }
 
@@ -152,9 +174,9 @@ export class StringColumn<
 	const TName extends string,
 	TState extends StringColumnState,
 > extends BaseColumn<TName, TState> {
-	override [ColumnHelper.Config]: StringColumnBuilderConfig<TState>;
+	override [ColumnHelper_Config]: StringColumnBuilderConfig<TState>;
 
-	[ColumnHelper.Type] = ColumnTypeEnum.String;
+	[ColumnHelper_Type] = ColumnTypeEnum.String;
 
 	constructor(
 		table: Table,
@@ -162,6 +184,6 @@ export class StringColumn<
 		config: StringColumnBuilderConfig<TState>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper.Config] = config;
+		this[ColumnHelper_Config] = config;
 	}
 }

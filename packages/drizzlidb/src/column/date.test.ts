@@ -1,7 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DateColumnBuilder } from "./date";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	type ColumnBuilderHelper_State,
+} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 describe(DateColumnBuilder.name, () => {
@@ -9,17 +13,17 @@ describe(DateColumnBuilder.name, () => {
 		const createdBuilder = DateColumnBuilder()
 			.defaultNow()
 			.index({ name: "created_idx" });
-		type createdBuilder = (typeof createdBuilder)[ColumnBuilderHelper.State];
-		const createdColumn = createdBuilder[ColumnBuilderHelper.Build](
+		type createdBuilder = (typeof createdBuilder)[ColumnBuilderHelper_State];
+		const createdColumn = createdBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"created",
 		);
 		type createdColumn = typeof createdColumn.$infer;
 
 		expect(
-			createdBuilder[ColumnBuilderHelper.Config].defaultVal,
+			createdBuilder[ColumnBuilderHelper_Config].defaultVal,
 		).toBeFunction();
-		expect(createdBuilder[ColumnBuilderHelper.Config].indexName).toBe(
+		expect(createdBuilder[ColumnBuilderHelper_Config].indexName).toBe(
 			"created_idx",
 		);
 		expectTypeOf<
@@ -40,15 +44,15 @@ describe(DateColumnBuilder.name, () => {
 
 	it("should support chained `.updateNow()` builders and built columns", () => {
 		const updatedBuilder = DateColumnBuilder().updateNow().readonly();
-		type updatedBuilder = (typeof updatedBuilder)[ColumnBuilderHelper.State];
-		const updatedColumn = updatedBuilder[ColumnBuilderHelper.Build](
+		type updatedBuilder = (typeof updatedBuilder)[ColumnBuilderHelper_State];
+		const updatedColumn = updatedBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"updated",
 		);
 		type updatedColumn = typeof updatedColumn.$infer;
 
-		expect(updatedBuilder[ColumnBuilderHelper.Config].updater).toBeUndefined();
-		expect(updatedBuilder[ColumnBuilderHelper.Config].isReadonly).toBe(true);
+		expect(updatedBuilder[ColumnBuilderHelper_Config].updater).toBeUndefined();
+		expect(updatedBuilder[ColumnBuilderHelper_Config].isReadonly).toBe(true);
 		expectTypeOf<
 			updatedBuilder["insertSurface"]["valueType"] &
 				updatedBuilder["selectSurface"]["valueType"] &

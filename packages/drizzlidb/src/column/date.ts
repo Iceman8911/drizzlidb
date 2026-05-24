@@ -8,13 +8,25 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import { ColumnHelper } from "./shared/column-helpers";
-import type { ColumnBuild } from "./shared/types/column-build";
-import type { ColumnConfig } from "./shared/types/column-config";
-import type { ColumnShape } from "./shared/types/column-shape";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	ColumnBuilderHelper_Factory,
+	ColumnBuilderHelper_State,
+	ColumnBuilderHelper_Type,
+} from "./shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "./shared/column-helpers";
+import type {
+	ColumnBuild_Default,
+	ColumnBuild_Update,
+} from "./shared/types/column-build";
+import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-interface DateColumnState extends ColumnShape.BaseColumnState {}
+interface DateColumnState extends ColumnShape_BaseColumnState {}
 
 type DefaultDateColumnState = Satisfies<
 	{
@@ -49,7 +61,7 @@ type DefaultDateColumnState = Satisfies<
 
 interface DateColumnBuilderConfig<
 	TGenerics extends DateColumnState = DateColumnState,
-> extends ColumnConfig.BaseColumnBuilder<TGenerics> {}
+> extends ColumnConfig_BaseColumnBuilder<TGenerics> {}
 
 const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
@@ -58,24 +70,24 @@ const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 class _DateColumnBuilder<
 	const TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper.State]: TGenerics;
-	override readonly [ColumnBuilderHelper.Config]: DateColumnBuilderConfig;
+	declare readonly [ColumnBuilderHelper_State]: TGenerics;
+	override readonly [ColumnBuilderHelper_Config]: DateColumnBuilderConfig;
 
-	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Date;
+	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Date;
 
 	constructor(
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper.Config] = config;
+		this[ColumnBuilderHelper_Config] = config;
 	}
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): ColumnBuild.Default<TSelf> {
-		return this[ColumnBuilderHelper.Factory]({
+	): ColumnBuild_Default<TSelf> {
+		return this[ColumnBuilderHelper_Factory]({
 			defaultVal: () => new Date(),
 		}) as never;
 	}
@@ -83,24 +95,24 @@ class _DateColumnBuilder<
 	/** Like `.update({ value })` but uses the current date. */
 	updateNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
-	): ColumnBuild.Update<TSelf> {
-		return this[ColumnBuilderHelper.Factory]({
+	): ColumnBuild_Update<TSelf> {
+		return this[ColumnBuilderHelper_Factory]({
 			updater: () => new Date(),
 		}) as never;
 	}
 
-	[ColumnBuilderHelper.Build]<
+	[ColumnBuilderHelper_Build]<
 		TSelf extends _DateColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): DateColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+	): DateColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
 		return new DateColumn(
 			table,
 			key,
-			this[ColumnBuilderHelper.Config],
+			this[ColumnBuilderHelper_Config],
 		) as never;
 	}
 }
@@ -112,9 +124,9 @@ export class DateColumn<
 	TName extends string = string,
 	TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper.Config]: DateColumnBuilderConfig<TGenerics>;
+	override [ColumnHelper_Config]: DateColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper.Type] = ColumnTypeEnum.Date;
+	[ColumnHelper_Type] = ColumnTypeEnum.Date;
 
 	constructor(
 		table: Table,
@@ -122,6 +134,6 @@ export class DateColumn<
 		config: DateColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper.Config] = config;
+		this[ColumnHelper_Config] = config;
 	}
 }

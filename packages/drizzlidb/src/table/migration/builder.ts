@@ -1,10 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 import type { Promisable, ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
-import type { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
-import type { ColumnHelper } from "../../column/shared/column-helpers";
-import type { ColumnMutate } from "../../column/shared/types/column-mutate";
-import type { ColumnShape } from "../../column/shared/types/column-shape";
+import type { ColumnBuilderHelper_GetBuiltColumnType } from "../../column/shared/column-builder-helpers";
+import type { ColumnHelper_MapColumnsToSelectValues } from "../../column/shared/column-helpers";
+import type { ColumnMutate_ApplyPatchToState } from "../../column/shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "../../column/shared/types/column-shape";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
 import { isNotUndefined } from "../../shared/util";
 import type { TableCompositeIdxCallback } from "../composite-index-callback";
@@ -23,7 +23,7 @@ type MigrationInsertValue<
 	TBuilderName extends string,
 	TBuilder extends BaseColumnBuilder,
 > = ValueOf<
-	ColumnBuilderHelper.GetBuiltColumnType<
+	ColumnBuilderHelper_GetBuiltColumnType<
 		TBuilder,
 		TBuilderName
 	>["$infer"]["insert"]
@@ -45,7 +45,7 @@ type MigrationFromObject<
 	 * May return a promise-wrapped value.
 	 */
 	map: (
-		...values: ColumnHelper.MapColumnsToSelectValues<TDeps>
+		...values: ColumnHelper_MapColumnsToSelectValues<TDeps>
 	) => Promisable<MigrationInsertValue<TBuilderName, TBuilder>>;
 };
 
@@ -82,26 +82,25 @@ type TableMigrationAddColumnBuilderInitialState<
 		map: false;
 	};
 };
-
-/** For computed, generated, etc columns that'd make no sense to have a given input. */
+/** For columns that have a default insert value of some kind. */
 type ColumnBuilderWithNoInsert = BaseColumnBuilder<
-	ColumnMutate.ApplyPatchToState<
-		ColumnShape.BaseColumnState,
+	ColumnMutate_ApplyPatchToState<
+		ColumnShape_BaseColumnState,
 		{ insertSurface: { presence: "removed" } }
 	>
 >;
 
 /** For columns that have a default insert value of some kind. */
 type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
-	ColumnMutate.ApplyPatchToState<
-		ColumnShape.BaseColumnState,
+	ColumnMutate_ApplyPatchToState<
+		ColumnShape_BaseColumnState,
 		{ insertSurface: { presence: "optional" } }
 	>
 >;
 
 type ColumnBuilderWithRequiredInsert = BaseColumnBuilder<
-	ColumnMutate.ApplyPatchToState<
-		ColumnShape.BaseColumnState,
+	ColumnMutate_ApplyPatchToState<
+		ColumnShape_BaseColumnState,
 		{ insertSurface: { presence: "required" } }
 	>
 >;
@@ -302,7 +301,7 @@ class TableMigrationAddColumnBuilder<
 			? this
 			: never,
 		cb: (
-			...deps: ColumnHelper.MapColumnsToSelectValues<TState["deps"]>
+			...deps: ColumnHelper_MapColumnsToSelectValues<TState["deps"]>
 		) => Promisable<MigrationInsertValue<TState["name"], TState["builder"]>>,
 	): TableMigrationAddColumnBuilder<
 		TPreviousBuilders,
@@ -375,7 +374,13 @@ export class TableMigrationBuilder<
 	> {
 		// Inject a flimsy helper for the sake of type safety :p
 		const _cb = (cols: typeof this._type.columns) =>
-			cb(cols, new TableMigrationAddColumnBuilder<TColumnBuilders>());
+			cb(
+				cols,
+				new TableMigrationAddColumnBuilder<
+					TColumnBuilders,
+					TableMigrationAddColumnBuilderInitialState<TColumnBuilders>
+				>(),
+			);
 
 		this.#operations.push({ op: _cb as never, type: "add" });
 

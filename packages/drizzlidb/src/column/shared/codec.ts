@@ -1,10 +1,10 @@
 import type { Promisable } from "type-fest";
 import { DEFAULT_COLUMN_BUILDER_CONFIG } from "../base";
-import type { ColumnConfig } from "./types/column-config";
-import type { ColumnShape } from "./types/column-shape";
+import type { ColumnConfig_BaseColumnBuilder } from "./types/column-config";
+import type { ColumnShape_BaseColumnState } from "./types/column-shape";
 
 export interface CodecColumnBuilderCodecProp<
-	TState extends ColumnShape.BaseColumnState,
+	TState extends ColumnShape_BaseColumnState,
 > {
 	fromDb(
 		val: TState["other"]["dbType"],
@@ -15,9 +15,9 @@ export interface CodecColumnBuilderCodecProp<
 }
 
 export type CodecColumnBuilderConfig<
-	TState extends ColumnShape.BaseColumnState = ColumnShape.BaseColumnState,
+	TState extends ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
 	TRequired extends boolean = true,
-> = ColumnConfig.BaseColumnBuilder<TState> &
+> = ColumnConfig_BaseColumnBuilder<TState> &
 	(true extends TRequired
 		? {
 				codec: CodecColumnBuilderCodecProp<TState>;

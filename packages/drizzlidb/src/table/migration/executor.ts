@@ -1,12 +1,11 @@
-import type {
-	StorageAdapter,
-	StorageRecord,
-	StorageTable,
-} from "../../adapter/base";
+import type { StorageAdapter } from "../../adapter/base";
 import { ArrayColumn } from "../../column/array";
 import type { BaseColumn } from "../../column/base";
-import { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
-import { ColumnHelper } from "../../column/shared/column-helpers";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+} from "../../column/shared/column-builder-helpers";
+import { ColumnHelper_Config } from "../../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
 import type { IdbTypeCompatible } from "../../shared/types/idb";
 import type { GenericObject } from "../../shared/types/util";
@@ -45,8 +44,8 @@ interface MigrationContext {
 const { InternalError, MigrationError } = DrizzlidbErrorCodeEnum;
 
 const getTableVersion = async (
-	adapter: StorageAdapter,
-	tableName: string,
+	_adapter: StorageAdapter,
+	_tableName: string,
 ): Promise<number> => {
 	// TODO:
 
@@ -79,7 +78,7 @@ const dropRegularIndexes = async ({
 	for (const col of columnsToDrop) {
 		keyPathPrefixesOfIdxsToDrop.add(col.name);
 
-		const { isPrimaryKey } = col[ColumnHelper.Config];
+		const { isPrimaryKey } = col[ColumnHelper_Config];
 
 		if (isPrimaryKey) {
 			throw new DrizzlidbError({
@@ -130,7 +129,7 @@ const addRegularIndex = async ({
 	tableName,
 }: AddIndexMigrationContext): Promise<void> => {
 	const { indexName, idxPaths, isPrimaryKey } =
-		columnToAdd[ColumnHelper.Config];
+		columnToAdd[ColumnHelper_Config];
 
 	if (isPrimaryKey) {
 		throw new DrizzlidbError({
@@ -142,9 +141,9 @@ const addRegularIndex = async ({
 
 	const isMultiEntry =
 		columnToAdd instanceof ArrayColumn &&
-		columnToAdd[ColumnHelper.Config].isMultiEntryIndex;
+		columnToAdd[ColumnHelper_Config].isMultiEntryIndex;
 	const isUnique =
-		columnToAdd[ColumnHelper.Config].isUniqueIndex &&
+		columnToAdd[ColumnHelper_Config].isUniqueIndex &&
 		adapter.capabilities.uniqueIndexes;
 
 	if (indexName) {
@@ -247,12 +246,12 @@ const migrateIndex = async ({
 		case "add": {
 			const { builder: columnBuilder, name } = op(cols);
 
-			const { indexName } = columnBuilder[ColumnBuilderHelper.Config];
+			const { indexName } = columnBuilder[ColumnBuilderHelper_Config];
 
 			// If no index, then there's no point in doing wasted work
 			if (!indexName) break;
 
-			const newCol = columnBuilder[ColumnBuilderHelper.Build](table, name);
+			const newCol = columnBuilder[ColumnBuilderHelper_Build](table, name);
 
 			await addRegularIndex({
 				adapter,
@@ -306,7 +305,7 @@ const resolveColumnRecordAfterOperation = ({
 		case "add": {
 			const { builder, name } = op(cols);
 
-			const addedColumn = builder[ColumnBuilderHelper.Build](table, name);
+			const addedColumn = builder[ColumnBuilderHelper_Build](table, name);
 
 			return { ...cols, [name]: addedColumn };
 		}
@@ -412,7 +411,7 @@ const addColumnData = async ({
 	const { builder: columnBuilder, name: columnName, from } = op(cols);
 
 	const { computation, defaultVal, isNullable } =
-		columnBuilder[ColumnBuilderHelper.Config];
+		columnBuilder[ColumnBuilderHelper_Config];
 
 	let resolvedInsertionValue: IdbTypeCompatible | undefined;
 

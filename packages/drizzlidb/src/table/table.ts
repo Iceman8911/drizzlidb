@@ -4,8 +4,11 @@ import type { StorageAdapter } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
-import { ColumnBuilderHelper } from "../column/shared/column-builder-helpers";
-import { ColumnHelper } from "../column/shared/column-helpers";
+import { ColumnBuilderHelper_Build } from "../column/shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -24,12 +27,6 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./shared/column";
-
-/** Normalized column and paths for indexing */
-interface ColumnAndPaths {
-	column: BaseColumn;
-	path?: string[];
-}
 
 /** Normalized primary column and path for indexing */
 interface PrimaryColumnAndPath {
@@ -79,8 +76,6 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	/** Metadata tables are special internal tables that store metadata about other tables */
-	#isMetadataTable: boolean;
 	#migrations: TableMigrationAnyColumnOperations[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
@@ -93,10 +88,8 @@ export class Table<
 		public readonly name: TName,
 		columnBuilders: TColumnBuilders,
 		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.cols>,
-		isMetadataTable = false,
+		_isMetadataTable = false,
 	) {
-		this.#isMetadataTable = isMetadataTable;
-
 		let existingPrimaryIdx:
 			| {
 					name: string;
@@ -106,12 +99,12 @@ export class Table<
 
 		for (const key in columnBuilders) {
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			const column = columnBuilders[key]![ColumnBuilderHelper.Build](
+			const column = columnBuilders[key]![ColumnBuilderHelper_Build](
 				this as never,
 				key,
 			);
 
-			if (column[ColumnHelper.Config].isPrimaryKey) {
+			if (column[ColumnHelper_Config].isPrimaryKey) {
 				// Enforce a maximum of 1 primary keys
 				if (existingPrimaryIdx) {
 					throw new DrizzlidbError({
@@ -127,7 +120,7 @@ export class Table<
 
 				existingPrimaryIdx = {
 					name: column.name,
-					type: column[ColumnHelper.Type],
+					type: column[ColumnHelper_Type],
 				};
 			}
 
@@ -198,26 +191,30 @@ export class Table<
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
 			const { indexName, idxPaths, isUniqueIndex } =
-				column[ColumnHelper.Config];
+				column[ColumnHelper_Config];
 
 			const isUniqueIndexSupported = isUniqueIndex && uniqueIndexesCapability;
 
 			const isMultiEntryIdx = !!(
 				column instanceof ArrayColumn &&
-				column[ColumnHelper.Config].isMultiEntryIndex
+				column[ColumnHelper_Config].isMultiEntryIndex
 			);
 
 			// If we're dealing with an index
-			if (indexName && !(await adapter.schema.hasIndex(this.name, indexName))) {
-				if (idxPaths?.length) {
-					// Create indexes for each path
-					for (const path of idxPaths) {
-						await adapter.schema.createIndex(
-							this.name,
-							indexName,
-							`${column.name}.${path}`,
-							{ multiEntry: isMultiEntryIdx, unique: isUniqueIndexSupported },
-						);
+			if (indexName) {
+				const hasIndex = await adapter.schema.hasIndex(this.name, indexName);
+
+				if (!hasIndex) {
+					if (idxPaths?.length) {
+						// Create indexes for each path
+						for (const path of idxPaths) {
+							await adapter.schema.createIndex(
+								this.name,
+								indexName,
+								`${column.name}.${path}`,
+								{ multiEntry: isMultiEntryIdx, unique: isUniqueIndexSupported },
+							);
+						}
 					}
 				} else {
 					await adapter.schema.createIndex(this.name, indexName, column.name, {
@@ -234,7 +231,14 @@ export class Table<
 				switch (idx.type) {
 					case "unique":
 					case "index": {
-						if (!(await adapter.schema.hasIndex(this.name, idx.name))) {
+						const hasCompositeIndex =
+							typeof adapter.schema.hasIndex === "function"
+								? await adapter.schema.hasIndex(this.name, idx.name)
+								: (await adapter.schema.listIndexes(this.name)).includes(
+										idx.name as never,
+									);
+
+						if (!hasCompositeIndex) {
 							await adapter.schema.createIndex(
 								this.name,
 								idx.name,
@@ -281,7 +285,7 @@ export class Table<
 				autoIncrement &&
 				!isConstraintArray &&
 				primaryKeyConstraint.column instanceof NumberColumn &&
-				primaryKeyConstraint.column[ColumnHelper.Config].isAutoIncrementing
+				primaryKeyConstraint.column[ColumnHelper_Config].isAutoIncrementing
 			);
 
 			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
@@ -309,7 +313,7 @@ export class Table<
 	 */
 	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
 		for (const column of this.#iterableCols()) {
-			const columnConfig = column[ColumnHelper.Config];
+			const columnConfig = column[ColumnHelper_Config];
 
 			if (columnConfig.isPrimaryKey) {
 				return { column, path: columnConfig.idxPaths?.[0] };
@@ -350,9 +354,9 @@ export class Table<
 	 * @returns the same table instance
 	 */
 	async init(
-		// TODO: create proper db class type and use it to fetch and store data in the metabale
-		db: never,
 		adapter: StorageAdapter,
+		// TODO: create proper db class type and use it to fetch and store data in the metabale
+		_db?: never,
 	): Promise<this> {
 		if (this.#isInitialized) return this;
 

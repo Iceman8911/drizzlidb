@@ -3,10 +3,17 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { BigIntColumnBuilder } from "./bigint";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import type { GeneratedColumnBuilderUtil } from "./shared/generated";
+import type { ColumnBuilderHelper_State } from "./shared/column-builder-helpers";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+} from "./shared/column-builder-helpers";
+import type { GeneratedColumn_CanBeGenerated } from "./shared/generated";
 import { createTableMock } from "./shared/test";
-import type { ColumnCanBe } from "./shared/types/column-guards";
+import type {
+	ColumnCanBe_Default,
+	ColumnCanBe_Readonly,
+} from "./shared/types/column-guards";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
@@ -25,22 +32,22 @@ describe(BigIntColumnBuilder.name, () => {
 	it("should preserve the builder name and default bigint config", () => {
 		const builder = BigIntColumnBuilder();
 
-		const column = builder[ColumnBuilderHelper.Build](
+		const column = builder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"count",
 		);
 
 		expect(column.name).toBe("count");
-		expect(!!builder[ColumnBuilderHelper.Config].defaultVal).toBe(false);
+		expect(!!builder[ColumnBuilderHelper_Config].defaultVal).toBe(false);
 
-		type builder = (typeof builder)[ColumnBuilderHelper.State];
+		type builder = (typeof builder)[ColumnBuilderHelper_State];
 
 		expectTypeOf<
 			builder["insertSurface"]["valueType"] &
 				builder["selectSurface"]["valueType"] &
 				builder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
-		expectTypeOf<ColumnCanBe.Default<builder>>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe_Default<builder>>().toEqualTypeOf<true>();
 	});
 
 	it("should allow generated bigint columns", () => {
@@ -51,13 +58,13 @@ describe(BigIntColumnBuilder.name, () => {
 			.generated("always")
 			.unique({ name: "updated_id_unique_idx" });
 
-		const onInsertConfig = onInsertBuilder[ColumnBuilderHelper.Config];
-		const alwaysConfig = alwaysBuilder[ColumnBuilderHelper.Config];
-		const onInsertColumn = onInsertBuilder[ColumnBuilderHelper.Build](
+		const onInsertConfig = onInsertBuilder[ColumnBuilderHelper_Config];
+		const alwaysConfig = alwaysBuilder[ColumnBuilderHelper_Config];
+		const onInsertColumn = onInsertBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"inserted_id",
 		);
-		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper.Build](
+		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"updated_id",
 		);
@@ -70,8 +77,8 @@ describe(BigIntColumnBuilder.name, () => {
 		expect(alwaysConfig.isReadonly).toBeTrue();
 		expect(alwaysConfig.generated).toBe("always");
 
-		type onInsertBuilder = (typeof onInsertBuilder)[ColumnBuilderHelper.State];
-		type alwaysBuilder = (typeof alwaysBuilder)[ColumnBuilderHelper.State];
+		type onInsertBuilder = (typeof onInsertBuilder)[ColumnBuilderHelper_State];
+		type alwaysBuilder = (typeof alwaysBuilder)[ColumnBuilderHelper_State];
 		type onInsertColumn = typeof onInsertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
@@ -84,9 +91,9 @@ describe(BigIntColumnBuilder.name, () => {
 				alwaysBuilder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
 
-		expectTypeOf<ColumnCanBe.Readonly<onInsertBuilder>>().toEqualTypeOf<true>();
+		expectTypeOf<ColumnCanBe_Readonly<onInsertBuilder>>().toEqualTypeOf<true>();
 		expectTypeOf<
-			GeneratedColumnBuilderUtil.CanBeGenerated<onInsertBuilder>
+			GeneratedColumn_CanBeGenerated<onInsertBuilder>
 		>().toEqualTypeOf<false>();
 		expectTypeOf<onInsertBuilder["generated"]>().toEqualTypeOf<"insert">();
 		expectTypeOf<onInsertColumn["insert"]>().toEqualTypeOf<{}>();
@@ -97,9 +104,9 @@ describe(BigIntColumnBuilder.name, () => {
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<ColumnCanBe.Readonly<alwaysBuilder>>().toEqualTypeOf<false>();
+		expectTypeOf<ColumnCanBe_Readonly<alwaysBuilder>>().toEqualTypeOf<false>();
 		expectTypeOf<
-			GeneratedColumnBuilderUtil.CanBeGenerated<alwaysBuilder>
+			GeneratedColumn_CanBeGenerated<alwaysBuilder>
 		>().toEqualTypeOf<false>();
 		expectTypeOf<alwaysBuilder["generated"]>().toEqualTypeOf<"always">();
 		expectTypeOf<alwaysColumn["insert"]>().toEqualTypeOf<{}>();
@@ -121,7 +128,7 @@ describe(BigIntColumnBuilder.name, () => {
 		const builder = BigIntColumnBuilder().index({
 			name: "value_idx",
 		});
-		const codec = builder[ColumnBuilderHelper.Config].codec;
+		const codec = builder[ColumnBuilderHelper_Config].codec;
 
 		expect(codec).toBeDefined();
 		if (!codec) {

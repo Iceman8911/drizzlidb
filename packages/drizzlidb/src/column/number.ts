@@ -8,12 +8,34 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import { ColumnHelper } from "./shared/column-helpers";
-import { GeneratedColumnBuilderUtil } from "./shared/generated";
-import type { ColumnMutate } from "./shared/types/column-mutate";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	ColumnBuilderHelper_Factory,
+	ColumnBuilderHelper_getSymbolName,
+	ColumnBuilderHelper_State,
+	ColumnBuilderHelper_Throw,
+	ColumnBuilderHelper_Type,
+} from "./shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "./shared/column-helpers";
+import type {
+	GeneratedColumn_Builder,
+	GeneratedColumn_CanBeGenerated,
+	GeneratedColumn_Config,
+	GeneratedColumn_Generics,
+	GeneratedColumn_Mode,
+	GeneratedColumn_WithGenerated,
+} from "./shared/generated";
+import {
+	GeneratedColumn_ERR_TEXT,
+	GeneratedColumn_setMethod,
+} from "./shared/generated";
+import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 
-export interface NumberColumnState extends GeneratedColumnBuilderUtil.Generics {
+export interface NumberColumnState extends GeneratedColumn_Generics {
 	isAutoIncrementing: boolean;
 }
 
@@ -21,7 +43,7 @@ type NumberColumnStatePatch = DeepPartial<NumberColumnState>;
 
 interface NumberColumnBuilderConfig<
 	TGenerics extends NumberColumnState = NumberColumnState,
-> extends GeneratedColumnBuilderUtil.Config<TGenerics> {
+> extends GeneratedColumn_Config<TGenerics> {
 	isAutoIncrementing?: boolean;
 }
 
@@ -39,7 +61,7 @@ type CanAutoIncrement<TGenerics extends NumberColumnState> =
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
 	TUpdates extends NumberColumnStatePatch,
-> = ColumnMutate.WithPatch<TBuilder, TUpdates>;
+> = ColumnMutate_WithPatch<TBuilder, TUpdates>;
 
 type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
 	WithNumberColumnBuilderState<
@@ -50,26 +72,28 @@ type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
 let generatedLastAt = 0,
 	generatedCounter = 0;
 
-const NumberError = Symbol(ColumnBuilderHelper.getSymbolName("numErr"));
+const NumberError = Symbol(ColumnBuilderHelper_getSymbolName("numErr"));
 type NumberError = typeof NumberError;
 
 class _NumberColumnBuilder<
 		const TGenerics extends NumberColumnState = NumberColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>
-	implements GeneratedColumnBuilderUtil.Builder
+	implements GeneratedColumn_Builder
 {
 	/** @internal */
 	readonly [NumberError] = {
 		autoIncrement:
 			"🚨 Only `.autoIncrement()` can only be used once on `.primary({})` key columns.",
-		generated: `${GeneratedColumnBuilderUtil.ERR_TEXT} \`.autoIncrement()\` counts too.`,
+		generated: `${GeneratedColumn_ERR_TEXT} `.concat(
+			"`.autoIncrement()` counts too.",
+		),
 	} as const;
 
-	override readonly [ColumnBuilderHelper.Config]: NumberColumnBuilderConfig;
-	declare readonly [ColumnBuilderHelper.State]: TGenerics;
+	override readonly [ColumnBuilderHelper_Config]: NumberColumnBuilderConfig;
+	declare readonly [ColumnBuilderHelper_State]: TGenerics;
 
-	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Number;
+	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Number;
 
 	constructor(
 		config: NumberColumnBuilderConfig = clone(
@@ -78,24 +102,21 @@ class _NumberColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper.Config] = config;
+		this[ColumnBuilderHelper_Config] = config;
 	}
-	/** Make this primary key column autoincrement.
-	 *
-	 * This column will be optional in its `insert` type.
-	 */
+
 	autoIncrement<TSelf extends _NumberColumnBuilder>(
 		this: TSelf,
-	): true extends CanAutoIncrement<TSelf[ColumnBuilderHelper.State]>
+	): true extends CanAutoIncrement<TSelf[ColumnBuilderHelper_State]>
 		? WithAutoIncrement<TSelf>
 		: TSelf[NumberError]["autoIncrement"] {
 		const { isPrimaryKey, isAutoIncrementing } =
-			this[ColumnBuilderHelper.Config];
+			this[ColumnBuilderHelper_Config];
 
 		if (!isPrimaryKey || isAutoIncrementing)
-			this[ColumnBuilderHelper.Throw](this[NumberError].autoIncrement);
+			this[ColumnBuilderHelper_Throw](this[NumberError].autoIncrement);
 
-		return this[ColumnBuilderHelper.Factory]<
+		return this[ColumnBuilderHelper_Factory]<
 			_NumberColumnBuilder,
 			Partial<NumberColumnState>,
 			NumberColumnBuilderConfig
@@ -104,18 +125,18 @@ class _NumberColumnBuilder<
 
 	generated<
 		TSelf extends _NumberColumnBuilder,
-		TMode extends GeneratedColumnBuilderUtil.Mode = "insert",
+		TMode extends GeneratedColumn_Mode = "insert",
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumnBuilderUtil.CanBeGenerated<
-		TSelf[ColumnBuilderHelper.State]
+	): true extends GeneratedColumn_CanBeGenerated<
+		TSelf[ColumnBuilderHelper_State]
 	>
-		? true extends TSelf[ColumnBuilderHelper.State]["isAutoIncrementing"]
+		? true extends TSelf[ColumnBuilderHelper_State]["isAutoIncrementing"]
 			? TSelf[NumberError]["generated"]
-			: GeneratedColumnBuilderUtil.WithGenerated<TSelf, TMode>
+			: GeneratedColumn_WithGenerated<TSelf, TMode>
 		: TSelf[NumberError]["generated"] {
-		return GeneratedColumnBuilderUtil.setMethod({
+		return GeneratedColumn_setMethod({
 			builder: this,
 			cb(): number {
 				const now = Date.now();
@@ -134,18 +155,18 @@ class _NumberColumnBuilder<
 		});
 	}
 
-	[ColumnBuilderHelper.Build]<
+	[ColumnBuilderHelper_Build]<
 		TSelf extends _NumberColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): NumberColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+	): NumberColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
 		return new NumberColumn(
 			table,
 			key,
-			this[ColumnBuilderHelper.Config],
+			this[ColumnBuilderHelper_Config],
 		) as never;
 	}
 }
@@ -191,9 +212,9 @@ export class NumberColumn<
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
 > extends BaseColumn<TName, TState> {
-	override [ColumnHelper.Config]: NumberColumnBuilderConfig<TState>;
+	override readonly [ColumnHelper_Config]: NumberColumnBuilderConfig<TState>;
 
-	[ColumnHelper.Type] = ColumnTypeEnum.Number;
+	readonly [ColumnHelper_Type] = ColumnTypeEnum.Number;
 
 	constructor(
 		table: Table,
@@ -201,6 +222,6 @@ export class NumberColumn<
 		config: NumberColumnBuilderConfig<TState>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper.Config] = config;
+		this[ColumnHelper_Config] = config;
 	}
 }

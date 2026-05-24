@@ -2,13 +2,17 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { ArrayColumnBuilder } from "./array";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	type ColumnBuilderHelper_State,
+} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 describe(ArrayColumnBuilder.name, () => {
 	it("should update types upon init with generics", () => {
 		const arr1 = ArrayColumnBuilder<string>();
-		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
+		type arr1 = (typeof arr1)[ColumnBuilderHelper_State];
 		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
 			string[]
 		>();
@@ -21,7 +25,7 @@ describe(ArrayColumnBuilder.name, () => {
 
 		type arr2Type = string | number | Date | bigint;
 		const arr2 = ArrayColumnBuilder<arr2Type>();
-		type arr2 = (typeof arr2)[ColumnBuilderHelper.State];
+		type arr2 = (typeof arr2)[ColumnBuilderHelper_State];
 		expectTypeOf<arr2["insertSurface"]["valueType"]>().toEqualTypeOf<
 			arr2Type[]
 		>();
@@ -35,7 +39,7 @@ describe(ArrayColumnBuilder.name, () => {
 
 	it("should update types with `.of()`", () => {
 		const arr1 = ArrayColumnBuilder().of(String);
-		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
+		type arr1 = (typeof arr1)[ColumnBuilderHelper_State];
 		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
 			string[]
 		>();
@@ -47,7 +51,7 @@ describe(ArrayColumnBuilder.name, () => {
 		>();
 
 		const arr2 = ArrayColumnBuilder().of(Number, Boolean);
-		type arr2 = (typeof arr2)[ColumnBuilderHelper.State];
+		type arr2 = (typeof arr2)[ColumnBuilderHelper_State];
 		type arr2Types = (number | boolean)[];
 		expectTypeOf<
 			arr2["insertSurface"]["valueType"]
@@ -60,7 +64,7 @@ describe(ArrayColumnBuilder.name, () => {
 		>().toEqualTypeOf<arr2Types>();
 
 		const arr3 = ArrayColumnBuilder().of(Date, BigInt, Number, String);
-		type arr3 = (typeof arr3)[ColumnBuilderHelper.State];
+		type arr3 = (typeof arr3)[ColumnBuilderHelper_State];
 		type arr3Types = (string | number | Date | bigint)[];
 		expectTypeOf<
 			arr3["insertSurface"]["valueType"]
@@ -73,7 +77,7 @@ describe(ArrayColumnBuilder.name, () => {
 		>().toEqualTypeOf<arr3Types>();
 
 		const arr4 = ArrayColumnBuilder().of(Boolean, BigInt, Number, String, Date);
-		type arr4 = (typeof arr4)[ColumnBuilderHelper.State];
+		type arr4 = (typeof arr4)[ColumnBuilderHelper_State];
 		type arr4Types = (string | number | boolean | bigint | Date)[];
 		expectTypeOf<
 			arr4["insertSurface"]["valueType"]
@@ -90,15 +94,15 @@ describe(ArrayColumnBuilder.name, () => {
 		const arr1 = ArrayColumnBuilder()
 			.of(String, Number)
 			.multiEntry({ name: "tags_multi_entry_idx" });
-		type arr1 = (typeof arr1)[ColumnBuilderHelper.State];
-		const tagsColumn = arr1[ColumnBuilderHelper.Build](
+		type arr1 = (typeof arr1)[ColumnBuilderHelper_State];
+		const tagsColumn = arr1[ColumnBuilderHelper_Build](
 			createTableMock(),
 			"tags",
 		);
 		type tagsColumn = typeof tagsColumn.$infer;
 
-		expect(arr1[ColumnBuilderHelper.Config].isMultiEntryIndex).toBe(true);
-		expect(arr1[ColumnBuilderHelper.Config].indexName).toBe(
+		expect(arr1[ColumnBuilderHelper_Config].isMultiEntryIndex).toBe(true);
+		expect(arr1[ColumnBuilderHelper_Config].indexName).toBe(
 			"tags_multi_entry_idx",
 		);
 		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<

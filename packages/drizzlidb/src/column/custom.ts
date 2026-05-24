@@ -11,14 +11,25 @@ import {
 	type CodecColumnBuilderConfig,
 	CodecColumnBuilderDefaultConfig,
 } from "./shared/codec";
-import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
-import { ColumnHelper } from "./shared/column-helpers";
-import type { ColumnMutate } from "./shared/types/column-mutate";
-import type { ColumnShape } from "./shared/types/column-shape";
+import {
+	ColumnBuilderHelper_Build,
+	ColumnBuilderHelper_Config,
+	ColumnBuilderHelper_Factory,
+	ColumnBuilderHelper_getSymbolName,
+	ColumnBuilderHelper_State,
+	ColumnBuilderHelper_Throw,
+	ColumnBuilderHelper_Type,
+} from "./shared/column-builder-helpers";
+import {
+	ColumnHelper_Config,
+	ColumnHelper_Type,
+} from "./shared/column-helpers";
+import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-const CustomError = Symbol(ColumnBuilderHelper.getSymbolName("customErr"));
+const CustomError = Symbol(ColumnBuilderHelper_getSymbolName("customErr"));
 
-interface CustomColumnState extends ColumnShape.BaseColumnState {
+interface CustomColumnState extends ColumnShape_BaseColumnState {
 	other: {
 		dbType: IdbTypeCompatible;
 	};
@@ -67,21 +78,21 @@ type CodecConfig<
 	other: {
 		dbType: TDbType;
 	};
-	indexMeta: TSelf[ColumnBuilderHelper.State]["indexMeta"];
+	indexMeta: TSelf[ColumnBuilderHelper_State]["indexMeta"];
 	selectSurface: {
-		nullable: TSelf[ColumnBuilderHelper.State]["selectSurface"]["nullable"];
-		presence: TSelf[ColumnBuilderHelper.State]["selectSurface"]["presence"];
+		nullable: TSelf[ColumnBuilderHelper_State]["selectSurface"]["nullable"];
+		presence: TSelf[ColumnBuilderHelper_State]["selectSurface"]["presence"];
 		valueType: TType;
 	};
 	updateSurface: {
-		nullable: TSelf[ColumnBuilderHelper.State]["updateSurface"]["nullable"];
-		presence: TSelf[ColumnBuilderHelper.State]["updateSurface"]["presence"];
+		nullable: TSelf[ColumnBuilderHelper_State]["updateSurface"]["nullable"];
+		presence: TSelf[ColumnBuilderHelper_State]["updateSurface"]["presence"];
 		valueType: TType;
 		hasUpdateVal: false;
 	};
 	insertSurface: {
-		nullable: TSelf[ColumnBuilderHelper.State]["insertSurface"]["nullable"];
-		presence: TSelf[ColumnBuilderHelper.State]["insertSurface"]["presence"];
+		nullable: TSelf[ColumnBuilderHelper_State]["insertSurface"]["nullable"];
+		presence: TSelf[ColumnBuilderHelper_State]["insertSurface"]["presence"];
 		valueType: TType;
 	};
 }>;
@@ -98,7 +109,7 @@ type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
 	TDbType extends IdbTypeCompatible,
-> = ColumnMutate.WithPatch<
+> = ColumnMutate_WithPatch<
 	TBuilder,
 	{
 		dbType: TDbType;
@@ -112,10 +123,10 @@ type WithTransform<
 class _CustomColumnBuilder<
 	const TGenerics extends CustomColumnState = CustomColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	override readonly [ColumnBuilderHelper.Config]: CustomColumnBuilderConfig;
-	declare readonly [ColumnBuilderHelper.State]: TGenerics;
+	override readonly [ColumnBuilderHelper_Config]: CustomColumnBuilderConfig;
+	declare readonly [ColumnBuilderHelper_State]: TGenerics;
 
-	[ColumnBuilderHelper.Type] = ColumnTypeEnum.Custom;
+	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Custom;
 
 	readonly [CustomError] = {
 		codec: "🚨 A codec has already been set, and cannot be replaced.",
@@ -128,7 +139,7 @@ class _CustomColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper.Config] = config;
+		this[ColumnBuilderHelper_Config] = config;
 	}
 
 	/** Defines how custom data should be converted into and from types compatible with IndexedDB.
@@ -137,20 +148,20 @@ class _CustomColumnBuilder<
 	 */
 	codec<
 		TSelf extends _CustomColumnBuilder,
-		TType = TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"],
+		TType = TSelf[ColumnBuilderHelper_State]["selectSurface"]["valueType"],
 		TDbType extends
-			IdbTypeCompatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
+			IdbTypeCompatible = TSelf[ColumnBuilderHelper_State]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
 	): WithTransform<TSelf, TType, TDbType> {
 		if (
-			this[ColumnBuilderHelper.Config].codec !==
+			this[ColumnBuilderHelper_Config].codec !==
 			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG.codec
 		)
-			this[ColumnBuilderHelper.Throw](this[CustomError].codec);
+			this[ColumnBuilderHelper_Throw](this[CustomError].codec);
 
-		return this[ColumnBuilderHelper.Factory]<
+		return this[ColumnBuilderHelper_Factory]<
 			_CustomColumnBuilder,
 			TGenerics,
 			CodecConfig<_CustomColumnBuilder, TType, TDbType>
@@ -159,18 +170,18 @@ class _CustomColumnBuilder<
 		}) as never;
 	}
 
-	[ColumnBuilderHelper.Build]<
+	[ColumnBuilderHelper_Build]<
 		TSelf extends _CustomColumnBuilder,
 		TKey extends string,
 	>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): CustomColumn<TKey, TSelf[ColumnBuilderHelper.State]> {
+	): CustomColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
 		return new CustomColumn(
 			table,
 			key,
-			this[ColumnBuilderHelper.Config],
+			this[ColumnBuilderHelper_Config],
 		) as never;
 	}
 }
@@ -186,9 +197,9 @@ export class CustomColumn<
 	TName extends string = string,
 	TGenerics extends CustomColumnState = CustomColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper.Config]: CustomColumnBuilderConfig<TGenerics>;
+	override [ColumnHelper_Config]: CustomColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper.Type] = ColumnTypeEnum.Custom;
+	[ColumnHelper_Type] = ColumnTypeEnum.Custom;
 
 	constructor(
 		table: Table,
@@ -196,6 +207,6 @@ export class CustomColumn<
 		config: CustomColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper.Config] = config;
+		this[ColumnHelper_Config] = config;
 	}
 }

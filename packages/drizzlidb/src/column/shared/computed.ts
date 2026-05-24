@@ -1,13 +1,13 @@
 import type { Promisable } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
 import type { BaseColumn } from "../base";
-import type { ColumnHelper } from "./column-helpers";
-import type { ColumnConfig } from "./types/column-config";
+import type { ColumnHelper_MapColumnsToSelectValues } from "./column-helpers";
+import type { ColumnConfig_BaseColumnBuilder } from "./types/column-config";
 
 type ColumnArr = ReadonlyArray<BaseColumn>;
 
 type Computation = ReturnType<
-	NonNullable<ColumnConfig.BaseColumnBuilder["computation"]>
+	NonNullable<ColumnConfig_BaseColumnBuilder["computation"]>
 >;
 
 /** For ergonomically creating type-safe computations. */
@@ -42,7 +42,7 @@ export class ColumnComputedCallbackArgBuilder<
 	/** Set the actual computed callback and build th. */
 	map(
 		cb: (
-			...deps: ColumnHelper.MapColumnsToSelectValues<TDeps>
+			...deps: ColumnHelper_MapColumnsToSelectValues<TDeps>
 		) => Promisable<TComputedValueType>,
 	): this {
 		this.#cb = cb;
