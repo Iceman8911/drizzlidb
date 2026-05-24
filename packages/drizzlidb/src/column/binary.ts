@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
-import type { IdbType } from "../shared/types/idb";
+import type { IdbTypeBinary } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -17,14 +17,14 @@ import type { ColumnMutate } from "./shared/types/column-mutate";
 import type { ColumnShape } from "./shared/types/column-shape";
 
 interface BinaryConstructor {
-	prototype: IdbType.Binary;
+	prototype: IdbTypeBinary;
 }
 
 interface BinaryColumnState extends ColumnShape.BaseColumnState {}
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
-	TType extends IdbType.Binary,
+	TType extends IdbTypeBinary,
 > = ColumnMutate.WithPatch<
 	TBuilder,
 	{
@@ -35,7 +35,7 @@ type WithType<
 	}
 >;
 
-type DefaultBinaryColumnState<TType extends IdbType.Binary = IdbType.Binary> =
+type DefaultBinaryColumnState<TType extends IdbTypeBinary = IdbTypeBinary> =
 	Satisfies<
 		{
 			other: {
@@ -120,7 +120,7 @@ class _BinaryColumnBuilder<
 	}
 }
 
-export const BinaryColumnBuilder = <TType extends IdbType.Binary>() =>
+export const BinaryColumnBuilder = <TType extends IdbTypeBinary>() =>
 	new _BinaryColumnBuilder<DefaultBinaryColumnState<TType>>();
 
 export class BinaryColumn<

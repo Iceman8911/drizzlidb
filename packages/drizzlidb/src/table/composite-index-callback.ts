@@ -3,7 +3,7 @@ import type { ValueOf } from "type-fest";
 import { BaseColumn } from "../column/base";
 import { ColumnHelper } from "../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { IdbType } from "../shared/types/idb";
+import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import type { TableColumnRecord } from "./shared/column";
 
 type CompositeIdxType = "index" | "primary" | "unique" | "multi";
@@ -169,7 +169,7 @@ type CompositeIdxPrimaryMethod<
 type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
 	<
 		TColumn extends TAllowed,
-		TPath extends IdbType.GetIndexablePaths<ColumnHelper.InferDbType<TColumn>>,
+		TPath extends IdbTypeGetIndexablePaths<ColumnHelper.InferDbType<TColumn>>,
 	>(
 		column: TColumn,
 		path: TPath,

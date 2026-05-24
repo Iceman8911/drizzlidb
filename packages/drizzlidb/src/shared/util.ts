@@ -1,6 +1,6 @@
 import type { Promisable } from "type-fest";
 import type { BaseColumn } from "../column/base";
-import type { IdbType } from "./types/idb";
+import type { IdbTypeCompatible } from "./types/idb";
 import type { GenericObject } from "./types/util";
 
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
@@ -29,13 +29,13 @@ export const executeCallbackWithResolvedDeps = async (
 		deps,
 	}: {
 		deps?: ReadonlyArray<BaseColumn>;
-		cb(...deps: unknown[]): Promisable<IdbType.Compatible>;
+		cb(...deps: unknown[]): Promisable<IdbTypeCompatible>;
 
 		/** This should be a row of data gotten from a table */
 		row: GenericObject;
 	},
 	validateDependency?: (depColumnName: string) => void,
-): Promise<IdbType.Compatible> => {
+): Promise<IdbTypeCompatible> => {
 	const resolvedDepValues =
 		deps?.map(({ name: depColumnName }) => {
 			validateDependency?.(depColumnName);

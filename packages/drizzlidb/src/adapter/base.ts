@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import type { IdbType } from "../shared/types/idb";
+import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
 import type { GenericObject } from "../shared/types/util";
 
 /**
@@ -8,7 +8,7 @@ import type { GenericObject } from "../shared/types/util";
  *
  * This is the primary key domain used by the abstraction layer.
  */
-type StorageKey = IdbType.DirectlyIndexable;
+type StorageKey = IdbTypeDirectlyIndexable;
 
 /**
  * Transaction mode supported by the storage layer.

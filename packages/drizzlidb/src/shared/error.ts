@@ -1,8 +1,8 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
-import type { IdbType } from "./types/idb";
+import type { IdbTypeDirectlyIndexable } from "./types/idb";
 import type { Satisfies } from "./types/util";
 
-type IDBValidKey = IdbType.DirectlyIndexable;
+type IDBValidKey = IdbTypeDirectlyIndexable;
 
 /**
  * Discriminated error codes for Drizzlidb.

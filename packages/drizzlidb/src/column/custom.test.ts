@@ -2,7 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { IdbType } from "../shared/types/idb";
+import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import { CustomColumnBuilder } from "./custom";
 import { ColumnBuilderHelper } from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
@@ -31,7 +31,7 @@ class CustomClass {
 	}
 }
 
-type CustomIndexablePaths = IdbType.GetIndexablePaths<SerializedCustomClass>;
+type CustomIndexablePaths = IdbTypeGetIndexablePaths<SerializedCustomClass>;
 
 describe(CustomColumnBuilder.name, () => {
 	it("should strongly type itself with generics", () => {

@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ColumnTypeEnum } from "../shared/column";
-import type { IdbType } from "../shared/types/idb";
+import type { IdbTypeJson } from "../shared/types/idb";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -18,7 +18,7 @@ import type { ColumnShape } from "./shared/types/column-shape";
 
 interface JsonColumnState extends ColumnShape.BaseColumnState {}
 
-type DefaultJsonColumnState<TSchema extends IdbType.Json = IdbType.Json> =
+type DefaultJsonColumnState<TSchema extends IdbTypeJson = IdbTypeJson> =
 	Satisfies<
 		{
 			other: {
@@ -60,12 +60,12 @@ const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 } as const satisfies JsonColumnBuilderConfig;
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferInput<TSchema> extends IdbType.Json
+	StandardSchemaV1.InferInput<TSchema> extends IdbTypeJson
 		? StandardSchemaV1.InferInput<TSchema>
 		: "🚨 Input schema is not a compatible JSON object.";
 
 type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferOutput<TSchema> extends IdbType.Json
+	StandardSchemaV1.InferOutput<TSchema> extends IdbTypeJson
 		? StandardSchemaV1.InferOutput<TSchema>
 		: "🚨 Output schema is not a compatible JSON object.";
 
@@ -147,7 +147,7 @@ class _JsonColumnBuilder<
  * NOTE: The generic parameters are: Column Name (use `string` if the name isn't important), and the actual schema to respect.
  *
  */
-export const JsonColumnBuilder = <TSchema extends IdbType.Json>() =>
+export const JsonColumnBuilder = <TSchema extends IdbTypeJson>() =>
 	new _JsonColumnBuilder<DefaultJsonColumnState<TSchema>>();
 
 export class JsonColumn<

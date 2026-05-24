@@ -14,9 +14,9 @@ import {
 	type TableCompositeIdxObject,
 } from "./composite-index-callback";
 import {
+	type TableMigrationAnyColumnOperations,
 	TableMigrationBuilder,
 	TableMigrationBuilderBuildKey,
-	type TableMigrationAnyColumnOperations,
 } from "./migration/builder";
 import { executeTableMigrations } from "./migration/executor";
 import type {
@@ -428,7 +428,7 @@ export const createTable = <
 		MapBuilderRecordToColumns<TColumnBuilders>
 	>,
 	isMetadataTable = false,
-) =>
+): Table<TName, TColumnBuilders> =>
 	new Table<TName, TColumnBuilders>(
 		name,
 		columnBuilders,

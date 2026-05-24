@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import { ColumnTypeEnum } from "../shared/column";
-import type { IdbType } from "../shared/types/idb";
+/* IdbType moved to top-level exports in shared/types/idb.ts */
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -16,13 +16,13 @@ const CustomError = Symbol(ColumnBuilderHelper.getSymbolName("customErr"));
 
 interface CustomColumnState extends ColumnShape.BaseColumnState {
 	other: {
-		dbType: IdbType.Compatible;
+		dbType: IdbTypeCompatible;
 	};
 }
 
 type DefaultCustomColumnState<
 	TType,
-	TDbType extends IdbType.Compatible,
+	TDbType extends IdbTypeCompatible,
 > = Satisfies<
 	{
 		other: {
@@ -58,7 +58,7 @@ type DefaultCustomColumnState<
 type CodecConfig<
 	TSelf extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IdbType.Compatible,
+	TDbType extends IdbTypeCompatible,
 > = CustomColumnBuilderConfig<{
 	other: {
 		dbType: TDbType;
@@ -93,7 +93,7 @@ const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IdbType.Compatible,
+	TDbType extends IdbTypeCompatible,
 > = ColumnMutate.WithPatch<
 	TBuilder,
 	{
@@ -135,7 +135,7 @@ class _CustomColumnBuilder<
 		TSelf extends _CustomColumnBuilder,
 		TType = TSelf[ColumnBuilderHelper.State]["selectSurface"]["valueType"],
 		TDbType extends
-			IdbType.Compatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
+			IdbTypeCompatible = TSelf[ColumnBuilderHelper.State]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
@@ -175,7 +175,7 @@ class _CustomColumnBuilder<
 /** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
 export const CustomColumnBuilder = <
 	TType,
-	TDbType extends IdbType.Compatible,
+	TDbType extends IdbTypeCompatible,
 >() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
 
 export class CustomColumn<

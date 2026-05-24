@@ -8,11 +8,11 @@ import type { BaseColumn } from "../../column/base";
 import { ColumnBuilderHelper } from "../../column/shared/column-builder-helpers";
 import { ColumnHelper } from "../../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
-import type { IdbType } from "../../shared/types/idb";
+import type { IdbTypeCompatible } from "../../shared/types/idb";
 import type { GenericObject } from "../../shared/types/util";
 import {
-	isNotUndefined,
 	executeCallbackWithResolvedDeps,
+	isNotUndefined,
 } from "../../shared/util";
 import {
 	makeTableCompositeIdxMethods,
@@ -26,9 +26,9 @@ import type {
 import type { Table } from "../table";
 import type {
 	TableMigrationAddColumnOperation,
-	TableMigrationDropColumnOperation,
-	TableMigrationAnyColumnOperations,
 	TableMigrationAnyColumnOperation,
+	TableMigrationAnyColumnOperations,
+	TableMigrationDropColumnOperation,
 } from "./builder";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
@@ -414,7 +414,7 @@ const addColumnData = async ({
 	const { computation, defaultVal, isNullable } =
 		columnBuilder[ColumnBuilderHelper.Config];
 
-	let resolvedInsertionValue: IdbType.Compatible | undefined;
+	let resolvedInsertionValue: IdbTypeCompatible | undefined;
 
 	/** If no intializer, check if a default value cb exists, the column is nullable, or the insert value is auto-generated. If not, throw */
 	if (!from) {

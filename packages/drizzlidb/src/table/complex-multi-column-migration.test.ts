@@ -9,7 +9,14 @@ import {
 	number,
 	string,
 } from "../column";
-import type { IdbType } from "../shared/types/idb";
+import type {
+	IdbTypeBinary as IdbBinary,
+	IdbTypeCompatible as IdbCompatible,
+	IdbTypeDirectlyIndexable as IdbDirectlyIndexable,
+	IdbTypeGetIndexablePaths as IdbGetIndexablePaths,
+	IdbTypeJson as IdbJson,
+	IdbTypePrimitive as IdbPrimitive,
+} from "../shared/types/idb";
 import { createTable } from "./table";
 
 describe("Complex multi-column migrations (real-world-like)", () => {
@@ -114,7 +121,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		expectTypeOf<V2["insert"]["status"]>().toEqualTypeOf<
 			"ok" | "suspended" | null
 		>();
-		expectTypeOf<V2["select"]["checksum"]>().toEqualTypeOf<IdbType.Binary>();
+		expectTypeOf<V2["select"]["checksum"]>().toEqualTypeOf<IdbBinary>();
 
 		// Negative tests: ensure incorrect migration calls are rejected by types
 		Accounts.migrate((m) =>
@@ -228,7 +235,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 
 		type V4 = typeof AccountsV4.$infer;
 
-		expectTypeOf<V4["select"]["lookupKey"]>().toEqualTypeOf<IdbType.Binary>();
+		expectTypeOf<V4["select"]["lookupKey"]>().toEqualTypeOf<IdbBinary>();
 		expectTypeOf<V4["insert"]["scoreHistory"]>().toEqualTypeOf<number[]>();
 
 		// V5: more chaining, dependant on newly added columns
