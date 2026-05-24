@@ -2,7 +2,6 @@
 import type { ValueOf } from "type-fest";
 import { BaseColumn } from "../column/base";
 import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
-import { ColumnHelper_Config } from "../column/shared/column-helpers";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import type { TableColumnRecord } from "./shared/column";
@@ -308,7 +307,7 @@ export const makeTableCompositeIdxMethods = <
 			args: args as never,
 			cb(col) {
 				const { name } = col;
-				const { isPrimaryKey, isNullable } = col[ColumnHelper_Config];
+				const { isPrimaryKey, isNullable } = col["~cfg"];
 
 				if (isPrimaryKey)
 					throw new DrizzlidbError({
@@ -338,7 +337,7 @@ export const makeTableCompositeIdxMethods = <
 		getCompositeIdx({
 			args: args as never,
 			cb(col) {
-				if (col[ColumnHelper_Config].isNullable)
+				if (col["~cfg"].isNullable)
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
 						details: {

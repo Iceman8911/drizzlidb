@@ -3,11 +3,6 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { BigIntColumnBuilder } from "./bigint";
-import type { ColumnBuilderHelper_State } from "./shared/column-builder-helpers";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-} from "./shared/column-builder-helpers";
 import type { GeneratedColumn_CanBeGenerated } from "./shared/generated";
 import { createTableMock } from "./shared/test";
 import type {
@@ -32,15 +27,12 @@ describe(BigIntColumnBuilder.name, () => {
 	it("should preserve the builder name and default bigint config", () => {
 		const builder = BigIntColumnBuilder();
 
-		const column = builder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"count",
-		);
+		const column = builder["~build"](createTableMock(), "count");
 
 		expect(column.name).toBe("count");
-		expect(!!builder[ColumnBuilderHelper_Config].defaultVal).toBe(false);
+		expect(!!builder["~cfg"].defaultVal).toBe(false);
 
-		type builder = (typeof builder)[ColumnBuilderHelper_State];
+		type builder = (typeof builder)["~state"];
 
 		expectTypeOf<
 			builder["insertSurface"]["valueType"] &
@@ -58,13 +50,13 @@ describe(BigIntColumnBuilder.name, () => {
 			.generated("always")
 			.unique({ name: "updated_id_unique_idx" });
 
-		const onInsertConfig = onInsertBuilder[ColumnBuilderHelper_Config];
-		const alwaysConfig = alwaysBuilder[ColumnBuilderHelper_Config];
-		const onInsertColumn = onInsertBuilder[ColumnBuilderHelper_Build](
+		const onInsertConfig = onInsertBuilder["~cfg"];
+		const alwaysConfig = alwaysBuilder["~cfg"];
+		const onInsertColumn = onInsertBuilder["~build"](
 			createTableMock(),
 			"inserted_id",
 		);
-		const alwaysColumn = alwaysBuilder[ColumnBuilderHelper_Build](
+		const alwaysColumn = alwaysBuilder["~build"](
 			createTableMock(),
 			"updated_id",
 		);
@@ -77,8 +69,8 @@ describe(BigIntColumnBuilder.name, () => {
 		expect(alwaysConfig.isReadonly).toBeTrue();
 		expect(alwaysConfig.generated).toBe("always");
 
-		type onInsertBuilder = (typeof onInsertBuilder)[ColumnBuilderHelper_State];
-		type alwaysBuilder = (typeof alwaysBuilder)[ColumnBuilderHelper_State];
+		type onInsertBuilder = (typeof onInsertBuilder)["~state"];
+		type alwaysBuilder = (typeof alwaysBuilder)["~state"];
 		type onInsertColumn = typeof onInsertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
@@ -128,7 +120,7 @@ describe(BigIntColumnBuilder.name, () => {
 		const builder = BigIntColumnBuilder().index({
 			name: "value_idx",
 		});
-		const codec = builder[ColumnBuilderHelper_Config].codec;
+		const codec = builder["~cfg"].codec;
 
 		expect(codec).toBeDefined();
 		if (!codec) {

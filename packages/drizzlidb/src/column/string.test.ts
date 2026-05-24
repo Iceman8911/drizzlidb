@@ -1,11 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { ColumnBuilderHelper_State } from "./shared/column-builder-helpers";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 import { StringColumnBuilder } from "./string";
 
@@ -14,16 +9,11 @@ describe(StringColumnBuilder.name, () => {
 		const strBuilder = StringColumnBuilder()
 			.primary({ name: "status_primary_idx" })
 			.enum("a", "b");
-		type strBuilder = (typeof strBuilder)[ColumnBuilderHelper_State];
-		const strColumn = strBuilder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"status",
-		);
+		type strBuilder = (typeof strBuilder)["~state"];
+		const strColumn = strBuilder["~build"](createTableMock(), "status");
 		type strColumn = typeof strColumn.$infer;
 
-		expect(
-			strBuilder[ColumnBuilderHelper_Config].validator?.[0],
-		).toBeFunction();
+		expect(strBuilder["~cfg"].validator?.[0]).toBeFunction();
 		expectTypeOf<strBuilder["insertSurface"]["valueType"]>().toEqualTypeOf<
 			"a" | "b"
 		>();
@@ -52,19 +42,13 @@ describe(StringColumnBuilder.name, () => {
 			.enum("draft", "published")
 			.generated("always");
 
-		type insert = (typeof insert)[ColumnBuilderHelper_State];
-		type always = (typeof always)[ColumnBuilderHelper_State];
+		type insert = (typeof insert)["~state"];
+		type always = (typeof always)["~state"];
 
-		const insertConfig = insert[ColumnBuilderHelper_Config];
-		const alwaysConfig = always[ColumnBuilderHelper_Config];
-		const insertColumn = insert[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"inserted_status",
-		);
-		const alwaysColumn = always[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"updated_status",
-		);
+		const insertConfig = insert["~cfg"];
+		const alwaysConfig = always["~cfg"];
+		const insertColumn = insert["~build"](createTableMock(), "inserted_status");
+		const alwaysColumn = always["~build"](createTableMock(), "updated_status");
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 

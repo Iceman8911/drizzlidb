@@ -2,7 +2,6 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Typre flexibilty stuff with generics> */
 import type { Tagged } from "type-fest";
 import type { BaseColumnBuilder } from "../../base";
-import type { ColumnBuilderHelper_State } from "../column-builder-helpers";
 import type { ColumnMutate_WithPatch } from "./column-mutate";
 import type {
 	ColumnPatch_Computed,
@@ -30,19 +29,19 @@ export type ColumnBuild_Brand<
 	{
 		insertSurface: {
 			valueType: Tagged<
-				TBuilder[ColumnBuilderHelper_State]["insertSurface"]["valueType"],
+				TBuilder["~state"]["insertSurface"]["valueType"],
 				TBrand
 			>;
 		};
 		selectSurface: {
 			valueType: Tagged<
-				TBuilder[ColumnBuilderHelper_State]["selectSurface"]["valueType"],
+				TBuilder["~state"]["selectSurface"]["valueType"],
 				TBrand
 			>;
 		};
 		updateSurface: {
 			valueType: Tagged<
-				TBuilder[ColumnBuilderHelper_State]["updateSurface"]["valueType"],
+				TBuilder["~state"]["updateSurface"]["valueType"],
 				TBrand
 			>;
 		};

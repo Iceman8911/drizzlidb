@@ -1,24 +1,11 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
 import type { And, Simplify, ValueOf } from "type-fest";
-import { LIBRARY_NAME } from "../../shared/constants";
 import type { Satisfies } from "../../shared/types/util";
 import type { BaseColumn } from "../base";
 import type { ColumnShape_SurfacePresence } from "./types/column-shape";
 
-export const ColumnHelper_getSymbolName = <TName extends string>(name: TName) =>
-	`${LIBRARY_NAME}:column:${name}` as const;
-
-export const ColumnHelper_State = Symbol(ColumnHelper_getSymbolName("state"));
-export type ColumnHelper_State = typeof ColumnHelper_State;
-
-export const ColumnHelper_Config = Symbol(ColumnHelper_getSymbolName("config"));
-export type ColumnHelper_Config = typeof ColumnHelper_Config;
-
-export const ColumnHelper_Type = Symbol(ColumnHelper_getSymbolName("type"));
-export type ColumnHelper_Type = typeof ColumnHelper_Type;
-
 type ColumnHelper_StateOf<TColumn extends BaseColumn> = TColumn extends {
-	[ColumnHelper_State]: infer TState;
+	"~state": infer TState;
 }
 	? TState
 	: never;

@@ -3,33 +3,23 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import { NumberColumnBuilder } from "./number";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	type ColumnBuilderHelper_State,
-} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {
 		const namedBuilder = NumberColumnBuilder();
 
-		const namedColumn = namedBuilder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"count",
-		);
+		const namedColumn = namedBuilder["~build"](createTableMock(), "count");
 
 		expect(namedColumn.name).toBe("count");
-		expect(!!namedBuilder[ColumnBuilderHelper_Config].isAutoIncrementing).toBe(
-			false,
-		);
+		expect(!!namedBuilder["~cfg"].isAutoIncrementing).toBe(false);
 		expectTypeOf<
-			(typeof namedBuilder)[ColumnBuilderHelper_State]["insertSurface"]["valueType"] &
-				(typeof namedBuilder)[ColumnBuilderHelper_State]["selectSurface"]["valueType"] &
-				(typeof namedBuilder)[ColumnBuilderHelper_State]["updateSurface"]["valueType"]
+			(typeof namedBuilder)["~state"]["insertSurface"]["valueType"] &
+				(typeof namedBuilder)["~state"]["selectSurface"]["valueType"] &
+				(typeof namedBuilder)["~state"]["updateSurface"]["valueType"]
 		>().toEqualTypeOf<number>();
 		expectTypeOf<
-			(typeof namedBuilder)[ColumnBuilderHelper_State]["isAutoIncrementing"]
+			(typeof namedBuilder)["~state"]["isAutoIncrementing"]
 		>().toEqualTypeOf<false>();
 	});
 
@@ -37,10 +27,9 @@ describe(NumberColumnBuilder.name, () => {
 		const autoIncrementBuilder = NumberColumnBuilder()
 			.primary({ name: "id_primary_idx" })
 			.autoIncrement();
-		type autoIncrementBuilder =
-			(typeof autoIncrementBuilder)[ColumnBuilderHelper_State];
-		const config = autoIncrementBuilder[ColumnBuilderHelper_Config];
-		const autoIncrementColumn = autoIncrementBuilder[ColumnBuilderHelper_Build](
+		type autoIncrementBuilder = (typeof autoIncrementBuilder)["~state"];
+		const config = autoIncrementBuilder["~cfg"];
+		const autoIncrementColumn = autoIncrementBuilder["~build"](
 			createTableMock(),
 			"id",
 		);
@@ -75,19 +64,13 @@ describe(NumberColumnBuilder.name, () => {
 			.primary({ name: "updated_id_primary_idx" })
 			.generated("always");
 
-		type insert = (typeof insert)[ColumnBuilderHelper_State];
-		type always = (typeof always)[ColumnBuilderHelper_State];
+		type insert = (typeof insert)["~state"];
+		type always = (typeof always)["~state"];
 
-		const insertConfig = insert[ColumnBuilderHelper_Config];
-		const alwaysConfig = always[ColumnBuilderHelper_Config];
-		const insertColumn = insert[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"inserted_id",
-		);
-		const alwaysColumn = always[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"updated_id",
-		);
+		const insertConfig = insert["~cfg"];
+		const alwaysConfig = always["~cfg"];
+		const insertColumn = insert["~build"](createTableMock(), "inserted_id");
+		const alwaysColumn = always["~build"](createTableMock(), "updated_id");
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
@@ -148,7 +131,7 @@ describe(NumberColumnBuilder.name, () => {
 
 		const first = builder.autoIncrement();
 
-		expect(first[ColumnBuilderHelper_Config].isAutoIncrementing).toBe(true);
+		expect(first["~cfg"].isAutoIncrementing).toBe(true);
 		expectToThrowDrizzlidbError(() => {
 			first.autoIncrement();
 		}, DrizzlidbErrorCodeEnum.SchemaInvalid);

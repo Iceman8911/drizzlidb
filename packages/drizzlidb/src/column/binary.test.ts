@@ -1,27 +1,12 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { BinaryColumnBuilder } from "./binary";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Ctor,
-	ColumnBuilderHelper_Err,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_getSymbolName,
-	ColumnBuilderHelper_RandName,
-	type ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Throw,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 describe(BinaryColumnBuilder.name, () => {
 	it("should preserve chained binary types and built column surfaces", () => {
 		const blobBuilder = BinaryColumnBuilder().type(Blob).nullable();
-		type blobBuilder = (typeof blobBuilder)[ColumnBuilderHelper_State];
-		const blobColumn = blobBuilder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"payload",
-		);
+		type blobBuilder = (typeof blobBuilder)["~state"];
+		const blobColumn = blobBuilder["~build"](createTableMock(), "payload");
 		type blobColumn = typeof blobColumn.$infer;
 
 		expectTypeOf<
@@ -42,11 +27,8 @@ describe(BinaryColumnBuilder.name, () => {
 		const bufferBuilder = BinaryColumnBuilder()
 			.type(ArrayBuffer)
 			.default({ value: new ArrayBuffer(0) });
-		type bufferBuilder = (typeof bufferBuilder)[ColumnBuilderHelper_State];
-		const bufferColumn = bufferBuilder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"buffer",
-		);
+		type bufferBuilder = (typeof bufferBuilder)["~state"];
+		const bufferColumn = bufferBuilder["~build"](createTableMock(), "buffer");
 		type bufferColumn = typeof bufferColumn.$infer;
 
 		expectTypeOf<
@@ -71,17 +53,14 @@ describe(BinaryColumnBuilder.name, () => {
 			.index({
 				paths: ["size", "type"],
 			});
-		expect(blobBuilder[ColumnBuilderHelper_Config].idxPaths).toEqual([
-			"size",
-			"type",
-		]);
+		expect(blobBuilder["~cfg"].idxPaths).toEqual(["size", "type"]);
 
 		const fileBuilder = BinaryColumnBuilder()
 			.type(File)
 			.index({
 				paths: ["size", "type", "lastModified", "name"],
 			});
-		expect(fileBuilder[ColumnBuilderHelper_Config].idxPaths).toEqual([
+		expect(fileBuilder["~cfg"].idxPaths).toEqual([
 			"size",
 			"type",
 			"lastModified",

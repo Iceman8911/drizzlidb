@@ -4,11 +4,6 @@ import { DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbError } from "../shared/test";
 import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import { CustomColumnBuilder } from "./custom";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	type ColumnBuilderHelper_State,
-} from "./shared/column-builder-helpers";
 import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
@@ -48,12 +43,9 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
 			});
-		const classColumn = classBuilder[ColumnBuilderHelper_Build](
-			createTableMock(),
-			"person",
-		);
+		const classColumn = classBuilder["~build"](createTableMock(), "person");
 
-		type ClassBuilder = (typeof classBuilder)[ColumnBuilderHelper_State];
+		type ClassBuilder = (typeof classBuilder)["~state"];
 		type ClassColumn = typeof classColumn.$infer;
 		expectTypeOf<
 			ClassBuilder["selectSurface"]["valueType"]
@@ -77,12 +69,12 @@ describe(CustomColumnBuilder.name, () => {
 			fromDb: CustomClass.fromIdb,
 			toDb: (val) => val.toIdb(),
 		});
-		const classColumn = classBuilder[ColumnBuilderHelper_Build](
+		const classColumn = classBuilder["~build"](
 			createTableMock(),
 			"custom_person",
 		);
 
-		type classBuilder = (typeof classBuilder)[ColumnBuilderHelper_State];
+		type classBuilder = (typeof classBuilder)["~state"];
 		type classColumn = typeof classColumn.$infer;
 		expectTypeOf<
 			classBuilder["selectSurface"]["valueType"]
@@ -130,9 +122,6 @@ describe(CustomColumnBuilder.name, () => {
 				paths: ["name", "age"],
 			});
 
-		expect(indexBuilder[ColumnBuilderHelper_Config].idxPaths).toEqual([
-			"name",
-			"age",
-		]);
+		expect(indexBuilder["~cfg"].idxPaths).toEqual(["name", "age"]);
 	});
 });

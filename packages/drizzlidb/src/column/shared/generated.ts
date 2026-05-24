@@ -2,12 +2,6 @@ import type { OrAll } from "type-fest";
 import type { DeepPartial, Not, Satisfies } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
 import type { BaseColumnBuilder } from "../base";
-import type { ColumnBuilderHelper_State } from "./column-builder-helpers";
-import {
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_Throw,
-} from "./column-builder-helpers";
 import type { ColumnConfig_BaseColumnBuilder } from "./types/column-config";
 import type {
 	ColumnCanBe_Computed,
@@ -89,11 +83,11 @@ export const GeneratedColumn_ERR_TEXT =
 
 export const GeneratedColumn_setMethod = <
 	TBuilder extends BaseColumnBuilder & {
-		[ColumnBuilderHelper_Config]: GeneratedColumn_Config;
+		["~cfg"]: GeneratedColumn_Config;
 	},
 >(arg: {
 	builder: TBuilder;
-	cb: () => TBuilder[ColumnBuilderHelper_State]["selectSurface"]["valueType"];
+	cb: () => TBuilder["~state"]["selectSurface"]["valueType"];
 	err: string;
 	mode?: GeneratedColumn_Mode;
 }) => {
@@ -101,17 +95,16 @@ export const GeneratedColumn_setMethod = <
 
 	const isInsertMode = mode === "insert";
 
-	const { defaultVal, updater, computation } =
-		builder[ColumnBuilderHelper_Config];
+	const { defaultVal, updater, computation } = builder["~cfg"];
 
 	if (
 		isNotUndefined(defaultVal) ||
 		isNotUndefined(updater) ||
 		isNotUndefined(computation)
 	)
-		builder[ColumnBuilderHelper_Throw](err);
+		builder["~throw"](err);
 
-	return builder[ColumnBuilderHelper_Factory]<
+	return builder["~fact"]<
 		TBuilder,
 		GeneratedColumn_GenericsPatch,
 		ColumnConfig_BaseColumnBuilder & GeneratedColumn_Config

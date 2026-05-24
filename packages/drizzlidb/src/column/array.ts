@@ -11,20 +11,6 @@ import {
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 	DUPLICATED_CHAINER_ERROR_TEXT,
 } from "./base";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_getSymbolName,
-	ColumnBuilderHelper_RandName,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Throw,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
@@ -164,16 +150,16 @@ type WithMultiEntryIndex<
 	}>
 >;
 
-const ArrayError = Symbol(ColumnBuilderHelper_getSymbolName("arrErr"));
+const ArrayError = "~arrErr" as const;
 type ArrayError = typeof ArrayError;
 
 class _ArrayColumnBuilder<
 	const TGenerics extends ArrayColumnState = ArrayColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
-	override readonly [ColumnBuilderHelper_Config]: ArrayColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
+	override readonly ["~cfg"]: ArrayColumnBuilderConfig;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Array;
+	["~type"] = ColumnTypeEnum.Array;
 
 	/** @internal */
 	readonly [ArrayError] = {
@@ -187,7 +173,7 @@ class _ArrayColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
 	/** Declare that the column stores an array of primitive values. If you need complex / deeply nested types, use the `jsonColumn()` builder.
@@ -238,21 +224,17 @@ class _ArrayColumnBuilder<
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<
-		TSelf[ColumnBuilderHelper_State]
-	>
+	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
 		? WithMultiEntryIndex<TSelf, TIdxName>
 		: TSelf[ArrayError]["multiEntryOrUnique"] {
 		const { name } = opts ?? {};
-		const { isUniqueIndex, isMultiEntryIndex } =
-			this[ColumnBuilderHelper_Config];
+		const { isUniqueIndex, isMultiEntryIndex } = this["~cfg"];
 
 		if (isUniqueIndex || isMultiEntryIndex)
-			this[ColumnBuilderHelper_Throw](this[ArrayError].multiEntryOrUnique);
+			this["~throw"](this[ArrayError].multiEntryOrUnique);
 
-		return this[ColumnBuilderHelper_Factory]({
-			indexName:
-				name ?? `${this[ColumnBuilderHelper_RandName]}_multi_entry_idx`,
+		return this["~fact"]({
+			indexName: name ?? `${this["~rand"]}_multi_entry_idx`,
 			isMultiEntryIndex: true,
 		}) as never;
 	}
@@ -263,9 +245,7 @@ class _ArrayColumnBuilder<
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<
-		TSelf[ColumnBuilderHelper_State]
-	>
+	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
 		? WithUniqueIndex<TSelf, TIdxName>
 		: _ArrayColumnBuilder[ArrayError]["multiEntryOrUnique"];
 
@@ -275,36 +255,26 @@ class _ArrayColumnBuilder<
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<
-		TSelf[ColumnBuilderHelper_State]
-	>
+	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
 		? WithUniqueIndex<TSelf, TIdxName>
 		: _ArrayColumnBuilder[ArrayError]["multiEntryOrUnique"];
 
 	override unique(this: _ArrayColumnBuilder, opts?: { name?: string }) {
 		const { name } = opts ?? {};
-		const { isUniqueIndex, isMultiEntryIndex } =
-			this[ColumnBuilderHelper_Config];
+		const { isUniqueIndex, isMultiEntryIndex } = this["~cfg"];
 
 		if (isUniqueIndex || isMultiEntryIndex)
-			this[ColumnBuilderHelper_Throw](this[ArrayError].multiEntryOrUnique);
+			this["~throw"](this[ArrayError].multiEntryOrUnique);
 
 		return super.unique({ name }) as never;
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _ArrayColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): ArrayColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
-		return new ArrayColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper_Config],
-		) as never;
+	): ArrayColumn<TKey, TSelf["~state"]> {
+		return new ArrayColumn(table, key, this["~cfg"]) as never;
 	}
 }
 
@@ -312,9 +282,9 @@ export class ArrayColumn<
 	TName extends string = string,
 	TGenerics extends ArrayColumnState = ArrayColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper_Config]: ArrayColumnBuilderConfig<TGenerics>;
+	override ["~cfg"]: ArrayColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.Array;
+	["~type"] = ColumnTypeEnum.Array;
 
 	constructor(
 		table: Table,
@@ -322,7 +292,7 @@ export class ArrayColumn<
 		config: ArrayColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }
 /**

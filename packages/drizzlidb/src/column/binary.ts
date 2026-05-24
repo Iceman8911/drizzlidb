@@ -10,16 +10,6 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
@@ -86,10 +76,10 @@ const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 class _BinaryColumnBuilder<
 	const TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
-	override readonly [ColumnBuilderHelper_Config]: BinaryColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
+	override readonly ["~cfg"]: BinaryColumnBuilderConfig;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Binary;
+	["~type"] = ColumnTypeEnum.Binary;
 
 	constructor(
 		config: BinaryColumnBuilderConfig = clone(
@@ -98,7 +88,7 @@ class _BinaryColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
 	/** Specify the specific kind of binary data.
@@ -112,19 +102,12 @@ class _BinaryColumnBuilder<
 		return this as never;
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _BinaryColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _BinaryColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): BinaryColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
-		return new BinaryColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper_Config],
-		) as never;
+	): BinaryColumn<TKey, TSelf["~state"]> {
+		return new BinaryColumn(table, key, this["~cfg"]) as never;
 	}
 }
 
@@ -135,9 +118,9 @@ export class BinaryColumn<
 	TName extends string = string,
 	TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper_Config]: BinaryColumnBuilderConfig<TGenerics>;
+	override ["~cfg"]: BinaryColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.Binary;
+	["~type"] = ColumnTypeEnum.Binary;
 
 	constructor(
 		table: Table,
@@ -145,6 +128,6 @@ export class BinaryColumn<
 		config: BinaryColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }

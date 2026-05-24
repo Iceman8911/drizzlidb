@@ -10,17 +10,6 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
@@ -96,17 +85,17 @@ type WithStandardSchema<
 class _JsonColumnBuilder<
 	const TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
-	override readonly [ColumnBuilderHelper_Config]: JsonColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
+	override readonly ["~cfg"]: JsonColumnBuilderConfig;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Json;
+	["~type"] = ColumnTypeEnum.Json;
 
 	constructor(
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
 	/** Attach a standard schema to improve inference and validation (The schema's validation method is automatically called when needed).
@@ -120,7 +109,7 @@ class _JsonColumnBuilder<
 		this: TSelf,
 		schema: TStandardSchema,
 	): WithStandardSchema<TSelf, TStandardSchema> {
-		return this[ColumnBuilderHelper_Factory]<
+		return this["~fact"]<
 			_JsonColumnBuilder,
 			Partial<JsonColumnState>,
 			JsonColumnBuilderConfig
@@ -135,19 +124,12 @@ class _JsonColumnBuilder<
 		}) as never;
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _JsonColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _JsonColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): JsonColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
-		return new JsonColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper_Config],
-		) as never;
+	): JsonColumn<TKey, TSelf["~state"]> {
+		return new JsonColumn(table, key, this["~cfg"]) as never;
 	}
 }
 
@@ -163,9 +145,9 @@ export class JsonColumn<
 	TName extends string = string,
 	TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper_Config]: JsonColumnBuilderConfig<TGenerics>;
+	override ["~cfg"]: JsonColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.Json;
+	["~type"] = ColumnTypeEnum.Json;
 
 	constructor(
 		table: Table,
@@ -173,6 +155,6 @@ export class JsonColumn<
 		config: JsonColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }

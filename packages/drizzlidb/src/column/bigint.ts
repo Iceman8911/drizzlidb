@@ -12,18 +12,6 @@ import {
 } from "./base";
 import type { CodecColumnBuilderConfig } from "./shared/codec";
 import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_getSymbolName,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
-import {
 	type GeneratedColumn_Builder,
 	type GeneratedColumn_CanBeGenerated,
 	type GeneratedColumn_Config,
@@ -285,7 +273,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 // 	TUpdates extends Partial<BigIntColumnState>,
 // > = WithColumnBuilderState<TBuilder, TUpdates>;
 
-const BigIntErr = Symbol(ColumnBuilderHelper_getSymbolName("bigIntErr"));
+const BigIntErr = "~bigIntErr" as const;
 type BigIntErr = typeof BigIntErr;
 
 class _BigIntColumnBuilder<
@@ -294,10 +282,10 @@ class _BigIntColumnBuilder<
 	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumn_Builder
 {
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
-	override readonly [ColumnBuilderHelper_Config]: BigIntColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
+	override readonly ["~cfg"]: BigIntColumnBuilderConfig;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Bigint;
+	["~type"] = ColumnTypeEnum.Bigint;
 
 	/** @internal */
 	readonly [BigIntErr] = {
@@ -311,15 +299,15 @@ class _BigIntColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
-	override [ColumnBuilderHelper_Factory]<
+	override ["~fact"]<
 		TSelf extends BaseColumnBuilder,
 		TUpdates extends ColumnShape_BaseColumnStatePatch,
 		TConfig extends
 			ColumnConfig_BaseColumnBuilder = ColumnConfig_BaseColumnBuilder<
-			TSelf[ColumnBuilderHelper_State]
+			TSelf["~state"]
 		>,
 	>(this: TSelf, updates: TConfig): ColumnMutate_WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form
@@ -332,10 +320,10 @@ class _BigIntColumnBuilder<
 				},
 			};
 
-			return super[ColumnBuilderHelper_Factory](newUpdates) as never;
+			return super["~fact"](newUpdates) as never;
 		}
 
-		return super[ColumnBuilderHelper_Factory](updates) as never;
+		return super["~fact"](updates) as never;
 	}
 
 	generated<
@@ -344,9 +332,7 @@ class _BigIntColumnBuilder<
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumn_CanBeGenerated<
-		TSelf[ColumnBuilderHelper_State]
-	>
+	): true extends GeneratedColumn_CanBeGenerated<TSelf["~state"]>
 		? GeneratedColumn_WithGenerated<TSelf, TMode>
 		: TSelf[BigIntErr]["generated"] {
 		return GeneratedColumn_setMethod({
@@ -366,20 +352,13 @@ class _BigIntColumnBuilder<
 		});
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _BigIntColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _BigIntColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): BigIntColumn<TKey, TSelf[ColumnBuilderHelper_State]>;
-	[ColumnBuilderHelper_Build](table: Table, key: string) {
-		return new BigIntColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper_Config],
-		) as never;
+	): BigIntColumn<TKey, TSelf["~state"]>;
+	["~build"](table: Table, key: string) {
+		return new BigIntColumn(table, key, this["~cfg"]) as never;
 	}
 }
 
@@ -390,9 +369,9 @@ export class BigIntColumn<
 	TName extends string = string,
 	TGenerics extends BigIntColumnState = BigIntColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper_Config]: BigIntColumnBuilderConfig<TGenerics>;
+	override ["~cfg"]: BigIntColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.Bigint;
+	["~type"] = ColumnTypeEnum.Bigint;
 
 	constructor(
 		table: Table,
@@ -400,6 +379,6 @@ export class BigIntColumn<
 		config: BigIntColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }

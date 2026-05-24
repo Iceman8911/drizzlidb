@@ -3,8 +3,6 @@ import * as v from "valibot";
 import z from "zod";
 import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
 import { JsonColumnBuilder } from "./json";
-import type { ColumnBuilderHelper_State } from "./shared/column-builder-helpers";
-import { ColumnBuilderHelper_Config } from "./shared/column-builder-helpers";
 
 describe(JsonColumnBuilder.name, () => {
 	it("should add a type-level schema upon initialization", () => {
@@ -16,13 +14,13 @@ describe(JsonColumnBuilder.name, () => {
 		const j = JsonColumnBuilder<TestType>();
 
 		expectTypeOf<
-			(typeof j)[ColumnBuilderHelper_State]["insertSurface"]["valueType"]
+			(typeof j)["~state"]["insertSurface"]["valueType"]
 		>().toEqualTypeOf<TestType>();
 		expectTypeOf<
-			(typeof j)[ColumnBuilderHelper_State]["selectSurface"]["valueType"]
+			(typeof j)["~state"]["selectSurface"]["valueType"]
 		>().toEqualTypeOf<TestType>();
 		expectTypeOf<
-			(typeof j)[ColumnBuilderHelper_State]["updateSurface"]["valueType"]
+			(typeof j)["~state"]["updateSurface"]["valueType"]
 		>().toEqualTypeOf<TestType>();
 	});
 
@@ -42,17 +40,15 @@ describe(JsonColumnBuilder.name, () => {
 		type ValibotOutput = v.InferOutput<typeof ValibotSchema>;
 
 		const valibotSchemaBuilder = JsonColumnBuilder().schema(ValibotSchema);
-		expect(
-			valibotSchemaBuilder[ColumnBuilderHelper_Config].validator,
-		).toBeDefined();
+		expect(valibotSchemaBuilder["~cfg"].validator).toBeDefined();
 		expectTypeOf<
-			(typeof valibotSchemaBuilder)[ColumnBuilderHelper_State]["insertSurface"]["valueType"]
+			(typeof valibotSchemaBuilder)["~state"]["insertSurface"]["valueType"]
 		>().toEqualTypeOf<ValibotInput>();
 		expectTypeOf<
-			(typeof valibotSchemaBuilder)[ColumnBuilderHelper_State]["selectSurface"]["valueType"]
+			(typeof valibotSchemaBuilder)["~state"]["selectSurface"]["valueType"]
 		>().toEqualTypeOf<ValibotOutput>();
 		expectTypeOf<
-			(typeof valibotSchemaBuilder)[ColumnBuilderHelper_State]["updateSurface"]["valueType"]
+			(typeof valibotSchemaBuilder)["~state"]["updateSurface"]["valueType"]
 		>().toEqualTypeOf<ValibotInput>();
 
 		const ZodSchema = z.object({
@@ -70,17 +66,15 @@ describe(JsonColumnBuilder.name, () => {
 		type ZodOutput = z.output<typeof ZodSchema>;
 
 		const zodSchemaBuilder = JsonColumnBuilder().schema(ZodSchema);
-		expect(
-			zodSchemaBuilder[ColumnBuilderHelper_Config].validator,
-		).toBeDefined();
+		expect(zodSchemaBuilder["~cfg"].validator).toBeDefined();
 		expectTypeOf<
-			(typeof zodSchemaBuilder)[ColumnBuilderHelper_State]["insertSurface"]["valueType"]
+			(typeof zodSchemaBuilder)["~state"]["insertSurface"]["valueType"]
 		>().toEqualTypeOf<ZodInput>();
 		expectTypeOf<
-			(typeof zodSchemaBuilder)[ColumnBuilderHelper_State]["selectSurface"]["valueType"]
+			(typeof zodSchemaBuilder)["~state"]["selectSurface"]["valueType"]
 		>().toEqualTypeOf<ZodOutput>();
 		expectTypeOf<
-			(typeof zodSchemaBuilder)[ColumnBuilderHelper_State]["updateSurface"]["valueType"]
+			(typeof zodSchemaBuilder)["~state"]["updateSurface"]["valueType"]
 		>().toEqualTypeOf<ZodInput>();
 	});
 
@@ -105,7 +99,7 @@ describe(JsonColumnBuilder.name, () => {
 			paths: ["user.id", "user.age", "flags", "meta.region"],
 		});
 
-		expect(indexBuilder[ColumnBuilderHelper_Config].idxPaths).toEqual([
+		expect(indexBuilder["~cfg"].idxPaths).toEqual([
 			"user.id",
 			"user.age",
 			"flags",

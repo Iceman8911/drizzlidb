@@ -8,17 +8,6 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
 import type {
 	ColumnBuild_Default,
 	ColumnBuild_Update,
@@ -70,24 +59,24 @@ const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 class _DateColumnBuilder<
 	const TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
-	override readonly [ColumnBuilderHelper_Config]: DateColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
+	override readonly ["~cfg"]: DateColumnBuilderConfig;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.Date;
+	["~type"] = ColumnTypeEnum.Date;
 
 	constructor(
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
 	): ColumnBuild_Default<TSelf> {
-		return this[ColumnBuilderHelper_Factory]({
+		return this["~fact"]({
 			defaultVal: () => new Date(),
 		}) as never;
 	}
@@ -96,24 +85,17 @@ class _DateColumnBuilder<
 	updateNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
 	): ColumnBuild_Update<TSelf> {
-		return this[ColumnBuilderHelper_Factory]({
+		return this["~fact"]({
 			updater: () => new Date(),
 		}) as never;
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _DateColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _DateColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): DateColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
-		return new DateColumn(
-			table,
-			key,
-			this[ColumnBuilderHelper_Config],
-		) as never;
+	): DateColumn<TKey, TSelf["~state"]> {
+		return new DateColumn(table, key, this["~cfg"]) as never;
 	}
 }
 
@@ -124,9 +106,9 @@ export class DateColumn<
 	TName extends string = string,
 	TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override [ColumnHelper_Config]: DateColumnBuilderConfig<TGenerics>;
+	override ["~cfg"]: DateColumnBuilderConfig<TGenerics>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.Date;
+	["~type"] = ColumnTypeEnum.Date;
 
 	constructor(
 		table: Table,
@@ -134,6 +116,6 @@ export class DateColumn<
 		config: DateColumnBuilderConfig<TGenerics>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }

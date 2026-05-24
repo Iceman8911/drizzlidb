@@ -2,7 +2,6 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
 import type { Merge } from "type-fest";
 import type { BaseColumnBuilder } from "../../base";
-import type { ColumnBuilderHelper_State } from "../column-builder-helpers";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_BaseColumnStatePatch,
@@ -37,9 +36,9 @@ export type ColumnMutate_ApplyPatchToState<
 export type ColumnMutate_WithPatch<
 	TBuilder extends BaseColumnBuilder,
 	TPatch extends ColumnShape_BaseColumnStatePatch,
-> = Omit<TBuilder, ColumnBuilderHelper_State> & {
-	readonly [ColumnBuilderHelper_State]: ColumnMutate_ApplyPatchToState<
-		TBuilder[ColumnBuilderHelper_State],
+> = Omit<TBuilder, "~state"> & {
+	readonly ["~state"]: ColumnMutate_ApplyPatchToState<
+		TBuilder["~state"],
 		TPatch
 	>;
 };

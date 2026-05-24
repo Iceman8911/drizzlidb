@@ -4,11 +4,6 @@ import type { StorageAdapter } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
-import { ColumnBuilderHelper_Build } from "../column/shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "../column/shared/column-helpers";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -19,7 +14,6 @@ import {
 import {
 	type TableMigrationAnyColumnOperations,
 	TableMigrationBuilder,
-	TableMigrationBuilderBuildKey,
 } from "./migration/builder";
 import { executeTableMigrations } from "./migration/executor";
 import type {
@@ -99,12 +93,9 @@ export class Table<
 
 		for (const key in columnBuilders) {
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			const column = columnBuilders[key]![ColumnBuilderHelper_Build](
-				this as never,
-				key,
-			);
+			const column = columnBuilders[key]!["~build"](this as never, key);
 
-			if (column[ColumnHelper_Config].isPrimaryKey) {
+			if (column["~cfg"].isPrimaryKey) {
 				// Enforce a maximum of 1 primary keys
 				if (existingPrimaryIdx) {
 					throw new DrizzlidbError({
@@ -120,7 +111,7 @@ export class Table<
 
 				existingPrimaryIdx = {
 					name: column.name,
-					type: column[ColumnHelper_Type],
+					type: column["~type"],
 				};
 			}
 
@@ -190,14 +181,12 @@ export class Table<
 
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
-			const { indexName, idxPaths, isUniqueIndex } =
-				column[ColumnHelper_Config];
+			const { indexName, idxPaths, isUniqueIndex } = column["~cfg"];
 
 			const isUniqueIndexSupported = isUniqueIndex && uniqueIndexesCapability;
 
 			const isMultiEntryIdx = !!(
-				column instanceof ArrayColumn &&
-				column[ColumnHelper_Config].isMultiEntryIndex
+				column instanceof ArrayColumn && column["~cfg"].isMultiEntryIndex
 			);
 
 			// If we're dealing with an index
@@ -285,7 +274,7 @@ export class Table<
 				autoIncrement &&
 				!isConstraintArray &&
 				primaryKeyConstraint.column instanceof NumberColumn &&
-				primaryKeyConstraint.column[ColumnHelper_Config].isAutoIncrementing
+				primaryKeyConstraint.column["~cfg"].isAutoIncrementing
 			);
 
 			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
@@ -313,7 +302,7 @@ export class Table<
 	 */
 	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
 		for (const column of this.#iterableCols()) {
-			const columnConfig = column[ColumnHelper_Config];
+			const columnConfig = column["~cfg"];
 
 			if (columnConfig.isPrimaryKey) {
 				return { column, path: columnConfig.idxPaths?.[0] };
@@ -409,7 +398,7 @@ export class Table<
 	): Table<TName, TMigratedBuilders> {
 		const migration = migrator(new TableMigrationBuilder<TColumnBuilders>());
 
-		this.#migrations.push(migration[TableMigrationBuilderBuildKey]());
+		this.#migrations.push(migration["~tmbuild"]());
 
 		return this as never;
 	}

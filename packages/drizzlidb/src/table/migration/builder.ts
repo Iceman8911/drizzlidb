@@ -339,8 +339,6 @@ class TableMigrationAddColumnBuilder<
 	}
 }
 
-export const TableMigrationBuilderBuildKey = Symbol();
-
 /** To make migrations more ergonomic.
  *
  * Migration operations are stored in order of insertion.
@@ -408,7 +406,7 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
-	[TableMigrationBuilderBuildKey](): TableMigrationAnyColumnOperations {
+	["~tmbuild"](): TableMigrationAnyColumnOperations {
 		return this.#operations;
 	}
 }

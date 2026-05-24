@@ -8,19 +8,6 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
-import {
-	ColumnBuilderHelper_Build,
-	ColumnBuilderHelper_Config,
-	ColumnBuilderHelper_Factory,
-	ColumnBuilderHelper_getSymbolName,
-	ColumnBuilderHelper_State,
-	ColumnBuilderHelper_Throw,
-	ColumnBuilderHelper_Type,
-} from "./shared/column-builder-helpers";
-import {
-	ColumnHelper_Config,
-	ColumnHelper_Type,
-} from "./shared/column-helpers";
 import type {
 	GeneratedColumn_Builder,
 	GeneratedColumn_CanBeGenerated,
@@ -89,7 +76,7 @@ type WithEnum<
 	}
 >;
 
-const StringError = Symbol(ColumnBuilderHelper_getSymbolName("strErr"));
+const StringError = "~strErr" as const;
 type StringError = typeof StringError;
 
 class _StringColumnBuilder<
@@ -104,10 +91,10 @@ class _StringColumnBuilder<
 		generated: GeneratedColumn_ERR_TEXT,
 	} as const;
 
-	override readonly [ColumnBuilderHelper_Config]: StringColumnBuilderConfig;
-	declare readonly [ColumnBuilderHelper_State]: TGenerics;
+	override readonly ["~cfg"]: StringColumnBuilderConfig;
+	declare readonly ["~state"]: TGenerics;
 
-	[ColumnBuilderHelper_Type] = ColumnTypeEnum.String;
+	["~type"] = ColumnTypeEnum.String;
 
 	constructor(
 		config: StringColumnBuilderConfig = clone(
@@ -116,7 +103,7 @@ class _StringColumnBuilder<
 	) {
 		super(config);
 
-		this[ColumnBuilderHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 
 	/** Narrow string type to a union of literal values. */
@@ -124,10 +111,9 @@ class _StringColumnBuilder<
 		TSelf extends _StringColumnBuilder,
 		const TValues extends ReadonlyArray<string>,
 	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
-		if (values.length === 0)
-			this[ColumnBuilderHelper_Throw](this[StringError].enum);
+		if (values.length === 0) this["~throw"](this[StringError].enum);
 
-		return this[ColumnBuilderHelper_Factory]<
+		return this["~fact"]<
 			_StringColumnBuilder,
 			Partial<StringColumnState>,
 			StringColumnBuilderConfig
@@ -142,9 +128,7 @@ class _StringColumnBuilder<
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumn_CanBeGenerated<
-		TSelf[ColumnBuilderHelper_State]
-	>
+	): true extends GeneratedColumn_CanBeGenerated<TSelf["~state"]>
 		? GeneratedColumn_WithGenerated<TSelf, TMode>
 		: TSelf[StringError]["generated"] {
 		return GeneratedColumn_setMethod({
@@ -155,15 +139,12 @@ class _StringColumnBuilder<
 		});
 	}
 
-	[ColumnBuilderHelper_Build]<
-		TSelf extends _StringColumnBuilder,
-		TKey extends string,
-	>(
+	["~build"]<TSelf extends _StringColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
-	): StringColumn<TKey, TSelf[ColumnBuilderHelper_State]> {
-		return new StringColumn(table, key, this[ColumnBuilderHelper_Config]);
+	): StringColumn<TKey, TSelf["~state"]> {
+		return new StringColumn(table, key, this["~cfg"]);
 	}
 }
 
@@ -174,9 +155,9 @@ export class StringColumn<
 	const TName extends string,
 	TState extends StringColumnState,
 > extends BaseColumn<TName, TState> {
-	override [ColumnHelper_Config]: StringColumnBuilderConfig<TState>;
+	override ["~cfg"]: StringColumnBuilderConfig<TState>;
 
-	[ColumnHelper_Type] = ColumnTypeEnum.String;
+	["~type"] = ColumnTypeEnum.String;
 
 	constructor(
 		table: Table,
@@ -184,6 +165,6 @@ export class StringColumn<
 		config: StringColumnBuilderConfig<TState>,
 	) {
 		super(table, name, config);
-		this[ColumnHelper_Config] = config;
+		this["~cfg"] = config;
 	}
 }
