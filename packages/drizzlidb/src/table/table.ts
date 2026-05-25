@@ -4,6 +4,11 @@ import type { StorageAdapter, StorageTable } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
+import {
+	type MigrationAnyColumnOperations,
+	MigrationBuilder,
+} from "../migration/builder";
+import { executeMigrations } from "../migration/executor";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -11,11 +16,6 @@ import {
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
 } from "./composite-index-callback";
-import {
-	type TableMigrationAnyColumnOperations,
-	TableMigrationBuilder,
-} from "./migration/builder";
-import { executeTableMigrations } from "./migration/executor";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
@@ -69,7 +69,7 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	#migrations: TableMigrationAnyColumnOperations[] = [];
+	#migrations: MigrationAnyColumnOperations[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
@@ -358,7 +358,7 @@ export class Table<
 
 					await this.#ensureAdapterIndexes(adapter);
 
-					const { cols, version } = await executeTableMigrations({
+					const { cols, version } = await executeMigrations({
 						adapter,
 						migrations: this.#migrations,
 						table: this as never,
@@ -393,12 +393,12 @@ export class Table<
 	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
 		migrator: (
 			/** Chained builder for ergonomically adding or dropping columns. */
-			migrator: TableMigrationBuilder<TColumnBuilders>,
-		) => TableMigrationBuilder<TMigratedBuilders>,
+			migrator: MigrationBuilder<TColumnBuilders>,
+		) => MigrationBuilder<TMigratedBuilders>,
 	): Table<TName, TMigratedBuilders> {
-		const migration = migrator(new TableMigrationBuilder<TColumnBuilders>());
+		const migration = migrator(new MigrationBuilder<TColumnBuilders>());
 
-		this.#migrations.push(migration["~tmbuild"]());
+		this.#migrations.push(migration["~build"]());
 
 		return this as never;
 	}

@@ -1,32 +1,29 @@
-import type { StorageAdapter } from "../../adapter/base";
-import { ArrayColumn } from "../../column/array";
-import type { BaseColumn } from "../../column/base";
-import {
-	ColumnMetatableName,
-	TableMetatableName,
-} from "../../shared/constants";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
-import type { IdbTypeCompatible } from "../../shared/types/idb";
-import type { GenericObject } from "../../shared/types/util";
+import type { StorageAdapter } from "../adapter/base";
+import { ArrayColumn } from "../column/array";
+import type { BaseColumn } from "../column/base";
+import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+import type { IdbTypeCompatible } from "../shared/types/idb";
+import type { GenericObject } from "../shared/types/util";
 import {
 	executeCallbackWithResolvedDeps,
 	isNotUndefined,
-} from "../../shared/util";
+} from "../shared/util";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
-} from "../composite-index-callback";
-import { getInternalTableMetatable } from "../metadata";
+} from "../table/composite-index-callback";
+import { getInternalTableMetatable } from "../table/metadata";
 import type {
 	ReadonlyTableColumnRecord,
 	TableColumnRecord,
-} from "../shared/column";
-import type { Table } from "../table";
+} from "../table/shared/column";
+import type { Table } from "../table/table";
 import type {
-	TableMigrationAddColumnOperation,
-	TableMigrationAnyColumnOperation,
-	TableMigrationAnyColumnOperations,
-	TableMigrationDropColumnOperation,
+	MigrationAddColumnOperation,
+	MigrationAnyColumnOperation,
+	MigrationAnyColumnOperations,
+	MigrationDropColumnOperation,
 } from "./builder";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
@@ -35,7 +32,7 @@ import type {
 
 interface MigrationContext {
 	adapter: StorageAdapter;
-	migrations: TableMigrationAnyColumnOperations[];
+	migrations: MigrationAnyColumnOperations[];
 	/** Minimal table metadata */
 	table: Table;
 }
@@ -217,7 +214,7 @@ const addCompositeIndexes = async ({
 interface IndexMigrationContext {
 	adapter: StorageAdapter;
 	cols: ReadonlyTableColumnRecord;
-	op: TableMigrationAnyColumnOperation;
+	op: MigrationAnyColumnOperation;
 	table: Table;
 }
 
@@ -285,7 +282,7 @@ const resolveColumnRecordAfterOperation = ({
 	table,
 }: {
 	cols: ReadonlyTableColumnRecord;
-	op: TableMigrationAnyColumnOperation;
+	op: MigrationAnyColumnOperation;
 	table: Table;
 }): TableColumnRecord => {
 	switch (type) {
@@ -335,7 +332,7 @@ interface OperationPair {
 	/** Columns that may be modified from the previous operation, and to be passed into the associated operation */
 	cols: TableColumnRecord;
 
-	op: TableMigrationAnyColumnOperation;
+	op: MigrationAnyColumnOperation;
 }
 
 interface PreliminaryWorkResult {
@@ -386,7 +383,7 @@ interface SharedColumnDataMigrationContext {
 
 interface AddColumnDataMigrationContext
 	extends SharedColumnDataMigrationContext {
-	op: TableMigrationAddColumnOperation;
+	op: MigrationAddColumnOperation;
 }
 
 const addColumnData = async ({
@@ -453,7 +450,7 @@ const addColumnData = async ({
 
 interface DropColumnDataMigrationContext
 	extends SharedColumnDataMigrationContext {
-	op: TableMigrationDropColumnOperation;
+	op: MigrationDropColumnOperation;
 }
 
 /** Removes the columns and their values from the row, and returns the new column record after removing it */
@@ -484,7 +481,7 @@ const dropColumnData = ({
 
 interface AnyColumnDataMigrationContext
 	extends SharedColumnDataMigrationContext {
-	op: TableMigrationAnyColumnOperation;
+	op: MigrationAnyColumnOperation;
 }
 
 /** Runs a data migration for a single row and returns the modified row value */
@@ -560,7 +557,7 @@ const setTableVersion = async (
  *
  * @returns a record of the migrated columns.
  */
-export const executeTableMigrations = async ({
+export const executeMigrations = async ({
 	adapter,
 	migrations: allMigrations,
 	table,

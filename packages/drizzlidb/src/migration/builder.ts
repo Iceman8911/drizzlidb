@@ -1,18 +1,18 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 import type { Promisable, ValueOf } from "type-fest";
-import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
-import type { ColumnBuilderHelper_GetBuiltColumnType } from "../../column/shared/column-builder-helpers";
-import type { ColumnHelper_MapColumnsToSelectValues } from "../../column/shared/column-helpers";
-import type { ColumnMutate_ApplyPatchToState } from "../../column/shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "../../column/shared/types/column-shape";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
-import { isNotUndefined } from "../../shared/util";
-import type { TableCompositeIdxCallback } from "../composite-index-callback";
+import type { BaseColumn, BaseColumnBuilder } from "../column/base";
+import type { ColumnBuilderHelper_GetBuiltColumnType } from "../column/shared/column-builder-helpers";
+import type { ColumnHelper_MapColumnsToSelectValues } from "../column/shared/column-helpers";
+import type { ColumnMutate_ApplyPatchToState } from "../column/shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "../column/shared/types/column-shape";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+import { isNotUndefined } from "../shared/util";
+import type { TableCompositeIdxCallback } from "../table/composite-index-callback";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
-} from "../shared/column";
+} from "../table/shared/column";
 
 type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 
@@ -58,15 +58,15 @@ interface MigrationAddColumnReturnObject<
 	name: TColumnName;
 }
 
-export type TableMigrationAddColumnOperation = (
+export type MigrationAddColumnOperation = (
 	sourceColums: TableColumnRecord,
 ) => MigrationAddColumnReturnObject;
 
-export type TableMigrationDropColumnOperation = (
+export type MigrationDropColumnOperation = (
 	sourceColumns: TableColumnRecord,
 ) => ReadonlyArray<BaseColumn>;
 
-type TableMigrationAddColumnBuilderInitialState<
+type MigrationAddColumnBuilderInitialState<
 	TBuilders extends TableColumnBuilderRecord,
 > = {
 	builder: BaseColumnBuilder;
@@ -109,23 +109,23 @@ type AddColumnBuildersToMigrationBuilder<
 	TColumnBuilders extends TableColumnBuilderRecord,
 	TColumnName extends string,
 	TBuilderToAdd extends BaseColumnBuilder,
-> = TableMigrationBuilder<TColumnBuilders & Record<TColumnName, TBuilderToAdd>>;
+> = MigrationBuilder<TColumnBuilders & Record<TColumnName, TBuilderToAdd>>;
 
 type DropColumnBuildersFromMigrationBuilder<
 	TColumnBuilders extends TableColumnBuilderRecord,
 	TColumns extends ColumnReadonlyArray,
-> = TableMigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
+> = MigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
 
-export type TableMigrationAnyColumnOperation =
+export type MigrationAnyColumnOperation =
 	| {
 			type: "add";
 			/** Column to add */
-			op: TableMigrationAddColumnOperation;
+			op: MigrationAddColumnOperation;
 	  }
 	| {
 			type: "drop";
 			/** Columns to drop */
-			op: TableMigrationDropColumnOperation;
+			op: MigrationDropColumnOperation;
 	  }
 	| {
 			type: "index";
@@ -133,10 +133,9 @@ export type TableMigrationAnyColumnOperation =
 			op: TableCompositeIdxCallback;
 	  };
 
-export type TableMigrationAnyColumnOperations =
-	TableMigrationAnyColumnOperation[];
+export type MigrationAnyColumnOperations = MigrationAnyColumnOperation[];
 
-interface TableMigrationAddColumnBuilderState<
+interface MigrationAddColumnBuilderState<
 	TBuilders extends TableColumnBuilderRecord,
 > {
 	builder: BaseColumnBuilder;
@@ -153,9 +152,9 @@ interface TableMigrationAddColumnBuilderState<
 	};
 }
 
-type TableMigrationAddColumnBuilderCanAdd<
+type MigrationAddColumnBuilderCanAdd<
 	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
 	TColumnName extends string,
 > = TState["used"]["add"] extends true
 	? false
@@ -167,9 +166,9 @@ type TableMigrationAddColumnBuilderCanAdd<
 				? false
 				: true;
 
-type TableMigrationAddColumnBuilderCanFrom<
+type MigrationAddColumnBuilderCanFrom<
 	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
 > = TState["used"]["from"] extends true
 	? false
 	: TState["used"]["map"] extends true
@@ -180,9 +179,9 @@ type TableMigrationAddColumnBuilderCanFrom<
 				: true
 			: false;
 
-type TableMigrationAddColumnBuilderCanMap<
+type MigrationAddColumnBuilderCanMap<
 	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends TableMigrationAddColumnBuilderState<TPreviousBuilders>,
+	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
 > = TState["used"]["map"] extends true
 	? false
 	: TState["used"]["add"] extends true
@@ -191,7 +190,7 @@ type TableMigrationAddColumnBuilderCanMap<
 			: true
 		: false;
 
-type TableMigrationAddColumnBuilderCanBuild<
+type MigrationAddColumnBuilderCanBuild<
 	TState extends {
 		builder: BaseColumnBuilder;
 		used: {
@@ -223,10 +222,10 @@ type TableMigrationAddColumnBuilderCanBuild<
 			: false;
 
 /** For proper type safety when adding columns since typescript sucks at object prop sibling inference. */
-class TableMigrationAddColumnBuilder<
+class MigrationAddColumnBuilder<
 	const TPreviousBuilders extends TableColumnBuilderRecord,
 	const TState extends
-		TableMigrationAddColumnBuilderState<TPreviousBuilders> = TableMigrationAddColumnBuilderInitialState<TPreviousBuilders>,
+		MigrationAddColumnBuilderState<TPreviousBuilders> = MigrationAddColumnBuilderInitialState<TPreviousBuilders>,
 > {
 	#name: string | undefined;
 	#builder: BaseColumnBuilder | undefined;
@@ -239,7 +238,7 @@ class TableMigrationAddColumnBuilder<
 		const TColumnBuilder extends BaseColumnBuilder,
 	>(
 		// This should be the first method to be called
-		this: true extends TableMigrationAddColumnBuilderCanAdd<
+		this: true extends MigrationAddColumnBuilderCanAdd<
 			TPreviousBuilders,
 			TState,
 			TColumnName
@@ -248,7 +247,7 @@ class TableMigrationAddColumnBuilder<
 			: never,
 		name: TColumnName,
 		builder: TColumnBuilder,
-	): TableMigrationAddColumnBuilder<
+	): MigrationAddColumnBuilder<
 		TPreviousBuilders,
 		{
 			name: TColumnName;
@@ -270,14 +269,14 @@ class TableMigrationAddColumnBuilder<
 		>,
 	>(
 		// `from` should only be available when the column's name and builder haven been added, the method itself nor `map` have been called before, and the column can accept inserts.
-		this: true extends TableMigrationAddColumnBuilderCanFrom<
+		this: true extends MigrationAddColumnBuilderCanFrom<
 			TPreviousBuilders,
 			TState
 		>
 			? this
 			: never,
 		...deps: TDependencies
-	): TableMigrationAddColumnBuilder<
+	): MigrationAddColumnBuilder<
 		TPreviousBuilders,
 		{
 			builder: TState["builder"];
@@ -294,7 +293,7 @@ class TableMigrationAddColumnBuilder<
 	/** Add the callback that will be ran to produce the required value */
 	map(
 		// `map` should only be available when the column's name and builder have been added and the method itself hasn't been called before, and the column can accept inserts
-		this: true extends TableMigrationAddColumnBuilderCanMap<
+		this: true extends MigrationAddColumnBuilderCanMap<
 			TPreviousBuilders,
 			TState
 		>
@@ -303,7 +302,7 @@ class TableMigrationAddColumnBuilder<
 		cb: (
 			...deps: ColumnHelper_MapColumnsToSelectValues<TState["deps"]>
 		) => Promisable<MigrationInsertValue<TState["name"], TState["builder"]>>,
-	): TableMigrationAddColumnBuilder<
+	): MigrationAddColumnBuilder<
 		TPreviousBuilders,
 		{
 			builder: TState["builder"];
@@ -319,9 +318,7 @@ class TableMigrationAddColumnBuilder<
 
 	/** Get the actual migration object based off the builder */
 	build(
-		this: true extends TableMigrationAddColumnBuilderCanBuild<TState>
-			? this
-			: never,
+		this: true extends MigrationAddColumnBuilderCanBuild<TState> ? this : never,
 	): MigrationAddColumnReturnObject<TState["name"], TState["builder"]> {
 		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
 			throw new DrizzlidbError({
@@ -343,11 +340,11 @@ class TableMigrationAddColumnBuilder<
  *
  * Migration operations are stored in order of insertion.
  */
-export class TableMigrationBuilder<
+export class MigrationBuilder<
 	const TColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
 > {
-	#operations: TableMigrationAnyColumnOperation[] = [];
+	#operations: MigrationAnyColumnOperation[] = [];
 
 	declare _type: {
 		columns: MapBuilderRecordToColumns<TColumnBuilders>;
@@ -363,7 +360,7 @@ export class TableMigrationBuilder<
 	>(
 		cb: (
 			cols: typeof this._type.columns,
-			columnAdderBuilder: TableMigrationAddColumnBuilder<TColumnBuilders>,
+			columnAdderBuilder: MigrationAddColumnBuilder<TColumnBuilders>,
 		) => MigrationAddColumnReturnObject<TColumnName, TBuilderToAdd>,
 	): AddColumnBuildersToMigrationBuilder<
 		TColumnBuilders,
@@ -374,9 +371,9 @@ export class TableMigrationBuilder<
 		const _cb = (cols: typeof this._type.columns) =>
 			cb(
 				cols,
-				new TableMigrationAddColumnBuilder<
+				new MigrationAddColumnBuilder<
 					TColumnBuilders,
-					TableMigrationAddColumnBuilderInitialState<TColumnBuilders>
+					MigrationAddColumnBuilderInitialState<TColumnBuilders>
 				>(),
 			);
 
@@ -406,7 +403,7 @@ export class TableMigrationBuilder<
 		return this as never;
 	}
 
-	["~tmbuild"](): TableMigrationAnyColumnOperations {
+	["~build"](): MigrationAnyColumnOperations {
 		return this.#operations;
 	}
 }
