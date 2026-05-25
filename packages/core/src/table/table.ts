@@ -367,6 +367,26 @@ export class Table<
 		}
 	}
 
+	/**
+	 *
+	 * @throws if the underlying table representation in the adapter doesn't exist. Likely if the table's `~init()` method hasn't been called.
+	 */
+	async "~adapterTable"(
+		adapter: StorageAdapter,
+	): Promise<StorageTable<this["$infer"]["select"]>> {
+		const adapterTable = await adapter.schema.getTable<
+			(typeof this)["$infer"]["select"]
+		>(this.name);
+
+		if (!adapterTable)
+			throw new DrizzlidbError({
+				code: InternalError,
+				message: `Table ${this.name} hasn't been initialized in the adapter.`,
+			});
+
+		return adapterTable;
+	}
+
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.

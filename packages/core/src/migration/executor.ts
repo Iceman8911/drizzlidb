@@ -13,7 +13,7 @@ import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
 } from "../table/composite-index-callback";
-import { getInternalTableMetatable } from "../table/metadata";
+import { TableMetatable } from "../table/metadata";
 import type {
 	ReadonlyTableColumnRecord,
 	TableColumnRecord,
@@ -527,7 +527,7 @@ const getTableVersion = async (
 	adapter: StorageAdapter,
 	tableName: string,
 ): Promise<number> => {
-	const tableMetatable = await getInternalTableMetatable(adapter);
+	const tableMetatable = await TableMetatable["~adapterTable"](adapter);
 
 	const storedVal = await tableMetatable.get(tableName);
 
@@ -539,7 +539,7 @@ const setTableVersion = async (
 	tableName: string,
 	value: number,
 ): Promise<void> => {
-	const tableMetatable = await getInternalTableMetatable(adapter);
+	const tableMetatable = await TableMetatable["~adapterTable"](adapter);
 
 	const storedVal = (await tableMetatable.get(tableName)) ?? {
 		name: tableName,
