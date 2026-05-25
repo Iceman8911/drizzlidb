@@ -37,7 +37,6 @@ const { DuplicatePrimaryKey, PrimaryKeyConflict, InternalError } =
 	DrizzlidbErrorCodeEnum;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
-// TODO: Support compound indexes
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 // TODO: Add a 3rd generic that represents the new column builder state + migrations, and change the second to represent the initial batch
 export class Table<
@@ -82,7 +81,6 @@ export class Table<
 		public readonly name: TName,
 		columnBuilders: TColumnBuilders,
 		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.cols>,
-		_isMetadataTable = false,
 	) {
 		let existingPrimaryIdx:
 			| {
@@ -422,11 +420,5 @@ export const createTable = <
 	compositeIdxCbs?: TableCompositeIdxCallback<
 		MapBuilderRecordToColumns<TColumnBuilders>
 	>,
-	isMetadataTable = false,
 ): Table<TName, TColumnBuilders> =>
-	new Table<TName, TColumnBuilders>(
-		name,
-		columnBuilders,
-		compositeIdxCbs,
-		isMetadataTable,
-	);
+	new Table<TName, TColumnBuilders>(name, columnBuilders, compositeIdxCbs);

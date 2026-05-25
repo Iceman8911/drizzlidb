@@ -6,17 +6,12 @@ import { createTable } from "./table";
 
 const { InternalError } = DrizzlidbErrorCodeEnum;
 
-export const TableMetatable = createTable(
-	TableMetatableName,
-	{
-		/** Table name */
-		name: string().primary(),
-		/** Table version */
-		version: number(),
-	},
-	undefined,
-	true,
-);
+export const TableMetatable = createTable(TableMetatableName, {
+	/** Table name */
+	name: string().primary(),
+	/** Table version */
+	version: number(),
+});
 export type TableMetatable = typeof TableMetatable.$infer;
 
 /**
@@ -50,7 +45,6 @@ export const ColumnMetatable = createTable(
 		tableName: string(),
 	},
 	(columns, { primary }) => [primary(columns.tableName, columns.columnName)],
-	true,
 );
 export type ColumnMetatable = typeof ColumnMetatable.$infer;
 
@@ -63,7 +57,7 @@ export const getInternalColumnMetatable = async (
 ): Promise<StorageTable<ColumnMetatable["select"]>> => {
 	const adapterTable =
 		await adapter.schema.getTable<ColumnMetatable["select"]>(
-			TableMetatableName,
+			ColumnMetatableName,
 		);
 
 	if (!adapterTable)
