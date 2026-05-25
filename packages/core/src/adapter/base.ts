@@ -16,7 +16,7 @@ type StorageKey = IdbTypeDirectlyIndexable;
  * `readonly` is for pure reads.
  * `readwrite` is for mutations.
  */
-type StorageTransactionMode = "readonly" | "readwrite";
+export type StorageTransactionMode = "readonly" | "readwrite";
 
 /**
  * Scan direction for ordered iteration.
@@ -24,7 +24,7 @@ type StorageTransactionMode = "readonly" | "readwrite";
  * `next` iterates from low to high.
  * `prev` iterates from high to low.
  */
-type StorageScanDirection = "next" | "prev";
+export type StorageScanDirection = "next" | "prev";
 
 /**
  * Range filter used for index and table scans.

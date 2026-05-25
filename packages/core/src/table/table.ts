@@ -67,14 +67,12 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	/** This is a promise so i can lazyload the migration builder code */
+	/** This is an array of promises so i can lazyload the migration builder code */
 	#migrations: Promise<MigrationAnyColumnOperations>[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
 	cols: typeof this._type.cols = {} as never;
-
-	version: number = 1;
 
 	constructor(
 		public readonly name: TName,
@@ -164,6 +162,45 @@ export class Table<
 		}
 
 		this.#compositeIdxs = compositeIdxs;
+	}
+
+	/** Returns the intended version number based off the amount of migrations */
+	get version() {
+		return this.#migrations.length + 1;
+	}
+
+	/** Chainable migrations.
+	 *
+	 * You can add, drop, or create composite indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
+	 *
+	 * Adding or removing primary key constraints (single or composite) is not allowed since it requires a full table rebuild (which is out-of-scope for this method), and will throw runtime errors. Use `.recreate()` for such
+	 *
+	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
+	 */
+	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
+		migrator: (
+			/** Chained builder for ergonomically adding or dropping columns. */
+			migrator: MigrationBuilder<TColumnBuilders>,
+		) => MigrationBuilder<TMigratedBuilders>,
+	): Table<TName, TMigratedBuilders> {
+		const promise = import("../migration/builder").then(
+			({ MigrationBuilder }) => {
+				const migration = migrator(new MigrationBuilder<TColumnBuilders>());
+
+				return migration["~build"]();
+			},
+		);
+
+		this.#migrations.push(promise);
+
+		return this as Table;
+	}
+
+	/**
+	 * Recreates the entire table from scratch. This is useful for when you want to make breaking changes to the table schema, such as changing primary key constraints, that are not supported by the `.migrate()` method, while additionally allowing you to map the data from the old schema to the new one within the callback. Note that this will be significantly more expensive than using `migrate`, especially with large tables, so it should only be used when necessary.
+	 */
+	recreate() {
+		// TODO
 	}
 
 	/** Initializes the indexes for the table in the adapter (if needed) */
@@ -359,18 +396,18 @@ export class Table<
 					if (this.#migrations.length) {
 						const { executeMigrations } = await import("../migration/executor");
 
-						const { cols, version } = await executeMigrations({
-							adapter,
-							migrations: await Promise.all(this.#migrations),
-							table: this,
-						});
+						const migratedColumnRecord: TableColumnRecord =
+							await executeMigrations({
+								adapter,
+								migrations: await Promise.all(this.#migrations),
+								table: this,
+							});
 
 						// Replace the table's columns
-						this.cols = cols as never;
+						this.cols = migratedColumnRecord as never;
 
 						// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
 						this.#migrations = [];
-						this.version = version;
 					}
 
 					this.#isInitialized = true;
@@ -383,40 +420,6 @@ export class Table<
 		);
 
 		return this.#initPromise;
-	}
-
-	/** Chainable migrations.
-	 *
-	 * You can add, drop, or create composite indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
-	 *
-	 * Adding or removing primary key constraints (single or composite) is not allowed since it requires a full table rebuild (which is out-of-scope for this method), and will throw runtime errors. Use `.recreate()` for such
-	 *
-	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
-	 */
-	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
-		migrator: (
-			/** Chained builder for ergonomically adding or dropping columns. */
-			migrator: MigrationBuilder<TColumnBuilders>,
-		) => MigrationBuilder<TMigratedBuilders>,
-	): Table<TName, TMigratedBuilders> {
-		const promise = import("../migration/builder").then(
-			({ MigrationBuilder }) => {
-				const migration = migrator(new MigrationBuilder<TColumnBuilders>());
-
-				return migration["~build"]();
-			},
-		);
-
-		this.#migrations.push(promise);
-
-		return this as Table;
-	}
-
-	/**
-	 * Recreates the entire table from scratch. This is useful for when you want to make breaking changes to the table schema, such as changing primary key constraints, that are not supported by the `.migrate()` method, while additionally allowing you to map the data from the old schema to the new one within the callback. Note that this will be significantly more expensive than using `migrate`, especially with large tables, so it should only be used when necessary.
-	 */
-	recreate() {
-		// TODO
 	}
 }
 

@@ -561,11 +561,7 @@ export const executeMigrations = async ({
 	adapter,
 	migrations: allMigrations,
 	table,
-}: MigrationContext): Promise<{
-	cols: TableColumnRecord;
-	/** Version number after migrations */
-	version: number;
-}> => {
+}: MigrationContext): Promise<TableColumnRecord> => {
 	const tableName = table.name;
 
 	/** If there's only one migration, we should end up on version 2 */
@@ -624,5 +620,5 @@ export const executeMigrations = async ({
 
 	await setTableVersion(adapter, tableName, versionToMigrateTo);
 
-	return { cols: finalizedColumnRecord, version: versionToMigrateTo };
+	return finalizedColumnRecord;
 };

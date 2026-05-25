@@ -25,6 +25,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("PrimaryKeyConflict")
 	.$("ConstraintNullabilityViolation")
 	.$("CodecError")
+	.$("InitializationFailed")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -86,6 +87,12 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		/** Bigint/binary encoding or decoding fails during serialization */
 		[DrizzlidbErrorCodeEnum.CodecError]: {
 			operation: "encode" | "decode";
+		};
+
+		/** The database could not be initialized properly */
+		[DrizzlidbErrorCodeEnum.InitializationFailed]: {
+			/** Database name */
+			database: string;
 		};
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
