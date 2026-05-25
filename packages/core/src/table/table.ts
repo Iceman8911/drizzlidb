@@ -217,12 +217,10 @@ export class Table<
 				switch (idx.type) {
 					case "unique":
 					case "index": {
-						const hasCompositeIndex =
-							typeof adapter.schema.hasIndex === "function"
-								? await adapter.schema.hasIndex(this.name, idx.name)
-								: (await adapter.schema.listIndexes(this.name)).includes(
-										idx.name,
-									);
+						const hasCompositeIndex = await adapter.schema.hasIndex(
+							this.name,
+							idx.name,
+						);
 
 						if (!hasCompositeIndex) {
 							await adapter.schema.createIndex(
