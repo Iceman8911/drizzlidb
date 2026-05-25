@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
+// biome-ignore-all lint/suspicious/noExplicitAny: <Something about invarinace with the `.migrate()` method>
 import type { Simplify, UnionToIntersection } from "type-fest";
 import type { StorageAdapter, StorageTable } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
@@ -37,11 +38,9 @@ const { DuplicatePrimaryKey, PrimaryKeyConflict, InternalError } =
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
-// TODO: Add a 3rd generic that represents the new column builder state + migrations, and change the second to represent the initial batch
 export class Table<
-	const TName extends string = string,
-	const TColumnBuilders extends
-		TableColumnBuilderRecord = TableColumnBuilderRecord,
+	const TName extends string = any,
+	const TColumnBuilders extends TableColumnBuilderRecord = any,
 > {
 	declare $infer: {
 		insert: InferTablePayload<
@@ -91,7 +90,7 @@ export class Table<
 
 		for (const key in columnBuilders) {
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			const column = columnBuilders[key]!["~build"](this as never, key);
+			const column = columnBuilders[key]!["~build"](this, key);
 
 			if (column["~cfg"].isPrimaryKey) {
 				// Enforce a maximum of 1 primary keys
@@ -222,7 +221,7 @@ export class Table<
 							typeof adapter.schema.hasIndex === "function"
 								? await adapter.schema.hasIndex(this.name, idx.name)
 								: (await adapter.schema.listIndexes(this.name)).includes(
-										idx.name as never,
+										idx.name,
 									);
 
 						if (!hasCompositeIndex) {
@@ -365,7 +364,7 @@ export class Table<
 						const { cols, version } = await executeMigrations({
 							adapter,
 							migrations: await Promise.all(this.#migrations),
-							table: this as never,
+							table: this,
 						});
 
 						// Replace the table's columns
@@ -412,7 +411,7 @@ export class Table<
 
 		this.#migrations.push(promise);
 
-		return this as never;
+		return this as Table;
 	}
 
 	/**
