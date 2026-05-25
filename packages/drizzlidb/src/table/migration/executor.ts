@@ -1,6 +1,10 @@
 import type { StorageAdapter } from "../../adapter/base";
 import { ArrayColumn } from "../../column/array";
 import type { BaseColumn } from "../../column/base";
+import {
+	ColumnMetatableName,
+	TableMetatableName,
+} from "../../shared/constants";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../shared/error";
 import type { IdbTypeCompatible } from "../../shared/types/idb";
 import type { GenericObject } from "../../shared/types/util";
@@ -12,7 +16,7 @@ import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
 } from "../composite-index-callback";
-import { ColumnMetatable, TableMetatable } from "../metadata";
+import { getInternalTableMetatable } from "../metadata";
 import type {
 	ReadonlyTableColumnRecord,
 	TableColumnRecord,
@@ -37,15 +41,6 @@ interface MigrationContext {
 }
 
 const { InternalError, MigrationError } = DrizzlidbErrorCodeEnum;
-
-const getTableVersion = async (
-	_adapter: StorageAdapter,
-	_tableName: string,
-): Promise<number> => {
-	// TODO:
-
-	return 1;
-};
 
 interface DropIndexMigrationContext {
 	adapter: StorageAdapter;
@@ -531,6 +526,32 @@ const migrateColumnData = async ({
 	}
 };
 
+const getTableVersion = async (
+	adapter: StorageAdapter,
+	tableName: string,
+): Promise<number> => {
+	const tableMetatable = await getInternalTableMetatable(adapter);
+
+	const storedVal = await tableMetatable.get(tableName);
+
+	return storedVal?.version ?? 1;
+};
+
+const setTableVersion = async (
+	adapter: StorageAdapter,
+	tableName: string,
+	value: number,
+): Promise<void> => {
+	const tableMetatable = await getInternalTableMetatable(adapter);
+
+	const storedVal = (await tableMetatable.get(tableName)) ?? {
+		name: tableName,
+		version: 1,
+	};
+
+	await tableMetatable.put({ ...storedVal, version: value }, tableName);
+};
+
 /** Runs the given migrations for a table and applies it to the underlying schema within the adapter. If it throws, the adapter should be left in a consistent state as if no migration had been attempted.
  *
  * Migrations are performed in their entirety per row i.e all pending migrations will ran on row 1, before any migration is ran on row 2.
@@ -554,7 +575,7 @@ export const executeTableMigrations = async ({
 	const versionToMigrateTo = allMigrations.length + 1;
 
 	const finalizedColumnRecord = await adapter.trx(
-		[tableName, TableMetatable.name, ColumnMetatable.name],
+		[tableName, TableMetatableName, ColumnMetatableName],
 		"readwrite",
 		async () => {
 			const adapterTable = await adapter.schema.getTable(table.name);
@@ -604,7 +625,7 @@ export const executeTableMigrations = async ({
 		},
 	);
 
-	// TODO: Persist the new version to table metadata
+	await setTableVersion(adapter, tableName, versionToMigrateTo);
 
 	return { cols: finalizedColumnRecord, version: versionToMigrateTo };
 };
