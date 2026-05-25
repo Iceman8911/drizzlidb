@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 import type { Simplify, UnionToIntersection } from "type-fest";
-import type { StorageAdapter } from "../adapter/base";
+import type { StorageAdapter, StorageTable } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
@@ -253,7 +253,9 @@ export class Table<
 	}
 
 	/** Intializes the underlying table in the adapter (if needed) and returns it */
-	async ensureAdapterTableExists(adapter: StorageAdapter) {
+	async #ensureAdapterTableExists(
+		adapter: StorageAdapter,
+	): Promise<StorageTable> {
 		const { autoIncrement, compoundKeys } = adapter.capabilities;
 
 		const existingAdapterTable = await adapter.schema.getTable(this.name);
@@ -298,7 +300,7 @@ export class Table<
 	}
 
 	/**
-	 * @returns the primary key column(s) of the table, or `null` if none exists.
+	 * @returns the primary key column(s) of the table
 	 */
 	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
 		for (const column of this.#iterableCols()) {
@@ -342,7 +344,7 @@ export class Table<
 	 * @throws if the adapter fails to initialize the table in storage, or the table underneath doesn't match the expected schema.
 	 * @returns the same table instance
 	 */
-	async init(
+	async "~init"(
 		adapter: StorageAdapter,
 		// TODO: create proper db class type and use it to fetch and store data in the metabale
 		_db?: never,
@@ -354,7 +356,7 @@ export class Table<
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					await this.ensureAdapterTableExists(adapter);
+					await this.#ensureAdapterTableExists(adapter);
 
 					await this.#ensureAdapterIndexes(adapter);
 

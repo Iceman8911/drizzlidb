@@ -141,7 +141,7 @@ describe("Table-level composite indexes", () => {
 			type: "multi",
 		});
 
-		await Users.init(testAdapter);
+		await Users["~init"](testAdapter);
 
 		const OrderAndProducts = createTable(
 			"orders-and-products",
@@ -165,6 +165,6 @@ describe("Table-level composite indexes", () => {
 			},
 		);
 
-		await OrderAndProducts.init(testAdapter);
+		await OrderAndProducts["~init"](testAdapter);
 	});
 });
