@@ -4,11 +4,10 @@ import type { StorageAdapter, StorageTable } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
-import {
-	type MigrationAnyColumnOperations,
+import type {
+	MigrationAnyColumnOperations,
 	MigrationBuilder,
 } from "../migration/builder";
-import { executeMigrations } from "../migration/executor";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -69,7 +68,8 @@ export class Table<
 	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	#migrations: MigrationAnyColumnOperations[] = [];
+	/** This is a promise so i can lazyload the migration builder code */
+	#migrations: Promise<MigrationAnyColumnOperations>[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
@@ -358,18 +358,24 @@ export class Table<
 
 					await this.#ensureAdapterIndexes(adapter);
 
-					const { cols, version } = await executeMigrations({
-						adapter,
-						migrations: this.#migrations,
-						table: this as never,
-					});
+					// If no migrations are used, no point in pulling in the migration code.
+					if (this.#migrations.length) {
+						const { executeMigrations } = await import("../migration/executor");
 
-					// Replace the table's columns
-					this.cols = cols as never;
+						const { cols, version } = await executeMigrations({
+							adapter,
+							migrations: await Promise.all(this.#migrations),
+							table: this as never,
+						});
 
-					// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
-					this.#migrations = [];
-					this.version = version;
+						// Replace the table's columns
+						this.cols = cols as never;
+
+						// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
+						this.#migrations = [];
+						this.version = version;
+					}
+
 					this.#isInitialized = true;
 
 					res(this);
@@ -396,9 +402,15 @@ export class Table<
 			migrator: MigrationBuilder<TColumnBuilders>,
 		) => MigrationBuilder<TMigratedBuilders>,
 	): Table<TName, TMigratedBuilders> {
-		const migration = migrator(new MigrationBuilder<TColumnBuilders>());
+		const promise = import("../migration/builder").then(
+			({ MigrationBuilder }) => {
+				const migration = migrator(new MigrationBuilder<TColumnBuilders>());
 
-		this.#migrations.push(migration["~build"]());
+				return migration["~build"]();
+			},
+		);
+
+		this.#migrations.push(promise);
 
 		return this as never;
 	}
