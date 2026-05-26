@@ -26,6 +26,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("ConstraintNullabilityViolation")
 	.$("CodecError")
 	.$("InitializationFailed")
+	.$("SecurityError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -44,6 +45,7 @@ const {
 	QueryInvalid,
 	QuotaExceeded,
 	SchemaInvalid,
+	SecurityError,
 	SerializationFailed,
 	TransactionAborted,
 	ValidationError,
@@ -118,6 +120,9 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** Database name */
 			database: string;
 		};
+
+		/** Storage is inaccesible or the request originated from an opaque origin. */
+		[SecurityError]: never;
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
 >;
