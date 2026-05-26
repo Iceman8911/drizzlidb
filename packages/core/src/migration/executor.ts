@@ -127,8 +127,7 @@ const addRegularIndex = async ({
 
 	const isMultiEntry =
 		columnToAdd instanceof ArrayColumn && columnToAdd["~cfg"].isMultiEntryIndex;
-	const isUnique =
-		columnToAdd["~cfg"].isUniqueIndex && adapter.capabilities.uniqueIndexes;
+	const isUnique = columnToAdd["~cfg"].isUniqueIndex;
 
 	if (indexName) {
 		if (idxPaths) {
@@ -167,19 +166,12 @@ const addCompositeIndexes = async ({
 	idxs: compositeIdxsToAdd,
 	tableName,
 }: AddCompositeColumnIndexesContext): Promise<void> => {
-	const {
-		compoundIndexes: supportsCompoundIndexes,
-		uniqueIndexes: supportsUniqueIndex,
-	} = adapter.capabilities;
-
-	if (!supportsCompoundIndexes) return;
-
 	for (const { name: idxName, columns, type: idxType } of compositeIdxsToAdd) {
 		switch (idxType) {
 			case "multi":
 			case "unique":
 			case "index": {
-				const isUnique = idxType === "unique" && supportsUniqueIndex;
+				const isUnique = idxType === "unique";
 				const isMultiEntry = idxType === "multi";
 
 				await adapter.schema.createIndex(

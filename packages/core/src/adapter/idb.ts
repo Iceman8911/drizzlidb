@@ -6,7 +6,6 @@ import type { GenericObject } from "../shared/types/util";
 import { isNotUndefined } from "../shared/util";
 import type {
 	StorageAdapter,
-	StorageCapabilities,
 	StorageDriver,
 	StorageDriverOpenOptions,
 	StorageIndex,
@@ -530,21 +529,6 @@ class IdbStorageSchema implements StorageSchema {
 }
 
 class IdbStorageAdapter implements StorageAdapter {
-	readonly capabilities: StorageCapabilities = {
-		autoIncrement: true,
-		compoundIndexes: true,
-		compoundKeys: true,
-		indexes: true,
-		multiTableTrxs: true,
-		rangeScans: true,
-		reverseScans: true,
-		schema: true,
-		streaming: true,
-		trxs: true,
-		uniqueIndexes: true,
-		versioning: true,
-	};
-
 	readonly name: string;
 	readonly schema: IdbStorageSchema;
 	readonly version: number;

@@ -52,63 +52,6 @@ export type StorageKeyRange = {
 };
 
 /**
- * Capability flags describing backend limitations and fast paths.
- *
- * These flags let higher layers choose efficient strategies without
- * guessing which features are native and which must be emulated.
- */
-export interface StorageCapabilities {
-	/** Whether auto-incrementing primary keys are supported. */
-	readonly autoIncrement: boolean;
-
-	/** Whether compound secondary indexes are supported. */
-	readonly compoundIndexes: boolean;
-
-	/** Whether compound primary keys are supported. */
-	readonly compoundKeys: boolean;
-
-	/** Whether secondary indexes are supported at all. */
-	readonly indexes: boolean;
-
-	/** Whether one transaction can span multiple tables. */
-	readonly multiTableTrxs: boolean;
-
-	/** Whether bounded key-range scans are supported. */
-	readonly rangeScans: boolean;
-
-	/** Whether reverse scans are supported natively. */
-	readonly reverseScans: boolean;
-
-	/**
-	 * Whether schema mutation is supported.
-	 *
-	 * If false, the adapter may still expose a schema object, but operations
-	 * should reject or no-op according to backend policy.
-	 */
-	readonly schema: boolean;
-
-	/**
-	 * Whether iteration can be streamed efficiently.
-	 *
-	 * If false, the adapter may buffer internally to satisfy AsyncIterable.
-	 */
-	readonly streaming: boolean;
-
-	/** Whether transactional semantics are supported. */
-	readonly trxs: boolean;
-
-	/** Whether unique secondary indexes are supported. */
-	readonly uniqueIndexes: boolean;
-
-	/**
-	 * Whether versioned upgrades are supported.
-	 *
-	 * This is primarily relevant for IndexedDB-style backends.
-	 */
-	readonly versioning: boolean;
-}
-
-/**
  * Scan configuration for streaming queries.
  *
  */
@@ -480,11 +423,6 @@ export interface StorageDriver {
  * This is the live database handle returned by a driver.
  */
 export interface StorageAdapter {
-	/**
-	 * Backend capability flags.
-	 */
-	readonly capabilities: StorageCapabilities;
-
 	/**
 	 * Close the active connection.
 	 *

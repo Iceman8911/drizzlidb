@@ -205,19 +205,11 @@ export class Table<
 
 	/** Initializes the indexes for the table in the adapter (if needed) */
 	async #ensureAdapterIndexes(adapter: StorageAdapter): Promise<void> {
-		const {
-			indexes: indexesCapability,
-			compoundIndexes: compoundIndexesCapability,
-			uniqueIndexes: uniqueIndexesCapability,
-		} = adapter.capabilities;
-
-		if (!indexesCapability) return;
-
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
 			const { indexName, idxPaths, isUniqueIndex } = column["~cfg"];
 
-			const isUniqueIndexSupported = isUniqueIndex && uniqueIndexesCapability;
+			const isUniqueIndexSupported = isUniqueIndex;
 
 			const isMultiEntryIdx = !!(
 				column instanceof ArrayColumn && column["~cfg"].isMultiEntryIndex
@@ -249,37 +241,35 @@ export class Table<
 		}
 
 		// Process composite indexes
-		if (compoundIndexesCapability) {
-			for (const idx of this.#compositeIdxs) {
-				switch (idx.type) {
-					case "unique":
-					case "index": {
-						const hasCompositeIndex = await adapter.schema.hasIndex(
+		for (const idx of this.#compositeIdxs) {
+			switch (idx.type) {
+				case "unique":
+				case "index": {
+					const hasCompositeIndex = await adapter.schema.hasIndex(
+						this.name,
+						idx.name,
+					);
+
+					if (!hasCompositeIndex) {
+						await adapter.schema.createIndex(
 							this.name,
 							idx.name,
+							idx.columns.map((col) =>
+								col.type === "path"
+									? `${col.column.name}.${col.path}`
+									: col.column.name,
+							),
+							{
+								unique: idx.type === "unique",
+							},
 						);
-
-						if (!hasCompositeIndex) {
-							await adapter.schema.createIndex(
-								this.name,
-								idx.name,
-								idx.columns.map((col) =>
-									col.type === "path"
-										? `${col.column.name}.${col.path}`
-										: col.column.name,
-								),
-								{
-									unique: idx.type === "unique" && uniqueIndexesCapability,
-								},
-							);
-						}
-
-						break;
 					}
 
-					default:
-						break;
+					break;
 				}
+
+				default:
+					break;
 			}
 		}
 	}
@@ -288,8 +278,6 @@ export class Table<
 	async #ensureAdapterTableExists(
 		adapter: StorageAdapter,
 	): Promise<StorageTable> {
-		const { autoIncrement, compoundKeys } = adapter.capabilities;
-
 		const existingAdapterTable = await adapter.schema.getTable(this.name);
 
 		if (existingAdapterTable) {
@@ -305,7 +293,6 @@ export class Table<
 
 			// Auto increment is only valid for a single non-composite numeric primary key
 			const isAutoIncrement = !!(
-				autoIncrement &&
 				!isConstraintArray &&
 				primaryKeyConstraint.column instanceof NumberColumn &&
 				primaryKeyConstraint.column["~cfg"].isAutoIncrementing
@@ -316,11 +303,9 @@ export class Table<
 				? primaryKeyConstraint.path
 					? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
 					: primaryKeyConstraint.column.name
-				: compoundKeys
-					? primaryKeyConstraint.map(({ column: { name }, path }) =>
-							path ? `${name}.${path}` : name,
-						)
-					: undefined;
+				: primaryKeyConstraint.map(({ column: { name }, path }) =>
+						path ? `${name}.${path}` : name,
+					);
 
 			return adapter.schema.createTable(
 				this.name,
