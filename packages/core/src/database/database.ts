@@ -40,10 +40,6 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	#intializationPromise?: Promise<this>;
 	#isInitialized = false;
 
-	declare "~type": {
-		anyTable: TTables[number];
-	};
-
 	constructor({ driver, name, tables }: DrizzlidbDatabaseConfig<TTables>) {
 		this.#name = name;
 		this.#driver = driver;
@@ -51,7 +47,7 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	}
 
 	/** Create a base query builder from a particular table */
-	from<TTable extends (typeof this)["~type"]["anyTable"]>(
+	from<TTable extends TTables[number]>(
 		table: TTable,
 	): BaseQueryBuilder<TTable> {
 		return new BaseQueryBuilder(table);
@@ -59,14 +55,14 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 
 	/** Manually create a transaction and have all db calls within implictly use it instead of recreating theirs */
 	trx<TReturnVal>(
-		tables: ReadonlyArray<(typeof this)["~type"]["anyTable"]>,
+		tables: readonly [TTables[number], ...TTables[number][]],
 		mode: StorageTransactionMode,
 		fn: () => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		const adapter = this.#assertAdapterExists();
 
 		return adapter.trx(
-			tables.map((table) => table.name),
+			tables.map((table) => table.name) as [string, ...string[]],
 			mode,
 			fn,
 		);

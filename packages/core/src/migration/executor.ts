@@ -594,12 +594,6 @@ export const executeMigrations = async ({
 				});
 
 			for await (const { key: rowKey, value: row } of adapterTable.scan()) {
-				if (!isNotUndefined(row))
-					throw new DrizzlidbError({
-						code: InternalError,
-						message: `Missing row value in table '${table.name}'`,
-					});
-
 				let tempRow = row;
 
 				for (const { cols, op } of operationPairs) {

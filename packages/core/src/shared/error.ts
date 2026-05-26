@@ -1,4 +1,5 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
+import type { StorageTransactionMode } from "../adapter/base";
 import type { IdbTypeDirectlyIndexable } from "./types/idb";
 import type { Satisfies } from "./types/util";
 
@@ -14,7 +15,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("QueryInvalid")
 	.$("ValidationError")
 	.$("ConstraintViolation")
-	.$("TransactionAborted")
+	.$("TransactionError")
 	.$("DatabaseBlocked")
 	.$("QuotaExceeded")
 	.$("SerializationFailed")
@@ -27,102 +28,108 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("CodecError")
 	.$("InitializationFailed")
 	.$("SecurityError")
+	.$("DatabaseVersionInvalid")
+	.$("UpgradeError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
-
-const {
-	AdapterError,
-	CodecError,
-	ConstraintNullabilityViolation,
-	ConstraintViolation,
-	DatabaseBlocked,
-	DuplicatePrimaryKey,
-	InitializationFailed,
-	InternalError,
-	MigrationError,
-	PrimaryKeyConflict,
-	QueryInvalid,
-	QuotaExceeded,
-	SchemaInvalid,
-	SecurityError,
-	SerializationFailed,
-	TransactionAborted,
-	ValidationError,
-} = DrizzlidbErrorCodeEnum;
 
 /**
  * Details map for each discriminated code.
  */
 export type DrizzlidbErrorDetailsMap = Satisfies<
 	{
-		[AdapterError]: {
+		[DrizzlidbErrorCodeEnum.AdapterError]: {
 			/** Adapter name */
 			name: string;
 		};
-		[SchemaInvalid]: never;
-		[ConstraintViolation]: {
+		[DrizzlidbErrorCodeEnum.SchemaInvalid]: never;
+		[DrizzlidbErrorCodeEnum.ConstraintViolation]: {
 			constraint?: string;
 			key?: IDBValidKey;
 			fields?: string[];
 		};
-		[DatabaseBlocked]: {
+		[DrizzlidbErrorCodeEnum.DatabaseBlocked]: {
 			/** Database name */
 			database: string;
 
-			version?: {
-				old?: number;
-				new?: number;
+			version: {
+				old: number;
+				new?: number | null;
 			};
 		};
-		[InternalError]: never;
-		[MigrationError]: {
+		[DrizzlidbErrorCodeEnum.InternalError]: never;
+		[DrizzlidbErrorCodeEnum.MigrationError]: {
 			/** Table Name */
 			name: string;
 		};
-		[QueryInvalid]: { operation?: string };
-		[QuotaExceeded]: never;
-		[SerializationFailed]: {
+		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
+		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
+		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
 			column?: string;
 			value?: unknown;
 		};
-		[TransactionAborted]: { transactionId?: string };
-		[ValidationError]: {
+		[DrizzlidbErrorCodeEnum.TransactionError]: {
+			reason: "db-closed" | "missing-table";
+			tables: ReadonlyArray<string>;
+			mode: StorageTransactionMode;
+			/** Db Name */
+			name: string;
+		};
+		[DrizzlidbErrorCodeEnum.ValidationError]: {
 			field?: string;
 			value?: unknown;
 		};
 		/** Multiple primary key constraints on single table */
-		[DuplicatePrimaryKey]: {
+		[DrizzlidbErrorCodeEnum.DuplicatePrimaryKey]: {
 			column: string;
 			existingColumn: string;
 			table: string;
 		};
 		/** Composite primary key conflicts with existing single primary key */
-		[PrimaryKeyConflict]: {
+		[DrizzlidbErrorCodeEnum.PrimaryKeyConflict]: {
 			conflictingColumns: string[];
 			existingColumn: string;
 			table: string;
 		};
 		/** Nullable columns used in unique or primary key constraints */
-		[ConstraintNullabilityViolation]: {
+		[DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation]: {
 			constraintType: "primary" | "unique";
 			columns: string[];
 			nullableColumn: string;
 			table: string;
 		};
 		/** Bigint/binary encoding or decoding fails during serialization */
-		[CodecError]: {
+		[DrizzlidbErrorCodeEnum.CodecError]: {
 			operation: "encode" | "decode";
 		};
 
 		/** The database could not be initialized properly */
-		[InitializationFailed]: {
+		[DrizzlidbErrorCodeEnum.InitializationFailed]: {
 			/** Database name */
 			database: string;
 		};
 
 		/** Storage is inaccesible or the request originated from an opaque origin. */
-		[SecurityError]: never;
+		[DrizzlidbErrorCodeEnum.SecurityError]: never;
+
+		[DrizzlidbErrorCodeEnum.DatabaseVersionInvalid]: {
+			/** The version number used that caused this error */
+			used: number;
+
+			/** The minimum version number required to succeed */
+			minExpected: number;
+		};
+
+		[DrizzlidbErrorCodeEnum.UpgradeError]: {
+			/** Database name */
+			database: string;
+
+			version: {
+				old: number;
+				new?: number | null;
+			};
+		};
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
 >;
@@ -171,14 +178,18 @@ export class DrizzlidbError<
 		this.options = options;
 	}
 
+	/** Synthesizes an error message from an unknown parameter */
+	static toStr(e: unknown): string {
+		return e instanceof Error ? e.message : String(e);
+	}
+
 	/** Synthesizes an internal error from an unknown parameter */
-	static from(e: unknown): DrizzlidbError<typeof InternalError> {
-		return e instanceof Error
-			? new DrizzlidbError({
-					code: InternalError,
-					message: e.message,
-					options: { cause: e.cause },
-				})
-			: new DrizzlidbError({ code: InternalError, message: `${e}` });
+	static toErr(
+		e: unknown,
+	): DrizzlidbError<typeof DrizzlidbErrorCodeEnum.InternalError> {
+		return new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InternalError,
+			message: DrizzlidbError.toStr(e),
+		});
 	}
 }

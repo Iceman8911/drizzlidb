@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import type { Promisable } from "type-fest";
 import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
 import type { GenericObject } from "../shared/types/util";
 
@@ -26,6 +27,13 @@ export type StorageTransactionMode = "readonly" | "readwrite";
  */
 export type StorageScanDirection = "next" | "prev";
 
+interface StorageKeyRangeVal {
+	key: StorageKey;
+
+	/** If `true`, excludes the bound (e.g gt vs gte, lt vs lte) */
+	open: boolean;
+}
+
 /**
  * Range filter used for index and table scans.
  *
@@ -33,17 +41,14 @@ export type StorageScanDirection = "next" | "prev";
  * manually when the backend cannot express the range natively.
  */
 export type StorageKeyRange = {
-	/** Lower exclusive bound. */
-	gt?: StorageKey;
+	/** Lower bound. */
+	gt?: StorageKeyRangeVal;
 
-	/** Lower inclusive bound. */
-	gte?: StorageKey;
+	/** Upper bound. */
+	lt?: StorageKeyRangeVal;
 
-	/** Upper exclusive bound. */
-	lt?: StorageKey;
-
-	/** Upper inclusive bound. */
-	lte?: StorageKey;
+	/** Overrides `gt` and `lt` */
+	only?: StorageKey;
 };
 
 /**
@@ -115,10 +120,12 @@ export interface StorageScanOptions {
 	 */
 	readonly direction?: StorageScanDirection;
 
-	/**
-	 * When true, the implementation may omit values from emitted records.
-	 */
-	readonly keysOnly?: boolean;
+	// /**
+	//  * When true, the implementation may omit values from emitted records.
+	//  *
+	//  * NOTE: Only useful in `.scan()`
+	//  */
+	// readonly keysOnly?: boolean;
 
 	/**
 	 * Maximum number of matching records to emit.
@@ -140,10 +147,12 @@ export interface StorageScanOptions {
 	 */
 	readonly unique?: boolean;
 
-	/**
-	 * When true, the implementation may omit keys from emitted records.
-	 */
-	readonly valuesOnly?: boolean;
+	// /**
+	//  * When true, the implementation may omit keys from emitted records.
+	//  *
+	//  * NOTE: Only useful in `.scan()`
+	//  */
+	// readonly valuesOnly?: boolean;
 }
 
 /**
@@ -157,11 +166,16 @@ export interface StorageRecord<T extends GenericObject = GenericObject> {
 	readonly key: StorageKey;
 
 	/** The primary key for the underlying record, when applicable. */
-	readonly primaryKey?: StorageKey;
+	readonly primaryKey: StorageKey;
 
 	/** The stored value, when values are included in the scan. */
-	readonly value?: T;
+	readonly value: T;
 }
+
+/** For the `...many` variant args  */
+export type StorageTableArgForMultiMethodVariant =
+	| Iterable<StorageKey>
+	| StorageKeyRange;
 
 /**
  * Table abstraction (primary storage unit).
@@ -174,7 +188,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * Returns the resulting primary key.
 	 */
-	add?(value: T, key?: StorageKey): Promise<StorageKey>;
+	add(value: T, key?: StorageKey): Promise<StorageKey>;
 
 	/**
 	 * Removes every record from the table.
@@ -198,7 +212,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * Backends may batch this natively or emulate it.
 	 */
-	deleteMany?(keys: Iterable<StorageKey>): Promise<void>;
+	deleteMany(keys: StorageTableArgForMultiMethodVariant): Promise<void>;
 
 	/**
 	 * Retrieves a record by primary key.
@@ -206,28 +220,28 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	get(key: StorageKey): Promise<T | undefined>;
 
 	/**
-	 * Retrieves many records by primary key.
+	 * Retrieves many records.
 	 *
 	 * Prefer this when the backend can batch lookups efficiently.
 	 */
-	getAll?(options?: StorageScanOptions): Promise<T[]>;
+	getAll(options?: StorageScanOptions): Promise<ReadonlyArray<T>>;
 
 	/**
 	 * Retrieves all matching keys eagerly.
 	 *
 	 * Prefer `scan()` for large result sets when streaming is available.
 	 */
-	getAllKeys?(options?: StorageScanOptions): Promise<StorageKey[]>;
+	getAllKeys(options?: StorageScanOptions): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
-	 * Retrieves many records by primary key in request order.
+	 * Retrieves many records by primary keys in request order.
 	 */
-	getMany?(keys: readonly StorageKey[]): Promise<(T | undefined)[]>;
+	getMany(keys: Iterable<StorageKey>): Promise<ReadonlyArray<T | undefined>>;
 
 	/**
 	 * Checks whether a key exists.
 	 */
-	has?(key: StorageKey): Promise<boolean>;
+	has(key: StorageKey): Promise<boolean>;
 
 	/**
 	 * Retrieves a secondary index handle.
@@ -251,7 +265,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	/**
 	 * Stores or replaces many records efficiently.
 	 */
-	putMany?(entries: Iterable<{ key?: StorageKey; value: T }>): Promise<void>;
+	putMany(entries: Iterable<{ key?: StorageKey; value: T }>): Promise<void>;
 
 	/**
 	 * Streams matching records.
@@ -281,15 +295,15 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 	/**
 	 * Retrieves all matching records eagerly.
 	 */
-	getAll?(options?: StorageScanOptions): Promise<T[]>;
+	getAll(options?: StorageScanOptions): Promise<T[]>;
 
 	/**
 	 * Retrieves all matching keys eagerly.
 	 */
-	getAllKeys?(options?: StorageScanOptions): Promise<StorageKey[]>;
+	getAllKeys(options?: StorageScanOptions): Promise<StorageKey[]>;
 
 	/** The key path of the index */
-	keyPath?: string | ReadonlyArray<string> | null;
+	keyPath: string | ReadonlyArray<string> | null;
 
 	/**
 	 * Index name.
@@ -316,7 +330,7 @@ export interface StorageTransaction {
 	 * Implementations should reject further use of the transaction after this
 	 * is called.
 	 */
-	abort(reason?: unknown): Promise<never>;
+	abort(reason?: unknown): Promise<void>;
 
 	/**
 	 * Transaction mode.
@@ -327,6 +341,29 @@ export interface StorageTransaction {
 	 * Retrieves a table handle within the active transaction.
 	 */
 	table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
+}
+
+export interface StorageSchemaIndexOptions {
+	/**
+	 * Whether array values should expand into multiple index entries.
+	 *
+	 * This mirrors IndexedDB multiEntry behavior.
+	 */
+	multiEntry?: boolean;
+
+	/** Whether duplicate index keys are forbidden. */
+	unique?: boolean;
+}
+
+export interface StorageSchemaPrimaryKeyOptions {
+	/** Whether keys should auto-increment. */
+	autoIncrement?: boolean;
+
+	/** Primary key path.
+	 *
+	 * Can either be an idb-compliant keypath for a single primary index, or an array of idb-compliant keypaths for a composite primary index.
+	 */
+	keyPath?: string | ReadonlyArray<string>;
 }
 
 /**
@@ -342,17 +379,7 @@ export interface StorageSchema {
 		table: string,
 		name: string,
 		keyPath: string | ReadonlyArray<string>,
-		options?: {
-			/** Whether duplicate index keys are forbidden. */
-			unique?: boolean;
-
-			/**
-			 * Whether array values should expand into multiple index entries.
-			 *
-			 * This mirrors IndexedDB multiEntry behavior.
-			 */
-			multiEntry?: boolean;
-		},
+		options?: StorageSchemaIndexOptions,
 	): Promise<void>;
 
 	/**
@@ -360,16 +387,7 @@ export interface StorageSchema {
 	 */
 	createTable<TValue extends GenericObject>(
 		name: string,
-		options?: {
-			/** Primary key path.
-			 *
-			 * Can either be an idb-compliant keypath for a single primary index, or an array of idb-compliant keypaths for a composite primary index.
-			 */
-			keyPath?: string | ReadonlyArray<string>;
-
-			/** Whether keys should auto-increment. */
-			autoIncrement?: boolean;
-		},
+		options?: StorageSchemaPrimaryKeyOptions,
 	): Promise<StorageTable<TValue>>;
 
 	/**
@@ -405,6 +423,28 @@ export interface StorageSchema {
 	listTables(): Promise<ReadonlyArray<string>>;
 }
 
+export interface StorageDriverOpenOptions {
+	/**
+	 * Schema upgrade callback.
+	 *
+	 * This is the place to create or delete tables and indexes during a
+	 * versioned open.
+	 */
+	upgrade?: (
+		db: StorageAdapter,
+		oldVersion: number,
+		newVersion: number,
+	) => Promise<void> | void;
+
+	/**
+	 * Target database version.
+	 *
+	 * Backends without native versioning may ignore this or treat it as
+	 * metadata.
+	 */
+	version?: number;
+}
+
 /**
  * Factory interface for opening database instances.
  *
@@ -415,12 +455,12 @@ export interface StorageDriver {
 	/**
 	 * Deletes a database entirely.
 	 */
-	delete?(name: string): Promise<void>;
+	delete(name: string): Promise<void>;
 
 	/**
 	 * Lists known databases.
 	 */
-	list?(): Promise<ReadonlyArray<string>>;
+	list(): Promise<ReadonlyArray<string>>;
 
 	/**
 	 * Opens a database connection.
@@ -430,27 +470,7 @@ export interface StorageDriver {
 	 */
 	open(
 		name: string,
-		options?: {
-			/**
-			 * Target database version.
-			 *
-			 * Backends without native versioning may ignore this or treat it as
-			 * metadata.
-			 */
-			version?: number;
-
-			/**
-			 * Schema upgrade callback.
-			 *
-			 * This is the place to create or delete tables and indexes during a
-			 * versioned open.
-			 */
-			upgrade?: (
-				db: StorageAdapter,
-				oldVersion: number,
-				newVersion: number,
-			) => Promise<void> | void;
-		},
+		options?: StorageDriverOpenOptions,
 	): Promise<StorageAdapter>;
 }
 
@@ -472,11 +492,11 @@ export interface StorageAdapter {
 	 */
 	close(): Promise<void>;
 
-	/**
-	 * Destroys the database if the backend supports deletion through the live
-	 * adapter.
-	 */
-	destroy?(): Promise<void>;
+	// /**
+	//  * Destroys the database if the backend supports deletion through the live
+	//  * adapter.
+	//  */
+	// destroy?(): Promise<void>;
 
 	/**
 	 * Database name.
@@ -504,9 +524,9 @@ export interface StorageAdapter {
 	 * The callback should commit if it resolves and abort if it throws.
 	 */
 	trx<T>(
-		tables: ReadonlyArray<string>,
+		tables: readonly [string, ...string[]],
 		mode: StorageTransactionMode,
-		fn: (tx: StorageTransaction) => Promise<T>,
+		fn: (tx: StorageTransaction) => Promisable<T>,
 	): Promise<T>;
 
 	/**
