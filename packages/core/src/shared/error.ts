@@ -30,67 +30,91 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
 
+const {
+	AdapterError,
+	CodecError,
+	ConstraintNullabilityViolation,
+	ConstraintViolation,
+	DatabaseBlocked,
+	DuplicatePrimaryKey,
+	InitializationFailed,
+	InternalError,
+	MigrationError,
+	PrimaryKeyConflict,
+	QueryInvalid,
+	QuotaExceeded,
+	SchemaInvalid,
+	SerializationFailed,
+	TransactionAborted,
+	ValidationError,
+} = DrizzlidbErrorCodeEnum;
+
 /**
  * Details map for each discriminated code.
  */
 export type DrizzlidbErrorDetailsMap = Satisfies<
 	{
-		[DrizzlidbErrorCodeEnum.AdapterError]: {
+		[AdapterError]: {
 			/** Adapter name */
 			name: string;
 		};
-		[DrizzlidbErrorCodeEnum.SchemaInvalid]: never;
-		[DrizzlidbErrorCodeEnum.ConstraintViolation]: {
+		[SchemaInvalid]: never;
+		[ConstraintViolation]: {
 			constraint?: string;
 			key?: IDBValidKey;
 			fields?: string[];
 		};
-		[DrizzlidbErrorCodeEnum.DatabaseBlocked]: {
-			oldVersion?: number;
-			newVersion?: number;
+		[DatabaseBlocked]: {
+			/** Database name */
+			database: string;
+
+			version?: {
+				old?: number;
+				new?: number;
+			};
 		};
-		[DrizzlidbErrorCodeEnum.InternalError]: never;
-		[DrizzlidbErrorCodeEnum.MigrationError]: {
+		[InternalError]: never;
+		[MigrationError]: {
 			/** Table Name */
 			name: string;
 		};
-		[DrizzlidbErrorCodeEnum.QueryInvalid]: { operation?: string };
-		[DrizzlidbErrorCodeEnum.QuotaExceeded]: never;
-		[DrizzlidbErrorCodeEnum.SerializationFailed]: {
+		[QueryInvalid]: { operation?: string };
+		[QuotaExceeded]: never;
+		[SerializationFailed]: {
 			column?: string;
 			value?: unknown;
 		};
-		[DrizzlidbErrorCodeEnum.TransactionAborted]: { transactionId?: string };
-		[DrizzlidbErrorCodeEnum.ValidationError]: {
+		[TransactionAborted]: { transactionId?: string };
+		[ValidationError]: {
 			field?: string;
 			value?: unknown;
 		};
 		/** Multiple primary key constraints on single table */
-		[DrizzlidbErrorCodeEnum.DuplicatePrimaryKey]: {
+		[DuplicatePrimaryKey]: {
 			column: string;
 			existingColumn: string;
 			table: string;
 		};
 		/** Composite primary key conflicts with existing single primary key */
-		[DrizzlidbErrorCodeEnum.PrimaryKeyConflict]: {
+		[PrimaryKeyConflict]: {
 			conflictingColumns: string[];
 			existingColumn: string;
 			table: string;
 		};
 		/** Nullable columns used in unique or primary key constraints */
-		[DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation]: {
+		[ConstraintNullabilityViolation]: {
 			constraintType: "primary" | "unique";
 			columns: string[];
 			nullableColumn: string;
 			table: string;
 		};
 		/** Bigint/binary encoding or decoding fails during serialization */
-		[DrizzlidbErrorCodeEnum.CodecError]: {
+		[CodecError]: {
 			operation: "encode" | "decode";
 		};
 
 		/** The database could not be initialized properly */
-		[DrizzlidbErrorCodeEnum.InitializationFailed]: {
+		[InitializationFailed]: {
 			/** Database name */
 			database: string;
 		};
@@ -140,5 +164,16 @@ export class DrizzlidbError<
 		this.name = code;
 		this.details = details ?? ("" as never);
 		this.options = options;
+	}
+
+	/** Synthesizes an internal error from an unknown parameter */
+	static from(e: unknown): DrizzlidbError<typeof InternalError> {
+		return e instanceof Error
+			? new DrizzlidbError({
+					code: InternalError,
+					message: e.message,
+					options: { cause: e.cause },
+				})
+			: new DrizzlidbError({ code: InternalError, message: `${e}` });
 	}
 }
