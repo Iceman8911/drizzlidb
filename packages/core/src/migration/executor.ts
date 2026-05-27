@@ -1,7 +1,7 @@
 import type { StorageAdapter, StorageTransaction } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn } from "../column/base";
-import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
+import { TableMetatableName } from "../shared/constants";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { IdbTypeCompatible } from "../shared/types/idb";
 import type { GenericObject } from "../shared/types/util";
@@ -432,11 +432,8 @@ const addColumnData = async ({
 			// Computed columns don't store values, at least for now, since they're computed on demand, so do nothing here.
 			return row;
 		} else if (isNotUndefined(defaultVal)) {
-			/** `defaultVal` may be a value or promisable callback */
 			const resolvedDefault =
-				defaultVal instanceof Function
-					? await Promise.resolve(defaultVal())
-					: defaultVal;
+				defaultVal instanceof Function ? defaultVal() : defaultVal;
 
 			resolvedInsertionValue = resolvedDefault;
 		} else if (isNullable) {
@@ -446,7 +443,7 @@ const addColumnData = async ({
 		const { deps, map } = from;
 
 		// Map the required dependencies to the row's values and get the insertion value.
-		resolvedInsertionValue = await executeCallbackWithResolvedDeps(
+		resolvedInsertionValue = executeCallbackWithResolvedDeps(
 			{
 				cb: map,
 				deps,
@@ -588,14 +585,14 @@ const setTableVersion = async (
 	tableName: string,
 	value: number,
 ): Promise<void> => {
-	const tableMetatable = TableMetatable["~table"](trx);
+	const adapterTable = TableMetatable["~table"](trx);
 
-	const storedVal = (await tableMetatable.get(tableName)) ?? {
+	const storedVal = (await adapterTable.get(tableName)) ?? {
 		name: tableName,
 		version: 1,
 	};
 
-	await tableMetatable.put({ ...storedVal, version: value }, tableName);
+	await adapterTable.put({ ...storedVal, version: value }, tableName);
 };
 
 /** Runs the given migrations for a table and applies it to the underlying schema within the adapter. If it throws, the adapter should be left in a consistent state as if no migration had been attempted.

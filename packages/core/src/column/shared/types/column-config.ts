@@ -45,22 +45,18 @@ export type ColumnConfig_BaseColumnBuilder<
 					TState["insertSurface"]["valueType"],
 					TState["insertSurface"]
 			  >
-			| (() => Promisable<
-					ColumnConfig_MaybeNull<
-						TState["insertSurface"]["valueType"],
-						TState["insertSurface"]
-					>
+			| (() => ColumnConfig_MaybeNull<
+					TState["insertSurface"]["valueType"],
+					TState["insertSurface"]
 			  >);
 		updater:
 			| ColumnConfig_MaybeNull<
 					TState["updateSurface"]["valueType"],
 					TState["updateSurface"]
 			  >
-			| (() => Promisable<
-					ColumnConfig_MaybeNull<
-						TState["updateSurface"]["valueType"],
-						TState["updateSurface"]
-					>
+			| (() => ColumnConfig_MaybeNull<
+					TState["updateSurface"]["valueType"],
+					TState["updateSurface"]
 			  >);
 		validator: Array<
 			(

@@ -1,4 +1,3 @@
-import type { Promisable } from "type-fest";
 import type { BaseColumn } from "../column/base";
 import type { IdbTypeCompatible } from "./types/idb";
 import type { GenericObject } from "./types/util";
@@ -22,20 +21,20 @@ export const normalizeOptionalArray = <T extends ReadonlyArray<unknown>>(
  * @param arg deps and cb to resolve alongside a record of data to pull from
  * @param validateDependency in case you need throw
  */
-export const executeCallbackWithResolvedDeps = async (
+export const executeCallbackWithResolvedDeps = (
 	{
 		cb,
 		row,
 		deps,
 	}: {
 		deps?: ReadonlyArray<BaseColumn>;
-		cb(...deps: unknown[]): Promisable<IdbTypeCompatible>;
+		cb(...deps: unknown[]): IdbTypeCompatible;
 
 		/** This should be a row of data gotten from a table */
 		row: GenericObject;
 	},
 	validateDependency?: (depColumnName: string) => void,
-): Promise<IdbTypeCompatible> => {
+): IdbTypeCompatible => {
 	const resolvedDepValues =
 		deps?.map(({ name: depColumnName }) => {
 			validateDependency?.(depColumnName);

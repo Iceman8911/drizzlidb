@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-import type { Promisable, ValueOf } from "type-fest";
+import type { ValueOf } from "type-fest";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import type { ColumnBuilderHelper_GetBuiltColumnType } from "../column/shared/column-builder-helpers";
 import type { ColumnHelper_MapColumnsToSelectValues } from "../column/shared/column-helpers";
@@ -41,12 +41,10 @@ type MigrationFromObject<
 	deps?: TDeps;
 
 	/** Mapper method that produces the actual initial column value based off the given dependencies (if available).
-	 *
-	 * May return a promise-wrapped value.
 	 */
 	map: (
 		...values: ColumnHelper_MapColumnsToSelectValues<TDeps>
-	) => Promisable<MigrationInsertValue<TBuilderName, TBuilder>>;
+	) => MigrationInsertValue<TBuilderName, TBuilder>;
 };
 
 interface MigrationAddColumnReturnObject<
@@ -301,7 +299,7 @@ class MigrationAddColumnBuilder<
 			: never,
 		cb: (
 			...deps: ColumnHelper_MapColumnsToSelectValues<TState["deps"]>
-		) => Promisable<MigrationInsertValue<TState["name"], TState["builder"]>>,
+		) => MigrationInsertValue<TState["name"], TState["builder"]>,
 	): MigrationAddColumnBuilder<
 		TPreviousBuilders,
 		{
