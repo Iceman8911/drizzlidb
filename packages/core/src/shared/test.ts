@@ -5,7 +5,7 @@ import { DrizzlidbError, type DrizzlidbErrorCodeEnum } from "./error";
 export const expectToThrowDrizzlidbError = (
 	fn: () => unknown,
 	code: DrizzlidbErrorCodeEnum,
-) => {
+): DrizzlidbError => {
 	let err: unknown = null;
 
 	try {
@@ -16,4 +16,24 @@ export const expectToThrowDrizzlidbError = (
 
 	expect(err).toBeInstanceOf(DrizzlidbError);
 	expect((err as DrizzlidbError).name).toBe(code);
+
+	return err as DrizzlidbError;
+};
+
+export const expectToThrowDrizzlidbErrorAsync = async (
+	fn: () => Promise<unknown>,
+	code: DrizzlidbErrorCodeEnum,
+): Promise<DrizzlidbError> => {
+	let err: unknown = null;
+
+	try {
+		await fn();
+	} catch (e) {
+		err = e;
+	}
+
+	expect(err).toBeInstanceOf(DrizzlidbError);
+	expect((err as DrizzlidbError).name).toBe(code);
+
+	return err as DrizzlidbError;
 };
