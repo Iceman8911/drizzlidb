@@ -93,19 +93,19 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	async #initializeInternalTables(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
-		migrationExecutor: typeof executeMigrations,
+		migrationExecutor?: typeof executeMigrations,
 	): Promise<void> {
-		await Promise.all([
+		await Promise.all(
 			METADATA_TABLES.map((table) =>
 				table["~init"](adapter, trx, migrationExecutor),
 			),
-		]);
+		);
 	}
 
 	async #initializeUserTables(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
-		migrationExecutor: typeof executeMigrations,
+		migrationExecutor?: typeof executeMigrations,
 	): Promise<void> {
 		await Promise.all(
 			this.#tables.map((table) =>
@@ -135,14 +135,7 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 				/** NOTE: The reason why we don't dynamically import this within the table's initialization code is because, for idb adapters as of May 2026, unrelated awaits in transactions cause them to auto commit, so we have to move the import before the upgrade method is called */
 				const migrationExecutor = this.#shouldDynamicallyImportMigrationCode()
 					? (await import("../migration/executor")).executeMigrations
-					: /** If there's no point of pulling in the executor code, then any function put here shouldn't be called anyway, so a thrower should be okay */
-						((() => {
-							throw new DrizzlidbError({
-								code: InternalError,
-								message:
-									"Check if a dependent table runs the migratione executor when it shouldn't",
-							});
-						}) as unknown as typeof executeMigrations);
+					: undefined;
 
 				this.#driver
 					.open(this.#name, {

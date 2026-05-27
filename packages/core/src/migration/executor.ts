@@ -539,34 +539,32 @@ const migrateColumnData = async ({
 };
 
 interface DataMigrationContext {
-	adapter: StorageAdapter;
 	ops: ReadonlyArray<OperationPair>;
 	table: Table;
+	trx: StorageTransaction;
 }
 
 const performDataMigrations = async ({
-	adapter,
 	ops,
 	table,
+	trx,
 }: DataMigrationContext) => {
-	adapter.trx(table.name, "readwrite", async (trx) => {
-		const adapterTable = trx.table(table.name);
+	const adapterTable = trx.table(table.name);
 
-		for await (const { key: rowKey, value: row } of adapterTable.scan()) {
-			let tempRow = row;
+	for await (const { key: rowKey, value: row } of adapterTable.scan()) {
+		let tempRow = row;
 
-			for (const { cols, op } of ops) {
-				tempRow = await migrateColumnData({
-					cols,
-					op,
-					row: tempRow,
-					table,
-				});
-			}
-
-			await adapterTable.put(tempRow, rowKey);
+		for (const { cols, op } of ops) {
+			tempRow = await migrateColumnData({
+				cols,
+				op,
+				row: tempRow,
+				table,
+			});
 		}
-	});
+
+		await adapterTable.put(tempRow, rowKey);
+	}
 };
 
 const getTableVersion = async (
@@ -627,14 +625,9 @@ export const executeMigrations = async ({
 			trx,
 		});
 
-	// Since the data migration will likely cause a single transaction to expire, commit the previous one (which should be the upgrade transaction)
-	await trx.commit();
+	await performDataMigrations({ ops: operationPairs, table, trx });
 
-	await performDataMigrations({ adapter, ops: operationPairs, table });
-
-	await adapter.trx([TableMetatableName], "readwrite", (trx) =>
-		setTableVersion(trx, tableName, versionToMigrateTo),
-	);
+	await setTableVersion(trx, tableName, versionToMigrateTo);
 
 	return finalizedColumnRecord;
 };

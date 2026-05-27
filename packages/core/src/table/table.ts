@@ -399,7 +399,7 @@ export class Table<
 	async "~init"(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
-		migrationExecutor: typeof executeMigrations,
+		migrationExecutor?: typeof executeMigrations,
 	): Promise<this> {
 		if (this.#isInitialized) return this;
 
@@ -414,6 +414,12 @@ export class Table<
 
 					// If no migrations are used, no point in pulling in the migration code.
 					if (this.#migrations.length) {
+						if (!migrationExecutor)
+							throw new DrizzlidbError({
+								code: InternalError,
+								message: "Migration executor required but missing",
+							});
+
 						const migratedColumnRecord: TableColumnRecord =
 							await migrationExecutor({
 								adapter,
