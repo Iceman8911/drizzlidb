@@ -19,10 +19,8 @@ import type {
 	StorageSchemaDeleteTableArg,
 	StorageSchemaGetTableArg,
 	StorageSchemaHasIndexArg,
-	StorageSchemaIndexOptions,
 	StorageSchemaListIndexesArg,
 	StorageSchemaListTablesArg,
-	StorageSchemaPrimaryKeyOptions,
 	StorageTable,
 	StorageTableArgForMultiMethodVariant,
 	StorageTransaction,
@@ -664,54 +662,63 @@ class IdbStorageAdapter implements StorageAdapter {
 		fn: (tx: StorageTransaction) => Promisable<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((res, rej) => {
-			(async () => {
-				try {
-					const rawTrx = this.#db.transaction(tables, mode, this.#config);
-
-					const trx = new IdbStorageTransaction(rawTrx);
-
-					// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
-					const result = await fn(trx);
-
-					rawTrx.oncomplete = () => res(result);
-				} catch (e) {
-					// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
-					if (e instanceof DOMException) {
-						switch (e.name) {
-							case "NotFoundError":
-								rej(
-									new DrizzlidbError({
-										code: TransactionError,
-										details: {
-											mode,
-											name: this.name,
-											reason: "missing-table",
-											tables,
-										},
-										message: "One or more tables are missing",
-									}),
-								);
-								break;
-							case "InvalidStateError":
-								rej(
-									new DrizzlidbError({
-										code: TransactionError,
-										details: {
-											mode,
-											name: this.name,
-											reason: "db-closed",
-											tables,
-										},
-										message: "The database was closed beforehand",
-									}),
-								);
-								break;
-						}
-
-						rej(DrizzlidbError.toErr(e));
+			const handleError = (e: unknown) => {
+				// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
+				if (e instanceof DOMException) {
+					switch (e.name) {
+						case "NotFoundError":
+							return rej(
+								new DrizzlidbError({
+									code: TransactionError,
+									details: {
+										mode,
+										name: this.name,
+										reason: "missing-table",
+										tables,
+									},
+									message: "One or more tables are missing",
+								}),
+							);
+						case "InvalidStateError":
+							return rej(
+								new DrizzlidbError({
+									code: TransactionError,
+									details: {
+										mode,
+										name: this.name,
+										reason: "db-closed",
+										tables,
+									},
+									message: "The database was closed beforehand",
+								}),
+							);
+						case "QuotaExceededError":
+							return rej(
+								new DrizzlidbError({
+									code: QuotaExceeded,
+									message: "Storage quota exceeded",
+								}),
+							);
+						default:
+							return rej(DrizzlidbError.toErr(e));
 					}
 				}
-			})();
+			};
+
+			try {
+				const rawTrx = this.#db.transaction(tables, mode, this.#config);
+
+				const trx = new IdbStorageTransaction(rawTrx);
+
+				// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
+				Promise.resolve(fn(trx)).then((result) => {
+					rawTrx.oncomplete = () => res(result);
+				});
+
+				rawTrx.onabort = () => handleError(rawTrx.error);
+			} catch (e) {
+				handleError(e);
+			}
 		});
 	}
 }
@@ -818,17 +825,31 @@ export class IdbStorageDriver implements StorageDriver {
 
 					transaction.oncomplete = () =>
 						res(new IdbStorageAdapter(result, this.#config, null));
-					transaction.onabort = () =>
-						rej(
-							new DrizzlidbError({
-								code: UpgradeError,
-								details: {
-									database: name,
-									version: { new: newVersion, old: oldVersion },
-								},
-								message: "Database upgrade aborted",
-							}),
-						);
+					transaction.onabort = () => {
+						const { error } = transaction;
+
+						switch (error?.name) {
+							case "QuotaExceededError":
+								return rej(
+									new DrizzlidbError({
+										code: QuotaExceeded,
+										message: "Storage quota exceeded",
+									}),
+								);
+
+							default:
+								return rej(
+									new DrizzlidbError({
+										code: UpgradeError,
+										details: {
+											database: name,
+											version: { new: newVersion, old: oldVersion },
+										},
+										message: "Database upgrade aborted",
+									}),
+								);
+						}
+					};
 
 					await upgrade?.({
 						adapter: upgradeAdapter,
