@@ -137,7 +137,7 @@ describe("Table-level composite indexes", () => {
 				{ column: Users.cols.tags, type: "col" },
 				{ column: Users.cols.seed, type: "col" },
 			],
-			name: `${Users.cols.tags.name}_${Users.cols.seed.name}_unique_idx`,
+			name: `${Users.cols.tags.name}_${Users.cols.seed.name}_multi_idx`,
 			type: "multi",
 		});
 
