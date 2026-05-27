@@ -9,8 +9,8 @@ import type {
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
-import type {
-	MigrationAnyColumnOperations,
+import {
+	type MigrationAnyColumnOperations,
 	MigrationBuilder,
 } from "../migration/builder";
 import type { executeMigrations } from "../migration/executor";
@@ -73,7 +73,7 @@ export class Table<
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
 	/** This is an array of promises so i can lazyload the migration builder code */
-	#migrations: Promise<MigrationAnyColumnOperations>[] = [];
+	#migrations: MigrationAnyColumnOperations[] = [];
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
@@ -188,15 +188,9 @@ export class Table<
 			migrator: MigrationBuilder<TColumnBuilders>,
 		) => MigrationBuilder<TMigratedBuilders>,
 	): Table<TName, TMigratedBuilders> {
-		const promise = import("../migration/builder").then(
-			({ MigrationBuilder }) => {
-				const migration = migrator(new MigrationBuilder<TColumnBuilders>());
+		const migration = migrator(new MigrationBuilder<TColumnBuilders>());
 
-				return migration["~build"]();
-			},
-		);
-
-		this.#migrations.push(promise);
+		this.#migrations.push(migration["~build"]());
 
 		return this as Table;
 	}
@@ -423,7 +417,7 @@ export class Table<
 						const migratedColumnRecord: TableColumnRecord =
 							await migrationExecutor({
 								adapter,
-								migrations: await Promise.all(this.#migrations),
+								migrations: this.#migrations,
 								table: this,
 								trx,
 							});
