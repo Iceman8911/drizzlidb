@@ -797,10 +797,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 		return new Promise<IdbStorageAdapter>((res, rej) => {
 			openDbRequest.onsuccess = () => {
-				const { result, transaction } = openDbRequest;
+				const { result } = openDbRequest;
 
-				if (!shouldUpgrade)
-					res(new IdbStorageAdapter(result, this.#config, transaction));
+				if (!shouldUpgrade) res(new IdbStorageAdapter(result, this.#config));
 			};
 
 			openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
@@ -809,7 +808,7 @@ export class IdbStorageDriver implements StorageDriver {
 				if (!shouldUpgrade || !transaction) return;
 
 				try {
-					const adapter = new IdbStorageAdapter(
+					const upgradeAdapter = new IdbStorageAdapter(
 						result,
 						this.#config,
 						transaction,
@@ -817,14 +816,26 @@ export class IdbStorageDriver implements StorageDriver {
 
 					const wrappedTx = new IdbStorageTransaction(transaction);
 
+					transaction.oncomplete = () =>
+						res(new IdbStorageAdapter(result, this.#config, null));
+					transaction.onabort = () =>
+						rej(
+							new DrizzlidbError({
+								code: UpgradeError,
+								details: {
+									database: name,
+									version: { new: newVersion, old: oldVersion },
+								},
+								message: "Database upgrade aborted",
+							}),
+						);
+
 					await upgrade?.({
-						adapter,
+						adapter: upgradeAdapter,
 						newVersion: newVersion ?? versionToOpen,
 						oldVersion,
 						tx: wrappedTx,
 					});
-
-					res(adapter);
 				} catch (e) {
 					rej(
 						new DrizzlidbError({

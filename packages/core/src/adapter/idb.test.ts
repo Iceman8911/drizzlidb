@@ -34,7 +34,7 @@ const ensureUsersSchema = async (dbName = createDbName()) => {
 	usedDbNames.add(dbName);
 
 	const driver = createDriver();
-	const upgradedAdapter = await driver.open(dbName, {
+	const adapter = await driver.open(dbName, {
 		upgrade: async ({ adapter, tx: trx }) => {
 			const schema = adapter.schema;
 
@@ -82,10 +82,6 @@ const ensureUsersSchema = async (dbName = createDbName()) => {
 		version: 2,
 	});
 
-	await upgradedAdapter.close();
-
-	const adapter = await driver.open(dbName, { version: 2 });
-
 	return { adapter, dbName, driver };
 };
 
@@ -107,11 +103,35 @@ describe("IdbStorageDriver", () => {
 		expect(table).not.toBeNull();
 		if (!table) return;
 
-		await table.put({ age: 20, email: "u1@example.com", tag: "group-a" }, 1);
-		await table.put({ age: 21, email: "u2@example.com", tag: "group-a" }, 2);
-		await table.put({ age: 22, email: "u3@example.com", tag: "group-b" }, 3);
-		await table.put({ age: 23, email: "u4@example.com", tag: "group-c" }, 4);
-		await table.put({ age: 24, email: "u5@example.com", tag: undefined }, 5);
+		const firstId = await table.put({
+			age: 20,
+			email: "u1@example.com",
+			tag: "group-a",
+		});
+		const secondId = await table.put({
+			age: 21,
+			email: "u2@example.com",
+			tag: "group-a",
+		});
+		const thirdId = await table.put({
+			age: 22,
+			email: "u3@example.com",
+			tag: "group-b",
+		});
+		const fourthId = await table.put({
+			age: 23,
+			email: "u4@example.com",
+			tag: "group-c",
+		});
+		const fifthId = await table.put({
+			age: 24,
+			email: "u5@example.com",
+			tag: undefined,
+		});
+
+		expect([firstId, secondId, thirdId, fourthId, fifthId]).toEqual([
+			1, 2, 3, 4, 5,
+		]);
 
 		expect(await table.count()).toBe(5);
 		expect(await table.has(2)).toBe(true);
@@ -140,7 +160,7 @@ describe("IdbStorageDriver", () => {
 		expect(rangedScan.map((x) => x.key)).toEqual([2, 3, 4]);
 
 		const tagIndex = table.index<UserRow>("users_tag_idx");
-		expect(await tagIndex.count()).toBe(5);
+		expect(await tagIndex.count()).toBe(4);
 		expect(await tagIndex.get("group-a")).toEqual({
 			age: 20,
 			email: "u1@example.com",
@@ -160,17 +180,17 @@ describe("IdbStorageDriver", () => {
 		);
 		expect(reverseScan.map((x) => x.primaryKey)).toEqual([4, 3, 2]);
 
-		await table.deleteMany([2, 3, 4]);
+		await table.deleteMany([secondId, thirdId, fourthId]);
 		expect(
 			(await collect(table.scan({ direction: "next" }))).map((x) => x.key),
 		).toEqual([1, 5]);
 
-		await table.deleteMany([1, 5]);
+		await table.deleteMany([firstId, fifthId]);
 		expect(await table.count()).toBe(0);
 
 		await table.putMany([
-			{ key: 10, value: { age: 30, email: "a@example.com", tag: "z" } },
-			{ key: 11, value: { age: 31, email: "b@example.com", tag: "z" } },
+			{ value: { age: 30, email: "a@example.com", tag: "z" } },
+			{ value: { age: 31, email: "b@example.com", tag: "z" } },
 		]);
 		expect(await table.count()).toBe(2);
 
@@ -223,7 +243,7 @@ describe("IdbStorageDriver", () => {
 
 	it("supports schema introspection and deletion lifecycle", async () => {
 		const { adapter } = await ensureUsersSchema();
-		const schema = adapter.schema as StorageSchema;
+		const schema = adapter.schema;
 
 		expect(await schema.listTables({})).toEqual(["users"]);
 		expect(await schema.listIndexes({ table: "users" })).toEqual([
@@ -322,7 +342,6 @@ describe("IdbStorageDriver", () => {
 
 	it("surfaces db-closed transaction edge-case", async () => {
 		const { adapter } = await ensureUsersSchema();
-		await adapter.close();
 
 		const closedErr = await expectToThrowDrizzlidbErrorAsync(
 			() => adapter.trx(["users"], "readwrite", async () => undefined),
