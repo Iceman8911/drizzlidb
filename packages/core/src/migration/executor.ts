@@ -1,4 +1,4 @@
-import type { StorageAdapter } from "../adapter/base";
+import type { StorageAdapter, StorageTransaction } from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn } from "../column/base";
 import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
@@ -35,6 +35,7 @@ interface MigrationContext {
 	migrations: MigrationAnyColumnOperations[];
 	/** Minimal table metadata */
 	table: Table;
+	trx: StorageTransaction;
 }
 
 const { InternalError, MigrationError } = DrizzlidbErrorCodeEnum;
@@ -44,6 +45,7 @@ interface DropIndexMigrationContext {
 	/** Columns to remove */
 	cols: ReadonlyArray<BaseColumn>;
 	tableName: string;
+	trx: StorageTransaction;
 }
 
 // TODO: Keep track of a metadata table / map for column names -> set of indexes that use the columns
@@ -52,6 +54,7 @@ const dropRegularIndexes = async ({
 	cols: columnsToDrop,
 	tableName,
 	adapter,
+	trx,
 }: DropIndexMigrationContext): Promise<void> => {
 	/** Any keypath that starts with a value in here will be dropped, including composites.
 	 *
@@ -77,9 +80,12 @@ const dropRegularIndexes = async ({
 	}
 
 	// Also drop composite indexes including this column too
-	const adapterTable = await adapter.schema.getTable(tableName);
+	const adapterTable = await adapter.schema.getTable({ name: tableName, trx });
 
-	for (const idxName of await adapter.schema.listIndexes(tableName)) {
+	for (const idxName of await adapter.schema.listIndexes({
+		table: tableName,
+		trx,
+	})) {
 		const keyPath = adapterTable?.index(idxName).keyPath;
 
 		if (!keyPath) continue;
@@ -99,7 +105,7 @@ const dropRegularIndexes = async ({
 	}
 
 	for (const idxName of idxNamesToDrop) {
-		await adapter.schema.deleteIndex(tableName, idxName);
+		await adapter.schema.deleteIndex({ name: idxName, table: tableName, trx });
 	}
 };
 
@@ -108,12 +114,15 @@ interface AddIndexMigrationContext {
 	/** Column to add */
 	col: BaseColumn;
 	tableName: string;
+
+	trx: StorageTransaction;
 }
 
 const addRegularIndex = async ({
 	adapter,
 	col: columnToAdd,
 	tableName,
+	trx,
 }: AddIndexMigrationContext): Promise<void> => {
 	const { indexName, idxPaths, isPrimaryKey } = columnToAdd["~cfg"];
 
@@ -132,17 +141,24 @@ const addRegularIndex = async ({
 	if (indexName) {
 		if (idxPaths) {
 			for (const path of idxPaths) {
-				await adapter.schema.createIndex(
-					tableName,
-					indexName,
-					`${columnToAdd.name}.${path}`,
-					{ multiEntry: isMultiEntry, unique: isUnique },
-				);
+				await adapter.schema.createIndex({
+					keyPath: `${columnToAdd.name}.${path}`,
+					name: indexName,
+					options: { multiEntry: isMultiEntry, unique: isUnique },
+					table: tableName,
+					trx,
+				});
 			}
 		} else {
-			await adapter.schema.createIndex(tableName, indexName, columnToAdd.name, {
-				multiEntry: isMultiEntry,
-				unique: isUnique,
+			await adapter.schema.createIndex({
+				keyPath: columnToAdd.name,
+				name: indexName,
+				options: {
+					multiEntry: isMultiEntry,
+					unique: isUnique,
+				},
+				table: tableName,
+				trx,
 			});
 		}
 	}
@@ -159,12 +175,14 @@ interface AddCompositeColumnIndexesContext {
 	adapter: StorageAdapter;
 	idxs: ReadonlyArray<TableCompositeIdxObject>;
 	tableName: string;
+	trx: StorageTransaction;
 }
 
 const addCompositeIndexes = async ({
 	adapter,
 	idxs: compositeIdxsToAdd,
 	tableName,
+	trx,
 }: AddCompositeColumnIndexesContext): Promise<void> => {
 	for (const { name: idxName, columns, type: idxType } of compositeIdxsToAdd) {
 		switch (idxType) {
@@ -174,12 +192,13 @@ const addCompositeIndexes = async ({
 				const isUnique = idxType === "unique";
 				const isMultiEntry = idxType === "multi";
 
-				await adapter.schema.createIndex(
-					tableName,
-					idxName,
-					convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
-					{ multiEntry: isMultiEntry, unique: isUnique },
-				);
+				await adapter.schema.createIndex({
+					keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
+					name: idxName,
+					options: { multiEntry: isMultiEntry, unique: isUnique },
+					table: tableName,
+					trx,
+				});
 
 				break;
 			}
@@ -208,6 +227,7 @@ interface IndexMigrationContext {
 	cols: ReadonlyTableColumnRecord;
 	op: MigrationAnyColumnOperation;
 	table: Table;
+	trx: StorageTransaction;
 }
 
 const migrateIndex = async ({
@@ -215,6 +235,7 @@ const migrateIndex = async ({
 	cols,
 	op: { op, type },
 	table,
+	trx,
 }: IndexMigrationContext): Promise<void> => {
 	const compositeIdxMethods = makeTableCompositeIdxMethods(table.name);
 
@@ -233,6 +254,7 @@ const migrateIndex = async ({
 				adapter,
 				col: newCol,
 				tableName: table.name,
+				trx,
 			});
 			break;
 		}
@@ -243,6 +265,7 @@ const migrateIndex = async ({
 				adapter,
 				cols: colsToDrop,
 				tableName: table.name,
+				trx,
 			});
 			break;
 		}
@@ -253,6 +276,7 @@ const migrateIndex = async ({
 				adapter,
 				idxs: compositeIdxs,
 				tableName: table.name,
+				trx,
 			});
 
 			break;
@@ -340,6 +364,7 @@ const performPreliminaryWork = async ({
 	adapter,
 	migrations,
 	table,
+	trx,
 }: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
 	let modifiedColumnRecord: ReadonlyTableColumnRecord = table.cols;
 
@@ -354,6 +379,7 @@ const performPreliminaryWork = async ({
 				cols: modifiedColumnRecord,
 				op: operation,
 				table,
+				trx,
 			});
 
 			modifiedColumnRecord = resolveColumnRecordAfterOperation({
@@ -515,11 +541,42 @@ const migrateColumnData = async ({
 	}
 };
 
+interface DataMigrationContext {
+	adapter: StorageAdapter;
+	ops: ReadonlyArray<OperationPair>;
+	table: Table;
+}
+
+const performDataMigrations = async ({
+	adapter,
+	ops,
+	table,
+}: DataMigrationContext) => {
+	adapter.trx(table.name, "readwrite", async (trx) => {
+		const adapterTable = trx.table(table.name);
+
+		for await (const { key: rowKey, value: row } of adapterTable.scan()) {
+			let tempRow = row;
+
+			for (const { cols, op } of ops) {
+				tempRow = await migrateColumnData({
+					cols,
+					op,
+					row: tempRow,
+					table,
+				});
+			}
+
+			await adapterTable.put(tempRow, rowKey);
+		}
+	});
+};
+
 const getTableVersion = async (
-	adapter: StorageAdapter,
+	trx: StorageTransaction,
 	tableName: string,
 ): Promise<number> => {
-	const tableMetatable = await TableMetatable["~adapterTable"](adapter);
+	const tableMetatable = TableMetatable["~table"](trx);
 
 	const storedVal = await tableMetatable.get(tableName);
 
@@ -527,11 +584,11 @@ const getTableVersion = async (
 };
 
 const setTableVersion = async (
-	adapter: StorageAdapter,
+	trx: StorageTransaction,
 	tableName: string,
 	value: number,
 ): Promise<void> => {
-	const tableMetatable = await TableMetatable["~adapterTable"](adapter);
+	const tableMetatable = TableMetatable["~table"](trx);
 
 	const storedVal = (await tableMetatable.get(tableName)) ?? {
 		name: tableName,
@@ -553,58 +610,36 @@ export const executeMigrations = async ({
 	adapter,
 	migrations: allMigrations,
 	table,
+	trx,
 }: MigrationContext): Promise<TableColumnRecord> => {
 	const tableName = table.name;
 
 	/** If there's only one migration, we should end up on version 2 */
 	const versionToMigrateTo = allMigrations.length + 1;
 
-	const finalizedColumnRecord = await adapter.trx(
-		[tableName, TableMetatableName, ColumnMetatableName],
-		"readwrite",
-		async () => {
-			const adapterTable = await adapter.schema.getTable(table.name);
+	const currentVersion = await getTableVersion(trx, table.name);
 
-			if (!adapterTable) {
-				// This should've been made beforehand in the table's init method, unless I forgot something :p
-				throw new DrizzlidbError({
-					code: InternalError,
-					message: `Table ${table.name} does not exist in the adapter schema during migration execution`,
-				});
-			}
+	/** With 2 migrations, the version number to end up on is 3. If all migrations need to be carried out, the version number will be 1 (1 minus 1 is 0 so all migrations are ran) */
+	const migrationsToRun = allMigrations.slice(currentVersion - 1);
 
-			const currentVersion = await getTableVersion(adapter, table.name);
+	const { finalCols: finalizedColumnRecord, operationPairs } =
+		await performPreliminaryWork({
+			adapter,
+			migrations: migrationsToRun,
+			table,
+			trx,
+		});
 
-			/** With 2 migrations, the version number to end up on is 3. If all migrations need to be carried out, the version number will be 1 (1 minus 1 is 0 so all migrations are ran) */
-			const migrationsToRun = allMigrations.slice(currentVersion - 1);
+	// Since the data migration will likely cause a single transaction to expire, commit the previous one (which should be the upgrade transaction)
+	await trx.commit();
 
-			const { finalCols: finalizedColumnRecord, operationPairs } =
-				await performPreliminaryWork({
-					adapter,
-					migrations: migrationsToRun,
-					table,
-				});
+	await performDataMigrations({ adapter, ops: operationPairs, table });
 
-			for await (const { key: rowKey, value: row } of adapterTable.scan()) {
-				let tempRow = row;
-
-				for (const { cols, op } of operationPairs) {
-					tempRow = await migrateColumnData({
-						cols,
-						op,
-						row: tempRow,
-						table,
-					});
-				}
-
-				await adapterTable.put(tempRow, rowKey);
-			}
-
-			return finalizedColumnRecord;
-		},
+	await adapter.trx([TableMetatableName], "readwrite", (trx) =>
+		setTableVersion(trx, tableName, versionToMigrateTo),
 	);
-
-	await setTableVersion(adapter, tableName, versionToMigrateTo);
 
 	return finalizedColumnRecord;
 };
+
+// Use new transactions for the data migration

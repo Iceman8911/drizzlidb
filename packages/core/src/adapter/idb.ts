@@ -13,7 +13,15 @@ import type {
 	StorageRecord,
 	StorageScanOptions,
 	StorageSchema,
+	StorageSchemaCreateIndexArg,
+	StorageSchemaCreateTableArg,
+	StorageSchemaDeleteIndexArg,
+	StorageSchemaDeleteTableArg,
+	StorageSchemaGetTableArg,
+	StorageSchemaHasIndexArg,
 	StorageSchemaIndexOptions,
+	StorageSchemaListIndexesArg,
+	StorageSchemaListTablesArg,
 	StorageSchemaPrimaryKeyOptions,
 	StorageTable,
 	StorageTableArgForMultiMethodVariant,
@@ -242,19 +250,22 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 {
 	readonly name: string;
 
-	readonly #objectStore: IDBObjectStore;
+	/** Whether the table is from an explicit transaction callback or implictly created by the adapter */
+	readonly #source: "manual" | "auto";
+	#objectStore: IDBObjectStore;
 
-	constructor(objectStore: IDBObjectStore) {
+	constructor(objectStore: IDBObjectStore, source: "manual" | "auto") {
 		this.name = objectStore.name;
 
 		this.#objectStore = objectStore;
+		this.#source = source;
 	}
 
 	add(
 		value: T,
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
-		const addRequest = this.#objectStore.add(
+		const addRequest = this.#ensureFreshObjectStore().add(
 			value,
 			isNotUndefined(key) ? coerceToValidKey(key) : key,
 		);
@@ -293,13 +304,13 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	clear(): Promise<void> {
-		const clearRequest = this.#objectStore.clear();
+		const clearRequest = this.#ensureFreshObjectStore().clear();
 
 		return promisifyIdbRequest(clearRequest);
 	}
 
 	count(range?: StorageKeyRange): Promise<number> {
-		const countRequest = this.#objectStore.count(
+		const countRequest = this.#ensureFreshObjectStore().count(
 			resolveStorageKeyRangeToIdbRange(range),
 		);
 
@@ -307,7 +318,9 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	async delete(key: IdbTypeDirectlyIndexable): Promise<boolean> {
-		const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
+		const deletionRequest = this.#ensureFreshObjectStore().delete(
+			coerceToValidKey(key),
+		);
 
 		return promisifyIdbRequest(deletionRequest)
 			.then(() => true)
@@ -332,14 +345,16 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 
 			if (!query) return;
 
-			const deletionRequest = this.#objectStore.delete(query);
+			const deletionRequest = this.#ensureFreshObjectStore().delete(query);
 
 			return promisifyIdbRequest(deletionRequest);
 		}
 	}
 
 	get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
-		return promisifyIdbRequest(this.#objectStore.get(coerceToValidKey(key)));
+		return promisifyIdbRequest(
+			this.#ensureFreshObjectStore().get(coerceToValidKey(key)),
+		);
 	}
 
 	async getAll(options: StorageScanOptions = {}): Promise<ReadonlyArray<T>> {
@@ -347,7 +362,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 			mode: "value",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#objectStore,
+			storeLike: this.#ensureFreshObjectStore(),
 		});
 	}
 
@@ -358,7 +373,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 			mode: "key",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#objectStore,
+			storeLike: this.#ensureFreshObjectStore(),
 		});
 	}
 
@@ -376,7 +391,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 
 	async has(key: IdbTypeDirectlyIndexable): Promise<boolean> {
 		const count = await promisifyIdbRequest(
-			this.#objectStore.count(coerceToValidKey(key)),
+			this.#ensureFreshObjectStore().count(coerceToValidKey(key)),
 		);
 
 		return !!count;
@@ -385,7 +400,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	index<TIndex extends GenericObject = T>(
 		name: string,
 	): IdbStorageIndex<TIndex> {
-		const idx = this.#objectStore.index(name);
+		const idx = this.#ensureFreshObjectStore().index(name);
 
 		return new IdbStorageIndex(idx);
 	}
@@ -395,7 +410,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
 		return promisifyIdbRequest(
-			this.#objectStore.put(
+			this.#ensureFreshObjectStore().put(
 				value,
 				isNotUndefined(key) ? coerceToValidKey(key) : key,
 			) as IDBRequest<IdbTypeDirectlyIndexable>,
@@ -417,9 +432,56 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	async *scan(
 		options: StorageScanOptions = {},
 	): AsyncGenerator<StorageRecord<T>> {
-		for await (const record of scanUsingCursor<T>(this.#objectStore, options)) {
+		for await (const record of scanUsingCursor<T>(
+			this.#ensureFreshObjectStore(),
+			options,
+		)) {
 			yield record;
 		}
+	}
+
+	/** Checks if the transaction for the object store is expired, and recreates it when possible.
+	 */
+	#ensureFreshObjectStore(): IDBObjectStore {
+		const storeName = this.#objectStore.name;
+		const oldTrx = this.#objectStore.transaction;
+		const db = oldTrx.db;
+
+		let isTransactionDead = false;
+
+		// If the transaction is dead, any operations on it should throw
+		try {
+			oldTrx.objectStore(storeName);
+		} catch (e) {
+			if (
+				e instanceof DOMException &&
+				(e.name === "TransactionInactiveError" ||
+					e.name === "InvalidStateError")
+			)
+				isTransactionDead = true;
+			else throw DrizzlidbError.toErr(e);
+		}
+
+		if (!isTransactionDead) return this.#objectStore;
+
+		if (this.#source === "manual")
+			throw new DrizzlidbError({
+				code: TransactionError,
+				details: {
+					mode: oldTrx.mode as StorageTransactionMode,
+					name: db.name,
+					reason: "committed",
+					tables: [storeName],
+				},
+				message:
+					"Cannot recreate manually started transactions, to preserve guarantees",
+			});
+
+		const newTrx = db.transaction(storeName, oldTrx.mode);
+
+		this.#objectStore = newTrx.objectStore(storeName);
+
+		return this.#objectStore;
 	}
 }
 
@@ -433,8 +495,16 @@ class IdbStorageTransaction implements StorageTransaction {
 		this.mode = transaction.mode as StorageTransactionMode;
 	}
 
+	get trx() {
+		return this.#trx;
+	}
+
 	async abort(): Promise<void> {
 		this.#trx.abort();
+	}
+
+	async commit(): Promise<void> {
+		this.#trx.commit();
 	}
 
 	table<T extends GenericObject = GenericObject>(
@@ -442,7 +512,7 @@ class IdbStorageTransaction implements StorageTransaction {
 	): IdbStorageTable<T> {
 		const objectStore = this.#trx.objectStore(name);
 
-		const table = new IdbStorageTable<T>(objectStore);
+		const table = new IdbStorageTable<T>(objectStore, "manual");
 
 		return table;
 	}
@@ -452,49 +522,62 @@ class IdbStorageTransaction implements StorageTransaction {
 class IdbStorageSchema implements StorageSchema {
 	readonly #db: IDBDatabase;
 	/** The transaction created during db upgrade */
-	readonly #trx: IDBTransaction;
+	readonly #trx?: IDBTransaction | null;
 
-	constructor(db: IDBDatabase, trx: IDBTransaction) {
+	constructor(db: IDBDatabase, trx?: IDBTransaction | null) {
 		this.#db = db;
 		this.#trx = trx;
 	}
 
-	async createIndex(
-		table: string,
-		name: string,
-		keyPath: string | ReadonlyArray<string>,
-		options?: StorageSchemaIndexOptions,
-	): Promise<void> {
-		this.#getObjectStore(table).createIndex(name, keyPath, options);
+	async createIndex({
+		name,
+		keyPath,
+		table,
+		options,
+		trx,
+	}: StorageSchemaCreateIndexArg<IdbStorageTransaction>): Promise<void> {
+		this.#getObjectStore(table, trx).createIndex(name, keyPath, options);
 	}
 
-	async createTable<TValue extends GenericObject>(
-		name: string,
-		{ autoIncrement, keyPath }: StorageSchemaPrimaryKeyOptions = {},
-	): Promise<IdbStorageTable<TValue>> {
+	async createTable<TValue extends GenericObject>({
+		name,
+		options: { autoIncrement, keyPath } = {},
+	}: StorageSchemaCreateTableArg<IdbStorageTransaction>): Promise<
+		IdbStorageTable<TValue>
+	> {
 		const objectStore = this.#db.createObjectStore(name, {
 			autoIncrement,
 			keyPath: keyPath as string | string[] | undefined,
 		});
 
-		const table = new IdbStorageTable<TValue>(objectStore);
+		const table = new IdbStorageTable<TValue>(objectStore, "auto");
 
 		return table;
 	}
 
-	async deleteIndex(table: string, name: string): Promise<void> {
-		this.#getObjectStore(table).deleteIndex(name);
+	async deleteIndex({
+		name,
+		table,
+		trx,
+	}: StorageSchemaDeleteIndexArg<IdbStorageTransaction>): Promise<void> {
+		this.#getObjectStore(table, trx).deleteIndex(name);
 	}
 
-	async deleteTable(name: string): Promise<void> {
+	async deleteTable({
+		name,
+	}: StorageSchemaDeleteTableArg<IdbStorageTransaction>): Promise<void> {
 		this.#db.deleteObjectStore(name);
 	}
 
-	async getTable<TValue extends GenericObject>(
-		name: string,
-	): Promise<IdbStorageTable<TValue> | null> {
+	async getTable<TValue extends GenericObject>({
+		name,
+		trx,
+	}: StorageSchemaGetTableArg<IdbStorageTransaction>): Promise<IdbStorageTable<TValue> | null> {
 		try {
-			return new IdbStorageTable<TValue>(this.#getObjectStore(name));
+			return new IdbStorageTable<TValue>(
+				this.#getObjectStore(name, trx),
+				"auto",
+			);
 		} catch (e) {
 			if (e instanceof DOMException) {
 				switch (e.name) {
@@ -507,24 +590,44 @@ class IdbStorageSchema implements StorageSchema {
 		}
 	}
 
-	async hasIndex(table: string, index: string): Promise<boolean> {
-		return this.#getIndexNames(table).contains(index);
+	async hasIndex({
+		name,
+		table,
+		trx,
+	}: StorageSchemaHasIndexArg<IdbStorageTransaction>): Promise<boolean> {
+		return this.#getIndexNames(table, trx).contains(name);
 	}
 
-	async listIndexes(table: string): Promise<ReadonlyArray<string>> {
-		return [...this.#getIndexNames(table)];
+	async listIndexes({
+		table,
+		trx,
+	}: StorageSchemaListIndexesArg<IdbStorageTransaction>): Promise<
+		ReadonlyArray<string>
+	> {
+		return [...this.#getIndexNames(table, trx)];
 	}
 
-	async listTables(): Promise<ReadonlyArray<string>> {
+	async listTables(
+		_: StorageSchemaListTablesArg<IdbStorageTransaction>,
+	): Promise<ReadonlyArray<string>> {
 		return [...this.#db.objectStoreNames];
 	}
 
-	#getObjectStore(table: string): IDBObjectStore {
-		return this.#trx.objectStore(table);
+	#getObjectStore(
+		table: string,
+		wrappedTrx?: IdbStorageTransaction,
+	): IDBObjectStore {
+		const resolvedTrx: IDBTransaction =
+			wrappedTrx?.trx ?? this.#trx ?? this.#db.transaction(table, "readwrite");
+
+		return resolvedTrx.objectStore(table);
 	}
 
-	#getIndexNames(table: string): DOMStringList {
-		return this.#getObjectStore(table).indexNames;
+	#getIndexNames(
+		table: string,
+		wrappedTrx?: IdbStorageTransaction,
+	): DOMStringList {
+		return this.#getObjectStore(table, wrappedTrx).indexNames;
 	}
 }
 
@@ -536,7 +639,11 @@ class IdbStorageAdapter implements StorageAdapter {
 	readonly #config: IdbStorageConfig;
 	readonly #db: IDBDatabase;
 
-	constructor(db: IDBDatabase, trx: IDBTransaction, config: IdbStorageConfig) {
+	constructor(
+		db: IDBDatabase,
+		config: IdbStorageConfig,
+		trx?: IDBTransaction | null,
+	) {
 		this.name = db.name;
 		this.schema = new IdbStorageSchema(db, trx);
 		this.version = db.version;
@@ -566,7 +673,7 @@ class IdbStorageAdapter implements StorageAdapter {
 					// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
 					const result = await fn(trx);
 
-					res(result);
+					rawTrx.oncomplete = () => res(result);
 				} catch (e) {
 					// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
 					if (e instanceof DOMException) {
@@ -692,8 +799,8 @@ export class IdbStorageDriver implements StorageDriver {
 			openDbRequest.onsuccess = () => {
 				const { result, transaction } = openDbRequest;
 
-				if (!shouldUpgrade && transaction)
-					res(new IdbStorageAdapter(result, transaction, this.#config));
+				if (!shouldUpgrade)
+					res(new IdbStorageAdapter(result, this.#config, transaction));
 			};
 
 			openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
@@ -704,11 +811,18 @@ export class IdbStorageDriver implements StorageDriver {
 				try {
 					const adapter = new IdbStorageAdapter(
 						result,
-						transaction,
 						this.#config,
+						transaction,
 					);
 
-					await upgrade?.(adapter, oldVersion, newVersion ?? versionToOpen);
+					const wrappedTx = new IdbStorageTransaction(transaction);
+
+					await upgrade?.({
+						adapter,
+						newVersion: newVersion ?? versionToOpen,
+						oldVersion,
+						tx: wrappedTx,
+					});
 
 					res(adapter);
 				} catch (e) {

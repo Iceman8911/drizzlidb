@@ -1,7 +1,11 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 // biome-ignore-all lint/suspicious/noExplicitAny: <Something about invarinace with the `.migrate()` method>
 import type { Simplify, UnionToIntersection } from "type-fest";
-import type { StorageAdapter, StorageTable } from "../adapter/base";
+import type {
+	StorageAdapter,
+	StorageTable,
+	StorageTransaction,
+} from "../adapter/base";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "../column/base";
 import { NumberColumn } from "../column/number";
@@ -9,6 +13,7 @@ import type {
 	MigrationAnyColumnOperations,
 	MigrationBuilder,
 } from "../migration/builder";
+import type { executeMigrations } from "../migration/executor";
 import type { ColumnTypeEnum } from "../shared/column";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import {
@@ -204,7 +209,10 @@ export class Table<
 	}
 
 	/** Initializes the indexes for the table in the adapter (if needed) */
-	async #ensureAdapterIndexes(adapter: StorageAdapter): Promise<void> {
+	async #ensureAdapterIndexes(
+		adapter: StorageAdapter,
+		trx: StorageTransaction,
+	): Promise<void> {
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
 			const { indexName, idxPaths, isUniqueIndex } = column["~cfg"];
@@ -217,24 +225,38 @@ export class Table<
 
 			// If we're dealing with an index
 			if (indexName) {
-				const hasIndex = await adapter.schema.hasIndex(this.name, indexName);
+				const hasIndex = await adapter.schema.hasIndex({
+					name: indexName,
+					table: this.name,
+					trx,
+				});
 
 				if (!hasIndex) {
 					if (idxPaths?.length) {
 						// Create indexes for each path
 						for (const path of idxPaths) {
-							await adapter.schema.createIndex(
-								this.name,
-								indexName,
-								`${column.name}.${path}`,
-								{ multiEntry: isMultiEntryIdx, unique: isUniqueIndexSupported },
-							);
+							await adapter.schema.createIndex({
+								keyPath: `${column.name}.${path}`,
+								name: indexName,
+								options: {
+									multiEntry: isMultiEntryIdx,
+									unique: isUniqueIndexSupported,
+								},
+								table: this.name,
+								trx,
+							});
 						}
 					}
 				} else {
-					await adapter.schema.createIndex(this.name, indexName, column.name, {
-						multiEntry: isMultiEntryIdx,
-						unique: isUniqueIndexSupported,
+					await adapter.schema.createIndex({
+						keyPath: column.name,
+						name: indexName,
+						options: {
+							multiEntry: isMultiEntryIdx,
+							unique: isUniqueIndexSupported,
+						},
+						table: this.name,
+						trx,
 					});
 				}
 			}
@@ -243,26 +265,30 @@ export class Table<
 		// Process composite indexes
 		for (const idx of this.#compositeIdxs) {
 			switch (idx.type) {
+				case "multi":
 				case "unique":
 				case "index": {
-					const hasCompositeIndex = await adapter.schema.hasIndex(
-						this.name,
-						idx.name,
-					);
+					const hasCompositeIndex = await adapter.schema.hasIndex({
+						name: idx.name,
+						table: this.name,
+						trx,
+					});
 
 					if (!hasCompositeIndex) {
-						await adapter.schema.createIndex(
-							this.name,
-							idx.name,
-							idx.columns.map((col) =>
+						await adapter.schema.createIndex({
+							keyPath: idx.columns.map((col) =>
 								col.type === "path"
 									? `${col.column.name}.${col.path}`
 									: col.column.name,
 							),
-							{
+							name: idx.name,
+							options: {
+								multiEntry: idx.type === "multi",
 								unique: idx.type === "unique",
 							},
-						);
+							table: this.name,
+							trx,
+						});
 					}
 
 					break;
@@ -277,8 +303,12 @@ export class Table<
 	/** Intializes the underlying table in the adapter (if needed) and returns it */
 	async #ensureAdapterTableExists(
 		adapter: StorageAdapter,
+		trx: StorageTransaction,
 	): Promise<StorageTable> {
-		const existingAdapterTable = await adapter.schema.getTable(this.name);
+		const existingAdapterTable = await adapter.schema.getTable({
+			name: this.name,
+			trx,
+		});
 
 		if (existingAdapterTable) {
 			return existingAdapterTable;
@@ -286,34 +316,31 @@ export class Table<
 
 		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
 
-		if (!primaryKeyConstraint) {
-			return adapter.schema.createTable(this.name);
-		} else {
-			const isConstraintArray = Array.isArray(primaryKeyConstraint);
+		const isConstraintArray = Array.isArray(primaryKeyConstraint);
 
-			// Auto increment is only valid for a single non-composite numeric primary key
-			const isAutoIncrement = !!(
-				!isConstraintArray &&
-				primaryKeyConstraint.column instanceof NumberColumn &&
-				primaryKeyConstraint.column["~cfg"].isAutoIncrementing
-			);
+		// Auto increment is only valid for a single non-composite numeric primary key
+		const isAutoIncrement = !!(
+			!isConstraintArray &&
+			primaryKeyConstraint.column instanceof NumberColumn &&
+			primaryKeyConstraint.column["~cfg"].isAutoIncrementing
+		);
 
-			// Key paths are composed of the column anme and optionally it's path (via dot-notation)
-			const keyPath = !isConstraintArray
-				? primaryKeyConstraint.path
-					? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
-					: primaryKeyConstraint.column.name
-				: primaryKeyConstraint.map(({ column: { name }, path }) =>
-						path ? `${name}.${path}` : name,
-					);
+		// Key paths are composed of the column anme and optionally it's path (via dot-notation)
+		const keyPath = !isConstraintArray
+			? primaryKeyConstraint.path
+				? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
+				: primaryKeyConstraint.column.name
+			: primaryKeyConstraint.map(({ column: { name }, path }) =>
+					path ? `${name}.${path}` : name,
+				);
 
-			return adapter.schema.createTable(
-				this.name,
-				primaryKeyConstraint
-					? { autoIncrement: isAutoIncrement, keyPath }
-					: undefined,
-			);
-		}
+		return adapter.schema.createTable({
+			name: this.name,
+			options: primaryKeyConstraint
+				? { autoIncrement: isAutoIncrement, keyPath }
+				: undefined,
+			trx,
+		});
 	}
 
 	/**
@@ -352,39 +379,27 @@ export class Table<
 		}
 	}
 
-	/**
+	/** Returns the underlying table in the adapter
 	 *
 	 * @throws if the underlying table representation in the adapter doesn't exist. Likely if the table's `~init()` method hasn't been called.
 	 */
-	async "~adapterTable"(
-		adapter: StorageAdapter,
-	): Promise<StorageTable<this["$infer"]["select"]>> {
-		const adapterTable = await adapter.schema.getTable<
-			(typeof this)["$infer"]["select"]
-		>(this.name);
-
-		if (!adapterTable)
-			throw new DrizzlidbError({
-				code: InternalError,
-				message: `Table ${this.name} hasn't been initialized in the adapter.`,
-			});
-
-		return adapterTable;
+	"~table"(trx: StorageTransaction): StorageTable<this["$infer"]["select"]> {
+		return trx.table(this.name);
 	}
 
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.
 	 *
-	 * NOTE: For consistency, this must be called only during database upgrades (to abide to indexedDB semantics).
+	 * NOTE: For consistency, this must be called only during database upgrades (to abide to indexedDB semantics), and no unrelated awaits should be called
 	 *
 	 * @throws if the adapter fails to initialize the table in storage, or the table underneath doesn't match the expected schema.
 	 * @returns the same table instance
 	 */
 	async "~init"(
 		adapter: StorageAdapter,
-		// TODO: create proper db class type and use it to fetch and store data in the metabale
-		_db?: never,
+		trx: StorageTransaction,
+		migrationExecutor: typeof executeMigrations,
 	): Promise<this> {
 		if (this.#isInitialized) return this;
 
@@ -393,19 +408,18 @@ export class Table<
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					await this.#ensureAdapterTableExists(adapter);
+					await this.#ensureAdapterTableExists(adapter, trx);
 
-					await this.#ensureAdapterIndexes(adapter);
+					await this.#ensureAdapterIndexes(adapter, trx);
 
 					// If no migrations are used, no point in pulling in the migration code.
 					if (this.#migrations.length) {
-						const { executeMigrations } = await import("../migration/executor");
-
 						const migratedColumnRecord: TableColumnRecord =
-							await executeMigrations({
+							await migrationExecutor({
 								adapter,
 								migrations: await Promise.all(this.#migrations),
 								table: this,
+								trx,
 							});
 
 						// Replace the table's columns

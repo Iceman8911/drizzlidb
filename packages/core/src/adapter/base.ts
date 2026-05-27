@@ -268,12 +268,15 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
  */
 export interface StorageTransaction {
 	/**
-	 * Aborts the transaction.
+	 * Aborts the transaction and reverts changes.
 	 *
 	 * Implementations should reject further use of the transaction after this
 	 * is called.
 	 */
 	abort(reason?: unknown): Promise<void>;
+
+	/** Saves all changes in the transaction and ends it. */
+	commit(): Promise<void>;
 
 	/**
 	 * Transaction mode.
@@ -313,57 +316,114 @@ export interface StorageSchemaPrimaryKeyOptions {
  * Schema management layer.
  *
  * This is the place for table and index creation/deletion during upgrades.
+ *
+ * Every method takes in an optional transaction argument if you wish to avoid creating transactions and wasting em
  */
+export interface StorageSchemaCreateIndexArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	keyPath: string | ReadonlyArray<string>;
+	name: string;
+	options?: StorageSchemaIndexOptions;
+	table: string;
+	trx?: T;
+}
+
+export interface StorageSchemaCreateTableArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	name: string;
+	options?: StorageSchemaPrimaryKeyOptions;
+	trx?: T;
+}
+
+export interface StorageSchemaDeleteIndexArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	name: string;
+	table: string;
+	trx?: T;
+}
+
+export interface StorageSchemaDeleteTableArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	name: string;
+	trx?: T;
+}
+
+export interface StorageSchemaGetTableArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	name: string;
+	trx?: T;
+}
+
+export interface StorageSchemaHasIndexArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	name: string;
+	table: string;
+	trx?: T;
+}
+
+export interface StorageSchemaListIndexesArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	table: string;
+	trx?: T;
+}
+
+export interface StorageSchemaListTablesArg<
+	T extends StorageTransaction = StorageTransaction,
+> {
+	trx?: T;
+}
+
 export interface StorageSchema {
 	/**
 	 * Creates a secondary index on an existing table.
 	 */
-	createIndex(
-		table: string,
-		name: string,
-		keyPath: string | ReadonlyArray<string>,
-		options?: StorageSchemaIndexOptions,
-	): Promise<void>;
+	createIndex(arg: StorageSchemaCreateIndexArg): Promise<void>;
 
 	/**
 	 * Creates a new table.
 	 */
 	createTable<TValue extends GenericObject>(
-		name: string,
-		options?: StorageSchemaPrimaryKeyOptions,
+		arg: StorageSchemaCreateTableArg,
 	): Promise<StorageTable<TValue>>;
 
 	/**
 	 * Deletes a secondary index.
 	 */
-	deleteIndex(table: string, name: string): Promise<void>;
+	deleteIndex(arg: StorageSchemaDeleteIndexArg): Promise<void>;
 
 	/**
 	 * Deletes an existing table.
 	 */
-	deleteTable(name: string): Promise<void>;
+	deleteTable(arg: StorageSchemaDeleteTableArg): Promise<void>;
 
 	/**
 	 * Returns a table handle if it exists, or null if it doesn't.
 	 */
 	getTable<TValue extends GenericObject>(
-		name: string,
+		arg: StorageSchemaGetTableArg,
 	): Promise<StorageTable<TValue> | null>;
 
 	/**
 	 * Checks if a secondary index exists on a table.
 	 */
-	hasIndex(table: string, index: string): Promise<boolean>;
+	hasIndex(arg: StorageSchemaHasIndexArg): Promise<boolean>;
 
 	/**
 	 * Lists indexes for a table.
 	 */
-	listIndexes(table: string): Promise<ReadonlyArray<string>>;
+	listIndexes(arg: StorageSchemaListIndexesArg): Promise<ReadonlyArray<string>>;
 
 	/**
 	 * Lists all available tables.
 	 */
-	listTables(): Promise<ReadonlyArray<string>>;
+	listTables(arg: StorageSchemaListTablesArg): Promise<ReadonlyArray<string>>;
 }
 
 export interface StorageDriverOpenOptions {
@@ -373,11 +433,12 @@ export interface StorageDriverOpenOptions {
 	 * This is the place to create or delete tables and indexes during a
 	 * versioned open.
 	 */
-	upgrade?: (
-		db: StorageAdapter,
-		oldVersion: number,
-		newVersion: number,
-	) => Promise<void> | void;
+	upgrade?: (arg: {
+		adapter: StorageAdapter;
+		oldVersion: number;
+		newVersion: number;
+		tx: StorageTransaction;
+	}) => Promise<void> | void;
 
 	/**
 	 * Target database version.
