@@ -720,13 +720,16 @@ export class IdbStorageAdapter implements StorageAdapter {
 export class IdbStorageDriver implements StorageDriver {
 	readonly #config: IdbStorageConfig;
 	readonly #factory: IDBFactory;
+	readonly #supportsDatabaseListGetter: boolean;
 
 	constructor(
 		idbFactory: IDBFactory = indexedDB,
 		config?: Partial<IdbStorageConfig>,
 	) {
-		this.#factory = idbFactory;
 		this.#config = { durability: "default", ...config };
+		this.#factory = idbFactory;
+		this.#supportsDatabaseListGetter =
+			typeof this.#factory.databases === "function";
 	}
 
 	async delete(name: string): Promise<void> {
@@ -781,16 +784,21 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async list(): Promise<ReadonlyArray<string>> {
 		try {
-			// See exceptions here: https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/databases#exceptions
-			const databases = await this.#factory.databases();
+			if (this.#supportsDatabaseListGetter) {
+				// See exceptions here: https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/databases#exceptions
+				const databases = await this.#factory.databases();
 
-			const dbNames = databases.reduce<string[]>((names, { name }) => {
-				if (name) names.push(name);
+				const dbNames = databases.reduce<string[]>((names, { name }) => {
+					if (name) names.push(name);
 
-				return names;
-			}, []);
+					return names;
+				}, []);
 
-			return dbNames;
+				return dbNames;
+			} else {
+				// TODO: add fallback for es2020
+				return [];
+			}
 		} catch (e) {
 			if (e instanceof DOMException) {
 				if (e.name === "SecurityError")
@@ -976,7 +984,7 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async #getStoredDbVersion(dbName: string): Promise<number> {
-		if (typeof this.#factory.databases === "function") {
+		if (this.#supportsDatabaseListGetter) {
 			let storedVersion = 1;
 
 			const dbs = await this.#factory.databases();
