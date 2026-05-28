@@ -447,7 +447,7 @@ export interface StorageDriverOpenOptions {
 	 * This is the place to create or delete tables and indexes during a
 	 * versioned open.
 	 */
-	upgrade?: (arg: {
+	onUpgrade?: (arg: {
 		adapter: StorageAdapter;
 		oldVersion: number;
 		newVersion: number;

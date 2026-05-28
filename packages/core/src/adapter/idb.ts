@@ -789,7 +789,7 @@ export class IdbStorageDriver implements StorageDriver {
 		name: string,
 		{
 			onBlocking,
-			upgrade,
+			onUpgrade,
 			version: versionToOpen,
 		}: StorageDriverOpenOptions = {},
 	): Promise<IdbStorageAdapter> {
@@ -885,7 +885,7 @@ export class IdbStorageDriver implements StorageDriver {
 							oldVersion,
 						});
 
-					await upgrade?.({
+					await onUpgrade?.({
 						adapter: upgradeAdapter,
 						newVersion: newVersion ?? versionToOpen ?? oldVersion,
 						oldVersion,

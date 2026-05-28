@@ -139,7 +139,7 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 
 				this.#driver
 					.open(this.#name, {
-						upgrade: async ({ adapter, tx }) => {
+						onUpgrade: async ({ adapter, tx }) => {
 							// Internal tables are initialized first since they store useful metadata that other tables use.
 							await this.#initializeInternalTables(
 								adapter,
