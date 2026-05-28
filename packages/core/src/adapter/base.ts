@@ -464,6 +464,8 @@ export interface StorageDriverOpenOptions {
 export interface StorageDriver {
 	/**
 	 * Deletes a database entirely.
+	 *
+	 * @throws if the database is open or another browser error
 	 */
 	delete(name: string): Promise<void>;
 

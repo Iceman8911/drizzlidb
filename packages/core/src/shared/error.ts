@@ -30,6 +30,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("SecurityError")
 	.$("DatabaseVersionInvalid")
 	.$("UpgradeError")
+	.$("DatabaseDeletionFailed")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -129,6 +130,11 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 				old: number;
 				new?: number | null;
 			};
+		};
+
+		[DrizzlidbErrorCodeEnum.DatabaseDeletionFailed]: {
+			db: string;
+			reason: "blocked" | "unknown";
 		};
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
