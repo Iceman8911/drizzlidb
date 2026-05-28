@@ -710,8 +710,8 @@ export class IdbStorageDriver implements StorageDriver {
 	readonly #config: IdbStorageConfig;
 	readonly #factory: IDBFactory;
 
-	/** Stores created databases across any driver instance, since database names should be GLOBALLY unique */
-	static readonly #createdDatabases = new Map<string, IdbStorageAdapter>();
+	/** Stores opened databases across any driver instance, since database names should be GLOBALLY unique */
+	static readonly #openedDatabases = new Map<string, IdbStorageAdapter>();
 
 	constructor(
 		idbFactory: IDBFactory = indexedDB,
@@ -722,13 +722,13 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async delete(name: string): Promise<void> {
-		if (!IdbStorageDriver.#createdDatabases.has(name)) return;
+		if (!IdbStorageDriver.#openedDatabases.has(name)) return;
 
 		return new Promise((res, rej) => {
 			const deletionRequest = this.#factory.deleteDatabase(name);
 
 			deletionRequest.onsuccess = () => {
-				IdbStorageDriver.#createdDatabases.delete(name);
+				IdbStorageDriver.#openedDatabases.delete(name);
 
 				res();
 			};
@@ -754,7 +754,7 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async destroy(name: string): Promise<void> {
-		const db = IdbStorageDriver.#createdDatabases.get(name);
+		const db = IdbStorageDriver.#openedDatabases.get(name);
 
 		if (!db) return;
 
@@ -825,7 +825,7 @@ export class IdbStorageDriver implements StorageDriver {
 				if (!shouldUpgrade) {
 					const db = new IdbStorageAdapter(result, this.#config);
 
-					IdbStorageDriver.#createdDatabases.set(name, db);
+					IdbStorageDriver.#openedDatabases.set(name, db);
 
 					return res(db);
 				}
@@ -840,7 +840,7 @@ export class IdbStorageDriver implements StorageDriver {
 					const upgradeAdapter = new IdbStorageAdapter(result, this.#config);
 
 					transaction.oncomplete = () => {
-						IdbStorageDriver.#createdDatabases.set(name, upgradeAdapter);
+						IdbStorageDriver.#openedDatabases.set(name, upgradeAdapter);
 
 						return res(upgradeAdapter);
 					};
