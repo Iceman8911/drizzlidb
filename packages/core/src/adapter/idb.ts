@@ -742,34 +742,40 @@ export class IdbStorageDriver implements StorageDriver {
 				message: "Wait until the database is completely opened before deleting",
 			});
 
-		return new Promise((res, rej) => {
-			const deletionRequest = this.#factory.deleteDatabase(name);
+		if (this.#supportsDatabaseListGetter) {
+			return new Promise((res, rej) => {
+				const deletionRequest = this.#factory.deleteDatabase(name);
 
-			deletionRequest.onsuccess = () => {
-				openedDatabases.delete(name);
+				deletionRequest.onsuccess = () => {
+					openedDatabases.delete(name);
 
-				res();
-			};
+					res();
+				};
 
-			deletionRequest.onerror = () =>
-				rej(
-					new DrizzlidbError({
-						code: DatabaseDeletionFailed,
-						details: { db: name, reason: "unknown" },
-						message: deletionRequest.error?.message ?? DatabaseDeletionFailed,
-						options: { cause: deletionRequest.error },
-					}),
-				);
+				deletionRequest.onerror = () =>
+					rej(
+						new DrizzlidbError({
+							code: DatabaseDeletionFailed,
+							details: { db: name, reason: "unknown" },
+							message: deletionRequest.error?.message ?? DatabaseDeletionFailed,
+							options: { cause: deletionRequest.error },
+						}),
+					);
 
-			deletionRequest.onblocked = () =>
-				rej(
-					new DrizzlidbError({
-						code: DatabaseDeletionFailed,
-						details: { db: name, reason: "blocked" },
-						message: DatabaseDeletionFailed,
-					}),
-				);
-		});
+				deletionRequest.onblocked = () =>
+					rej(
+						new DrizzlidbError({
+							code: DatabaseDeletionFailed,
+							details: { db: name, reason: "blocked" },
+							message: DatabaseDeletionFailed,
+						}),
+					);
+			});
+		} else {
+			const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
+
+			return IDB_ES2020_FALLBACK.forgetDb(name);
+		}
 	}
 
 	async destroy(name: string): Promise<void> {
@@ -796,8 +802,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 				return dbNames;
 			} else {
-				// TODO: add fallback for es2020
-				return [];
+				const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
+
+				return IDB_ES2020_FALLBACK.getDbList().map((val) => val.name);
 			}
 		} catch (e) {
 			if (e instanceof DOMException) {
@@ -879,6 +886,15 @@ export class IdbStorageDriver implements StorageDriver {
 						});
 				};
 
+				const rememberDbFallback = (version = 1) =>
+					!this.#supportsDatabaseListGetter &&
+					import("./idb-es2020-fallback").then(({ IDB_ES2020_FALLBACK }) =>
+						IDB_ES2020_FALLBACK.rememberDb({
+							name,
+							version,
+						}),
+					);
+
 				openDbRequest.onsuccess = () => {
 					const { result: db } = openDbRequest;
 
@@ -891,6 +907,8 @@ export class IdbStorageDriver implements StorageDriver {
 						});
 
 						attachSharedDbHandlers(db, wrappedDb);
+
+						rememberDbFallback(versionToOpen);
 
 						return res(wrappedDb);
 					}
@@ -909,6 +927,8 @@ export class IdbStorageDriver implements StorageDriver {
 								db: wrappedDb,
 								state: "opened",
 							});
+
+							rememberDbFallback(versionToOpen);
 
 							return res(wrappedDb);
 						};
