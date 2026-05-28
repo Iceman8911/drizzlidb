@@ -655,11 +655,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 		fn: (tx: StorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((res, rej) => {
-			const rawTrx = this.#db.transaction(tables, mode, this.#config);
-
-			const trx = new IdbStorageTransaction(rawTrx);
-
-			const handleError = (e: unknown) => {
+			const handleError = (e: unknown, trx?: IDBTransaction) => {
 				// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
 				if (e instanceof DOMException) {
 					switch (e.name) {
@@ -702,23 +698,31 @@ export class IdbStorageAdapter implements StorageAdapter {
 				} else {
 					// This is an error from user code rather than indexeddb, so abort the transaction
 					try {
-						rawTrx.abort();
+						trx?.abort();
 					} catch {}
 				}
 
 				return rej(DrizzlidbError.toErr(e));
 			};
 
-			// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
-			fn(trx)
-				.then((result) => {
-					rawTrx.oncomplete = () => res(result);
-				})
-				.catch(handleError);
+			try {
+				const rawTrx = this.#db.transaction(tables, mode, this.#config);
 
-			rawTrx.onabort = () => handleError(rawTrx.error);
+				const trx = new IdbStorageTransaction(rawTrx);
 
-			rawTrx.onerror = () => handleError(rawTrx.error);
+				// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
+				fn(trx)
+					.then((result) => {
+						rawTrx.oncomplete = () => res(result);
+					})
+					.catch((e) => handleError(e, rawTrx));
+
+				rawTrx.onabort = () => handleError(rawTrx.error, rawTrx);
+
+				rawTrx.onerror = () => handleError(rawTrx.error, rawTrx);
+			} catch (e) {
+				handleError(e);
+			}
 		});
 	}
 }
