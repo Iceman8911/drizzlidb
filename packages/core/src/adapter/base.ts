@@ -392,6 +392,8 @@ export interface StorageSchema {
 
 	/**
 	 * Creates a new table.
+	 *
+	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
 	 */
 	createTable<TValue extends GenericObject>(
 		arg: StorageSchemaCreateTableArg,
