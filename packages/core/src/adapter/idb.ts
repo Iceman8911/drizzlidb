@@ -524,17 +524,17 @@ class IdbStorageSchema implements StorageSchema {
 	async createTable<TValue extends GenericObject>({
 		name,
 		options: { autoIncrement, keyPath } = {},
+		trx,
 	}: StorageSchemaCreateTableArg<IdbStorageTransaction>): Promise<
 		IdbStorageTable<TValue>
 	> {
-		const objectStore = this.#db.createObjectStore(name, {
+		this.#db.createObjectStore(name, {
 			autoIncrement,
 			keyPath: keyPath as string | string[] | undefined,
 		});
 
-		const table = new IdbStorageTable<TValue>(objectStore);
-
-		return table;
+		// Technically, I could just wrap the produced objectstor from the line above and return it. However, I also wanted to explictly thread the given transaction through it. Shouldn't break anythign relevant since this operation will throw anyway if not used within an `upgrade` transaction.
+		return new IdbStorageTable<TValue>(this.#getObjectStore(name, trx));
 	}
 
 	async deleteIndex({
@@ -594,10 +594,11 @@ class IdbStorageSchema implements StorageSchema {
 
 	#getObjectStore(
 		table: string,
-		wrappedTrx?: IdbStorageTransaction,
+		trx?: IdbStorageTransaction | IDBTransaction,
 	): IDBObjectStore {
 		const resolvedTrx: IDBTransaction =
-			wrappedTrx?.trx ?? this.#db.transaction(table, "readwrite");
+			(trx instanceof IdbStorageTransaction ? trx?.trx : trx) ??
+			this.#db.transaction(table, "readwrite");
 
 		return resolvedTrx.objectStore(table);
 	}
