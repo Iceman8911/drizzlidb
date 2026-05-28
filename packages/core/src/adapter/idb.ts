@@ -448,12 +448,12 @@ class IdbStorageTransaction implements StorageTransaction {
 	}
 
 	async commit(): Promise<void> {
-		if (typeof this.#trx.commit === "function") return this.#trx.commit();
+		if (typeof this.#trx.commit === "function") this.#trx.commit();
 
-		// Fallback for older browsers since this lib targets 2020 while `trx.commit()` is from 2021
 		return new Promise((res, rej) => {
 			this.#trx.oncomplete = () => res();
 			this.#trx.onerror = () => rej(this.#trx.error);
+			this.#trx.onabort = () => rej(this.#trx.error);
 		});
 	}
 
