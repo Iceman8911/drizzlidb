@@ -982,7 +982,11 @@ export class IdbStorageDriver implements StorageDriver {
 			const dbs = await this.#factory.databases();
 
 			for (const { name, version = 1 } of dbs) {
-				if (dbName === name) storedVersion = version;
+				if (dbName === name) {
+					storedVersion = version;
+
+					break;
+				}
 			}
 
 			return storedVersion;
