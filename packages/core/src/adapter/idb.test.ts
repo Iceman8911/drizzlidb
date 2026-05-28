@@ -924,7 +924,221 @@ describe(IdbStorageSchema.name, () => {
 	});
 });
 
-describe(IdbStorageTransaction.name, () => {});
+describe(IdbStorageTransaction.name, () => {
+	describe(`${IdbStorageTransaction.prototype.abort.name}()`, () => {
+		it("should rollback pending writes", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+
+					await trx.abort();
+				}),
+			).rejects.toThrow();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(await trx.table<UserRow>("users").get(1)).toBeUndefined();
+			});
+		});
+
+		it("should reject further transaction usage after abort", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await trx.abort();
+
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+				}),
+			).rejects.toThrow();
+		});
+	});
+
+	describe(`${IdbStorageTransaction.prototype.commit.name}()`, () => {
+		it("should persist writes after commit", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+
+				await trx.commit();
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(trx.table<UserRow>("users").get(1)).resolves.toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should end the transaction after commit", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await trx.commit();
+
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+				}),
+			).rejects.toThrow();
+		});
+
+		it("should allow explicit early commit", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			let committed = false;
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				await trx.table<UserRow>("users").put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+
+				await trx.commit();
+
+				committed = true;
+			});
+
+			expect(committed).toBe(true);
+		});
+	});
+
+	describe("mode", () => {
+		it("should expose readonly transaction mode", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(trx.mode).toBe("readonly");
+			});
+		});
+
+		it("should expose readwrite transaction mode", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				expect(trx.mode).toBe("readwrite");
+			});
+		});
+	});
+
+	describe(`${IdbStorageTransaction.prototype.table.name}()`, () => {
+		it("should retrieve transaction-bound table handles", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				expect(table).toBeDefined();
+				expect(table.name).toBe("users");
+			});
+		});
+
+		it("should throw for missing tables", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readonly", async (trx) => {
+					trx.table("ghost");
+				}),
+			).rejects.toThrow();
+		});
+
+		it("should share transaction state across table handles", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const tableA = trx.table<UserRow>("users");
+				const tableB = trx.table<UserRow>("users");
+
+				await tableA.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+
+				expect(await tableB.get(1)).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+	});
+
+	describe(`${IdbStorageTransaction.prototype.waitFor.name}()`, () => {
+		it("should resolve the wrapped promise result", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const result = await trx.waitFor(Promise.resolve("hello world"));
+
+				expect(result).toBe("hello world");
+			});
+		});
+
+		it("should preserve transaction activity across async gaps", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				await trx.waitFor(new Promise((res) => setTimeout(res, 25)));
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(trx.table<UserRow>("users").get(1)).resolves.toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should reject if the wrapped promise rejects", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.waitFor(Promise.reject(new Error("boom")));
+				}),
+			).rejects.toThrow("boom");
+		});
+	});
+});
 
 describe(IdbStorageTable.name, () => {});
 
