@@ -116,9 +116,7 @@ export interface StorageRecord<T extends GenericObject = GenericObject> {
 }
 
 /** For the `...many` variant args  */
-export type StorageTableArgForMultiMethodVariant =
-	| Iterable<StorageKey>
-	| StorageKeyRange;
+export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
 
 /**
  * Table abstraction (primary storage unit).
@@ -155,7 +153,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * Backends may batch this natively or emulate it.
 	 */
-	deleteMany(keys: StorageTableArgForMultiMethodVariant): Promise<void>;
+	deleteMany(keys: StorageKeyIterableOrRange): Promise<void>;
 
 	/**
 	 * Retrieves a record by primary key.

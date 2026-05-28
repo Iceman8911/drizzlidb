@@ -8,6 +8,7 @@ import type {
 	StorageDriver,
 	StorageDriverOpenOptions,
 	StorageIndex,
+	StorageKeyIterableOrRange,
 	StorageKeyRange,
 	StorageRecord,
 	StorageScanOptions,
@@ -21,7 +22,6 @@ import type {
 	StorageSchemaListIndexesArg,
 	StorageSchemaListTablesArg,
 	StorageTable,
-	StorageTableArgForMultiMethodVariant,
 	StorageTransaction,
 	StorageTransactionMode,
 } from "./base";
@@ -327,7 +327,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 			});
 	}
 
-	async deleteMany(keys: StorageTableArgForMultiMethodVariant): Promise<void> {
+	async deleteMany(keys: StorageKeyIterableOrRange): Promise<void> {
 		if (typeof keys === "object" && keys && Symbol.iterator in keys) {
 			const promises: Promise<unknown>[] = [];
 
