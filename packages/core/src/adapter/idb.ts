@@ -722,8 +722,6 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async delete(name: string): Promise<void> {
-		if (!IdbStorageDriver.#openedDatabases.has(name)) return;
-
 		return new Promise((res, rej) => {
 			const deletionRequest = this.#factory.deleteDatabase(name);
 
@@ -756,11 +754,11 @@ export class IdbStorageDriver implements StorageDriver {
 	async destroy(name: string): Promise<void> {
 		const db = IdbStorageDriver.#openedDatabases.get(name);
 
-		if (!db) return;
+		if (db) {
+			await db.close();
+		}
 
-		await db.close();
-
-		await this.destroy(name);
+		await this.delete(name);
 	}
 
 	async list(): Promise<ReadonlyArray<string>> {

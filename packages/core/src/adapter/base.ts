@@ -478,7 +478,9 @@ export interface StorageDriver {
 	delete(name: string): Promise<void>;
 
 	/**
-	 * Closes, and then deletes a database entirely
+	 * Closes, and then deletes a database entirely.
+	 *
+	 * @throws if the database cannot be closed for some reason.
 	 */
 	destroy(name: string): Promise<void>;
 
