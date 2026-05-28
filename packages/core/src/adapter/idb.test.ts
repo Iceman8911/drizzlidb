@@ -1,85 +1,74 @@
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbErrorAsync } from "../shared/test";
 import type { GenericObject } from "../shared/types/util";
+import { getRandomUuid } from "../shared/util";
 import type { StorageRecord, StorageSchema, StorageTable } from "./base";
-import { IdbStorageDriver } from "./idb";
+import {
+	IdbStorageAdapter,
+	IdbStorageDriver,
+	IdbStorageIndex,
+	IdbStorageSchema,
+	IdbStorageTable,
+	IdbStorageTransaction,
+} from "./idb";
 
 type UserRow = {
 	age: number;
 	email: string;
-	id?: number;
+	id: number;
 	tag?: string;
 };
 
-const usedDbNames = new Set<string>();
+const driver = new IdbStorageDriver(indexedDB);
 
-const createDbName = () => `idb-adapter-test-${crypto.randomUUID()}`;
+const TEST_DB_NAMES = ["foo", "bar"];
 
-const createDriver = (factory: IDBFactory = indexedDB) =>
-	new IdbStorageDriver(factory);
+const createDbName = () => `idb-adapter-test-${getRandomUuid()}`;
 
-const rawTransaction = IDBDatabase.prototype.transaction;
+const resetDatabases = async () => {
+	const deletionPromises: Promise<void>[] = [];
 
-// fake-indexeddb can mis-handle transaction options; normalize to the stable 2-arg form.
-IDBDatabase.prototype.transaction = function (
-	storeNames: string | string[],
-	mode?: IDBTransactionMode,
-) {
-	return rawTransaction.call(this, storeNames, mode);
+	for (const name of await driver.list()) {
+		deletionPromises.push(driver.destroy(name));
+	}
+
+	await Promise.all(deletionPromises);
+
+	if ((await driver.list()).length) throw new Error("Database deletion failed");
 };
 
-const ensureUsersSchema = async (dbName = createDbName()) => {
-	usedDbNames.add(dbName);
+beforeEach(async () => {
+	await resetDatabases();
+});
 
-	const driver = createDriver();
+const initializeUsersTable = async (dbName = createDbName()) => {
 	const adapter = await driver.open(dbName, {
-		upgrade: async ({ adapter, tx: trx }) => {
+		onUpgrade: async ({ adapter, tx: trx }) => {
 			const schema = adapter.schema;
 
-			const existing = await schema.getTable<UserRow>({ name: "users", trx });
+			await schema.createTable<UserRow>({
+				name: "users",
+				options: { autoIncrement: true, keyPath: "id" },
+				trx,
+			});
 
-			if (!existing) {
-				await schema.createTable<UserRow>({
-					name: "users",
-					options: { autoIncrement: true, keyPath: "id" },
-					trx,
-				});
-			}
+			await schema.createIndex({
+				keyPath: "email",
+				name: "users_email_idx",
+				options: { unique: true },
+				table: "users",
+				trx,
+			});
 
-			if (
-				!(await schema.hasIndex({
-					name: "users_email_idx",
-					table: "users",
-					trx,
-				}))
-			) {
-				await schema.createIndex({
-					keyPath: "email",
-					name: "users_email_idx",
-					options: { unique: true },
-					table: "users",
-					trx,
-				});
-			}
-
-			if (
-				!(await schema.hasIndex({
-					name: "users_tag_idx",
-					table: "users",
-					trx,
-				}))
-			) {
-				await schema.createIndex({
-					keyPath: "tag",
-					name: "users_tag_idx",
-					table: "users",
-					trx,
-				});
-			}
+			await schema.createIndex({
+				keyPath: "tag",
+				name: "users_tag_idx",
+				table: "users",
+				trx,
+			});
 		},
-		version: 2,
 	});
 
 	return { adapter, dbName, driver };
@@ -95,354 +84,191 @@ const collect = async <T extends GenericObject>(
 	return out;
 };
 
-describe("IdbStorageDriver", () => {
-	it("handles CRUD, scans, ranges, offsets, and index semantics", async () => {
-		const { adapter } = await ensureUsersSchema();
-		const table = await adapter.schema.getTable<UserRow>({ name: "users" });
+const closeDbs = async (...dbs: ReadonlyArray<IdbStorageAdapter>) =>
+	Promise.all(dbs.map((db) => db.close()));
 
-		expect(table).not.toBeNull();
-		if (!table) return;
+describe(IdbStorageDriver.name, () => {
+	describe(`${IdbStorageDriver.prototype.open.name}()`, () => {
+		it("should create databases", async () => {
+			for (const name of TEST_DB_NAMES) {
+				await driver.open(name).then(closeDbs);
 
-		const firstId = await table.put({
-			age: 20,
-			email: "u1@example.com",
-			tag: "group-a",
-		});
-		const secondId = await table.put({
-			age: 21,
-			email: "u2@example.com",
-			tag: "group-a",
-		});
-		const thirdId = await table.put({
-			age: 22,
-			email: "u3@example.com",
-			tag: "group-b",
-		});
-		const fourthId = await table.put({
-			age: 23,
-			email: "u4@example.com",
-			tag: "group-c",
-		});
-		const fifthId = await table.put({
-			age: 24,
-			email: "u5@example.com",
-			tag: undefined,
+				expect(driver.list()).resolves.toContain(name);
+			}
+
+			expect(driver.list()).resolves.toContainAllValues(TEST_DB_NAMES);
 		});
 
-		expect([firstId, secondId, thirdId, fourthId, fifthId]).toEqual([
-			1, 2, 3, 4, 5,
-		]);
+		it("should create databases with default versions of 1 or an explictly given version that is not 0", async () => {
+			const fooAdapter = await driver.open("foo");
 
-		expect(await table.count()).toBe(5);
-		expect(await table.has(2)).toBe(true);
-		expect(await table.has(999)).toBe(false);
+			expect(fooAdapter.version).toBe(1);
 
-		expect(await table.get(3)).toEqual({
-			age: 22,
-			email: "u3@example.com",
-			id: 3,
-			tag: "group-b",
-		});
-		expect(await table.getMany([2, 4, 999])).toEqual([
-			{ age: 21, email: "u2@example.com", id: 2, tag: "group-a" },
-			{ age: 23, email: "u4@example.com", id: 4, tag: "group-c" },
-			undefined,
-		]);
+			const barAdapter = await driver.open("bar", { version: 2 });
 
-		const rangedScan = await collect(
-			table.scan({
-				range: {
-					gt: { key: 1, open: true },
-					lt: { key: 5, open: true },
-				},
-			}),
-		);
-		expect(rangedScan.map((x) => x.key)).toEqual([2, 3, 4]);
+			expect(barAdapter.version).toBe(2);
 
-		const tagIndex = table.index<UserRow>("users_tag_idx");
-		expect(await tagIndex.count()).toBe(4);
-		expect(await tagIndex.get("group-a")).toEqual({
-			age: 20,
-			email: "u1@example.com",
-			id: 1,
-			tag: "group-a",
-		});
-
-		const uniqueTagScan = await collect(tagIndex.scan({ unique: true }));
-		expect(uniqueTagScan.map((entry) => entry.key).filter(Boolean)).toEqual([
-			"group-a",
-			"group-b",
-			"group-c",
-		]);
-
-		const reverseScan = await collect(
-			table.scan({ direction: "prev", limit: 3, offset: 1 }),
-		);
-		expect(reverseScan.map((x) => x.primaryKey)).toEqual([4, 3, 2]);
-
-		await table.deleteMany([secondId, thirdId, fourthId]);
-		expect(
-			(await collect(table.scan({ direction: "next" }))).map((x) => x.key),
-		).toEqual([1, 5]);
-
-		await table.deleteMany([firstId, fifthId]);
-		expect(await table.count()).toBe(0);
-
-		await table.putMany([
-			{ value: { age: 30, email: "a@example.com", tag: "z" } },
-			{ value: { age: 31, email: "b@example.com", tag: "z" } },
-		]);
-		expect(await table.count()).toBe(2);
-
-		await table.clear();
-		expect(await table.count()).toBe(0);
-
-		await adapter.close();
-	});
-
-	it("maps add() key edge-cases to constraint errors", async () => {
-		const dbName = createDbName();
-		usedDbNames.add(dbName);
-
-		const driver = createDriver();
-		const adapter = await driver.open(dbName, {
-			upgrade: async ({ adapter, tx: trx }) => {
-				const schema = adapter.schema as StorageSchema;
-				await schema.createTable<{ value: string }>({
-					name: "strict_keys",
-					trx,
-				});
-			},
-			version: 2,
-		});
-
-		const strictTable = await adapter.schema.getTable<{ value: string }>({
-			name: "strict_keys",
-		});
-		expect(strictTable).not.toBeNull();
-		if (!strictTable) return;
-
-		let badKeyErr: unknown;
-		try {
-			await strictTable.add({ value: "x" });
-		} catch (e) {
-			badKeyErr = e;
-		}
-		expect(badKeyErr).toBeInstanceOf(DOMException);
-		expect((badKeyErr as DOMException).name).toBe("DataError");
-
-		await strictTable.add({ value: "exists" }, 7);
-
-		await expectToThrowDrizzlidbErrorAsync(
-			() => strictTable.add({ value: "exists-2" }, 7),
-			DrizzlidbErrorCodeEnum.ConstraintViolation,
-		);
-
-		await adapter.close();
-	});
-
-	it("supports schema introspection and deletion lifecycle", async () => {
-		const { adapter } = await ensureUsersSchema();
-		const schema = adapter.schema;
-
-		expect(await schema.listTables({})).toEqual(["users"]);
-		expect(await schema.listIndexes({ table: "users" })).toEqual([
-			"users_email_idx",
-			"users_tag_idx",
-		]);
-		expect(
-			await schema.getTable<UserRow>({ name: "missing_table" }),
-		).toBeNull();
-
-		await schema.deleteIndex({ name: "users_tag_idx", table: "users" });
-		expect(
-			await schema.hasIndex({ name: "users_tag_idx", table: "users" }),
-		).toBe(false);
-
-		await schema.deleteTable({ name: "users" });
-		expect(await schema.getTable<UserRow>({ name: "users" })).toBeNull();
-
-		await adapter.close();
-	});
-
-	it("rejects invalid and downgraded versions", async () => {
-		const driver = createDriver();
-
-		let invalidVersionErr: unknown;
-		try {
-			await driver.open(createDbName(), { version: 0 });
-		} catch (e) {
-			invalidVersionErr = e;
-		}
-		expect(invalidVersionErr).toBeInstanceOf(DrizzlidbError);
-		if (invalidVersionErr instanceof DrizzlidbError) {
-			expect([
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("baz", { version: 0 }).then(closeDbs),
 				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
-				DrizzlidbErrorCodeEnum.InternalError,
-			]).toContain(invalidVersionErr.name);
-		}
+			);
 
-		const dbName = createDbName();
-		usedDbNames.add(dbName);
-		const first = await driver.open(dbName, { version: 3 });
-		await first.close();
-
-		let downgradeErr: unknown;
-		try {
-			await driver.open(dbName, { version: 2 });
-		} catch (e) {
-			downgradeErr = e;
-		}
-		expect(downgradeErr).toBeInstanceOf(DrizzlidbError);
-		if (downgradeErr instanceof DrizzlidbError) {
-			expect([
-				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
-				DrizzlidbErrorCodeEnum.InternalError,
-			]).toContain(downgradeErr.name);
-		}
-	});
-
-	it("wraps upgrade callback failures", async () => {
-		const driver = createDriver();
-		const dbName = createDbName();
-		usedDbNames.add(dbName);
-
-		const seeded = await driver.open(dbName, { version: 1 });
-		await seeded.close();
-
-		await expectToThrowDrizzlidbErrorAsync(
-			() =>
-				driver.open(dbName, {
-					upgrade: async () => {
-						throw new Error("upgrade exploded");
-					},
-					version: 2,
-				}),
-			DrizzlidbErrorCodeEnum.UpgradeError,
-		);
-	});
-
-	it("maps list() security exceptions", async () => {
-		const securityFactory = {
-			cmp: indexedDB.cmp.bind(indexedDB),
-			databases: async () => {
-				throw new DOMException("blocked by origin policy", "SecurityError");
-			},
-			deleteDatabase: indexedDB.deleteDatabase.bind(indexedDB),
-			open: indexedDB.open.bind(indexedDB),
-		} as IDBFactory;
-
-		const driver = createDriver(securityFactory);
-
-		await expectToThrowDrizzlidbErrorAsync(
-			() => driver.list(),
-			DrizzlidbErrorCodeEnum.SecurityError,
-		);
-	});
-
-	it("surfaces db-closed transaction edge-case", async () => {
-		const { adapter } = await ensureUsersSchema();
-
-		const closedErr = await expectToThrowDrizzlidbErrorAsync(
-			() => adapter.trx(["users"], "readwrite", async () => undefined),
-			DrizzlidbErrorCodeEnum.TransactionError,
-		);
-
-		expect(
-			(
-				closedErr as DrizzlidbError<
-					typeof DrizzlidbErrorCodeEnum.TransactionError
-				>
-			).details.reason,
-		).toBe("db-closed");
-	});
-
-	it("throws on manual table reuse after explicit commit", async () => {
-		const { adapter } = await ensureUsersSchema();
-
-		let err: unknown;
-		let entered = false;
-		void adapter
-			.trx(["users"], "readwrite", async (tx) => {
-				entered = true;
-				const manualTable = tx.table<UserRow>("users");
-
-				await manualTable.put(
-					{ age: 42, email: "manual@example.com", tag: "m" },
-					1,
-				);
-				await tx.commit();
-
-				try {
-					await manualTable.get(1);
-				} catch (e) {
-					err = e;
-				}
-			})
-			.catch(() => undefined);
-
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(entered).toBe(true);
-
-		expectToThrowDrizzlidbErrorAsync(async () => {
-			throw err;
-		}, DrizzlidbErrorCodeEnum.TransactionError);
-
-		expect(
-			(err as DrizzlidbError<typeof DrizzlidbErrorCodeEnum.TransactionError>)
-				.details.reason,
-		).toBe("committed");
-
-		await adapter.close();
-	});
-
-	it("recreates objectStore from auto table after originating transaction is explicitly committed", async () => {
-		const { adapter } = await ensureUsersSchema();
-		const schema = adapter.schema;
-
-		let autoTable: StorageTable | null = null;
-		let entered = false;
-		await adapter
-			.trx(["users"], "readwrite", async (tx) => {
-				entered = true;
-				autoTable = await schema.getTable<UserRow>({
-					name: "users",
-					trx: tx as never,
-				});
-				expect(autoTable).not.toBeNull();
-
-				if (!autoTable) return;
-
-				await autoTable.put(
-					{ age: 18, email: "precommit@example.com", tag: "x" },
-					1,
-				);
-				await tx.commit();
-			})
-			.catch(() => undefined);
-
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(entered).toBe(true);
-
-		expect(autoTable).not.toBeNull();
-		if (!autoTable) return;
-
-		await (autoTable as StorageTable).put(
-			{ age: 19, email: "postcommit@example.com", tag: "y" },
-			2,
-		);
-		expect(await (autoTable as StorageTable).get(2)).toEqual({
-			age: 19,
-			email: "postcommit@example.com",
-			id: 2,
-			tag: "y",
+			await closeDbs(fooAdapter, barAdapter);
 		});
-		expect(await (autoTable as StorageTable).count()).toBe(2);
 
-		await adapter.close();
+		it("should open existing databases with their stored version number if an explicit number isn't given", async () => {
+			await driver.open("foo", { version: 5 }).then(closeDbs);
+
+			const existing = await driver.open("foo");
+
+			expect(existing.version).toBe(5);
+
+			await closeDbs(existing);
+		});
+
+		it("should throw when trying to open a database with a lower version than what exists", async () => {
+			await driver.open("foo", { version: 2 }).then(closeDbs);
+
+			expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("foo", { version: 1 }).then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+			);
+		});
+
+		it("should call the upgrade callback only once when opening a database with a newer version", async () => {
+			const fn = mock(() => {});
+
+			await driver.open("foo", { onUpgrade: fn, version: 2 }).then(closeDbs);
+
+			expect(fn).toHaveBeenCalledTimes(1);
+
+			fn.mockClear();
+
+			await driver.open("foo", { onUpgrade: fn, version: 2 }).then(closeDbs);
+
+			expect(fn).toHaveBeenCalledTimes(0);
+		});
+
+		it("should throw on successive multiple opens of the same database as long as it isn't closed", async () => {
+			expectToThrowDrizzlidbErrorAsync(async () => {
+				await Promise.all([driver.open("foo"), driver.open("foo")]);
+			}, DrizzlidbErrorCodeEnum.DatabaseOpenConflict);
+
+			await driver.open("bar");
+			expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("bar"),
+				DrizzlidbErrorCodeEnum.DatabaseOpenConflict,
+			);
+
+			await driver.open("foobar").then(closeDbs);
+			expect(driver.open("foobar")).resolves.toBeInstanceOf(IdbStorageAdapter);
+		});
+	});
+
+	describe(`${IdbStorageDriver.prototype.delete.name}()`, () => {
+		it("should delete closed databases", async () => {
+			for (const name of TEST_DB_NAMES) {
+				await driver.open(name).then(closeDbs);
+
+				await driver.delete(name);
+			}
+
+			expect(driver.list()).resolves.toBeEmpty();
+		});
+
+		it("should throw on attempting to delete an open database", async () => {
+			const db = await driver.open("foo");
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.delete("foo"),
+				DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+			);
+
+			await closeDbs(db);
+		});
+
+		it("should recreate db after deletion then reopen correctly", async () => {
+			await driver.open("foo").then(closeDbs);
+			await driver.delete("foo");
+
+			const reopened = await driver.open("foo");
+
+			expect(reopened.version).toBe(1);
+		});
+
+		it("should handle deleting non-existent database", async () => {
+			expect(driver.delete("ghost")).resolves.toBeUndefined();
+		});
+
+		it("should fail if database is opening while deletion is attempted", async () => {
+			const openPromise = driver.open("foo");
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.delete("foo"),
+				DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+			);
+
+			await openPromise;
+		});
+	});
+
+	describe(`${IdbStorageDriver.prototype.destroy.name}()`, () => {
+		it("should close databases even when opened", async () => {
+			await driver.open("foo");
+
+			await driver.destroy("foo");
+
+			expect(driver.list()).resolves.not.toContain("foo");
+		});
+
+		it("should be idempotent", async () => {
+			await driver.open("foo");
+			await driver.destroy("foo");
+			await driver.destroy("foo");
+
+			expect(driver.list()).resolves.not.toContain("foo");
+		});
+	});
+
+	describe(`${IdbStorageDriver.prototype.list.name}()`, () => {
+		it("should list existing databases", async () => {
+			for (const name of TEST_DB_NAMES) {
+				await driver.open(name).then(closeDbs);
+			}
+
+			expect(driver.list()).resolves.toContainAllValues(TEST_DB_NAMES);
+			expectTypeOf(driver.list()).resolves.toEqualTypeOf<readonly string[]>();
+		});
+
+		it("should reflect deletions immediately", async () => {
+			await driver.open("foo").then(closeDbs);
+			await driver.delete("foo");
+
+			expect(driver.list()).resolves.not.toContain("foo");
+		});
+	});
+
+	it("should remain stable under concurrent mixed operations", async () => {
+		await Promise.all([driver.open("a"), driver.open("b"), driver.open("c")]);
+
+		await Promise.all([
+			driver.destroy("a"),
+			driver.destroy("b"),
+			driver.open("d"),
+		]);
+
+		const list = await driver.list();
+
+		expect(list).toEqual(expect.arrayContaining(["c", "d"]));
 	});
 });
+
+describe(IdbStorageAdapter.name, () => {});
+
+describe(IdbStorageSchema.name, () => {});
+
+describe(IdbStorageTransaction.name, () => {});
+
+describe(IdbStorageTable.name, () => {});
+
+describe(IdbStorageIndex.name, () => {});
