@@ -506,12 +506,9 @@ class IdbStorageTransaction implements StorageTransaction {
 /** This should only be used in context of db upgrades */
 class IdbStorageSchema implements StorageSchema {
 	readonly #db: IDBDatabase;
-	/** The transaction created during db upgrade */
-	readonly #trx?: IDBTransaction | null;
 
-	constructor(db: IDBDatabase, trx?: IDBTransaction | null) {
+	constructor(db: IDBDatabase) {
 		this.#db = db;
-		this.#trx = trx;
 	}
 
 	async createIndex({
@@ -600,7 +597,7 @@ class IdbStorageSchema implements StorageSchema {
 		wrappedTrx?: IdbStorageTransaction,
 	): IDBObjectStore {
 		const resolvedTrx: IDBTransaction =
-			wrappedTrx?.trx ?? this.#trx ?? this.#db.transaction(table, "readwrite");
+			wrappedTrx?.trx ?? this.#db.transaction(table, "readwrite");
 
 		return resolvedTrx.objectStore(table);
 	}
@@ -621,13 +618,9 @@ class IdbStorageAdapter implements StorageAdapter {
 	readonly #config: IdbStorageConfig;
 	readonly #db: IDBDatabase;
 
-	constructor(
-		db: IDBDatabase,
-		config: IdbStorageConfig,
-		trx?: IDBTransaction | null,
-	) {
+	constructor(db: IDBDatabase, config: IdbStorageConfig) {
 		this.name = db.name;
-		this.schema = new IdbStorageSchema(db, trx);
+		this.schema = new IdbStorageSchema(db);
 		this.version = db.version;
 
 		this.#config = config;
@@ -799,16 +792,13 @@ export class IdbStorageDriver implements StorageDriver {
 				if (!shouldUpgrade || !transaction) return;
 
 				try {
-					const upgradeAdapter = new IdbStorageAdapter(
-						result,
-						this.#config,
-						transaction,
-					);
+					const upgradeAdapter = new IdbStorageAdapter(result, this.#config);
 
 					const wrappedTx = new IdbStorageTransaction(transaction);
 
 					transaction.oncomplete = () =>
-						res(new IdbStorageAdapter(result, this.#config, null));
+						res(new IdbStorageAdapter(result, this.#config));
+
 					transaction.onabort = () => {
 						const { error } = transaction;
 
