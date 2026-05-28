@@ -29,6 +29,7 @@ import type {
 
 const {
 	DatabaseBlocked,
+	DatabaseDeletionFailed,
 	DatabaseVersionInvalid,
 	InternalError,
 	SecurityError,
@@ -722,8 +723,18 @@ export class IdbStorageDriver implements StorageDriver {
 			deletionRequest.onerror = () =>
 				rej(
 					new DrizzlidbError({
-						code: InternalError,
-						message: `Failed to delete database: ${name}`,
+						code: DatabaseDeletionFailed,
+						details: { db: name, reason: "unknown" },
+						message: DatabaseDeletionFailed,
+					}),
+				);
+
+			deletionRequest.onblocked = () =>
+				rej(
+					new DrizzlidbError({
+						code: DatabaseDeletionFailed,
+						details: { db: name, reason: "blocked" },
+						message: DatabaseDeletionFailed,
 					}),
 				);
 		});
