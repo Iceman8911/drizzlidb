@@ -189,7 +189,7 @@ const getAllKeysOrValues = async <T extends "key" | "value">({
 	}
 };
 
-class IdbStorageIndex<T extends GenericObject = GenericObject>
+export class IdbStorageIndex<T extends GenericObject = GenericObject>
 	implements StorageIndex<T>
 {
 	readonly keyPath: string | readonly string[];
@@ -243,7 +243,7 @@ class IdbStorageIndex<T extends GenericObject = GenericObject>
 	}
 }
 
-class IdbStorageTable<T extends GenericObject = GenericObject>
+export class IdbStorageTable<T extends GenericObject = GenericObject>
 	implements StorageTable<T>
 {
 	readonly name: string;
@@ -429,7 +429,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 }
 
-class IdbStorageTransaction implements StorageTransaction {
+export class IdbStorageTransaction implements StorageTransaction {
 	readonly mode: StorageTransactionMode;
 
 	readonly #trx: IDBTransaction;
@@ -504,7 +504,7 @@ class IdbStorageTransaction implements StorageTransaction {
 }
 
 /** This should only be used in context of db upgrades */
-class IdbStorageSchema implements StorageSchema {
+export class IdbStorageSchema implements StorageSchema {
 	readonly #db: IDBDatabase;
 
 	constructor(db: IDBDatabase) {
@@ -611,7 +611,7 @@ class IdbStorageSchema implements StorageSchema {
 	}
 }
 
-class IdbStorageAdapter implements StorageAdapter {
+export class IdbStorageAdapter implements StorageAdapter {
 	readonly name: string;
 	readonly schema: IdbStorageSchema;
 	readonly version: number;
