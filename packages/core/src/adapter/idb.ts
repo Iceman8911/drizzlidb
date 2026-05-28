@@ -753,7 +753,8 @@ export class IdbStorageDriver implements StorageDriver {
 					new DrizzlidbError({
 						code: DatabaseDeletionFailed,
 						details: { db: name, reason: "unknown" },
-						message: DatabaseDeletionFailed,
+						message: deletionRequest.error?.message ?? DatabaseDeletionFailed,
+						options: { cause: deletionRequest.error },
 					}),
 				);
 
