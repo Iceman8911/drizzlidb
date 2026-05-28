@@ -510,9 +510,11 @@ export class IdbStorageTransaction implements StorageTransaction {
 
 /** This should only be used in context of db upgrades */
 export class IdbStorageSchema implements StorageSchema {
+	readonly #config: IdbStorageConfig;
 	readonly #db: IDBDatabase;
 
-	constructor(db: IDBDatabase) {
+	constructor(db: IDBDatabase, config: IdbStorageConfig) {
+		this.#config = config;
 		this.#db = db;
 	}
 
@@ -603,7 +605,7 @@ export class IdbStorageSchema implements StorageSchema {
 	): IDBObjectStore {
 		const resolvedTrx: IDBTransaction =
 			(trx instanceof IdbStorageTransaction ? trx?.trx : trx) ??
-			this.#db.transaction(table, "readwrite");
+			this.#db.transaction(table, "readwrite", this.#config);
 
 		return resolvedTrx.objectStore(table);
 	}
@@ -628,7 +630,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 
 	constructor(db: IDBDatabase, config: IdbStorageConfig) {
 		this.name = db.name;
-		this.schema = new IdbStorageSchema(db);
+		this.schema = new IdbStorageSchema(db, config);
 		this.version = db.version;
 
 		this.#config = config;
