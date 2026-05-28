@@ -1020,12 +1020,13 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async #getStoredDbVersion(dbName: string): Promise<number> {
 		if (this.#supportsDatabaseListGetter) {
-			let storedVersion = 1;
+			// Since the actual minimum valid db version is 1, intializing this variable to a value of 0 ensures that if db that doesn't exist, the upgrade WILL always occur.
+			let storedVersion = 0;
 
 			const dbs = await this.#factory.databases();
 
-			for (const { name, version = 1 } of dbs) {
-				if (dbName === name) {
+			for (const { name, version } of dbs) {
+				if (dbName === name && version) {
 					storedVersion = version;
 
 					break;
@@ -1034,13 +1035,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 			return storedVersion;
 		} else {
-			const db = await promisifyIdbRequest(this.#factory.open(dbName));
-
-			const { version } = db;
-
-			db.close();
-
-			return version;
+			return import("./idb-es2020-fallback").then(({ IDB_ES2020_FALLBACK }) =>
+				IDB_ES2020_FALLBACK.getDbVersion(this.#factory, dbName),
+			);
 		}
 	}
 }
