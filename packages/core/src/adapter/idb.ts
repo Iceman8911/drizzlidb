@@ -248,22 +248,19 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 {
 	readonly name: string;
 
-	/** Whether the table is from an explicit transaction callback or implictly created by the adapter */
-	readonly #source: "manual" | "auto";
 	#objectStore: IDBObjectStore;
 
-	constructor(objectStore: IDBObjectStore, source: "manual" | "auto") {
+	constructor(objectStore: IDBObjectStore) {
 		this.name = objectStore.name;
 
 		this.#objectStore = objectStore;
-		this.#source = source;
 	}
 
 	add(
 		value: T,
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
-		const addRequest = this.#ensureFreshObjectStore().add(
+		const addRequest = this.#objectStore.add(
 			value,
 			isNotUndefined(key) ? coerceToValidKey(key) : key,
 		);
@@ -302,13 +299,13 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	clear(): Promise<void> {
-		const clearRequest = this.#ensureFreshObjectStore().clear();
+		const clearRequest = this.#objectStore.clear();
 
 		return promisifyIdbRequest(clearRequest);
 	}
 
 	count(range?: StorageKeyRange): Promise<number> {
-		const countRequest = this.#ensureFreshObjectStore().count(
+		const countRequest = this.#objectStore.count(
 			resolveStorageKeyRangeToIdbRange(range),
 		);
 
@@ -316,9 +313,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	async delete(key: IdbTypeDirectlyIndexable): Promise<boolean> {
-		const deletionRequest = this.#ensureFreshObjectStore().delete(
-			coerceToValidKey(key),
-		);
+		const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
 
 		return promisifyIdbRequest(deletionRequest)
 			.then(() => true)
@@ -343,16 +338,14 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 
 			if (!query) return;
 
-			const deletionRequest = this.#ensureFreshObjectStore().delete(query);
+			const deletionRequest = this.#objectStore.delete(query);
 
 			return promisifyIdbRequest(deletionRequest);
 		}
 	}
 
 	get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
-		return promisifyIdbRequest(
-			this.#ensureFreshObjectStore().get(coerceToValidKey(key)),
-		);
+		return promisifyIdbRequest(this.#objectStore.get(coerceToValidKey(key)));
 	}
 
 	async getAll(options: StorageScanOptions = {}): Promise<ReadonlyArray<T>> {
@@ -360,7 +353,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 			mode: "value",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#ensureFreshObjectStore(),
+			storeLike: this.#objectStore,
 		});
 	}
 
@@ -371,7 +364,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 			mode: "key",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#ensureFreshObjectStore(),
+			storeLike: this.#objectStore,
 		});
 	}
 
@@ -389,7 +382,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 
 	async has(key: IdbTypeDirectlyIndexable): Promise<boolean> {
 		const count = await promisifyIdbRequest(
-			this.#ensureFreshObjectStore().count(coerceToValidKey(key)),
+			this.#objectStore.count(coerceToValidKey(key)),
 		);
 
 		return !!count;
@@ -398,7 +391,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	index<TIndex extends GenericObject = T>(
 		name: string,
 	): IdbStorageIndex<TIndex> {
-		const idx = this.#ensureFreshObjectStore().index(name);
+		const idx = this.#objectStore.index(name);
 
 		return new IdbStorageIndex(idx);
 	}
@@ -408,7 +401,7 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
 		return promisifyIdbRequest(
-			this.#ensureFreshObjectStore().put(
+			this.#objectStore.put(
 				value,
 				isNotUndefined(key) ? coerceToValidKey(key) : key,
 			) as IDBRequest<IdbTypeDirectlyIndexable>,
@@ -430,56 +423,9 @@ class IdbStorageTable<T extends GenericObject = GenericObject>
 	async *scan(
 		options: StorageScanOptions = {},
 	): AsyncGenerator<StorageRecord<T>> {
-		for await (const record of scanUsingCursor<T>(
-			this.#ensureFreshObjectStore(),
-			options,
-		)) {
+		for await (const record of scanUsingCursor<T>(this.#objectStore, options)) {
 			yield record;
 		}
-	}
-
-	/** Checks if the transaction for the object store is expired, and recreates it when possible.
-	 */
-	#ensureFreshObjectStore(): IDBObjectStore {
-		const storeName = this.#objectStore.name;
-		const oldTrx = this.#objectStore.transaction;
-		const db = oldTrx.db;
-
-		let isTransactionDead = false;
-
-		// If the transaction is dead, any operations on it should throw
-		try {
-			oldTrx.objectStore(storeName);
-		} catch (e) {
-			if (
-				e instanceof DOMException &&
-				(e.name === "TransactionInactiveError" ||
-					e.name === "InvalidStateError")
-			)
-				isTransactionDead = true;
-			else throw DrizzlidbError.toErr(e);
-		}
-
-		if (!isTransactionDead) return this.#objectStore;
-
-		if (this.#source === "manual")
-			throw new DrizzlidbError({
-				code: TransactionError,
-				details: {
-					mode: oldTrx.mode as StorageTransactionMode,
-					name: db.name,
-					reason: "committed",
-					tables: [storeName],
-				},
-				message:
-					"Cannot recreate manually started transactions, to preserve guarantees",
-			});
-
-		const newTrx = db.transaction(storeName, oldTrx.mode);
-
-		this.#objectStore = newTrx.objectStore(storeName);
-
-		return this.#objectStore;
 	}
 }
 
@@ -516,7 +462,7 @@ class IdbStorageTransaction implements StorageTransaction {
 	): IdbStorageTable<T> {
 		const objectStore = this.#trx.objectStore(name);
 
-		const table = new IdbStorageTable<T>(objectStore, "manual");
+		const table = new IdbStorageTable<T>(objectStore);
 
 		return table;
 	}
@@ -589,7 +535,7 @@ class IdbStorageSchema implements StorageSchema {
 			keyPath: keyPath as string | string[] | undefined,
 		});
 
-		const table = new IdbStorageTable<TValue>(objectStore, "auto");
+		const table = new IdbStorageTable<TValue>(objectStore);
 
 		return table;
 	}
@@ -613,10 +559,7 @@ class IdbStorageSchema implements StorageSchema {
 		trx,
 	}: StorageSchemaGetTableArg<IdbStorageTransaction>): Promise<IdbStorageTable<TValue> | null> {
 		try {
-			return new IdbStorageTable<TValue>(
-				this.#getObjectStore(name, trx),
-				"auto",
-			);
+			return new IdbStorageTable<TValue>(this.#getObjectStore(name, trx));
 		} catch (e) {
 			if (e instanceof DOMException) {
 				switch (e.name) {
