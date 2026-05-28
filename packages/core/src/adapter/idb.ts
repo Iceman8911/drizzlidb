@@ -30,6 +30,7 @@ import type {
 const {
 	DatabaseBlocked,
 	DatabaseDeletionFailed,
+	DatabaseOpenConflict,
 	DatabaseVersionInvalid,
 	SecurityError,
 	TransactionError,
@@ -48,6 +49,11 @@ interface IdbQueryObjectParam {
 	direction?: "next" | "nextunique" | "prev" | "prevunique";
 	query?: IDBValidKey | IDBKeyRange;
 }
+
+const openedDatabases = new Map<
+	string,
+	{ db: IdbStorageAdapter; state: "opened" | "closed" } | { state: "pending" }
+>();
 
 const coerceToValidKey = <T extends IdbTypeDirectlyIndexable | IDBValidKey>(
 	key: T,
@@ -633,6 +639,11 @@ export class IdbStorageAdapter implements StorageAdapter {
 	async close(): Promise<void> {
 		if (this.#isOpen) {
 			this.#db.close();
+
+			const existing = openedDatabases.get(this.name);
+
+			if (existing) existing.state = "closed";
+
 			this.#isOpen = false;
 		}
 	}
@@ -710,9 +721,6 @@ export class IdbStorageDriver implements StorageDriver {
 	readonly #config: IdbStorageConfig;
 	readonly #factory: IDBFactory;
 
-	/** Stores opened databases across any driver instance, since database names should be GLOBALLY unique */
-	static readonly #openedDatabases = new Map<string, IdbStorageAdapter>();
-
 	constructor(
 		idbFactory: IDBFactory = indexedDB,
 		config?: Partial<IdbStorageConfig>,
@@ -726,7 +734,7 @@ export class IdbStorageDriver implements StorageDriver {
 			const deletionRequest = this.#factory.deleteDatabase(name);
 
 			deletionRequest.onsuccess = () => {
-				IdbStorageDriver.#openedDatabases.delete(name);
+				openedDatabases.delete(name);
 
 				res();
 			};
@@ -752,10 +760,10 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async destroy(name: string): Promise<void> {
-		const db = IdbStorageDriver.#openedDatabases.get(name);
+		const data = openedDatabases.get(name);
 
-		if (db) {
-			await db.close();
+		if (data && data.state !== "pending") {
+			await data.db.close();
 		}
 
 		await this.delete(name);
@@ -793,6 +801,18 @@ export class IdbStorageDriver implements StorageDriver {
 			version: versionToOpen,
 		}: StorageDriverOpenOptions = {},
 	): Promise<IdbStorageAdapter> {
+		const pending = openedDatabases.get(name);
+
+		if (pending && pending.state !== "closed") {
+			throw new DrizzlidbError({
+				code: DatabaseOpenConflict,
+				details: { db: name, state: pending.state },
+				message: `Database already exists with state: ${pending.state}. Consider calling '.close()' on it first`,
+			});
+		}
+
+		openedDatabases.set(name, { state: "pending" });
+
 		const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
 
 		if (isVersionToOpenExplictlyGiven && versionToOpen < 1)
@@ -821,36 +841,55 @@ export class IdbStorageDriver implements StorageDriver {
 		const openDbRequest = this.#factory.open(name, versionToOpen);
 
 		return new Promise<IdbStorageAdapter>((res, rej) => {
+			const attachSharedDbHandlers = (
+				db: IDBDatabase,
+				wrappedDb: IdbStorageAdapter,
+			) => {
+				db.onclose = () =>
+					openedDatabases.set(name, {
+						db: wrappedDb,
+						state: "closed",
+					});
+
+				db.onversionchange = ({ newVersion, oldVersion }) =>
+					onBlocking?.({
+						newVersion: newVersion ?? versionToOpen ?? oldVersion,
+						oldVersion,
+					});
+			};
+
 			openDbRequest.onsuccess = () => {
-				const { result } = openDbRequest;
+				const { result: db } = openDbRequest;
 
 				if (!shouldUpgrade) {
-					const db = new IdbStorageAdapter(result, this.#config);
+					const wrappedDb = new IdbStorageAdapter(db, this.#config);
 
-					IdbStorageDriver.#openedDatabases.set(name, db);
+					openedDatabases.set(name, {
+						db: wrappedDb,
+						state: "opened",
+					});
 
-					result.onversionchange = ({ newVersion, oldVersion }) =>
-						onBlocking?.({
-							newVersion: newVersion ?? versionToOpen ?? oldVersion,
-							oldVersion,
-						});
+					attachSharedDbHandlers(db, wrappedDb);
 
-					return res(db);
+					return res(wrappedDb);
 				}
 			};
 
 			openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
-				const { result, transaction } = openDbRequest;
+				const { result: db, transaction } = openDbRequest;
 
 				if (!shouldUpgrade || !transaction) return;
 
 				try {
-					const upgradeAdapter = new IdbStorageAdapter(result, this.#config);
+					const wrappedDb = new IdbStorageAdapter(db, this.#config);
 
 					transaction.oncomplete = () => {
-						IdbStorageDriver.#openedDatabases.set(name, upgradeAdapter);
+						openedDatabases.set(name, {
+							db: wrappedDb,
+							state: "opened",
+						});
 
-						return res(upgradeAdapter);
+						return res(wrappedDb);
 					};
 
 					transaction.onabort = () => {
@@ -879,14 +918,10 @@ export class IdbStorageDriver implements StorageDriver {
 						}
 					};
 
-					result.onversionchange = ({ newVersion, oldVersion }) =>
-						onBlocking?.({
-							newVersion: newVersion ?? versionToOpen ?? oldVersion,
-							oldVersion,
-						});
+					attachSharedDbHandlers(db, wrappedDb);
 
 					await onUpgrade?.({
-						adapter: upgradeAdapter,
+						adapter: wrappedDb,
 						newVersion: newVersion ?? versionToOpen ?? oldVersion,
 						oldVersion,
 						tx: new IdbStorageTransaction(transaction),

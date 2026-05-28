@@ -491,8 +491,9 @@ export interface StorageDriver {
 	/**
 	 * Opens a database connection.
 	 *
-	 * When a newer version is requested, the upgrade callback receives the live
-	 * adapter and may create or delete schema objects there.
+	 * When a newer version is requested, the upgrade callback receives the live adapter and may create or delete schema objects there.
+	 *
+	 * @throws when a database with the same name is either in the process of opening or already opened.
 	 */
 	open(
 		name: string,

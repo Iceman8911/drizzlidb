@@ -31,6 +31,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("DatabaseVersionInvalid")
 	.$("UpgradeError")
 	.$("DatabaseDeletionFailed")
+	.$("DatabaseOpenConflict")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -135,6 +136,14 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		[DrizzlidbErrorCodeEnum.DatabaseDeletionFailed]: {
 			db: string;
 			reason: "blocked" | "unknown";
+		};
+
+		[DrizzlidbErrorCodeEnum.DatabaseOpenConflict]: {
+			/** Name of the database that has the conflict */
+			db: string;
+
+			/** State of the previously existing db */
+			state: "pending" | "opened";
 		};
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
