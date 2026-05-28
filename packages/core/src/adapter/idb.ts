@@ -790,10 +790,12 @@ export class IdbStorageDriver implements StorageDriver {
 		{
 			onBlocking,
 			upgrade,
-			version: versionToOpen = 1,
+			version: versionToOpen,
 		}: StorageDriverOpenOptions = {},
 	): Promise<IdbStorageAdapter> {
-		if (versionToOpen < 1)
+		const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
+
+		if (isVersionToOpenExplictlyGiven && versionToOpen < 1)
 			throw new DrizzlidbError({
 				code: DatabaseVersionInvalid,
 				details: {
@@ -805,14 +807,16 @@ export class IdbStorageDriver implements StorageDriver {
 
 		const storedDbVersion = await this.#getStoredDbVersion(name);
 
-		if (versionToOpen < storedDbVersion)
+		if (isVersionToOpenExplictlyGiven && versionToOpen < storedDbVersion)
 			throw new DrizzlidbError({
 				code: DatabaseVersionInvalid,
 				details: { minExpected: storedDbVersion, used: versionToOpen },
 				message: "Cannot open a database with a lower version than what exists",
 			});
 
-		const shouldUpgrade = versionToOpen > storedDbVersion;
+		const shouldUpgrade = isVersionToOpenExplictlyGiven
+			? versionToOpen > storedDbVersion
+			: false;
 
 		const openDbRequest = this.#factory.open(name, versionToOpen);
 
@@ -824,6 +828,12 @@ export class IdbStorageDriver implements StorageDriver {
 					const db = new IdbStorageAdapter(result, this.#config);
 
 					IdbStorageDriver.#openedDatabases.set(name, db);
+
+					result.onversionchange = ({ newVersion, oldVersion }) =>
+						onBlocking?.({
+							newVersion: newVersion ?? versionToOpen ?? oldVersion,
+							oldVersion,
+						});
 
 					return res(db);
 				}
@@ -871,13 +881,13 @@ export class IdbStorageDriver implements StorageDriver {
 
 					result.onversionchange = ({ newVersion, oldVersion }) =>
 						onBlocking?.({
-							newVersion: newVersion ?? versionToOpen,
+							newVersion: newVersion ?? versionToOpen ?? oldVersion,
 							oldVersion,
 						});
 
 					await upgrade?.({
 						adapter: upgradeAdapter,
-						newVersion: newVersion ?? versionToOpen,
+						newVersion: newVersion ?? versionToOpen ?? oldVersion,
 						oldVersion,
 						tx: new IdbStorageTransaction(transaction),
 					});

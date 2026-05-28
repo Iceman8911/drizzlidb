@@ -457,8 +457,7 @@ export interface StorageDriverOpenOptions {
 	/**
 	 * Target database version.
 	 *
-	 * Backends without native versioning may ignore this or treat it as
-	 * metadata.
+	 * If not given, use the existing database version or similar sensible default that will prevent upgrades from occuring.
 	 */
 	version?: number;
 }
