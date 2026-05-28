@@ -1,5 +1,4 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-import type { Promisable } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
 import type { GenericObject } from "../shared/types/util";
@@ -653,9 +652,13 @@ export class IdbStorageAdapter implements StorageAdapter {
 		mode: StorageTransactionMode,
 		/**
 		 * NOTE: DO NOT AWAIT UNRELATED PROMISES (i.e any promise that doesn't directly come from the transaction argument), otherwise the transaction may auto-commit (and as of May 2026, this behaviour cannot be reliably controlled) and throw. */
-		fn: (tx: StorageTransaction) => Promisable<TReturnVal>,
+		fn: (tx: StorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((res, rej) => {
+			const rawTrx = this.#db.transaction(tables, mode, this.#config);
+
+			const trx = new IdbStorageTransaction(rawTrx);
+
 			const handleError = (e: unknown) => {
 				// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
 				if (e instanceof DOMException) {
@@ -696,17 +699,18 @@ export class IdbStorageAdapter implements StorageAdapter {
 						default:
 							return rej(DrizzlidbError.toErr(e));
 					}
+				} else {
+					// This is an error from user code rather than indexeddb, so abort the transaction
+					try {
+						rawTrx.abort();
+					} catch {}
 				}
 
 				return rej(DrizzlidbError.toErr(e));
 			};
 
-			const rawTrx = this.#db.transaction(tables, mode, this.#config);
-
-			const trx = new IdbStorageTransaction(rawTrx);
-
 			// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
-			Promise.resolve(fn(trx))
+			fn(trx)
 				.then((result) => {
 					rawTrx.oncomplete = () => res(result);
 				})
