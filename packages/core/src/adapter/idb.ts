@@ -896,6 +896,11 @@ export class IdbStorageDriver implements StorageDriver {
 						});
 				};
 
+				const fail = (err: DrizzlidbError) => {
+					openedDatabases.delete(name);
+					rej(err);
+				};
+
 				const rememberDbFallback = (version = 1) =>
 					!this.#supportsDatabaseListGetter &&
 					import("./idb-es2020-fallback").then(({ IDB_ES2020_FALLBACK }) =>
@@ -948,7 +953,7 @@ export class IdbStorageDriver implements StorageDriver {
 
 							switch (error?.name) {
 								case "QuotaExceededError":
-									return rej(
+									return fail(
 										new DrizzlidbError({
 											code: QuotaExceeded,
 											message: "Storage quota exceeded",
@@ -956,7 +961,7 @@ export class IdbStorageDriver implements StorageDriver {
 									);
 
 								default:
-									return rej(
+									return fail(
 										new DrizzlidbError({
 											code: UpgradeError,
 											details: {
@@ -978,7 +983,7 @@ export class IdbStorageDriver implements StorageDriver {
 							tx: new IdbStorageTransaction(transaction),
 						});
 					} catch (e) {
-						rej(
+						fail(
 							new DrizzlidbError({
 								code: UpgradeError,
 								details: {
@@ -992,7 +997,7 @@ export class IdbStorageDriver implements StorageDriver {
 				};
 
 				openDbRequest.onblocked = ({ newVersion, oldVersion }) =>
-					rej(
+					fail(
 						new DrizzlidbError({
 							code: DatabaseBlocked,
 							details: {
@@ -1004,7 +1009,7 @@ export class IdbStorageDriver implements StorageDriver {
 					);
 
 				openDbRequest.onerror = () =>
-					rej(DrizzlidbError.toErr(openDbRequest.error));
+					fail(DrizzlidbError.toErr(openDbRequest.error));
 			});
 		} catch (e) {
 			openedDatabases.delete(name);
