@@ -190,6 +190,7 @@ export class DrizzlidbError<
 		return new DrizzlidbError({
 			code: DrizzlidbErrorCodeEnum.InternalError,
 			message: DrizzlidbError.toStr(e),
+			options: { cause: e },
 		});
 	}
 }
