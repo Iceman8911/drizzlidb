@@ -484,12 +484,12 @@ class IdbStorageTransaction implements StorageTransaction {
 				};
 
 				req.onerror = () => {
-					if (!done) poke();
+					done = true;
 				};
-			} catch (e) {
+			} catch {
 				// Transaction may already be inactive/closed.
 
-				throw DrizzlidbError.toErr(e);
+				done = true;
 			}
 		};
 
