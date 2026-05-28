@@ -730,6 +730,15 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async delete(name: string): Promise<void> {
+		const existing = openedDatabases.get(name);
+
+		if (existing?.state === "pending")
+			throw new DrizzlidbError({
+				code: DatabaseDeletionFailed,
+				details: { db: name, reason: "blocked" },
+				message: "Wait until the database is completely opened before deleting",
+			});
+
 		return new Promise((res, rej) => {
 			const deletionRequest = this.#factory.deleteDatabase(name);
 
@@ -813,148 +822,155 @@ export class IdbStorageDriver implements StorageDriver {
 
 		openedDatabases.set(name, { state: "pending" });
 
-		const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
+		try {
+			const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
 
-		if (isVersionToOpenExplictlyGiven && versionToOpen < 1)
-			throw new DrizzlidbError({
-				code: DatabaseVersionInvalid,
-				details: {
-					minExpected: 1,
-					used: versionToOpen,
-				},
-				message: "Cannot open a database with a version lower than 1",
-			});
+			if (isVersionToOpenExplictlyGiven && versionToOpen < 1)
+				throw new DrizzlidbError({
+					code: DatabaseVersionInvalid,
+					details: {
+						minExpected: 1,
+						used: versionToOpen,
+					},
+					message: "Cannot open a database with a version lower than 1",
+				});
 
-		const storedDbVersion = await this.#getStoredDbVersion(name);
+			const storedDbVersion = await this.#getStoredDbVersion(name);
 
-		if (isVersionToOpenExplictlyGiven && versionToOpen < storedDbVersion)
-			throw new DrizzlidbError({
-				code: DatabaseVersionInvalid,
-				details: { minExpected: storedDbVersion, used: versionToOpen },
-				message: "Cannot open a database with a lower version than what exists",
-			});
+			if (isVersionToOpenExplictlyGiven && versionToOpen < storedDbVersion)
+				throw new DrizzlidbError({
+					code: DatabaseVersionInvalid,
+					details: { minExpected: storedDbVersion, used: versionToOpen },
+					message:
+						"Cannot open a database with a lower version than what exists",
+				});
 
-		const shouldUpgrade = isVersionToOpenExplictlyGiven
-			? versionToOpen > storedDbVersion
-			: false;
+			const shouldUpgrade = isVersionToOpenExplictlyGiven
+				? versionToOpen > storedDbVersion
+				: false;
 
-		const openDbRequest = this.#factory.open(name, versionToOpen);
+			const openDbRequest = this.#factory.open(name, versionToOpen);
 
-		return new Promise<IdbStorageAdapter>((res, rej) => {
-			const attachSharedDbHandlers = (
-				db: IDBDatabase,
-				wrappedDb: IdbStorageAdapter,
-			) => {
-				db.onclose = () =>
-					openedDatabases.set(name, {
-						db: wrappedDb,
-						state: "closed",
-					});
+			return new Promise<IdbStorageAdapter>((res, rej) => {
+				const attachSharedDbHandlers = (
+					db: IDBDatabase,
+					wrappedDb: IdbStorageAdapter,
+				) => {
+					db.onclose = () =>
+						openedDatabases.set(name, {
+							db: wrappedDb,
+							state: "closed",
+						});
 
-				db.onversionchange = ({ newVersion, oldVersion }) =>
-					onBlocking?.({
-						newVersion: newVersion ?? versionToOpen ?? oldVersion,
-						oldVersion,
-					});
-			};
+					db.onversionchange = ({ newVersion, oldVersion }) =>
+						onBlocking?.({
+							newVersion: newVersion ?? versionToOpen ?? oldVersion,
+							oldVersion,
+						});
+				};
 
-			openDbRequest.onsuccess = () => {
-				const { result: db } = openDbRequest;
+				openDbRequest.onsuccess = () => {
+					const { result: db } = openDbRequest;
 
-				if (!shouldUpgrade) {
-					const wrappedDb = new IdbStorageAdapter(db, this.#config);
+					if (!shouldUpgrade) {
+						const wrappedDb = new IdbStorageAdapter(db, this.#config);
 
-					openedDatabases.set(name, {
-						db: wrappedDb,
-						state: "opened",
-					});
-
-					attachSharedDbHandlers(db, wrappedDb);
-
-					return res(wrappedDb);
-				}
-			};
-
-			openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
-				const { result: db, transaction } = openDbRequest;
-
-				if (!shouldUpgrade || !transaction) return;
-
-				try {
-					const wrappedDb = new IdbStorageAdapter(db, this.#config);
-
-					transaction.oncomplete = () => {
 						openedDatabases.set(name, {
 							db: wrappedDb,
 							state: "opened",
 						});
 
+						attachSharedDbHandlers(db, wrappedDb);
+
 						return res(wrappedDb);
-					};
+					}
+				};
 
-					transaction.onabort = () => {
-						const { error } = transaction;
+				openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
+					const { result: db, transaction } = openDbRequest;
 
-						switch (error?.name) {
-							case "QuotaExceededError":
-								return rej(
-									new DrizzlidbError({
-										code: QuotaExceeded,
-										message: "Storage quota exceeded",
-									}),
-								);
+					if (!shouldUpgrade || !transaction) return;
 
-							default:
-								return rej(
-									new DrizzlidbError({
-										code: UpgradeError,
-										details: {
-											db: name,
-											version: { new: newVersion, old: oldVersion },
-										},
-										message: "Database upgrade aborted",
-									}),
-								);
-						}
-					};
+					try {
+						const wrappedDb = new IdbStorageAdapter(db, this.#config);
 
-					attachSharedDbHandlers(db, wrappedDb);
+						transaction.oncomplete = () => {
+							openedDatabases.set(name, {
+								db: wrappedDb,
+								state: "opened",
+							});
 
-					await onUpgrade?.({
-						adapter: wrappedDb,
-						newVersion: newVersion ?? versionToOpen ?? oldVersion,
-						oldVersion,
-						tx: new IdbStorageTransaction(transaction),
-					});
-				} catch (e) {
+							return res(wrappedDb);
+						};
+
+						transaction.onabort = () => {
+							const { error } = transaction;
+
+							switch (error?.name) {
+								case "QuotaExceededError":
+									return rej(
+										new DrizzlidbError({
+											code: QuotaExceeded,
+											message: "Storage quota exceeded",
+										}),
+									);
+
+								default:
+									return rej(
+										new DrizzlidbError({
+											code: UpgradeError,
+											details: {
+												db: name,
+												version: { new: newVersion, old: oldVersion },
+											},
+											message: "Database upgrade aborted",
+										}),
+									);
+							}
+						};
+
+						attachSharedDbHandlers(db, wrappedDb);
+
+						await onUpgrade?.({
+							adapter: wrappedDb,
+							newVersion: newVersion ?? versionToOpen ?? oldVersion,
+							oldVersion,
+							tx: new IdbStorageTransaction(transaction),
+						});
+					} catch (e) {
+						rej(
+							new DrizzlidbError({
+								code: UpgradeError,
+								details: {
+									db: name,
+									version: { new: newVersion, old: oldVersion },
+								},
+								message: DrizzlidbError.toStr(e),
+							}),
+						);
+					}
+				};
+
+				openDbRequest.onblocked = ({ newVersion, oldVersion }) =>
 					rej(
 						new DrizzlidbError({
-							code: UpgradeError,
+							code: DatabaseBlocked,
 							details: {
 								db: name,
 								version: { new: newVersion, old: oldVersion },
 							},
-							message: DrizzlidbError.toStr(e),
+							message: "Database blocked",
 						}),
 					);
-				}
-			};
 
-			openDbRequest.onblocked = ({ newVersion, oldVersion }) =>
-				rej(
-					new DrizzlidbError({
-						code: DatabaseBlocked,
-						details: {
-							db: name,
-							version: { new: newVersion, old: oldVersion },
-						},
-						message: "Database blocked",
-					}),
-				);
+				openDbRequest.onerror = () =>
+					rej(DrizzlidbError.toErr(openDbRequest.error));
+			});
+		} catch (e) {
+			openedDatabases.delete(name);
 
-			openDbRequest.onerror = () =>
-				rej(DrizzlidbError.toErr(openDbRequest.error));
-		});
+			throw e;
+		}
 	}
 
 	async #getStoredDbVersion(dbName: string): Promise<number> {
