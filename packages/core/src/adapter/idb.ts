@@ -980,7 +980,7 @@ export class IdbStorageDriver implements StorageDriver {
 							adapter: wrappedDb,
 							newVersion: newVersion ?? versionToOpen ?? oldVersion,
 							oldVersion,
-							tx: new IdbStorageTransaction(transaction),
+							trx: new IdbStorageTransaction(transaction),
 						});
 					} catch (e) {
 						fail(

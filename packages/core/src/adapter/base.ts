@@ -449,7 +449,7 @@ export interface StorageDriverOpenOptions {
 		adapter: StorageAdapter;
 		oldVersion: number;
 		newVersion: number;
-		tx: StorageTransaction;
+		trx: StorageTransaction;
 	}) => Promisable<void>;
 
 	/**
