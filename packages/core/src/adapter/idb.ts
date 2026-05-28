@@ -909,7 +909,7 @@ export class IdbStorageDriver implements StorageDriver {
 									new DrizzlidbError({
 										code: UpgradeError,
 										details: {
-											database: name,
+											db: name,
 											version: { new: newVersion, old: oldVersion },
 										},
 										message: "Database upgrade aborted",
@@ -931,7 +931,7 @@ export class IdbStorageDriver implements StorageDriver {
 						new DrizzlidbError({
 							code: UpgradeError,
 							details: {
-								database: name,
+								db: name,
 								version: { new: newVersion, old: oldVersion },
 							},
 							message: DrizzlidbError.toStr(e),
@@ -945,7 +945,7 @@ export class IdbStorageDriver implements StorageDriver {
 					new DrizzlidbError({
 						code: DatabaseBlocked,
 						details: {
-							database: name,
+							db: name,
 							version: { new: newVersion, old: oldVersion },
 						},
 						message: "Database blocked",

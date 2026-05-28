@@ -53,7 +53,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		};
 		[DrizzlidbErrorCodeEnum.DatabaseBlocked]: {
 			/** Database name */
-			database: string;
+			db: string;
 
 			version: {
 				old: number;
@@ -109,7 +109,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		/** The database could not be initialized properly */
 		[DrizzlidbErrorCodeEnum.InitializationFailed]: {
 			/** Database name */
-			database: string;
+			db: string;
 		};
 
 		/** Storage is inaccesible or the request originated from an opaque origin. */
@@ -125,7 +125,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 
 		[DrizzlidbErrorCodeEnum.UpgradeError]: {
 			/** Database name */
-			database: string;
+			db: string;
 
 			version: {
 				old: number;

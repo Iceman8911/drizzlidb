@@ -76,7 +76,7 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 		if (!this.#adapter)
 			throw new DrizzlidbError({
 				code: InitializationFailed,
-				details: { database: this.#name },
+				details: { db: this.#name },
 				message: "Missing adapter. Did you forget to await `['~init']()`?",
 			});
 
