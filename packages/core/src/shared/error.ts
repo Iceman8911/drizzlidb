@@ -26,7 +26,6 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("PrimaryKeyConflict")
 	.$("ConstraintNullabilityViolation")
 	.$("CodecError")
-	.$("InitializationFailed")
 	.$("SecurityError")
 	.$("DatabaseVersionInvalid")
 	.$("UpgradeError")
@@ -104,12 +103,6 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		/** Bigint/binary encoding or decoding fails during serialization */
 		[DrizzlidbErrorCodeEnum.CodecError]: {
 			operation: "encode" | "decode";
-		};
-
-		/** The database could not be initialized properly */
-		[DrizzlidbErrorCodeEnum.InitializationFailed]: {
-			/** Database name */
-			db: string;
 		};
 
 		/** Storage is inaccesible or the request originated from an opaque origin. */

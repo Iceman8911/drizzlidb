@@ -11,7 +11,7 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import type { Table } from "../table";
 import { ColumnMetatable, TableMetatable } from "../table/metadata";
 
-const { InitializationFailed, InternalError } = DrizzlidbErrorCodeEnum;
+const { InternalError } = DrizzlidbErrorCodeEnum;
 
 const METADATA_TABLES = [TableMetatable, ColumnMetatable] as const;
 
@@ -75,9 +75,8 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	#assertAdapterExists(): StorageAdapter {
 		if (!this.#adapter)
 			throw new DrizzlidbError({
-				code: InitializationFailed,
-				details: { db: this.#name },
-				message: "Missing adapter. Did you forget to await `['~init']()`?",
+				code: InternalError,
+				message: `Missing adapter: ${this.#name}. Did you forget to await "['~init']()"?`,
 			});
 
 		return this.#adapter;
