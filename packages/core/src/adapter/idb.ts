@@ -703,8 +703,11 @@ export class IdbStorageAdapter implements StorageAdapter {
 }
 
 export class IdbStorageDriver implements StorageDriver {
-	readonly #factory: IDBFactory;
 	readonly #config: IdbStorageConfig;
+	readonly #factory: IDBFactory;
+
+	/** Stores created databases across any driver instance, since database names should be GLOBALLY unique */
+	static readonly #createdDatabases = new Map<string, IdbStorageAdapter>();
 
 	constructor(
 		idbFactory: IDBFactory = indexedDB,
@@ -715,10 +718,16 @@ export class IdbStorageDriver implements StorageDriver {
 	}
 
 	async delete(name: string): Promise<void> {
+		if (!IdbStorageDriver.#createdDatabases.has(name)) return;
+
 		return new Promise((res, rej) => {
 			const deletionRequest = this.#factory.deleteDatabase(name);
 
-			deletionRequest.onsuccess = () => res();
+			deletionRequest.onsuccess = () => {
+				IdbStorageDriver.#createdDatabases.delete(name);
+
+				res();
+			};
 
 			deletionRequest.onerror = () =>
 				rej(
@@ -795,7 +804,13 @@ export class IdbStorageDriver implements StorageDriver {
 			openDbRequest.onsuccess = () => {
 				const { result } = openDbRequest;
 
-				if (!shouldUpgrade) res(new IdbStorageAdapter(result, this.#config));
+				if (!shouldUpgrade) {
+					const db = new IdbStorageAdapter(result, this.#config);
+
+					IdbStorageDriver.#createdDatabases.set(name, db);
+
+					return res(db);
+				}
 			};
 
 			openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
@@ -808,8 +823,11 @@ export class IdbStorageDriver implements StorageDriver {
 
 					const wrappedTx = new IdbStorageTransaction(transaction);
 
-					transaction.oncomplete = () =>
-						res(new IdbStorageAdapter(result, this.#config));
+					transaction.oncomplete = () => {
+						IdbStorageDriver.#createdDatabases.set(name, upgradeAdapter);
+
+						return res(upgradeAdapter);
+					};
 
 					transaction.onabort = () => {
 						const { error } = transaction;
