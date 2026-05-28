@@ -317,14 +317,12 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return promisifyIdbRequest(countRequest);
 	}
 
-	async delete(key: IdbTypeDirectlyIndexable): Promise<boolean> {
+	async delete(key: IdbTypeDirectlyIndexable): Promise<void> {
 		const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
 
-		return promisifyIdbRequest(deletionRequest)
-			.then(() => true)
-			.catch((e) => {
-				throw DrizzlidbError.toErr(e);
-			});
+		return promisifyIdbRequest(deletionRequest).catch((e) => {
+			throw DrizzlidbError.toErr(e);
+		});
 	}
 
 	async deleteMany(keys: StorageKeyIterableOrRange): Promise<void> {

@@ -143,10 +143,8 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 
 	/**
 	 * Deletes a record by primary key.
-	 *
-	 * Returns whether a record was actually removed.
 	 */
-	delete(key: StorageKey): Promise<boolean>;
+	delete(key: StorageKey): Promise<void>;
 
 	/**
 	 * Deletes many records efficiently.
