@@ -470,6 +470,11 @@ export interface StorageDriver {
 	delete(name: string): Promise<void>;
 
 	/**
+	 * Closes, and then deletes a database entirely
+	 */
+	destroy(name: string): Promise<void>;
+
+	/**
 	 * Lists known databases.
 	 */
 	list(): Promise<ReadonlyArray<string>>;

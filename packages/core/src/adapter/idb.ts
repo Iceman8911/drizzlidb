@@ -619,6 +619,8 @@ export class IdbStorageAdapter implements StorageAdapter {
 
 	readonly #config: IdbStorageConfig;
 	readonly #db: IDBDatabase;
+	/** Whether the underlying database is open or not */
+	#isOpen = true;
 
 	constructor(db: IDBDatabase, config: IdbStorageConfig) {
 		this.name = db.name;
@@ -630,7 +632,10 @@ export class IdbStorageAdapter implements StorageAdapter {
 	}
 
 	async close(): Promise<void> {
-		return this.#db.close();
+		if (this.#isOpen) {
+			this.#db.close();
+			this.#isOpen = false;
+		}
 	}
 
 	async trx<TReturnVal>(
@@ -747,6 +752,16 @@ export class IdbStorageDriver implements StorageDriver {
 					}),
 				);
 		});
+	}
+
+	async destroy(name: string): Promise<void> {
+		const db = IdbStorageDriver.#createdDatabases.get(name);
+
+		if (!db) return;
+
+		await db.close();
+
+		await this.destroy(name);
 	}
 
 	async list(): Promise<ReadonlyArray<string>> {
