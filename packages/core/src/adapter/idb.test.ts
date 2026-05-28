@@ -263,7 +263,149 @@ describe(IdbStorageDriver.name, () => {
 	});
 });
 
-describe(IdbStorageAdapter.name, () => {});
+describe(IdbStorageAdapter.name, () => {
+	describe(`${IdbStorageAdapter.prototype.close.name}()`, async () => {
+		it("should be idempotent", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.close();
+			await adapter.close();
+		});
+
+		it("should prevent future transactions after closing", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.close();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => adapter.trx(["users"], "readonly", async () => {}),
+				DrizzlidbErrorCodeEnum.TransactionError,
+			);
+		});
+	});
+
+	describe("name", async () => {
+		it("should expose the database name", async () => {
+			const dbName = createDbName();
+
+			const { adapter } = await initializeUsersTable(dbName);
+
+			expect(adapter.name).toBe(dbName);
+		});
+	});
+
+	describe("schema", async () => {
+		it("should expose a schema instance", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(adapter.schema).toBeInstanceOf(IdbStorageSchema);
+		});
+	});
+
+	describe(`${IdbStorageAdapter.prototype.trx.name}()`, async () => {
+		it("should persist committed writes", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				expect(await table.get(1)).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should rollback aborted transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await table.put({
+						age: 20,
+						email: "x@test.com",
+						id: 1,
+					});
+
+					await trx.abort();
+				}),
+			).rejects.toThrow(DrizzlidbError);
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+
+				expect(await table.get(1)).toBeUndefined();
+			});
+		});
+
+		it("should rollback transaction on thrown error", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						const table = trx.table<UserRow>("users");
+
+						await table.put({
+							age: 20,
+							email: "a@test.com",
+							id: 1,
+						});
+
+						throw new Error("boom");
+					}),
+				DrizzlidbErrorCodeEnum.InternalError,
+			);
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(await trx.table("users").get(1)).toBeUndefined();
+			});
+		});
+
+		it("should reject transactions on closed db", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.close();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => adapter.trx(["users"], "readonly", async () => {}),
+				DrizzlidbErrorCodeEnum.TransactionError,
+			);
+		});
+
+		it("should reject transactions on missing tables", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => adapter.trx(["ghost"], "readonly", async () => {}),
+				DrizzlidbErrorCodeEnum.TransactionError,
+			);
+		});
+	});
+
+	describe("version", async () => {
+		it("should expose the current database version", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, { version: 5 });
+
+			expect(adapter.version).toBe(5);
+		});
+	});
+});
 
 describe(IdbStorageSchema.name, () => {});
 
