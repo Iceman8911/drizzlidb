@@ -453,12 +453,18 @@ export class IdbStorageTransaction implements StorageTransaction {
 	}
 
 	async commit(): Promise<void> {
-		if (typeof this.#trx.commit === "function") this.#trx.commit();
+		if (typeof this.#trx.commit === "function") {
+			return this.#trx.commit();
+		}
 
+		// Best effort attempt to force a commit
 		return new Promise((res, rej) => {
 			this.#trx.oncomplete = () => res();
 			this.#trx.onerror = () => rej(this.#trx.error);
 			this.#trx.onabort = () => rej(this.#trx.error);
+
+			// Resolve a new task after a few milliseconds at worst
+			setTimeout(res, 10);
 		});
 	}
 
