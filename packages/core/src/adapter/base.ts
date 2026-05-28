@@ -484,7 +484,9 @@ export interface StorageDriver {
 	destroy(name: string): Promise<void>;
 
 	/**
-	 * Lists known databases.
+	 * Lists existing databases.
+	 *
+	 * Sorting is not guaranteed.
 	 */
 	list(): Promise<ReadonlyArray<string>>;
 
