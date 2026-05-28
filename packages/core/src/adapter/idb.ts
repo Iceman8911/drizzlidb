@@ -697,22 +697,24 @@ export class IdbStorageAdapter implements StorageAdapter {
 							return rej(DrizzlidbError.toErr(e));
 					}
 				}
+
+				return rej(DrizzlidbError.toErr(e));
 			};
 
-			try {
-				const rawTrx = this.#db.transaction(tables, mode, this.#config);
+			const rawTrx = this.#db.transaction(tables, mode, this.#config);
 
-				const trx = new IdbStorageTransaction(rawTrx);
+			const trx = new IdbStorageTransaction(rawTrx);
 
-				// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
-				Promise.resolve(fn(trx)).then((result) => {
+			// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
+			Promise.resolve(fn(trx))
+				.then((result) => {
 					rawTrx.oncomplete = () => res(result);
-				});
+				})
+				.catch(handleError);
 
-				rawTrx.onabort = () => handleError(rawTrx.error);
-			} catch (e) {
-				handleError(e);
-			}
+			rawTrx.onabort = () => handleError(rawTrx.error);
+
+			rawTrx.onerror = () => handleError(rawTrx.error);
 		});
 	}
 }
