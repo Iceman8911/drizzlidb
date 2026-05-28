@@ -434,6 +434,14 @@ export interface StorageSchema {
 
 export interface StorageDriverOpenOptions {
 	/**
+	 * What to do when a future operation attempts to open the database whilist in use.
+	 */
+	onBlocking?: (arg: {
+		oldVersion: number;
+		newVersion: number;
+	}) => Promisable<void>;
+
+	/**
 	 * Schema upgrade callback.
 	 *
 	 * This is the place to create or delete tables and indexes during a
@@ -444,7 +452,7 @@ export interface StorageDriverOpenOptions {
 		oldVersion: number;
 		newVersion: number;
 		tx: StorageTransaction;
-	}) => Promise<void> | void;
+	}) => Promisable<void>;
 
 	/**
 	 * Target database version.

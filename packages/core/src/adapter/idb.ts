@@ -31,7 +31,6 @@ const {
 	DatabaseBlocked,
 	DatabaseDeletionFailed,
 	DatabaseVersionInvalid,
-	InternalError,
 	SecurityError,
 	TransactionError,
 	UpgradeError,
@@ -790,7 +789,11 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async open(
 		name: string,
-		{ upgrade, version: versionToOpen = 1 }: StorageDriverOpenOptions = {},
+		{
+			onBlocking,
+			upgrade,
+			version: versionToOpen = 1,
+		}: StorageDriverOpenOptions = {},
 	): Promise<IdbStorageAdapter> {
 		if (versionToOpen < 1)
 			throw new DrizzlidbError({
@@ -836,8 +839,6 @@ export class IdbStorageDriver implements StorageDriver {
 				try {
 					const upgradeAdapter = new IdbStorageAdapter(result, this.#config);
 
-					const wrappedTx = new IdbStorageTransaction(transaction);
-
 					transaction.oncomplete = () => {
 						IdbStorageDriver.#createdDatabases.set(name, upgradeAdapter);
 
@@ -870,11 +871,17 @@ export class IdbStorageDriver implements StorageDriver {
 						}
 					};
 
+					result.onversionchange = ({ newVersion, oldVersion }) =>
+						onBlocking?.({
+							newVersion: newVersion ?? versionToOpen,
+							oldVersion,
+						});
+
 					await upgrade?.({
 						adapter: upgradeAdapter,
 						newVersion: newVersion ?? versionToOpen,
 						oldVersion,
-						tx: wrappedTx,
+						tx: new IdbStorageTransaction(transaction),
 					});
 				} catch (e) {
 					rej(
