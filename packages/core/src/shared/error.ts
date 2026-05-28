@@ -195,10 +195,12 @@ export class DrizzlidbError<
 	static toErr(
 		e: unknown,
 	): DrizzlidbError<typeof DrizzlidbErrorCodeEnum.InternalError> {
-		return new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InternalError,
-			message: DrizzlidbError.toStr(e),
-			options: { cause: e },
-		});
+		return e instanceof DrizzlidbError
+			? e
+			: new DrizzlidbError({
+					code: DrizzlidbErrorCodeEnum.InternalError,
+					message: DrizzlidbError.toStr(e),
+					options: { cause: e },
+				});
 	}
 }
