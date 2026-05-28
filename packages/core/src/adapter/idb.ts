@@ -848,7 +848,8 @@ export class IdbStorageDriver implements StorageDriver {
 
 			const shouldUpgrade = isVersionToOpenExplictlyGiven
 				? versionToOpen > storedDbVersion
-				: false;
+				: // If the db doesn't exist underneath, then an upgrade SHOULD happen, else it will default to the underlying version.
+					!(await this.list().then((list) => list.includes(name)));
 
 			const openDbRequest = this.#factory.open(name, versionToOpen);
 
