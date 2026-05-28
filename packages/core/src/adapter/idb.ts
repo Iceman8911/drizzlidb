@@ -520,6 +520,41 @@ class IdbStorageTransaction implements StorageTransaction {
 
 		return table;
 	}
+
+	async waitFor<TReturnVal>(work: Promise<TReturnVal>): Promise<TReturnVal> {
+		const storeName = this.#trx.objectStoreNames[0];
+		if (!storeName) return work;
+
+		let done = false;
+
+		const poke = () => {
+			if (done) return;
+
+			try {
+				const req = this.#trx.objectStore(storeName).count();
+
+				req.onsuccess = () => {
+					if (!done) poke();
+				};
+
+				req.onerror = () => {
+					if (!done) poke();
+				};
+			} catch (e) {
+				// Transaction may already be inactive/closed.
+
+				throw DrizzlidbError.toErr(e);
+			}
+		};
+
+		poke();
+
+		try {
+			return await work;
+		} finally {
+			done = true;
+		}
+	}
 }
 
 /** This should only be used in context of db upgrades */

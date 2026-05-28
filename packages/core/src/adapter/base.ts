@@ -287,6 +287,12 @@ export interface StorageTransaction {
 	 * Retrieves a table handle within the active transaction.
 	 */
 	table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
+
+	/** For implementations that have uncontrollable auto-commiting transactions like indexedDB. Otherwise, the promise should be returned as-is.
+	 *
+	 * NOTE: Only use this when necessary since implementations will likely be expensive in order to stave off auto-committing.
+	 */
+	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
 
 export interface StorageSchemaIndexOptions {
