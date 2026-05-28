@@ -45,7 +45,7 @@ beforeEach(async () => {
 
 const initializeUsersTable = async (dbName = createDbName()) => {
 	const adapter = await driver.open(dbName, {
-		onUpgrade: async ({ adapter, tx: trx }) => {
+		onUpgrade: async ({ adapter, trx }) => {
 			const schema = adapter.schema;
 
 			await schema.createTable<UserRow>({
@@ -407,7 +407,522 @@ describe(IdbStorageAdapter.name, () => {
 	});
 });
 
-describe(IdbStorageSchema.name, () => {});
+describe(IdbStorageSchema.name, () => {
+	describe(`${IdbStorageSchema.prototype.createTable.name}()`, () => {
+		it("should create a table during upgrade", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+				},
+				version: 1,
+			});
+
+			expect(await adapter.schema.listTables({})).toContain("users");
+		});
+
+		it("should return a usable table instance", async () => {
+			const dbName = createDbName();
+
+			let table: StorageTable<UserRow> | undefined;
+
+			await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					table = await adapter.schema.createTable<UserRow>({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+				},
+				version: 2,
+			});
+
+			expect(table).toBeDefined();
+			expect(table?.name).toBe("users");
+		});
+
+		it("should respect keyPath and autoIncrement", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable<UserRow>({
+						name: "users",
+						options: {
+							autoIncrement: true,
+							keyPath: "id",
+						},
+						trx: trx,
+					});
+				},
+			});
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const id = await trx.table<UserRow>("users").add({
+					age: 20,
+					email: "a@test.com",
+				} as UserRow);
+
+				expect(typeof id).toBe("number");
+			});
+		});
+
+		it("should throw when creating duplicate tables", async () => {
+			const dbName = createDbName();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					driver.open(dbName, {
+						onUpgrade: async ({ adapter, trx }) => {
+							await adapter.schema.createTable({
+								name: "users",
+								trx: trx,
+							});
+
+							await adapter.schema.createTable({
+								name: "users",
+								trx: trx,
+							});
+						},
+						version: 1,
+					}),
+				DrizzlidbErrorCodeEnum.UpgradeError,
+			);
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.createIndex.name}()`, () => {
+		it("should create an index during upgrade", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+			});
+
+			expect(
+				await adapter.schema.hasIndex({
+					name: "users_email_idx",
+					table: "users",
+				}),
+			).toBe(true);
+		});
+
+		it("should list created indexes", async () => {
+			const adapter = await driver.open("foo", {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+			});
+
+			expect(
+				adapter.schema.listIndexes({
+					table: "users",
+				}),
+			).resolves.toContain("users_email_idx");
+		});
+
+		it("should throw when creating duplicate indexes", async () => {
+			const dbName = createDbName();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					driver.open(dbName, {
+						onUpgrade: async ({ adapter, trx }) => {
+							await adapter.schema.createTable({
+								name: "users",
+								options: { keyPath: "id" },
+								trx: trx,
+							});
+
+							await adapter.schema.createIndex({
+								keyPath: "email",
+								name: "users_email_idx",
+								table: "users",
+								trx: trx,
+							});
+
+							await adapter.schema.createIndex({
+								keyPath: "email",
+								name: "users_email_idx",
+								table: "users",
+								trx: trx,
+							});
+						},
+					}),
+				DrizzlidbErrorCodeEnum.UpgradeError,
+			);
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.deleteTable.name}()`, () => {
+		it("should delete existing tables", async () => {
+			const dbName = createDbName();
+
+			await driver
+				.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							trx: trx,
+						});
+					},
+					version: 1,
+				})
+				.then(closeDbs);
+
+			const upgraded = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.deleteTable({
+						name: "users",
+						trx: trx,
+					});
+				},
+				version: 2,
+			});
+
+			expect(await upgraded.schema.listTables({})).not.toContain("users");
+		});
+
+		it("should no-op for non-existing tables", async () => {
+			const dbName = createDbName();
+
+			const db = await driver.open(dbName);
+
+			expect(await db.schema.listTables({})).not.toContain("ghost");
+		});
+
+		it("should make deleted tables unavailable", async () => {
+			const dbName = createDbName();
+
+			await driver
+				.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							trx: trx,
+						});
+					},
+					version: 1,
+				})
+				.then(closeDbs);
+
+			const upgraded = await driver.open(dbName, {
+				onUpgrade: async ({ adapter }) => {
+					await adapter.schema.deleteTable({
+						name: "users",
+					});
+				},
+				version: 2,
+			});
+
+			expect(
+				await upgraded.schema.getTable({
+					name: "users",
+				}),
+			).toBeNull();
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.deleteIndex.name}()`, () => {
+		it("should delete indexes", async () => {
+			const dbName = createDbName();
+
+			await driver
+				.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							options: { keyPath: "id" },
+							trx: trx,
+						});
+
+						await adapter.schema.createIndex({
+							keyPath: "email",
+							name: "users_email_idx",
+							table: "users",
+							trx: trx,
+						});
+					},
+					version: 1,
+				})
+				.then(closeDbs);
+
+			const upgraded = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.deleteIndex({
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+				version: 2,
+			});
+
+			expect(
+				upgraded.schema.hasIndex({
+					name: "users_email_idx",
+					table: "users",
+				}),
+			).resolves.toBe(false);
+		});
+
+		it("should no-op for non-existing indexes", async () => {
+			const dbName = createDbName();
+
+			const db = await driver.open(dbName, {
+				async onUpgrade({ adapter, trx }) {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+				},
+			});
+
+			expect(await db.schema.listIndexes({ table: "users" })).not.toContain(
+				"ghost",
+			);
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.getTable.name}()`, () => {
+		it("should return existing tables", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			const table = await adapter.schema.getTable<UserRow>({
+				name: "users",
+			});
+
+			expect(table).not.toBeNull();
+			expect(table?.name).toBe("users");
+		});
+
+		it("should return null for missing tables", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			const table = await adapter.schema.getTable({
+				name: "ghost",
+			});
+
+			expect(table).toBeNull();
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.hasIndex.name}()`, () => {
+		it("should return true for existing indexes", async () => {
+			const adapter = await driver.open("foo", {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+			});
+
+			expect(
+				adapter.schema.hasIndex({
+					name: "users_email_idx",
+					table: "users",
+				}),
+			).resolves.toBe(true);
+		});
+
+		it("should return false for missing indexes", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				await adapter.schema.hasIndex({
+					name: "ghost_idx",
+					table: "users",
+				}),
+			).toBe(false);
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.listIndexes.name}()`, () => {
+		it("should list indexes for a table", async () => {
+			const adapter = await driver.open("foo", {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "age",
+						name: "users_age_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+			});
+
+			const indexes = await adapter.schema.listIndexes({
+				table: "users",
+			});
+
+			expect(indexes).toContain("users_email_idx");
+			expect(indexes).toContain("users_age_idx");
+		});
+
+		it("should return empty array for tables without indexes", async () => {
+			const adapter = await driver.open("foo", {
+				async onUpgrade({ adapter, trx }) {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+				},
+			});
+
+			expect(
+				await adapter.schema.listIndexes({
+					table: "users",
+				}),
+			).toEqual([]);
+		});
+	});
+
+	describe(`${IdbStorageSchema.prototype.listTables.name}()`, () => {
+		it("should list all tables", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						trx: trx,
+					});
+
+					await adapter.schema.createTable({
+						name: "posts",
+						trx: trx,
+					});
+				},
+				version: 1,
+			});
+
+			expect(adapter.schema.listTables({})).resolves.toContainAllValues([
+				"users",
+				"posts",
+			]);
+		});
+
+		it("should exclude deleted tables", async () => {
+			const dbName = createDbName();
+
+			await driver
+				.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							trx: trx,
+						});
+
+						await adapter.schema.createTable({
+							name: "posts",
+							trx: trx,
+						});
+					},
+					version: 1,
+				})
+				.then(closeDbs);
+
+			const upgraded = await driver.open(dbName, {
+				onUpgrade: async ({ adapter }) => {
+					await adapter.schema.deleteTable({
+						name: "posts",
+					});
+				},
+				version: 2,
+			});
+
+			const tables = await upgraded.schema.listTables({});
+
+			expect(tables).toContain("users");
+			expect(tables).not.toContain("posts");
+		});
+	});
+
+	it("should persist schema changes across reopen", async () => {
+		const dbName = createDbName();
+
+		await driver
+			.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable({
+						name: "users",
+						options: { keyPath: "id" },
+						trx: trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx: trx,
+					});
+				},
+				version: 2,
+			})
+			.then(closeDbs);
+
+		const reopened = await driver.open(dbName);
+
+		expect(await reopened.schema.listTables({})).toContain("users");
+		expect(
+			await reopened.schema.hasIndex({
+				name: "users_email_idx",
+				table: "users",
+			}),
+		).toBe(true);
+	});
+});
 
 describe(IdbStorageTransaction.name, () => {});
 
