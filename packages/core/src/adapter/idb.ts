@@ -1010,25 +1010,38 @@ export class IdbStorageDriver implements StorageDriver {
 		try {
 			const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
 
-			if (isVersionToOpenExplictlyGiven && versionToOpen < 1)
-				throw new DrizzlidbError({
-					code: DatabaseVersionInvalid,
-					details: {
-						minExpected: 1,
-						used: versionToOpen,
-					},
-					message: "Cannot open a database with a version lower than 1",
-				});
-
 			const storedDbVersion = await this.#getStoredDbVersion(name);
 
-			if (isVersionToOpenExplictlyGiven && versionToOpen < storedDbVersion)
-				throw new DrizzlidbError({
-					code: DatabaseVersionInvalid,
-					details: { minExpected: storedDbVersion, used: versionToOpen },
-					message:
-						"Cannot open a database with a lower version than what exists",
-				});
+			if (isVersionToOpenExplictlyGiven) {
+				if (versionToOpen < 1)
+					throw new DrizzlidbError({
+						code: DatabaseVersionInvalid,
+						details: {
+							minExpected: 1,
+							used: versionToOpen,
+						},
+						message: "Cannot open a database with a version lower than 1",
+					});
+
+				if (versionToOpen < storedDbVersion)
+					throw new DrizzlidbError({
+						code: DatabaseVersionInvalid,
+						details: { minExpected: storedDbVersion, used: versionToOpen },
+						message:
+							"Cannot open a database with a lower version than what exists",
+					});
+
+				if (!Number.isFinite(versionToOpen) || !Number.isInteger(versionToOpen))
+					throw new DrizzlidbError({
+						code: DatabaseVersionInvalid,
+						details: {
+							minExpected: 1,
+							used: versionToOpen,
+						},
+						message:
+							"Cannot open a database with a non-finite or fractional number",
+					});
+			}
 
 			const shouldUpgrade = isVersionToOpenExplictlyGiven
 				? versionToOpen > storedDbVersion
