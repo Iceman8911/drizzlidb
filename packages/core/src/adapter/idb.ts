@@ -803,6 +803,9 @@ export class IdbStorageAdapter implements StorageAdapter {
 
 			this.#isOpen = false;
 		}
+
+		// Wait a bit for transactions to close
+		await new Promise((res) => setTimeout(res));
 	}
 
 	async trx<TReturnVal>(
