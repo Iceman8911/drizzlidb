@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { JsonColumnBuilder } from "repo/column/json";
 import * as v from "valibot";
 import z from "zod";
-import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
-import { JsonColumnBuilder } from "./json";
+import type { AdapterValueGetIndexablePaths } from "../../../adapter/shared/adapter";
 
 describe(JsonColumnBuilder.name, () => {
 	it("should add a type-level schema upon initialization", () => {
@@ -89,7 +89,7 @@ describe(JsonColumnBuilder.name, () => {
 				region: string;
 			};
 		};
-		type JsonIndexablePaths = IdbTypeGetIndexablePaths<JsonIndexable>;
+		type JsonIndexablePaths = AdapterValueGetIndexablePaths<JsonIndexable>;
 
 		expectTypeOf<JsonIndexablePaths>().toEqualTypeOf<
 			"user.id" | "user.age" | "flags" | "meta.region"

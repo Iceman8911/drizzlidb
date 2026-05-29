@@ -8,16 +8,16 @@ import {
 	json,
 	number,
 	string,
-} from "../column";
+} from "repo/column/index";
+import { createTable } from "repo/table/table";
 import type {
-	IdbTypeBinary as IdbBinary,
-	IdbTypeCompatible as IdbCompatible,
-	IdbTypeDirectlyIndexable as IdbDirectlyIndexable,
-	IdbTypeGetIndexablePaths as IdbGetIndexablePaths,
-	IdbTypeJson as IdbJson,
-	IdbTypePrimitive as IdbPrimitive,
-} from "../shared/types/idb";
-import { createTable } from "./table";
+	AdapterValueBinary as IdbBinary,
+	AdapterValueCompatible as IdbCompatible,
+	AdapterValueDirectlyIndexable as IdbDirectlyIndexable,
+	AdapterValueGetIndexablePaths as IdbGetIndexablePaths,
+	AdapterValueJson as IdbJson,
+	AdapterValuePrimitive as IdbPrimitive,
+} from "../../../adapter/shared/adapter";
 
 describe("Complex multi-column migrations (real-world-like)", () => {
 	type Address = { street: string; city: string; zip: string };

@@ -1,16 +1,16 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 /** biome-ignore-all lint/style/noNonNullAssertion: <perf> */
-import { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
-import type { Table } from "../table/table";
+
+import {
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "repo/column/../../../error/index";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import type { CodecColumnBuilderConfig } from "./shared/codec";
+} from "repo/column/base";
+import type { CodecColumnBuilderConfig } from "repo/column/shared/codec";
 import {
 	type GeneratedColumn_Builder,
 	type GeneratedColumn_CanBeGenerated,
@@ -20,10 +20,14 @@ import {
 	type GeneratedColumn_Mode,
 	GeneratedColumn_setMethod,
 	type GeneratedColumn_WithGenerated,
-} from "./shared/generated";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type { ColumnShape_BaseColumnStatePatch } from "./shared/types/column-shape";
+} from "repo/column/shared/generated";
+import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
+import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
+import type { ColumnShape_BaseColumnStatePatch } from "repo/column/shared/types/column-shape";
+import { ColumnTypeEnum } from "repo/shared/column";
+import type { Satisfies } from "repo/shared/types/util";
+import { clone } from "repo/shared/util";
+import type { Table } from "repo/table/table";
 
 type BigIntColumnState = GeneratedColumn_Generics;
 

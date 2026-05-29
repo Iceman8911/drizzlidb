@@ -1,31 +1,35 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 // biome-ignore-all lint/suspicious/noExplicitAny: <Something about invarinace with the `.migrate()` method>
-import type { Simplify, UnionToIntersection } from "type-fest";
+
+import { ArrayColumn } from "repo/column/array";
+import type { BaseColumn, BaseColumnBuilder } from "repo/column/base";
+import { NumberColumn } from "repo/column/number";
+import {
+	type MigrationAnyColumnOperations,
+	MigrationBuilder,
+} from "repo/migration/builder";
+import type { executeMigrations } from "repo/migration/executor";
+import type { ColumnTypeEnum } from "repo/shared/column";
 import type {
 	StorageAdapter,
 	StorageTable,
 	StorageTransaction,
-} from "../adapter/base";
-import { ArrayColumn } from "../column/array";
-import type { BaseColumn, BaseColumnBuilder } from "../column/base";
-import { NumberColumn } from "../column/number";
+} from "repo/table/../../../adapter/base/base";
 import {
-	type MigrationAnyColumnOperations,
-	MigrationBuilder,
-} from "../migration/builder";
-import type { executeMigrations } from "../migration/executor";
-import type { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "repo/table/../../../error/index";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxCallback,
 	type TableCompositeIdxObject,
-} from "./composite-index-callback";
+} from "repo/table/composite-index-callback";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
-} from "./shared/column";
+} from "repo/table/shared/column";
+import type { Simplify, UnionToIntersection } from "type-fest";
 
 /** Normalized primary column and path for indexing */
 interface PrimaryColumnAndPath {

@@ -1,20 +1,15 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
-import type { Promisable } from "type-fest";
-import type { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
+
 import {
-	clone,
-	getRandomUuid,
-	isNotUndefined,
-	normalizeOptionalArray,
-} from "../shared/util";
-import type { Table } from "../table/table";
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "repo/column/../../../error/index";
 import type {
 	ColumnHelper_InferInsertObjectType,
 	ColumnHelper_InferSelectObjectType,
 	ColumnHelper_InferUpdateObjectType,
-} from "./shared/column-helpers";
-import { ColumnComputedCallbackArgBuilder } from "./shared/computed";
+} from "repo/column/shared/column-helpers";
+import { ColumnComputedCallbackArgBuilder } from "repo/column/shared/computed";
 import type {
 	ColumnBuild_Brand,
 	ColumnBuild_Computed,
@@ -25,8 +20,8 @@ import type {
 	ColumnBuild_RegularIdx,
 	ColumnBuild_UniqueIdx,
 	ColumnBuild_Update,
-} from "./shared/types/column-build";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
+} from "repo/column/shared/types/column-build";
+import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
 import type {
 	ColumnCanBe_Computed,
 	ColumnCanBe_Default,
@@ -36,16 +31,25 @@ import type {
 	ColumnCanBe_RegularIndex,
 	ColumnCanBe_UniqueIndex,
 	ColumnCanBe_Update,
-} from "./shared/types/column-guards";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+} from "repo/column/shared/types/column-guards";
+import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
 import type {
 	ColumnProps_IndexBuilder,
 	ColumnProps_PrimaryIndexBuilder,
-} from "./shared/types/column-props";
+} from "repo/column/shared/types/column-props";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_BaseColumnStatePatch,
-} from "./shared/types/column-shape";
+} from "repo/column/shared/types/column-shape";
+import type { ColumnTypeEnum } from "repo/shared/column";
+import {
+	clone,
+	getRandomUuid,
+	isNotUndefined,
+	normalizeOptionalArray,
+} from "repo/shared/util";
+import type { Table } from "repo/table/table";
+import type { Promisable } from "type-fest";
 
 export const DEFAULT_COLUMN_BUILDER_CONFIG =
 	{} as const satisfies ColumnConfig_BaseColumnBuilder;

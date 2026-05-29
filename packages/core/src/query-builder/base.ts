@@ -1,4 +1,4 @@
-import type { Table } from "../table";
+import type { Table } from "repo/table/index";
 
 /** Intermediate query builder created with a single table from the db  */
 export class BaseQueryBuilder<TTable extends Table> {

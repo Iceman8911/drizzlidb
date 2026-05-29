@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-import type { OrAll } from "type-fest";
-import type { ColumnMutate_SatisfiesPatch } from "./column-mutate";
+
+import type { ColumnMutate_SatisfiesPatch } from "repo/column/shared/types/column-mutate";
 import type {
 	ColumnPatch_Computed,
 	ColumnPatch_Default,
@@ -11,8 +11,9 @@ import type {
 	ColumnPatch_RegularIndex,
 	ColumnPatch_UniqueIdx,
 	ColumnPatch_Update,
-} from "./column-patch";
-import type { ColumnShape_BaseColumnState } from "./column-shape";
+} from "repo/column/shared/types/column-patch";
+import type { ColumnShape_BaseColumnState } from "repo/column/shared/types/column-shape";
+import type { OrAll } from "type-fest";
 
 /**
  * ColumnCanBe: type-level predicates used to decide whether a given

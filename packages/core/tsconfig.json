@@ -1,11 +1,15 @@
 {
 	"compilerOptions": {
+		"baseUrl": ".",
 		"declaration": true,
 		"esModuleInterop": true,
 		"lib": ["ES2020", "DOM"],
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"outDir": "./dist",
+		"paths": {
+			"repo/*": ["./src/*"]
+		},
 		"rootDir": "./src",
 		"skipLibCheck": true,
 		"strict": true,
@@ -13,5 +17,5 @@
 	},
 	"exclude": ["node_modules", "dist"],
 	"extends": "../../tsconfig.json",
-	"include": ["src/**/*"]
+	"include": ["src/**/*", "../adapter/shared/adapter.ts"]
 }

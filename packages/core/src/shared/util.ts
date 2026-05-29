@@ -1,6 +1,6 @@
-import type { BaseColumn } from "../column/base";
-import type { IdbTypeCompatible } from "./types/idb";
-import type { GenericObject } from "./types/util";
+import type { AdapterValueCompatible } from "@repo/adapter";
+import type { BaseColumn } from "repo/column/base";
+import type { GenericObject } from "repo/shared/types/util";
 
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
 	crypto.randomUUID();
@@ -28,13 +28,13 @@ export const executeCallbackWithResolvedDeps = (
 		deps,
 	}: {
 		deps?: ReadonlyArray<BaseColumn>;
-		cb(...deps: unknown[]): IdbTypeCompatible;
+		cb(...deps: unknown[]): AdapterValueCompatible;
 
 		/** This should be a row of data gotten from a table */
 		row: GenericObject;
 	},
 	validateDependency?: (depColumnName: string) => void,
-): IdbTypeCompatible => {
+): AdapterValueCompatible => {
 	const resolvedDepValues =
 		deps?.map(({ name: depColumnName }) => {
 			validateDependency?.(depColumnName);

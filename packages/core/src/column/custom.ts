@@ -1,30 +1,30 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
-import type { IdbTypeCompatible } from "../shared/types/idb";
-/* IdbType moved to top-level exports in shared/types/idb.ts */
-import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
-import type { Table } from "../table/table";
-import { BaseColumn, BaseColumnBuilder } from "./base";
+import type { AdapterValueCompatible } from "repo/column/../../../adapter/shared/types/adapter";
+import { BaseColumn, BaseColumnBuilder } from "repo/column/base";
 import {
 	type CodecColumnBuilderConfig,
 	CodecColumnBuilderDefaultConfig,
-} from "./shared/codec";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+} from "repo/column/shared/codec";
+import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "repo/column/shared/types/column-shape";
+import { ColumnTypeEnum } from "repo/shared/column";
+/* IdbType moved to top-level exports in shared/types/idb.ts */
+import type { Satisfies } from "repo/shared/types/util";
+import { clone } from "repo/shared/util";
+import type { Table } from "repo/table/table";
 
 const CustomError = "~customErr" as const;
 
 type CustomColumnState = ColumnShape_BaseColumnState & {
 	other: {
-		dbType: IdbTypeCompatible;
+		dbType: AdapterValueCompatible;
 	};
 };
 
 type DefaultCustomColumnState<
 	TType,
-	TDbType extends IdbTypeCompatible,
+	TDbType extends AdapterValueCompatible,
 > = Satisfies<
 	{
 		other: {
@@ -60,7 +60,7 @@ type DefaultCustomColumnState<
 type CodecConfig<
 	TSelf extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IdbTypeCompatible,
+	TDbType extends AdapterValueCompatible,
 > = CustomColumnBuilderConfig<{
 	other: {
 		dbType: TDbType;
@@ -95,7 +95,7 @@ const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
-	TDbType extends IdbTypeCompatible,
+	TDbType extends AdapterValueCompatible,
 > = ColumnMutate_WithPatch<
 	TBuilder,
 	{
@@ -136,7 +136,7 @@ class _CustomColumnBuilder<
 	codec<
 		TSelf extends _CustomColumnBuilder,
 		TType = TSelf["~state"]["selectSurface"]["valueType"],
-		TDbType extends IdbTypeCompatible = TSelf["~state"]["other"]["dbType"],
+		TDbType extends AdapterValueCompatible = TSelf["~state"]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
@@ -166,7 +166,7 @@ class _CustomColumnBuilder<
 /** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
 export const CustomColumnBuilder = <
 	TType,
-	TDbType extends IdbTypeCompatible,
+	TDbType extends AdapterValueCompatible,
 >() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
 
 export class CustomColumn<

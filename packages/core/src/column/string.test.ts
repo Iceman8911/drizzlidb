@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "../shared/error";
-import { expectToThrowDrizzlidbError } from "../shared/test";
-import { createTableMock } from "./shared/test";
-import { StringColumnBuilder } from "./string";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { createTableMock } from "repo/column/shared/test";
+import { StringColumnBuilder } from "repo/column/string";
+import { expectToThrowDrizzlidbError } from "repo/shared/test";
 
 describe(StringColumnBuilder.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {

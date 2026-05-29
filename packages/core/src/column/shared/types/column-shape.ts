@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
+
+import type { AdapterValueCompatible } from "repo/column/shared/types/../../../../../adapter/shared/types/adapter";
+import type { DeepPartial, Satisfies } from "repo/shared/types/util";
 import type { Merge } from "type-fest";
-import type { IdbTypeCompatible } from "../../../shared/types/idb";
-import type { DeepPartial, Satisfies } from "../../../shared/types/util";
 
 /**
  * ColumnShape: core, canonical types representing column surfaces and state
@@ -46,7 +47,7 @@ export interface ColumnShape_BaseColumnState {
 
 	other: {
 		/** What data type is persisted in idb */
-		dbType: IdbTypeCompatible;
+		dbType: AdapterValueCompatible;
 	};
 
 	selectSurface: Merge<
@@ -82,7 +83,7 @@ export type ColumnShape_BaseColumnStatePatch =
 export type ColumnShape_DefaultBaseColumnState = Satisfies<
 	{
 		other: {
-			dbType: IdbTypeCompatible;
+			dbType: AdapterValueCompatible;
 		};
 		indexMeta: {
 			isEnabled: false;

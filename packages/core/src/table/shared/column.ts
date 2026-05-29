@@ -1,5 +1,5 @@
-import type { BaseColumn, BaseColumnBuilder } from "../../column/base";
-import type { ColumnBuilderHelper_GetBuiltColumnType } from "../../column/shared/column-builder-helpers";
+import type { BaseColumn, BaseColumnBuilder } from "repo/column/base";
+import type { ColumnBuilderHelper_GetBuiltColumnType } from "repo/column/shared/column-builder-helpers";
 
 export type TableColumnBuilderRecord = Record<string, BaseColumnBuilder>;
 export type ReadonlyTableColumnBuilderRecord =

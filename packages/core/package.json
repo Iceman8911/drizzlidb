@@ -1,6 +1,9 @@
 {
 	"dependencies": {
+		"@repo/adapter": "workspace:*",
+		"@repo/error": "workspace:*",
 		"@repo/result": "workspace:*",
+		"@repo/shared": "workspace:*",
 		"@standard-schema/spec": "^1.1.0",
 		"better-ts-enum": "^0.6.2"
 	},
@@ -9,7 +12,6 @@
 		"@biomejs/biome": "^2.4.13",
 		"bumpp": "^11.0.1",
 		"bunup": "^0.16.31",
-		"fake-indexeddb": "^6.2.5",
 		"ts-arithmetic": "^0.1.1",
 		"type-fest": "^5.6.0",
 		"typescript": "^6.0.3",

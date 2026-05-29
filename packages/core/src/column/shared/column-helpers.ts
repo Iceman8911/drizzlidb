@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
+
+import type { BaseColumn } from "repo/column/base";
+import type { ColumnShape_SurfacePresence } from "repo/column/shared/types/column-shape";
+import type { Satisfies } from "repo/shared/types/util";
 import type { And, Simplify, ValueOf } from "type-fest";
-import type { Satisfies } from "../../shared/types/util";
-import type { BaseColumn } from "../base";
-import type { ColumnShape_SurfacePresence } from "./types/column-shape";
 
 type ColumnHelper_StateOf<TColumn extends BaseColumn> = TColumn extends {
 	"~state": infer TState;

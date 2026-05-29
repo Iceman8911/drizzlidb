@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "bun:test";
-import { bigint, json, number, string } from "../column";
-import { createTable } from "./table";
+import { bigint, json, number, string } from "repo/column/index";
+import { createTable } from "repo/table/table";
 
 describe("Table", () => {
 	type UserMeta = { foo: string; bar: { baz: number } };

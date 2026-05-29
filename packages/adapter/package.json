@@ -1,0 +1,37 @@
+{
+	"dependencies": {
+		"@repo/error": "workspace:*",
+		"@repo/result": "workspace:*",
+		"@repo/shared": "workspace:*",
+		"better-ts-enum": "^0.6.2"
+	},
+	"devDependencies": {
+		"@types/bun": "latest",
+		"fake-indexeddb": "^6.2.5",
+		"type-fest": "^5.6.0"
+	},
+	"exports": {
+		"./base": "./base/index.ts",
+		"./idb": "./idb/index.ts",
+		"./shared": "./shared/index.ts"
+	},
+	"module": "index.ts",
+	"name": "@repo/adapter",
+	"peerDependencies": {
+		"typescript": "^5"
+	},
+	"scripts": {
+		"build": "bun build",
+		"check-types": "tsc --noEmit",
+		"format": "biome format .",
+		"format:fix": "biome format --write .",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"test": "bun test",
+		"test:coverage": "bun test --coverage",
+		"test:watch": "bun test --watch",
+		"trace-types": "tsc --generateTrace trace.json --noEmit && bunx @typescript/analyze-trace ./trace.json && rm -rf ./trace.json",
+		"tsc": "tsc --noEmit"
+	},
+	"type": "module"
+}

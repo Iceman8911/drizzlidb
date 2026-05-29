@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "../shared/error";
-import { expectToThrowDrizzlidbError } from "../shared/test";
-import { ArrayColumnBuilder } from "./array";
-import { createTableMock } from "./shared/test";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { ArrayColumnBuilder } from "repo/column/array";
+import { createTableMock } from "repo/column/shared/test";
+import { expectToThrowDrizzlidbError } from "repo/shared/test";
 
 describe(ArrayColumnBuilder.name, () => {
 	it("should update types upon init with generics", () => {

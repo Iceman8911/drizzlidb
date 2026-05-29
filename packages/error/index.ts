@@ -1,9 +1,11 @@
+import type { AdapterValueDirectlyIndexable } from "@repo/adapter/shared";
+import type { Result } from "@repo/result";
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
-import type { StorageKeyRange, StorageTransactionMode } from "../adapter/base";
-import type { IdbTypeDirectlyIndexable } from "./types/idb";
-import type { GenericObject, Satisfies } from "./types/util";
-
-type IDBValidKey = IdbTypeDirectlyIndexable;
+import type {
+	StorageKeyRange,
+	StorageTransactionMode,
+} from "../adapter/base/base";
+import type { GenericObject, Satisfies } from "../core/src/shared/types/util";
 
 /**
  * Discriminated error codes for Drizzlidb.
@@ -41,14 +43,15 @@ export type DrizzlidbErrorCodeEnum =
  */
 export type DrizzlidbErrorDetailsMap = Satisfies<
 	{
-		[DrizzlidbErrorCodeEnum.AdapterError]: {
-			/** Adapter name */
-			name: string;
-		};
+		/** Generic catch-all error for any error from the adapter.
+		 *
+		 * ALWAYS has the original error as it's cause
+		 */
+		[DrizzlidbErrorCodeEnum.AdapterError]: never;
 		[DrizzlidbErrorCodeEnum.SchemaInvalid]: never;
 		[DrizzlidbErrorCodeEnum.ConstraintViolation]: {
 			constraint?: string;
-			key?: IDBValidKey;
+			key?: AdapterValueDirectlyIndexable;
 			fields?: string[];
 		};
 		[DrizzlidbErrorCodeEnum.DatabaseBlocked]: {
@@ -72,7 +75,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			value?: unknown;
 		};
 		[DrizzlidbErrorCodeEnum.TransactionError]: {
-			reason: "db-closed" | "missing-table-or-index" | "committed";
+			reason: "db-closed" | "missing-table-or-index" | "committed" | "aborted";
 			tables: ReadonlyArray<string>;
 			mode: StorageTransactionMode;
 			/** Db Name */
@@ -146,7 +149,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 		} & (
 			| {
 					/** The key (if any) used to attempt insertion of the value */
-					key?: IdbTypeDirectlyIndexable | StorageKeyRange;
+					key?: AdapterValueDirectlyIndexable | StorageKeyRange;
 					operation: "add" | "put";
 
 					/**
@@ -156,7 +159,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			  }
 			| {
 					/** The key used to attempt deletion */
-					key: IdbTypeDirectlyIndexable | StorageKeyRange;
+					key: AdapterValueDirectlyIndexable | StorageKeyRange;
 					operation: "delete";
 			  }
 			| { operation: "clear" }
@@ -215,15 +218,30 @@ export class DrizzlidbError<
 	}
 
 	/** Synthesizes an internal error from an unknown parameter */
-	static toErr(
-		e: unknown,
-	): DrizzlidbError<typeof DrizzlidbErrorCodeEnum.InternalError> {
-		return e instanceof DrizzlidbError
-			? e
-			: new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InternalError,
-					message: DrizzlidbError.toStr(e),
-					options: { cause: e },
-				});
+	static toErr<TErr>(
+		e: TErr,
+		code:
+			| typeof DrizzlidbErrorCodeEnum.InternalError
+			| typeof DrizzlidbErrorCodeEnum.AdapterError = DrizzlidbErrorCodeEnum.InternalError,
+	): TErr extends DrizzlidbError ? TErr : DrizzlidbError {
+		if (e instanceof DrizzlidbError) return e as never;
+
+		if (e instanceof Error)
+			return new DrizzlidbError({
+				code,
+				message: `Original error name: \`${e.name}\`\n\n Original error message: \`${DrizzlidbError.toStr(e)}\``,
+				options: { cause: e },
+			}) as never;
+
+		return new DrizzlidbError({
+			code,
+			message: DrizzlidbError.toStr(e),
+			options: { cause: e },
+		}) as never;
 	}
 }
+
+export type DrizzlidbErrorResult<
+	TSuccess = unknown,
+	TErrorCodes extends DrizzlidbErrorCodeEnum = DrizzlidbErrorCodeEnum,
+> = Result<TSuccess, DrizzlidbError<TErrorCodes>>;

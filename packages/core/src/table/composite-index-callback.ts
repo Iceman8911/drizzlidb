@@ -1,10 +1,14 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
+
+import { BaseColumn } from "repo/column/base";
+import type { ColumnHelper_InferDbType } from "repo/column/shared/column-helpers";
+import type { AdapterValueGetIndexablePaths } from "repo/table/../../../adapter/shared/types/adapter";
+import {
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "repo/table/../../../error/index";
+import type { TableColumnRecord } from "repo/table/shared/column";
 import type { ValueOf } from "type-fest";
-import { BaseColumn } from "../column/base";
-import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { IdbTypeGetIndexablePaths } from "../shared/types/idb";
-import type { TableColumnRecord } from "./shared/column";
 
 type CompositeIdxType = "index" | "primary" | "unique" | "multi";
 
@@ -169,7 +173,9 @@ type CompositeIdxPrimaryMethod<
 type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
 	<
 		TColumn extends TAllowed,
-		TPath extends IdbTypeGetIndexablePaths<ColumnHelper_InferDbType<TColumn>>,
+		TPath extends AdapterValueGetIndexablePaths<
+			ColumnHelper_InferDbType<TColumn>
+		>,
 	>(
 		column: TColumn,
 		path: TPath,

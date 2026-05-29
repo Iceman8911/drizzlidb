@@ -1,5 +1,8 @@
 import { expect } from "bun:test";
-import { DrizzlidbError, type DrizzlidbErrorCodeEnum } from "./error";
+import {
+	DrizzlidbError,
+	type DrizzlidbErrorCodeEnum,
+} from "repo/shared/../../../error/index";
 
 /** Used during testing to ensure errors are thrown with the right codes */
 export const expectToThrowDrizzlidbError = (

@@ -1,30 +1,33 @@
-import type { StorageAdapter, StorageTransaction } from "../adapter/base";
-import { ArrayColumn } from "../column/array";
-import type { BaseColumn } from "../column/base";
-import { TableMetatableName } from "../shared/constants";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { IdbTypeCompatible } from "../shared/types/idb";
-import type { GenericObject } from "../shared/types/util";
+import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
+import type { AdapterValueCompatible } from "@repo/adapter/shared";
+import { ArrayColumn } from "repo/column/array";
+import type { BaseColumn } from "repo/column/base";
 import {
-	executeCallbackWithResolvedDeps,
-	isNotUndefined,
-} from "../shared/util";
-import {
-	makeTableCompositeIdxMethods,
-	type TableCompositeIdxObject,
-} from "../table/composite-index-callback";
-import { TableMetatable } from "../table/metadata";
-import type {
-	ReadonlyTableColumnRecord,
-	TableColumnRecord,
-} from "../table/shared/column";
-import type { Table } from "../table/table";
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "repo/migration/../../../error/index";
 import type {
 	MigrationAddColumnOperation,
 	MigrationAnyColumnOperation,
 	MigrationAnyColumnOperations,
 	MigrationDropColumnOperation,
-} from "./builder";
+} from "repo/migration/builder";
+import { TableMetatableName } from "repo/shared/constants";
+import type { GenericObject } from "repo/shared/types/util";
+import {
+	executeCallbackWithResolvedDeps,
+	isNotUndefined,
+} from "repo/shared/util";
+import {
+	makeTableCompositeIdxMethods,
+	type TableCompositeIdxObject,
+} from "repo/table/composite-index-callback";
+import { TableMetatable } from "repo/table/metadata";
+import type {
+	ReadonlyTableColumnRecord,
+	TableColumnRecord,
+} from "repo/table/shared/column";
+import type { Table } from "repo/table/table";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
 
@@ -414,7 +417,7 @@ const addColumnData = async ({
 
 	const { computation, defaultVal, isNullable } = columnBuilder["~cfg"];
 
-	let resolvedInsertionValue: IdbTypeCompatible | undefined;
+	let resolvedInsertionValue: AdapterValueCompatible | undefined;
 
 	/** If no intializer, check if a default value cb exists, the column is nullable, or the insert value is auto-generated. If not, throw */
 	if (!from) {

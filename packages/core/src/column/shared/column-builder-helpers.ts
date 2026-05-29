@@ -1,4 +1,4 @@
-import type { BaseColumn, BaseColumnBuilder } from "../base";
+import type { BaseColumn, BaseColumnBuilder } from "repo/column/base";
 
 export type ColumnBuilderHelper_GetBuiltColumnType<
 	TBuilder extends BaseColumnBuilder,

@@ -1,4 +1,4 @@
-export const LIBRARY_NAME = "drizzlidb";
+import { LIBRARY_NAME } from "@repo/shared/constants";
 
 const getInternalName = <T extends string>(suffix: T) =>
 	`__${LIBRARY_NAME}_internal_${suffix}` as const;

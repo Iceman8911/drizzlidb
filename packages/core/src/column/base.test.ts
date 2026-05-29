@@ -1,15 +1,9 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import type { Tagged } from "type-fest";
-import { ColumnTypeEnum } from "../shared/column";
-import { DrizzlidbErrorCodeEnum } from "../shared/error";
-import { expectToThrowDrizzlidbError } from "../shared/test";
-import type { Satisfies } from "../shared/types/util";
-import { createTable, type Table } from "../table/table";
-import { BaseColumn, BaseColumnBuilder } from "./base";
-import { NumberColumnBuilder } from "./number";
-
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { BaseColumn, BaseColumnBuilder } from "repo/column/base";
+import { NumberColumnBuilder } from "repo/column/number";
+import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
 import type {
 	ColumnCanBe_Computed,
 	ColumnCanBe_Default,
@@ -19,12 +13,17 @@ import type {
 	ColumnCanBe_RegularIndex,
 	ColumnCanBe_UniqueIndex,
 	ColumnCanBe_Update,
-} from "./shared/types/column-guards";
+} from "repo/column/shared/types/column-guards";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_DefaultBaseColumnState,
-} from "./shared/types/column-shape";
-import { StringColumnBuilder } from "./string";
+} from "repo/column/shared/types/column-shape";
+import { StringColumnBuilder } from "repo/column/string";
+import { ColumnTypeEnum } from "repo/shared/column";
+import { expectToThrowDrizzlidbError } from "repo/shared/test";
+import type { Satisfies } from "repo/shared/types/util";
+import { createTable, type Table } from "repo/table/table";
+import type { Tagged } from "type-fest";
 
 type StringColumnState = Satisfies<
 	{

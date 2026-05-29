@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Promisable } from "type-fest";
-import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
+import type { AdapterValueDirectlyIndexable } from "../shared/types/adapter";
 import type { GenericObject } from "../shared/types/util";
 
 /**
@@ -9,7 +9,7 @@ import type { GenericObject } from "../shared/types/util";
  *
  * This is the primary key domain used by the abstraction layer.
  */
-type StorageKey = IdbTypeDirectlyIndexable;
+type StorageKey = AdapterValueDirectlyIndexable;
 
 /**
  * Transaction mode supported by the storage layer.
@@ -125,67 +125,87 @@ export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
  */
 export interface StorageTable<T extends GenericObject = GenericObject> {
 	/**
-	 * Inserts a record if the key does not already exist.
+	 * Inserts a row if the key does not already exist.
 	 *
-	 * Returns the resulting primary key.
+	 * @returns the resulting primary key. Useful if you didn't pass in an explicit key (relying on auto-incremented keys for instance).
+	 *
+	 * @throws if a row with the same primary key exists.
 	 */
-	add(value: T, key?: StorageKey): Promise<StorageKey>;
+	add(row: T, key?: StorageKey): Promise<StorageKey>;
 
 	/**
-	 * Removes every record from the table.
+	 * Inserts the given rows if their respective keys don't exist.
+	 *
+	 * @returns the resulting keys in insertion order.
+	 *
+	 * @throws if **any** row with the same primary key exists.
+	 */
+	addMany?(
+		...entries: ReadonlyArray<{ key?: StorageKey; row: T }>
+	): Promise<ReadonlyArray<StorageKey>>;
+
+	/**
+	 * Removes every row from the table.
+	 *
+	 * Similar to `.deleteRange()` when called without any arguments.
 	 */
 	clear(): Promise<void>;
 
 	/**
-	 * Counts records that match the provided range.
+	 * Counts rows that match the provided range.
+	 *
+	 * If no range is given, returns the number of all rows in the table.
 	 */
 	count(range?: StorageKeyRange): Promise<number>;
 
 	/**
-	 * Deletes a record by primary key.
+	 * Deletes a row by primary key.
 	 */
 	delete(key: StorageKey): Promise<void>;
 
 	/**
-	 * Deletes many records efficiently.
+	 * Deletes all rows matching the given primary keys.
 	 *
-	 * Backends may batch this natively or emulate it.
+	 * May be more efficient than multiple calls of `.delete()`.
 	 */
-	deleteMany(keys: StorageKeyIterableOrRange): Promise<void>;
+	deleteMany?(...keys: ReadonlyArray<StorageKey>): Promise<void>;
 
 	/**
-	 * Retrieves a record by primary key.
+	 * Deletes all row matching the given range.
+	 */
+	deleteRange(range?: StorageKeyRange): Promise<void>;
+
+	/**
+	 * Retrieves a row by primary key.
 	 */
 	get(key: StorageKey): Promise<T | undefined>;
 
 	/**
-	 * Retrieves many records.
-	 *
-	 * Prefer this when the backend can batch lookups efficiently.
+	 * Retrieves all rows matching the options.
 	 */
 	getAll(options?: StorageScanOptions): Promise<ReadonlyArray<T>>;
 
 	/**
-	 * Retrieves all matching keys eagerly.
-	 *
-	 * Prefer `scan()` for large result sets when streaming is available.
+	 * Retrieves all primary keys for rows matching the options.
 	 */
 	getAllKeys(options?: StorageScanOptions): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
-	 * Retrieves many records by primary keys in request order.
+	 * Retrieves all rows for the given primary keys in request order.
 	 */
-	getMany(keys: Iterable<StorageKey>): Promise<ReadonlyArray<T | undefined>>;
+	getMany?(
+		...keys: ReadonlyArray<StorageKey>
+	): Promise<ReadonlyArray<T | undefined>>;
 
 	/**
-	 * Checks whether a key exists.
+	 * Checks whether a row for a primary key exists.
 	 */
 	has(key: StorageKey): Promise<boolean>;
 
 	/**
 	 * Retrieves a secondary index handle.
 	 *
-	 * Implementations should reject if the index does not exist.
+	 * @throws if the index doesn't exist
 	 */
 	index<TIndex extends GenericObject = T>(name: string): StorageIndex<TIndex>;
 
@@ -195,22 +215,25 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	readonly name: string;
 
 	/**
-	 * Stores or replaces a record.
+	 * Stores or replaces a row.
 	 *
-	 * Returns the resulting primary key.
+	 * @returns the resulting primary key.
 	 */
 	put(value: T, key?: StorageKey): Promise<StorageKey>;
 
 	/**
-	 * Stores or replaces many records efficiently.
+	 * Stores or replaces many rows.
+	 *
+	 * @returns the resulting primary keys in insertion order
+	 *
+	 * It may be more efficient than multiple calls to `.put()`.
 	 */
-	putMany(entries: Iterable<{ key?: StorageKey; value: T }>): Promise<void>;
+	putMany?(
+		entries: Iterable<{ key?: StorageKey; value: T }>,
+	): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
-	 * Streams matching records.
-	 *
-	 * Implementations should avoid materializing the full result set when
-	 * the backend can iterate natively.
+	 * Streams rows matching the given options.
 	 */
 	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
 }
@@ -218,7 +241,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 /**
  * Secondary index abstraction.
  *
- * This exposes the same query shape as tables, but keyed by the index key.
+ * This exposes a similar query shape as tables, but keyed by the index key.
  */
 export interface StorageIndex<T extends GenericObject = GenericObject> {
 	/**
@@ -228,18 +251,33 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 
 	/**
 	 * Retrieves the first matching record by index key.
+	 *
+	 * NOTE: Skips rows with null values in the indexed column.
 	 */
 	get(key: StorageKey): Promise<T | undefined>;
 
 	/**
-	 * Retrieves all matching records eagerly.
+	 * Retrieves all matching rows eagerly.
+	 *
+	 * NOTE: Skips rows with null values in the indexed column.
 	 */
 	getAll(options?: StorageScanOptions): Promise<T[]>;
 
 	/**
 	 * Retrieves all matching keys eagerly.
+	 *
+	 * NOTE: Skips rows with null values in the indexed column.
 	 */
 	getAllKeys(options?: StorageScanOptions): Promise<StorageKey[]>;
+
+	/**
+	 * Retrieves all rows for the given keys in request order.
+	 *
+	 * NOTE: Skips rows with null values in the indexed column.
+	 */
+	getMany?(
+		...keys: ReadonlyArray<StorageKey>
+	): Promise<ReadonlyArray<T | undefined>>;
 
 	/** The key path of the index */
 	keyPath: string | ReadonlyArray<string> | null;
@@ -252,7 +290,7 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 	/**
 	 * Streams matching records from the index.
 	 *
-	 * Each emitted record may include the primary key alongside the index key.
+	 * Each emitted record includes the primary key alongside the index key.
 	 */
 	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
 }
@@ -281,6 +319,8 @@ export interface StorageTransaction {
 
 	/**
 	 * Retrieves a table handle within the active transaction.
+	 *
+	 * @throws if the table is not in scope for the transaction.
 	 */
 	table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
 
@@ -393,9 +433,7 @@ export interface StorageSchema {
 	 *
 	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
 	 */
-	createTable<TValue extends GenericObject>(
-		arg: StorageSchemaCreateTableArg,
-	): Promise<StorageTable<TValue>>;
+	createTable(arg: StorageSchemaCreateTableArg): Promise<void>;
 
 	/**
 	 * Deletes a secondary index.
@@ -412,7 +450,7 @@ export interface StorageSchema {
 	 */
 	getTable<TValue extends GenericObject>(
 		arg: StorageSchemaGetTableArg,
-	): Promise<StorageTable<TValue> | null>;
+	): Promise<StorageTable<TValue> | undefined>;
 
 	/**
 	 * Checks if a secondary index exists on a table.
@@ -420,7 +458,7 @@ export interface StorageSchema {
 	hasIndex(arg: StorageSchemaHasIndexArg): Promise<boolean>;
 
 	/**
-	 * Lists indexes for a table.
+	 * Lists index names for a table.
 	 */
 	listIndexes(arg: StorageSchemaListIndexesArg): Promise<ReadonlyArray<string>>;
 
@@ -472,7 +510,7 @@ export interface StorageDriver {
 	/**
 	 * Deletes a database entirely.
 	 *
-	 * @throws if the database is open or another browser error
+	 * @throws if the database is open
 	 */
 	delete(name: string): Promise<void>;
 
@@ -484,7 +522,7 @@ export interface StorageDriver {
 	destroy(name: string): Promise<void>;
 
 	/**
-	 * Lists existing databases.
+	 * Lists existing database names.
 	 *
 	 * Sorting is not guaranteed.
 	 */

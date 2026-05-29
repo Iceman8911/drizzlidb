@@ -1,21 +1,21 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
-import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
-import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import type { CodecColumnBuilderConfig } from "./shared/codec";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+} from "repo/column/base";
+import type { CodecColumnBuilderConfig } from "repo/column/shared/codec";
+import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
+import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_BaseColumnStatePatch,
-} from "./shared/types/column-shape";
+} from "repo/column/shared/types/column-shape";
+import { ColumnTypeEnum } from "repo/shared/column";
+import type { Satisfies } from "repo/shared/types/util";
+import { clone } from "repo/shared/util";
+import type { Table } from "repo/table/table";
 
 type BooleanColumnState = ColumnShape_BaseColumnState;
 

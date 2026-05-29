@@ -195,10 +195,10 @@ export function andThen<TOk, TErr, TNewOk, TNewErr>(
  * // Ok("fallback")
  * ```
  */
-export function orElse<TOk, TErr, TNewErr>(
+export function orElse<TOk, TErr, TNewOk, TNewErr>(
 	r: Result<TOk, TErr>,
-	fn: (e: TErr) => Result<TOk, TNewErr>,
-): Result<TOk, TNewErr> {
+	fn: (e: TErr) => Result<TNewOk, TNewErr>,
+): Result<TNewOk | TOk, TNewErr> {
 	return r.ok ? r : fn(r.error);
 }
 

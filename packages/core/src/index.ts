@@ -1,7 +1,7 @@
+export * from "@repo/adapter/base";
+export { IdbStorageDriver } from "@repo/adapter/idb/idb";
+export { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 export * from "@repo/result";
-export * from "./adapter/base";
-export { IdbStorageDriver } from "./adapter/idb";
-export * from "./column";
-export { createDatabase } from "./database/database";
-export { DrizzlidbError, DrizzlidbErrorCodeEnum } from "./shared/error";
-export { createTable } from "./table";
+export * from "repo/column/index";
+export { createDatabase } from "repo/database/database";
+export { createTable } from "repo/table/index";

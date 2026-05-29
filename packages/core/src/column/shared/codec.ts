@@ -1,7 +1,7 @@
+import { DEFAULT_COLUMN_BUILDER_CONFIG } from "repo/column/base";
+import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
+import type { ColumnShape_BaseColumnState } from "repo/column/shared/types/column-shape";
 import type { Promisable } from "type-fest";
-import { DEFAULT_COLUMN_BUILDER_CONFIG } from "../base";
-import type { ColumnConfig_BaseColumnBuilder } from "./types/column-config";
-import type { ColumnShape_BaseColumnState } from "./types/column-shape";
 
 export interface CodecColumnBuilderCodecProp<
 	TState extends ColumnShape_BaseColumnState,

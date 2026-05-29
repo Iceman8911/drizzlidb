@@ -1,7 +1,7 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DateColumnBuilder } from "./date";
-import { createTableMock } from "./shared/test";
+import { DateColumnBuilder } from "repo/column/date";
+import { createTableMock } from "repo/column/shared/test";
 
 describe(DateColumnBuilder.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {

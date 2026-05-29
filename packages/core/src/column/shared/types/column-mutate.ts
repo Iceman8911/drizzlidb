@@ -1,11 +1,12 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-import type { Merge } from "type-fest";
-import type { BaseColumnBuilder } from "../../base";
+
+import type { BaseColumnBuilder } from "repo/column/base";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_BaseColumnStatePatch,
-} from "./column-shape";
+} from "repo/column/shared/types/column-shape";
+import type { Merge } from "type-fest";
 
 /**
  * Mutate: helpers for creating and comparing partial/updated column state.
