@@ -72,7 +72,7 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			value?: unknown;
 		};
 		[DrizzlidbErrorCodeEnum.TransactionError]: {
-			reason: "db-closed" | "missing-table" | "committed";
+			reason: "db-closed" | "missing-table-or-index" | "committed";
 			tables: ReadonlyArray<string>;
 			mode: StorageTransactionMode;
 			/** Db Name */

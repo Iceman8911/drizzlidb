@@ -721,7 +721,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 		mode: StorageTransactionMode,
 		/**
 		 * NOTE: DO NOT AWAIT UNRELATED PROMISES (i.e any promise that doesn't directly come from the transaction argument), otherwise the transaction may auto-commit (and as of May 2026, this behaviour cannot be reliably controlled) and throw. */
-		fn: (tx: StorageTransaction) => Promise<TReturnVal>,
+		fn: (tx: IdbStorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((res, rej) => {
 			const handleError = (e: unknown, trx?: IDBTransaction) => {
@@ -735,10 +735,11 @@ export class IdbStorageAdapter implements StorageAdapter {
 									details: {
 										mode,
 										name: this.name,
-										reason: "missing-table",
+										reason: "missing-table-or-index",
 										tables,
 									},
-									message: "One or more tables are missing",
+									message: "One or more tables or indexes are missing",
+									options: { cause: e },
 								}),
 							);
 						case "InvalidStateError":
@@ -752,6 +753,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 										tables,
 									},
 									message: "The database was closed beforehand",
+									options: { cause: e },
 								}),
 							);
 						case "QuotaExceededError":
@@ -759,6 +761,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 								new DrizzlidbError({
 									code: QuotaExceeded,
 									message: "Storage quota exceeded",
+									options: { cause: e },
 								}),
 							);
 						default:
