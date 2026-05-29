@@ -2,9 +2,8 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbErrorAsync } from "../shared/test";
-import type { GenericObject } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
-import type { StorageRecord, StorageSchema, StorageTable } from "./base";
+import type { StorageTable } from "./base";
 import {
 	IdbStorageAdapter,
 	IdbStorageDriver,
@@ -74,16 +73,6 @@ const initializeUsersTable = async (dbName = createDbName()) => {
 	return { adapter, dbName, driver };
 };
 
-const collect = async <T extends GenericObject>(
-	iterable: AsyncIterable<StorageRecord<T>>,
-): Promise<Array<StorageRecord<T>>> => {
-	const out: Array<StorageRecord<T>> = [];
-
-	for await (const record of iterable) out.push(record);
-
-	return out;
-};
-
 const closeDbs = async (...dbs: ReadonlyArray<IdbStorageAdapter>) =>
 	Promise.all(dbs.map((db) => db.close()));
 
@@ -129,7 +118,7 @@ describe(IdbStorageDriver.name, () => {
 		it("should throw when trying to open a database with a lower version than what exists", async () => {
 			await driver.open("foo", { version: 2 }).then(closeDbs);
 
-			expectToThrowDrizzlidbErrorAsync(
+			await expectToThrowDrizzlidbErrorAsync(
 				() => driver.open("foo", { version: 1 }).then(closeDbs),
 				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
 			);
@@ -150,12 +139,12 @@ describe(IdbStorageDriver.name, () => {
 		});
 
 		it("should throw on successive multiple opens of the same database as long as it isn't closed", async () => {
-			expectToThrowDrizzlidbErrorAsync(async () => {
+			await expectToThrowDrizzlidbErrorAsync(async () => {
 				await Promise.all([driver.open("foo"), driver.open("foo")]);
 			}, DrizzlidbErrorCodeEnum.DatabaseOpenConflict);
 
 			await driver.open("bar");
-			expectToThrowDrizzlidbErrorAsync(
+			await expectToThrowDrizzlidbErrorAsync(
 				() => driver.open("bar"),
 				DrizzlidbErrorCodeEnum.DatabaseOpenConflict,
 			);
@@ -1046,6 +1035,51 @@ describe(IdbStorageTransaction.name, () => {
 			});
 		});
 
+		it("should throw on writes in readonly transaction mode", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						trx
+							.table<UserRow>("users")
+							.add({ age: 3, email: "abd@gmail.com", id: 1 }),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => trx.table<UserRow>("users").delete(1),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => trx.table<UserRow>("users").deleteMany({ only: 1 }),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => trx.table<UserRow>("users").clear(),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						trx
+							.table<UserRow>("users")
+							.put({ age: 3, email: "abd@gmail.com", id: 1 }),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						trx
+							.table<UserRow>("users")
+							.putMany([{ value: { age: 3, email: "abd@gmail.com", id: 1 } }]),
+					DrizzlidbErrorCodeEnum.ReadOnlyError,
+				);
+			});
+		});
+
 		it("should expose readwrite transaction mode", async () => {
 			const { adapter } = await initializeUsersTable();
 
@@ -1146,6 +1180,310 @@ describe(IdbStorageTransaction.name, () => {
 	});
 });
 
-describe(IdbStorageTable.name, () => {});
+describe(IdbStorageTable.name, () => {
+	describe("name", () => {
+		it("should expose the table name", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const table = tx.table("users");
+				expect(table.name).toBe("users");
+			});
+		});
+	});
+
+	describe("add()", () => {
+		it("should insert a new record and return key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				const key = await table.add({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+
+				expect(key).toBe(1);
+			});
+		});
+
+		it("should fail on duplicate key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.add({ age: 20, email: "a@test.com", id: 1 });
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.add({ age: 30, email: "b@test.com", id: 1 }),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+
+				expect(table.get(1)).resolves.toStrictEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+	});
+
+	describe("put()", () => {
+		it("should insert or overwrite record", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await table.put({ age: 30, email: "b@test.com", id: 1 });
+
+				expect(await table.get(1)).toEqual({
+					age: 30,
+					email: "b@test.com",
+					id: 1,
+				});
+			});
+		});
+	});
+
+	describe("get()", () => {
+		it("should retrieve stored record", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+
+				expect(await table.get(1)).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should return undefined for missing key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const table = tx.table<UserRow>("users");
+				expect(await table.get(999)).toBeUndefined();
+			});
+		});
+	});
+
+	describe("delete()", () => {
+		it("should delete existing record", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+
+				await table.delete(1);
+
+				expect(await table.get(1)).toBeUndefined();
+			});
+		});
+
+		it("should not throw if record does not exist", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				let didThrow = false;
+
+				try {
+					await table.delete(999);
+				} catch {
+					didThrow = true;
+				}
+
+				expect(didThrow).toBeFalse();
+			});
+		});
+	});
+
+	describe("deleteMany()", () => {
+		it("should delete multiple keys", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await table.put({ age: 21, email: "b@test.com", id: 2 });
+
+				await table.deleteMany([1, 2]);
+
+				expect(await table.get(1)).toBeUndefined();
+				expect(await table.get(2)).toBeUndefined();
+			});
+		});
+
+		it("should delete by range", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.put({ age: 21, email: "b", id: 2 });
+				await table.put({ age: 22, email: "c", id: 3 });
+
+				await table.deleteMany({
+					gt: { key: 1, open: false },
+					lt: { key: 3, open: false },
+				});
+
+				expect(await table.get(2)).toBeUndefined();
+			});
+		});
+	});
+
+	describe("getMany()", () => {
+		it("should preserve order of keys", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.put({ age: 21, email: "b", id: 2 });
+				await table.put({ age: 22, email: "c", id: 3 });
+
+				const res = await table.getMany([3, 1, 2]);
+
+				expect(res.map((x) => x?.id)).toEqual([3, 1, 2]);
+			});
+		});
+	});
+
+	describe("has()", () => {
+		it("should detect existence", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+
+				expect(await table.has(1)).toBe(true);
+				expect(await table.has(2)).toBe(false);
+			});
+		});
+	});
+
+	describe("count()", () => {
+		it("should count records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.put({ age: 21, email: "b", id: 2 });
+
+				expect(await table.count()).toBe(2);
+			});
+		});
+	});
+
+	describe("clear()", () => {
+		it("should remove all records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.clear();
+
+				expect(await table.count()).toBe(0);
+			});
+		});
+	});
+
+	describe("getAll()", () => {
+		it("should return all values", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.put({ age: 21, email: "b", id: 2 });
+
+				const all = await table.getAll();
+
+				expect(all.length).toBe(2);
+			});
+		});
+	});
+
+	describe("getAllKeys()", () => {
+		it("should return all keys", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+
+				const keys = await table.getAllKeys();
+
+				expect(keys).toContain(1);
+			});
+		});
+	});
+
+	describe("scan()", () => {
+		it("should stream records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({ age: 20, email: "a", id: 1 });
+				await table.put({ age: 21, email: "b", id: 2 });
+
+				const results: number[] = [];
+
+				for await (const r of table.scan()) {
+					results.push(r.key as number);
+				}
+
+				expect(results.sort()).toEqual([1, 2]);
+			});
+		});
+	});
+
+	describe("index()", () => {
+		it("should return index wrapper", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const table = tx.table<UserRow>("users");
+				const idx = table.index("users_email_idx");
+
+				expect(idx.count).toBeFunction();
+				expect(idx.get).toBeFunction();
+				expect(idx.getAll).toBeFunction();
+				expect(
+					Array.isArray(idx.keyPath) || typeof idx.keyPath === "string",
+				).toBeTrue();
+				expect(idx.name).toBe("users_email_idx");
+				expect(idx.scan).toBeFunction();
+			});
+		});
+	});
+});
 
 describe(IdbStorageIndex.name, () => {});
