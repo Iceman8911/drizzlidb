@@ -31,6 +31,7 @@ const {
 	DatabaseDeletionFailed,
 	DatabaseOpenConflict,
 	DatabaseVersionInvalid,
+	ReadOnlyError,
 	SecurityError,
 	TransactionError,
 	UpgradeError,
@@ -274,7 +275,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 			// https://developer.mozilla.org/en-US/docs/Web/API/IDBObjectStore/add#exceptions
 			switch (err?.name) {
 				case "ConstraintError":
-					rej(
+					return rej(
 						new DrizzlidbError({
 							code: ConstraintViolation,
 							details: {
@@ -282,11 +283,11 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 								key,
 							},
 							message: "Cannot replace pre-existing row. Use `.put()` instead",
+							options: { cause: err },
 						}),
 					);
-					break;
 				case "DataError":
-					rej(
+					return rej(
 						new DrizzlidbError({
 							code: ConstraintViolation,
 							details: {
@@ -296,9 +297,18 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 							message: key
 								? "Key was required but not supplied"
 								: "Invalid key was supplied",
+							options: { cause: err },
 						}),
 					);
-					break;
+				case "ReadOnlyError":
+					return rej(
+						new DrizzlidbError({
+							code: ReadOnlyError,
+							details: { key, operation: "add", table: this.name, value },
+							message: this.#getReadOnlyErrorMessage("Additions"),
+							options: { cause: err },
+						}),
+					);
 			}
 		}) as Promise<IdbTypeDirectlyIndexable>;
 	}
@@ -306,7 +316,19 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	clear(): Promise<void> {
 		const clearRequest = this.#objectStore.clear();
 
-		return promisifyIdbRequest(clearRequest);
+		return promisifyIdbRequest(clearRequest, (err, rej) => {
+			switch (err.name) {
+				case "ReadOnlyError":
+					return rej(
+						new DrizzlidbError({
+							code: ReadOnlyError,
+							details: { operation: "clear", table: this.name },
+							message: this.#getReadOnlyErrorMessage("Full table clears"),
+							options: { cause: err },
+						}),
+					);
+			}
+		});
 	}
 
 	count(range?: StorageKeyRange): Promise<number> {
@@ -320,7 +342,19 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	async delete(key: IdbTypeDirectlyIndexable): Promise<void> {
 		const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
 
-		return promisifyIdbRequest(deletionRequest).catch((e) => {
+		return promisifyIdbRequest(deletionRequest, (err, rej) => {
+			switch (err.name) {
+				case "ReadOnlyError":
+					return rej(
+						new DrizzlidbError({
+							code: ReadOnlyError,
+							details: { key, operation: "delete", table: this.name },
+							message: this.#getReadOnlyErrorMessage("Deletions"),
+							options: { cause: err },
+						}),
+					);
+			}
+		}).catch((e) => {
 			throw DrizzlidbError.toErr(e);
 		});
 	}
@@ -343,7 +377,19 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 
 			const deletionRequest = this.#objectStore.delete(query);
 
-			return promisifyIdbRequest(deletionRequest);
+			return promisifyIdbRequest(deletionRequest, (err, rej) => {
+				switch (err.name) {
+					case "ReadOnlyError":
+						return rej(
+							new DrizzlidbError({
+								code: ReadOnlyError,
+								details: { key: keys, operation: "delete", table: this.name },
+								message: this.#getReadOnlyErrorMessage("Deletions"),
+								options: { cause: err },
+							}),
+						);
+				}
+			});
 		}
 	}
 
@@ -408,6 +454,19 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 				value,
 				isNotUndefined(key) ? coerceToValidKey(key) : key,
 			) as IDBRequest<IdbTypeDirectlyIndexable>,
+			(err, rej) => {
+				switch (err.name) {
+					case "ReadOnlyError":
+						return rej(
+							new DrizzlidbError({
+								code: ReadOnlyError,
+								details: { key, operation: "put", table: this.name, value },
+								message: this.#getReadOnlyErrorMessage("Puts"),
+								options: { cause: err },
+							}),
+						);
+				}
+			},
 		);
 	}
 
@@ -429,6 +488,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		for await (const record of scanUsingCursor<T>(this.#objectStore, options)) {
 			yield record;
 		}
+	}
+
+	#getReadOnlyErrorMessage(operations: string): string {
+		return `${operations} are restricted to "readwrite" transactions`;
 	}
 }
 

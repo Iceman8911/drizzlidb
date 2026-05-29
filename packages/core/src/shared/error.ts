@@ -1,7 +1,7 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
-import type { StorageTransactionMode } from "../adapter/base";
+import type { StorageKeyRange, StorageTransactionMode } from "../adapter/base";
 import type { IdbTypeDirectlyIndexable } from "./types/idb";
-import type { Satisfies } from "./types/util";
+import type { GenericObject, Satisfies } from "./types/util";
 
 type IDBValidKey = IdbTypeDirectlyIndexable;
 
@@ -31,6 +31,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	.$("UpgradeError")
 	.$("DatabaseDeletionFailed")
 	.$("DatabaseOpenConflict")
+	.$("ReadOnlyError")
 	.build();
 export type DrizzlidbErrorCodeEnum =
 	typeof DrizzlidbErrorCodeEnum.$.infer.values;
@@ -138,6 +139,28 @@ export type DrizzlidbErrorDetailsMap = Satisfies<
 			/** State of the previously existing db */
 			state: "pending" | "opened";
 		};
+
+		[DrizzlidbErrorCodeEnum.ReadOnlyError]: {
+			/** The table on which the error occured */
+			table: string;
+		} & (
+			| {
+					/** The key (if any) used to attempt insertion of the value */
+					key?: IdbTypeDirectlyIndexable | StorageKeyRange;
+					operation: "add" | "put";
+
+					/**
+					 * NOTE: Don't mutate this
+					 */
+					value: GenericObject;
+			  }
+			| {
+					/** The key used to attempt deletion */
+					key: IdbTypeDirectlyIndexable | StorageKeyRange;
+					operation: "delete";
+			  }
+			| { operation: "clear" }
+		);
 	},
 	Record<DrizzlidbErrorCodeEnum, unknown>
 >;
