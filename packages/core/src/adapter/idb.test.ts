@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbErrorAsync } from "../shared/test";
+import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
 import { getRandomUuid } from "../shared/util";
 import type { StorageTable } from "./base";
 import {
@@ -1486,4 +1487,355 @@ describe(IdbStorageTable.name, () => {
 	});
 });
 
-describe(IdbStorageIndex.name, () => {});
+describe(IdbStorageIndex.name, () => {
+	describe("name", () => {
+		it("should expose the index name", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_email_idx");
+
+				expect(idx.name).toBe("users_email_idx");
+			});
+		});
+	});
+
+	describe("keyPath", () => {
+		it("should expose the configured keyPath", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_email_idx");
+
+				expect(idx.keyPath).toBe("email");
+			});
+		});
+	});
+
+	describe("get()", () => {
+		it("should retrieve first matching record by index key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				await tx.table<UserRow>("users").put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_email_idx");
+
+				expect(await idx.get("a@test.com")).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should return undefined for missing index key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_email_idx");
+
+				expect(await idx.get("ghost@test.com")).toBeUndefined();
+			});
+		});
+	});
+
+	describe("count()", () => {
+		it("should count matching indexed records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 30,
+					email: "b@test.com",
+					id: 2,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 40,
+					email: "c@test.com",
+					id: 3,
+					tag: "user",
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				expect(await idx.count({ only: "admin" })).toBe(2);
+				expect(await idx.count({ only: "user" })).toBe(1);
+			});
+		});
+
+		it("should return 0 for unmatched ranges", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				expect(await idx.count({ only: "ghost" })).toBe(0);
+			});
+		});
+	});
+
+	describe("getAll()", () => {
+		it("should retrieve all matching indexed records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 21,
+					email: "b@test.com",
+					id: 2,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 22,
+					email: "c@test.com",
+					id: 3,
+					tag: "user",
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const results = await idx.getAll({
+					range: {
+						only: "admin",
+					},
+				});
+
+				expect(results).toHaveLength(2);
+				expect(results.map((x) => x.id).sort()).toEqual([1, 2]);
+			});
+		});
+
+		it("should support limit and offset", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				for (let i = 1; i <= 5; i++) {
+					await table.put({
+						age: i,
+						email: `${i}@test.com`,
+						id: i,
+						tag: "admin",
+					});
+				}
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const results = await idx.getAll({
+					limit: 2,
+					offset: 1,
+					range: {
+						only: "admin",
+					},
+				});
+
+				expect(results).toHaveLength(2);
+			});
+		});
+	});
+
+	describe("getAllKeys()", () => {
+		it("should retrieve matching primary keys", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 21,
+					email: "b@test.com",
+					id: 2,
+					tag: "admin",
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const keys = await idx.getAllKeys({
+					range: {
+						only: "admin",
+					},
+				});
+
+				expect(keys.sort()).toEqual([1, 2]);
+			});
+		});
+
+		it("should return empty array for no matches", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				expect(
+					await idx.getAllKeys({
+						range: {
+							only: "ghost",
+						},
+					}),
+				).toEqual([]);
+			});
+		});
+	});
+
+	describe("scan()", () => {
+		it("should stream indexed records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				await table.put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+					tag: "admin",
+				});
+
+				await table.put({
+					age: 21,
+					email: "b@test.com",
+					id: 2,
+					tag: "admin",
+				});
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const results: Array<{
+					key: IdbTypeDirectlyIndexable;
+					primaryKey: IdbTypeDirectlyIndexable;
+				}> = [];
+
+				for await (const record of idx.scan({
+					range: {
+						only: "admin",
+					},
+				})) {
+					results.push({
+						key: record.key,
+						primaryKey: record.primaryKey,
+					});
+				}
+
+				expect(results).toHaveLength(2);
+
+				for (const record of results) {
+					expect(record.key).toBe("admin");
+				}
+
+				expect(results.map((x) => x.primaryKey).sort()).toEqual([1, 2]);
+			});
+		});
+
+		it("should support reverse scans", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				for (let i = 1; i <= 3; i++) {
+					await table.put({
+						age: i,
+						email: `${i}@test.com`,
+						id: i,
+						tag: `tag-${i}`,
+					});
+				}
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const keys: string[] = [];
+
+				for await (const record of idx.scan({
+					direction: "prev",
+				})) {
+					keys.push(record.key as string);
+				}
+
+				expect(keys).toEqual(["tag-3", "tag-2", "tag-1"]);
+			});
+		});
+
+		it("should support limit and offset during scans", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (tx) => {
+				const table = tx.table<UserRow>("users");
+
+				for (let i = 1; i <= 5; i++) {
+					await table.put({
+						age: i,
+						email: `${i}@test.com`,
+						id: i,
+						tag: "shared",
+					});
+				}
+			});
+
+			await adapter.trx(["users"], "readonly", async (tx) => {
+				const idx = tx.table<UserRow>("users").index("users_tag_idx");
+
+				const primaryKeys: number[] = [];
+
+				for await (const record of idx.scan({
+					limit: 2,
+					offset: 1,
+					range: {
+						only: "shared",
+					},
+				})) {
+					primaryKeys.push(record.primaryKey as number);
+				}
+
+				expect(primaryKeys).toHaveLength(2);
+			});
+		});
+	});
+});
