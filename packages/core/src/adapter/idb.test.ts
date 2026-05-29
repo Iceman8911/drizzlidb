@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
 import { expectToThrowDrizzlidbErrorAsync } from "../shared/test";
 import type { IdbTypeDirectlyIndexable } from "../shared/types/idb";
+import type { GenericObject } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
-import type { StorageTable } from "./base";
+import type { StorageRecord, StorageTable } from "./base";
 import {
 	IdbStorageAdapter,
 	IdbStorageDriver,
@@ -19,6 +20,38 @@ type UserRow = {
 	email: string;
 	id: number;
 	tag?: string;
+};
+
+type RangeRow = {
+	id: number;
+	value: string;
+};
+
+type AgeRow = {
+	age: number;
+	group?: string;
+	id: number;
+};
+
+type TagRow = {
+	id: number;
+	tag?: string | null;
+	tags?: string[] | string | null;
+};
+
+type PersonRow = {
+	firstName: string;
+	id: number;
+	lastName: string;
+};
+
+type AutoRow = {
+	id?: number;
+	name: string;
+};
+
+type NoKeyRow = {
+	name: string;
 };
 
 const driver = new IdbStorageDriver(indexedDB);
@@ -73,6 +106,74 @@ const initializeUsersTable = async (dbName = createDbName()) => {
 
 	return { adapter, dbName, driver };
 };
+
+type TableOptions = {
+	autoIncrement?: boolean;
+	keyPath?: string | readonly string[];
+};
+
+type IndexSpec = {
+	keyPath: string | readonly string[];
+	name: string;
+	options?: IDBIndexParameters;
+};
+
+const initializeTableWithComplexIndexes = async <TRow extends GenericObject>({
+	dbName = createDbName(),
+	indexes = [],
+	tableName,
+	tableOptions,
+}: {
+	dbName?: string;
+	indexes?: ReadonlyArray<IndexSpec>;
+	tableName: string;
+	tableOptions?: TableOptions;
+}) => {
+	const adapter = await driver.open(dbName, {
+		onUpgrade: async ({ adapter, trx }) => {
+			await adapter.schema.createTable<TRow>({
+				name: tableName,
+				options: tableOptions,
+				trx,
+			});
+
+			for (const index of indexes) {
+				await adapter.schema.createIndex({
+					keyPath: index.keyPath,
+					name: index.name,
+					options: index.options,
+					table: tableName,
+					trx,
+				});
+			}
+		},
+	});
+
+	return { adapter, dbName };
+};
+
+const seedRows = async <TRow extends GenericObject>(
+	adapter: IdbStorageAdapter,
+	tableName: string,
+	rows: ReadonlyArray<TRow>,
+) => {
+	await adapter.trx([tableName], "readwrite", async (trx) => {
+		const table = trx.table<TRow>(tableName);
+
+		for (const row of rows) {
+			await table.put(row);
+		}
+	});
+};
+
+const RANGE_TABLE_NAME = "range_items";
+const RANGE_FIXTURE: ReadonlyArray<RangeRow> = [
+	{ id: 1, value: "one" },
+	{ id: 2, value: "two" },
+	{ id: 3, value: "three" },
+	{ id: 4, value: "four" },
+	{ id: 5, value: "five" },
+];
 
 const closeDbs = async (...dbs: ReadonlyArray<IdbStorageAdapter>) =>
 	Promise.all(dbs.map((db) => db.close()));
@@ -155,6 +256,63 @@ describe(IdbStorageDriver.name, () => {
 		});
 	});
 
+	describe("version semantics", () => {
+		it("should reject negative versions", async () => {
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("neg", { version: -1 }).then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+			);
+		});
+
+		it("should reject fractional versions", async () => {
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("frac", { version: 1.5 }).then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+			);
+		});
+
+		it("should reject NaN versions", async () => {
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.open("nan", { version: Number.NaN }).then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+			);
+		});
+
+		it("should reject infinite versions", async () => {
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					driver
+						.open("inf", { version: Number.POSITIVE_INFINITY })
+						.then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+			);
+		});
+	});
+
+	// The adapter doesn't allow more than a single connection per database
+	describe.skip("upgrade blocking", () => {
+		it("should trigger blocking callback and unblock after closing old connection", async () => {
+			const dbName = createDbName();
+			let blocked = false;
+			let blockingAdapter: IdbStorageAdapter | undefined;
+
+			const first = await driver.open(dbName, {
+				onBlocking: () => {
+					blocked = true;
+					void blockingAdapter?.close();
+				},
+			});
+			blockingAdapter = first;
+
+			const upgraded = await driver.open(dbName, { version: 2 });
+
+			expect(blocked).toBe(true);
+			expect(upgraded.version).toBe(2);
+
+			await closeDbs(first, upgraded);
+		});
+	});
+
 	describe(`${IdbStorageDriver.prototype.delete.name}()`, () => {
 		it("should delete closed databases", async () => {
 			for (const name of TEST_DB_NAMES) {
@@ -199,6 +357,48 @@ describe(IdbStorageDriver.name, () => {
 			);
 
 			await openPromise;
+		});
+	});
+
+	describe("open/delete races", () => {
+		it("should fail to open while deletion is in progress", async () => {
+			const dbName = createDbName();
+			await driver.open(dbName).then(closeDbs);
+
+			const deletion = driver.delete(dbName);
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() => driver.open(dbName).then(closeDbs),
+				DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+			);
+
+			await deletion;
+		});
+
+		it("should handle concurrent deletes", async () => {
+			const dbName = createDbName();
+			await driver.open(dbName).then(closeDbs);
+
+			await Promise.all([driver.delete(dbName), driver.delete(dbName)]);
+
+			expect(await driver.list()).not.toContain(dbName);
+		});
+
+		it("should destroy during active usage", async () => {
+			const { adapter, dbName } = await initializeUsersTable();
+
+			const trxPromise = adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await trx.waitFor(new Promise((res) => setTimeout(res, 25)));
+				await table.put({ age: 21, email: "b@test.com", id: 2 });
+			});
+
+			await new Promise((res) => setTimeout(res, 5));
+			await driver.destroy(dbName);
+
+			expect(trxPromise).rejects.toThrow(DrizzlidbError);
+			expect(await driver.list()).not.toContain(dbName);
 		});
 	});
 
@@ -260,6 +460,23 @@ describe(IdbStorageAdapter.name, () => {
 
 			await adapter.close();
 			await adapter.close();
+		});
+
+		it("should abort active transactions when closed", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			const trxPromise = adapter.trx(["users"], "readwrite", async (trx) => {
+				await trx.waitFor(new Promise((res) => setTimeout(res, 25)));
+				await trx.table<UserRow>("users").put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+
+			await adapter.close();
+
+			expect(trxPromise).rejects.toThrow(DrizzlidbError);
 		});
 
 		it("should prevent future transactions after closing", async () => {
@@ -918,6 +1135,164 @@ describe(IdbStorageSchema.name, () => {
 			}),
 		).toBe(true);
 	});
+
+	describe("composite schema features", () => {
+		it("should support composite primary keys", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable<PersonRow>({
+						name: "people",
+						options: { keyPath: ["firstName", "lastName"] },
+						trx,
+					});
+				},
+			});
+
+			await adapter.trx(["people"], "readwrite", async (trx) => {
+				const table = trx.table<PersonRow>("people");
+				await table.put({ firstName: "Ada", id: 1, lastName: "Lovelace" });
+			});
+
+			await adapter.trx(["people"], "readonly", async (trx) => {
+				const table = trx.table<PersonRow>("people");
+				expect(await table.get(["Ada", "Lovelace"])).toEqual({
+					firstName: "Ada",
+					id: 1,
+					lastName: "Lovelace",
+				});
+			});
+		});
+
+		it("should support composite and multiEntry indexes", async () => {
+			const dbName = createDbName();
+
+			const adapter = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable<PersonRow>({
+						name: "people",
+						options: { keyPath: "id" },
+						trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: ["firstName", "lastName"],
+						name: "name_idx",
+						table: "people",
+						trx,
+					});
+
+					await adapter.schema.createTable<TagRow>({
+						name: "tags",
+						options: { keyPath: "id" },
+						trx,
+					});
+
+					await adapter.schema.createIndex({
+						keyPath: "tags",
+						name: "tags_idx",
+						options: { multiEntry: true },
+						table: "tags",
+						trx,
+					});
+				},
+			});
+
+			expect(
+				await adapter.schema.hasIndex({ name: "name_idx", table: "people" }),
+			).toBe(true);
+			expect(
+				await adapter.schema.hasIndex({ name: "tags_idx", table: "tags" }),
+			).toBe(true);
+		});
+	});
+
+	describe("upgrade semantics", () => {
+		it("should preserve data across upgrades and allow new indexes", async () => {
+			const dbName = createDbName();
+
+			const v1 = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createTable<UserRow>({
+						name: "users",
+						options: { keyPath: "id" },
+						trx,
+					});
+				},
+				version: 1,
+			});
+
+			await v1.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+			});
+			await v1.close();
+
+			const v2 = await driver.open(dbName, {
+				onUpgrade: async ({ adapter, trx }) => {
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "users_email_idx",
+						table: "users",
+						trx,
+					});
+				},
+				version: 2,
+			});
+
+			await v2.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				expect(await table.get(1)).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+
+				const idx = table.index("users_email_idx");
+				expect(await idx.get("a@test.com")).toEqual({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+	});
+
+	describe("transaction enforcement", () => {
+		it("should reject schema mutations outside upgrade transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.schema.createTable({ name: "ghost" }),
+			).rejects.toThrow();
+		});
+
+		it("createTable should reject in readonly transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readonly", async (trx) => {
+					await adapter.schema.createTable({ name: "readonly_table", trx });
+				}),
+			).rejects.toThrow();
+		});
+
+		it("createIndex should reject in readonly transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readonly", async (trx) => {
+					await adapter.schema.createIndex({
+						keyPath: "email",
+						name: "readonly_idx",
+						table: "users",
+						trx,
+					});
+				}),
+			).rejects.toThrow();
+		});
+	});
 });
 
 describe(IdbStorageTransaction.name, () => {
@@ -1024,6 +1399,52 @@ describe(IdbStorageTransaction.name, () => {
 			});
 
 			expect(committed).toBe(true);
+		});
+	});
+
+	describe("lifecycle state machine", () => {
+		it("should reject double commit", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.commit();
+					await trx.commit();
+				}),
+			).rejects.toThrow();
+		});
+
+		it("should reject double abort", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.abort();
+					await trx.abort();
+				}),
+			).rejects.toThrow();
+		});
+
+		it("should reject commit after abort", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.abort();
+					await trx.commit();
+				}),
+			).rejects.toThrow();
+		});
+
+		it("should reject abort after commit", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.commit();
+					await trx.abort();
+				}),
+			).rejects.toThrow();
 		});
 	});
 
@@ -1177,6 +1598,93 @@ describe(IdbStorageTransaction.name, () => {
 					await trx.waitFor(Promise.reject(new Error("boom")));
 				}),
 			).rejects.toThrow("boom");
+		});
+
+		it("should support nested waitFor calls", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const nested = await trx.waitFor(trx.waitFor(Promise.resolve("ok")));
+				expect(nested).toBe("ok");
+			});
+		});
+
+		it("should reject waitFor usage after transaction completion", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			expect(
+				adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.commit();
+					await trx.waitFor(Promise.resolve("late"));
+				}),
+			).rejects.toThrow();
+		});
+	});
+
+	describe("error propagation", () => {
+		it("should abort transactions on request errors", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						const table = trx.table<UserRow>("users");
+						await table.put({ age: 20, email: "a@test.com", id: 1 });
+						await table.put({ age: 21, email: "a@test.com", id: 2 });
+					}),
+				DrizzlidbErrorCodeEnum.ConstraintViolation,
+			);
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				expect(await table.count()).toBe(0);
+			});
+		});
+	});
+
+	describe("concurrency", () => {
+		it("should allow concurrent readonly transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				await trx.table<UserRow>("users").put({
+					age: 20,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+
+			await Promise.all([
+				adapter.trx(["users"], "readonly", async (trx) => {
+					await trx.waitFor(new Promise((res) => setTimeout(res, 20)));
+					expect(await trx.table<UserRow>("users").count()).toBe(1);
+				}),
+				adapter.trx(["users"], "readonly", async (trx) => {
+					await trx.waitFor(new Promise((res) => setTimeout(res, 10)));
+					expect(await trx.table<UserRow>("users").count()).toBe(1);
+				}),
+			]);
+		});
+
+		it("should serialize concurrent readwrite transactions", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			const first = adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await trx.waitFor(new Promise((res) => setTimeout(res, 25)));
+			});
+
+			const second = adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 21, email: "b@test.com", id: 2 });
+			});
+
+			await Promise.all([first, second]);
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				expect(await trx.table<UserRow>("users").count()).toBe(2);
+			});
 		});
 	});
 });
@@ -1485,6 +1993,751 @@ describe(IdbStorageTable.name, () => {
 			});
 		});
 	});
+
+	describe("range semantics", () => {
+		const setupRangeTable = async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: RANGE_TABLE_NAME,
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
+
+			return adapter;
+		};
+
+		it("count() should respect range bounds", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect(await table.count({ gt: { key: 2, open: false } })).toBe(4);
+				expect(await table.count({ gt: { key: 2, open: true } })).toBe(3);
+				expect(await table.count({ lt: { key: 4, open: false } })).toBe(4);
+				expect(await table.count({ lt: { key: 4, open: true } })).toBe(3);
+				expect(
+					await table.count({
+						gt: { key: 2, open: false },
+						lt: { key: 4, open: false },
+					}),
+				).toBe(3);
+				expect(await table.count({ only: 3 })).toBe(1);
+				expect(await table.count({ gt: { key: 5, open: true } })).toBe(0);
+			});
+		});
+
+		it("getAll() should filter using range bounds", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect(
+					(await table.getAll({ range: { gt: { key: 2, open: false } } })).map(
+						(row) => row.id,
+					),
+				).toEqual([2, 3, 4, 5]);
+
+				expect(
+					(await table.getAll({ range: { lt: { key: 4, open: false } } })).map(
+						(row) => row.id,
+					),
+				).toEqual([1, 2, 3, 4]);
+
+				expect(
+					(
+						await table.getAll({
+							range: {
+								gt: { key: 2, open: false },
+								lt: { key: 4, open: false },
+							},
+						})
+					).map((row) => row.id),
+				).toEqual([2, 3, 4]);
+
+				expect(
+					(await table.getAll({ range: { only: 3 } })).map((row) => row.id),
+				).toEqual([3]);
+			});
+		});
+
+		it("getAllKeys() should filter using range bounds", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect(
+					await table.getAllKeys({ range: { gt: { key: 2, open: false } } }),
+				).toEqual([2, 3, 4, 5]);
+
+				expect(
+					await table.getAllKeys({ range: { lt: { key: 4, open: false } } }),
+				).toEqual([1, 2, 3, 4]);
+
+				expect(
+					await table.getAllKeys({
+						range: {
+							gt: { key: 2, open: false },
+							lt: { key: 4, open: false },
+						},
+					}),
+				).toEqual([2, 3, 4]);
+
+				expect(await table.getAllKeys({ range: { only: 3 } })).toEqual([3]);
+			});
+		});
+
+		it("scan() should filter using range bounds", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				const keys: number[] = [];
+
+				for await (const record of table.scan({
+					range: { gt: { key: 2, open: false }, lt: { key: 4, open: false } },
+				})) {
+					keys.push(record.key as number);
+				}
+
+				expect(keys).toEqual([2, 3, 4]);
+			});
+		});
+
+		it("deleteMany(range) should delete only matching rows", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				await table.deleteMany({
+					gt: { key: 2, open: false },
+					lt: { key: 4, open: false },
+				});
+			});
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				expect(await table.getAllKeys()).toEqual([1, 5]);
+			});
+		});
+
+		it("deleteMany(range) should respect exclusive bounds", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				await table.deleteMany({
+					gt: { key: 2, open: true },
+					lt: { key: 4, open: true },
+				});
+			});
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				expect(await table.getAllKeys()).toEqual([1, 2, 4, 5]);
+			});
+		});
+
+		it("deleteMany(range) should support only ranges", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				await table.deleteMany({ only: 3 });
+			});
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				expect(await table.getAllKeys()).toEqual([1, 2, 4, 5]);
+			});
+		});
+	});
+
+	describe("ordering semantics", () => {
+		const setupRangeTable = async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: RANGE_TABLE_NAME,
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
+
+			return adapter;
+		};
+
+		it("scan() should iterate ascending by default and descending with prev", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				const forward: number[] = [];
+				const backward: number[] = [];
+
+				for await (const record of table.scan()) {
+					forward.push(record.key as number);
+				}
+
+				for await (const record of table.scan({ direction: "prev" })) {
+					backward.push(record.key as number);
+				}
+
+				expect(forward).toEqual([1, 2, 3, 4, 5]);
+				expect(backward).toEqual([5, 4, 3, 2, 1]);
+			});
+		});
+
+		it("getAll() and getAllKeys() should preserve backend ordering", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect((await table.getAll()).map((row) => row.id)).toEqual([
+					1, 2, 3, 4, 5,
+				]);
+				expect(
+					(await table.getAll({ direction: "prev" })).map((row) => row.id),
+				).toEqual([5, 4, 3, 2, 1]);
+
+				expect(await table.getAllKeys()).toEqual([1, 2, 3, 4, 5]);
+				expect(await table.getAllKeys({ direction: "prev" })).toEqual([
+					5, 4, 3, 2, 1,
+				]);
+			});
+		});
+	});
+
+	describe("limit and offset semantics", () => {
+		const setupRangeTable = async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: RANGE_TABLE_NAME,
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
+
+			return adapter;
+		};
+
+		it("scan() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+				const limited: number[] = [];
+				const offsetOnly: number[] = [];
+				const zeroLimit: number[] = [];
+				const largeOffset: number[] = [];
+
+				for await (const record of table.scan({ limit: 2, offset: 1 })) {
+					limited.push(record.key as number);
+				}
+
+				for await (const record of table.scan({ offset: 3 })) {
+					offsetOnly.push(record.key as number);
+				}
+
+				for await (const record of table.scan({ limit: 0 })) {
+					zeroLimit.push(record.key as number);
+				}
+
+				for await (const record of table.scan({ offset: 10 })) {
+					largeOffset.push(record.key as number);
+				}
+
+				expect(limited).toEqual([2, 3]);
+				expect(offsetOnly).toEqual([4, 5]);
+				expect(zeroLimit).toEqual([]);
+				expect(largeOffset).toEqual([]);
+			});
+		});
+
+		it("getAll() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect(
+					(await table.getAll({ limit: 2, offset: 1 })).map((row) => row.id),
+				).toEqual([2, 3]);
+				expect(
+					(await table.getAll({ offset: 3 })).map((row) => row.id),
+				).toEqual([4, 5]);
+				expect((await table.getAll({ limit: 0 })).map((row) => row.id)).toEqual(
+					[],
+				);
+				expect(
+					(await table.getAll({ offset: 10 })).map((row) => row.id),
+				).toEqual([]);
+			});
+		});
+
+		it("getAllKeys() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupRangeTable();
+
+			await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+				expect(await table.getAllKeys({ limit: 2, offset: 1 })).toEqual([2, 3]);
+				expect(await table.getAllKeys({ offset: 3 })).toEqual([4, 5]);
+				expect(await table.getAllKeys({ limit: 0 })).toEqual([]);
+				expect(await table.getAllKeys({ offset: 10 })).toEqual([]);
+			});
+		});
+	});
+
+	describe("autoIncrement behavior", () => {
+		it("should auto-generate keys and continue incrementing", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AutoRow>({
+				tableName: "auto_items",
+				tableOptions: { autoIncrement: true, keyPath: "id" },
+			});
+
+			await adapter.trx(["auto_items"], "readwrite", async (trx) => {
+				const table = trx.table<AutoRow>("auto_items");
+				const first = await table.add({ name: "first" });
+				const second = await table.add({ name: "second" });
+				await table.delete(2);
+				const third = await table.add({ name: "third" });
+
+				expect(first).toBe(1);
+				expect(second).toBe(2);
+				expect(third).toBe(3);
+			});
+		});
+
+		it("should preserve explicit keys and increment beyond them", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AutoRow>({
+				tableName: "auto_items",
+				tableOptions: { autoIncrement: true, keyPath: "id" },
+			});
+
+			await adapter.trx(["auto_items"], "readwrite", async (trx) => {
+				const table = trx.table<AutoRow>("auto_items");
+				const explicit = await table.add({ id: 10, name: "ten" });
+				const next = await table.add({ name: "next" });
+
+				expect(explicit).toBe(10);
+				expect(next).toBe(11);
+			});
+		});
+
+		it("should reject invalid explicit keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AutoRow>({
+				tableName: "auto_items",
+				tableOptions: { autoIncrement: true, keyPath: "id" },
+			});
+
+			await adapter.trx(["auto_items"], "readwrite", async (trx) => {
+				const table = trx.table<AutoRow>("auto_items");
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.add({ id: 1, name: "explicit" }, 1),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+			});
+		});
+
+		it("should work without keyPath", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<NoKeyRow>({
+				tableName: "auto_no_key",
+				tableOptions: { autoIncrement: true },
+			});
+
+			await adapter.trx(["auto_no_key"], "readwrite", async (trx) => {
+				const table = trx.table<NoKeyRow>("auto_no_key");
+				const key = await table.add({ name: "alpha" });
+
+				expect(key).toBe(1);
+			});
+		});
+	});
+
+	describe("constraint enforcement", () => {
+		it("add() should reject missing keys when autoIncrement is disabled", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<NoKeyRow>({
+				tableName: "no_key",
+				tableOptions: {},
+			});
+
+			await adapter.trx(["no_key"], "readwrite", async (trx) => {
+				const table = trx.table<NoKeyRow>("no_key");
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.add({ name: "alpha" }),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+			});
+		});
+
+		it("put() should reject invalid keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AutoRow>({
+				tableName: "inline_key",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["inline_key"], "readwrite", async (trx) => {
+				const table = trx.table<AutoRow>("inline_key");
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.put({ id: 1, name: "alpha" }, 1),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+			});
+		});
+
+		it("should reject duplicate unique indexed values", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.add({ age: 20, email: "dup@test.com", id: 1 });
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.add({ age: 22, email: "dup@test.com", id: 2 }),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+			});
+		});
+
+		it("should allow overwriting the same record with same unique value", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await table.put({ age: 21, email: "a@test.com", id: 1 });
+
+				expect(await table.get(1)).toEqual({
+					age: 21,
+					email: "a@test.com",
+					id: 1,
+				});
+			});
+		});
+
+		it("should reject conflicting overwrites between different records", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1 });
+				await table.put({ age: 21, email: "b@test.com", id: 2 });
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() => table.put({ age: 30, email: "a@test.com", id: 2 }),
+					DrizzlidbErrorCodeEnum.ConstraintViolation,
+				);
+			});
+		});
+	});
+
+	describe("batch operations", () => {
+		it("putMany() should insert multiple entries", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "batch_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["batch_items"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("batch_items");
+				await table.putMany([
+					{ value: { id: 1, value: "one" } },
+					{ value: { id: 2, value: "two" } },
+				]);
+
+				expect(await table.count()).toBe(2);
+			});
+		});
+
+		it("putMany() should overwrite existing entries", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "batch_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["batch_items"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("batch_items");
+				await table.put({ id: 1, value: "one" });
+				await table.putMany([{ value: { id: 1, value: "uno" } }]);
+
+				expect(await table.get(1)).toEqual({ id: 1, value: "uno" });
+			});
+		});
+
+		it("putMany() should preserve transactional atomicity", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<UserRow>({
+				indexes: [
+					{
+						keyPath: "email",
+						name: "users_email_idx",
+						options: { unique: true },
+					},
+				],
+				tableName: "users",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						const table = trx.table<UserRow>("users");
+						await table.putMany([
+							{ value: { age: 20, email: "dup@test.com", id: 1 } },
+							{ value: { age: 21, email: "dup@test.com", id: 2 } },
+						]);
+					}),
+				DrizzlidbErrorCodeEnum.ConstraintViolation,
+			);
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				expect(await table.count()).toBe(0);
+			});
+		});
+
+		it("putMany() should handle empty iterables", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "batch_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["batch_items"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("batch_items");
+				await table.putMany([]);
+				expect(await table.count()).toBe(0);
+			});
+		});
+
+		it("putMany() should support generated keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AutoRow>({
+				tableName: "auto_batch",
+				tableOptions: { autoIncrement: true, keyPath: "id" },
+			});
+
+			await adapter.trx(["auto_batch"], "readwrite", async (trx) => {
+				const table = trx.table<AutoRow>("auto_batch");
+				await table.putMany([
+					{ value: { name: "first" } },
+					{ value: { name: "second" } },
+				]);
+
+				expect(await table.count()).toBe(2);
+			});
+		});
+
+		it("putMany() should support explicit keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<NoKeyRow>({
+				tableName: "explicit_batch",
+				tableOptions: {},
+			});
+
+			await adapter.trx(["explicit_batch"], "readwrite", async (trx) => {
+				const table = trx.table<NoKeyRow>("explicit_batch");
+				await table.putMany([
+					{ key: 1, value: { name: "one" } },
+					{ key: 2, value: { name: "two" } },
+				]);
+
+				expect(await table.get(1)).toEqual({ name: "one" });
+				expect(await table.get(2)).toEqual({ name: "two" });
+			});
+		});
+
+		it("deleteMany() should handle duplicates and missing keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "batch_delete",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, "batch_delete", [
+				{ id: 1, value: "one" },
+				{ id: 2, value: "two" },
+			]);
+
+			await adapter.trx(["batch_delete"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("batch_delete");
+				await table.deleteMany([1, 1, 999]);
+				await table.deleteMany([]);
+			});
+
+			await adapter.trx(["batch_delete"], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>("batch_delete");
+				expect(await table.get(1)).toBeUndefined();
+				expect(await table.get(2)).toEqual({ id: 2, value: "two" });
+			});
+		});
+
+		it("deleteMany() should preserve atomicity on failure", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "batch_delete",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, "batch_delete", [
+				{ id: 1, value: "one" },
+				{ id: 2, value: "two" },
+			]);
+
+			await expectToThrowDrizzlidbErrorAsync(
+				() =>
+					adapter.trx(["batch_delete"], "readwrite", async (trx) => {
+						const table = trx.table<RangeRow>("batch_delete");
+						await table.deleteMany([1, Number.NaN]);
+					}),
+				DrizzlidbErrorCodeEnum.InternalError,
+			);
+
+			await adapter.trx(["batch_delete"], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>("batch_delete");
+				expect(await table.getAllKeys()).toEqual([1, 2]);
+			});
+		});
+	});
+
+	describe("empty-state behavior", () => {
+		it("should return empty results from reads", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "empty_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["empty_items"], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>("empty_items");
+				expect(await table.getAll()).toEqual([]);
+				expect(await table.getAllKeys()).toEqual([]);
+				expect(await table.count()).toBe(0);
+				expect(await table.getMany([])).toEqual([]);
+
+				const scanned: number[] = [];
+				for await (const record of table.scan()) {
+					scanned.push(record.key as number);
+				}
+				expect(scanned).toEqual([]);
+			});
+
+			await adapter.trx(["empty_items"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("empty_items");
+				await table.clear();
+				await table.deleteMany([]);
+			});
+		});
+	});
+
+	describe("transaction visibility", () => {
+		it("writes should be visible inside the same transaction", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "visibility_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["visibility_items"], "readwrite", async (trx) => {
+				const table = trx.table<RangeRow>("visibility_items");
+				await table.put({ id: 1, value: "one" });
+				expect(await table.get(1)).toEqual({ id: 1, value: "one" });
+			});
+		});
+
+		it("aborted writes should not leak to other transactions", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+				tableName: "visibility_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await expect(
+				adapter.trx(["visibility_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("visibility_items");
+					await table.put({ id: 1, value: "one" });
+					await trx.abort();
+				}),
+			).rejects.toThrow(DrizzlidbError);
+
+			await adapter.trx(["visibility_items"], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>("visibility_items");
+				expect(await table.get(1)).toBeUndefined();
+			});
+		});
+	});
+
+	describe("index consistency", () => {
+		it("put() should update index entries on overwrite", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				const idx = table.index("users_tag_idx");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "admin" });
+				expect(await idx.count({ only: "admin" })).toBe(1);
+
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "user" });
+				expect(await idx.count({ only: "admin" })).toBe(0);
+				expect(await idx.count({ only: "user" })).toBe(1);
+			});
+		});
+
+		it("delete() should remove index entries", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				const idx = table.index("users_tag_idx");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "admin" });
+				await table.delete(1);
+				expect(await idx.count({ only: "admin" })).toBe(0);
+			});
+		});
+
+		it("clear() should clear index entries", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				const idx = table.index("users_tag_idx");
+
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "admin" });
+				await table.put({ age: 22, email: "b@test.com", id: 2, tag: "admin" });
+				await table.clear();
+
+				expect(await idx.count({ only: "admin" })).toBe(0);
+			});
+		});
+
+		it("putMany() should update index entries", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				const idx = table.index("users_tag_idx");
+
+				await table.putMany([
+					{ value: { age: 20, email: "a@test.com", id: 1, tag: "admin" } },
+					{ value: { age: 22, email: "b@test.com", id: 2, tag: "admin" } },
+				]);
+
+				expect(await idx.count({ only: "admin" })).toBe(2);
+			});
+		});
+
+		it("deleteMany() should update index entries", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				const idx = table.index("users_tag_idx");
+
+				await table.putMany([
+					{ value: { age: 20, email: "a@test.com", id: 1, tag: "admin" } },
+					{ value: { age: 22, email: "b@test.com", id: 2, tag: "admin" } },
+				]);
+
+				await table.deleteMany([1]);
+				expect(await idx.count({ only: "admin" })).toBe(1);
+			});
+		});
+	});
 });
 
 describe(IdbStorageIndex.name, () => {
@@ -1508,6 +2761,19 @@ describe(IdbStorageIndex.name, () => {
 				const idx = tx.table<UserRow>("users").index("users_email_idx");
 
 				expect(idx.keyPath).toBe("email");
+			});
+		});
+
+		it("should expose composite keyPaths", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<PersonRow>({
+				indexes: [{ keyPath: ["firstName", "lastName"], name: "name_idx" }],
+				tableName: "people",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["people"], "readonly", async (trx) => {
+				const idx = trx.table<PersonRow>("people").index("name_idx");
+				expect(idx.keyPath).toEqual(["firstName", "lastName"]);
 			});
 		});
 	});
@@ -1837,5 +3103,558 @@ describe(IdbStorageIndex.name, () => {
 				expect(primaryKeys).toHaveLength(2);
 			});
 		});
+	});
+
+	describe("range semantics", () => {
+		const setupAgeIndexTable = async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<AgeRow>({
+				indexes: [{ keyPath: "age", name: "age_idx" }],
+				tableName: "age_items",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, "age_items", [
+				{ age: 1, id: 1 },
+				{ age: 2, id: 2 },
+				{ age: 3, id: 3 },
+				{ age: 4, id: 4 },
+				{ age: 5, id: 5 },
+			]);
+
+			return adapter;
+		};
+
+		it("count() should respect range bounds", async () => {
+			const adapter = await setupAgeIndexTable();
+
+			await adapter.trx(["age_items"], "readonly", async (trx) => {
+				const idx = trx.table<AgeRow>("age_items").index("age_idx");
+				expect(await idx.count({ gt: { key: 2, open: false } })).toBe(4);
+				expect(await idx.count({ gt: { key: 2, open: true } })).toBe(3);
+				expect(await idx.count({ lt: { key: 4, open: false } })).toBe(4);
+				expect(await idx.count({ lt: { key: 4, open: true } })).toBe(3);
+				expect(
+					await idx.count({
+						gt: { key: 2, open: false },
+						lt: { key: 4, open: false },
+					}),
+				).toBe(3);
+				expect(await idx.count({ only: 3 })).toBe(1);
+				expect(await idx.count({ gt: { key: 5, open: true } })).toBe(0);
+			});
+		});
+
+		it("getAll(), getAllKeys(), and scan() should honor ranges", async () => {
+			const adapter = await setupAgeIndexTable();
+
+			await adapter.trx(["age_items"], "readonly", async (trx) => {
+				const idx = trx.table<AgeRow>("age_items").index("age_idx");
+
+				expect(
+					(await idx.getAll({ range: { gt: { key: 2, open: false } } })).map(
+						(row) => row.age,
+					),
+				).toEqual([2, 3, 4, 5]);
+
+				expect(
+					await idx.getAllKeys({ range: { lt: { key: 4, open: false } } }),
+				).toEqual([1, 2, 3, 4]);
+
+				const scanned: number[] = [];
+				for await (const record of idx.scan({
+					range: { gt: { key: 2, open: false }, lt: { key: 4, open: false } },
+				})) {
+					scanned.push(record.key as number);
+				}
+
+				expect(scanned).toEqual([2, 3, 4]);
+			});
+		});
+	});
+
+	describe("duplicate index values", () => {
+		it("should return the first matching record from get()", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "admin" });
+				await table.put({ age: 21, email: "b@test.com", id: 2, tag: "admin" });
+				await table.put({ age: 22, email: "c@test.com", id: 3, tag: "admin" });
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				const first = await idx.get("admin");
+				expect(first?.id).toBe(1);
+			});
+		});
+
+		it("should count and retrieve duplicate indexed values", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 1, tag: "admin" });
+				await table.put({ age: 21, email: "b@test.com", id: 2, tag: "admin" });
+				await table.put({ age: 22, email: "c@test.com", id: 3, tag: "admin" });
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				expect(await idx.count({ only: "admin" })).toBe(3);
+				expect(
+					(await idx.getAll({ range: { only: "admin" } })).map((row) => row.id),
+				).toEqual([1, 2, 3]);
+
+				const scanned: number[] = [];
+				for await (const record of idx.scan({ range: { only: "admin" } })) {
+					scanned.push(record.primaryKey as number);
+				}
+				expect(scanned).toEqual([1, 2, 3]);
+			});
+		});
+	});
+
+	describe("multiEntry indexes", () => {
+		it("should index each array entry", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [
+					{ keyPath: "tags", name: "tags_idx", options: { multiEntry: true } },
+				],
+				tableName: "multi_entry",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("multi_entry");
+				await table.put({ id: 1, tags: ["a", "b", "c"] });
+			});
+
+			await adapter.trx(["multi_entry"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("multi_entry").index("tags_idx");
+				expect(await idx.count({ only: "a" })).toBe(1);
+				expect(await idx.get("b")).toEqual({ id: 1, tags: ["a", "b", "c"] });
+
+				const keys: string[] = [];
+				for await (const record of idx.scan()) {
+					keys.push(record.key as string);
+				}
+				expect(keys).toEqual(["a", "b", "c"]);
+			});
+		});
+
+		it("should handle empty arrays", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [
+					{ keyPath: "tags", name: "tags_idx", options: { multiEntry: true } },
+				],
+				tableName: "multi_entry",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("multi_entry");
+				await table.put({ id: 1, tags: [] });
+			});
+
+			await adapter.trx(["multi_entry"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("multi_entry").index("tags_idx");
+				expect(await idx.count()).toBe(0);
+			});
+		});
+
+		it("should index non-array values as single entries", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [
+					{ keyPath: "tags", name: "tags_idx", options: { multiEntry: true } },
+				],
+				tableName: "multi_entry",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("multi_entry");
+				await table.put({ id: 1, tags: "solo" });
+			});
+
+			await adapter.trx(["multi_entry"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("multi_entry").index("tags_idx");
+				expect(await idx.get("solo")).toEqual({ id: 1, tags: "solo" });
+			});
+		});
+	});
+
+	describe("composite indexes", () => {
+		it("should retrieve, scan, and count composite keys", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<PersonRow>({
+				indexes: [{ keyPath: ["firstName", "lastName"], name: "name_idx" }],
+				tableName: "people",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["people"], "readwrite", async (trx) => {
+				const table = trx.table<PersonRow>("people");
+				await table.put({ firstName: "Ada", id: 1, lastName: "Lovelace" });
+				await table.put({ firstName: "Ada", id: 2, lastName: "Byron" });
+				await table.put({ firstName: "Grace", id: 3, lastName: "Hopper" });
+			});
+
+			await adapter.trx(["people"], "readonly", async (trx) => {
+				const idx = trx.table<PersonRow>("people").index("name_idx");
+				expect(await idx.get(["Ada", "Lovelace"])).toEqual({
+					firstName: "Ada",
+					id: 1,
+					lastName: "Lovelace",
+				});
+
+				expect(
+					await idx.count({
+						gt: { key: ["Ada", "A"], open: false },
+						lt: { key: ["Ada", "Z"], open: false },
+					}),
+				).toBe(2);
+
+				const scanned: Array<string> = [];
+				for await (const record of idx.scan()) {
+					scanned.push(JSON.stringify(record.key));
+				}
+				expect(scanned).toEqual([
+					JSON.stringify(["Ada", "Byron"]),
+					JSON.stringify(["Ada", "Lovelace"]),
+					JSON.stringify(["Grace", "Hopper"]),
+				]);
+			});
+		});
+	});
+
+	describe("ordering semantics", () => {
+		it("getAll() should be ordered by index key", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [{ keyPath: "tag", name: "tag_idx" }],
+				tableName: "ordered",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["ordered"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("ordered");
+				await table.put({ id: 1, tag: "c" });
+				await table.put({ id: 2, tag: "a" });
+				await table.put({ id: 3, tag: "b" });
+			});
+
+			await adapter.trx(["ordered"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("ordered").index("tag_idx");
+				expect((await idx.getAll()).map((row) => row.id)).toEqual([2, 3, 1]);
+			});
+		});
+
+		it("duplicate keys should order by primary key", async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				await table.put({ age: 20, email: "a@test.com", id: 2, tag: "admin" });
+				await table.put({ age: 21, email: "b@test.com", id: 1, tag: "admin" });
+			});
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				expect(
+					(await idx.getAll({ range: { only: "admin" } })).map((row) => row.id),
+				).toEqual([1, 2]);
+			});
+		});
+
+		it("scan() should iterate ascending by default and descending with prev", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [{ keyPath: "tag", name: "tag_idx" }],
+				tableName: "ordered",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["ordered"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("ordered");
+				await table.put({ id: 1, tag: "a" });
+				await table.put({ id: 2, tag: "b" });
+				await table.put({ id: 3, tag: "c" });
+			});
+
+			await adapter.trx(["ordered"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("ordered").index("tag_idx");
+				const forward: string[] = [];
+				const backward: string[] = [];
+
+				for await (const record of idx.scan()) {
+					forward.push(record.key as string);
+				}
+
+				for await (const record of idx.scan({ direction: "prev" })) {
+					backward.push(record.key as string);
+				}
+
+				expect(forward).toEqual(["a", "b", "c"]);
+				expect(backward).toEqual(["c", "b", "a"]);
+			});
+		});
+	});
+
+	describe("offset and limit semantics", () => {
+		const setupTaggedTable = async () => {
+			const { adapter } = await initializeUsersTable();
+
+			await adapter.trx(["users"], "readwrite", async (trx) => {
+				const table = trx.table<UserRow>("users");
+				for (let i = 1; i <= 5; i++) {
+					await table.put({
+						age: i,
+						email: `${i}@test.com`,
+						id: i,
+						tag: "admin",
+					});
+				}
+			});
+
+			return adapter;
+		};
+
+		it("getAll() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupTaggedTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				expect(
+					(
+						await idx.getAll({
+							limit: 2,
+							offset: 1,
+							range: { only: "admin" },
+						})
+					).map((row) => row.id),
+				).toEqual([2, 3]);
+				expect(
+					(await idx.getAll({ offset: 3, range: { only: "admin" } })).map(
+						(row) => row.id,
+					),
+				).toEqual([4, 5]);
+				expect(
+					(await idx.getAll({ limit: 0, range: { only: "admin" } })).map(
+						(row) => row.id,
+					),
+				).toEqual([]);
+				expect(
+					(await idx.getAll({ offset: 10, range: { only: "admin" } })).map(
+						(row) => row.id,
+					),
+				).toEqual([]);
+			});
+		});
+
+		it("getAllKeys() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupTaggedTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				expect(
+					await idx.getAllKeys({
+						limit: 2,
+						offset: 1,
+						range: { only: "admin" },
+					}),
+				).toEqual([2, 3]);
+				expect(
+					await idx.getAllKeys({ offset: 3, range: { only: "admin" } }),
+				).toEqual([4, 5]);
+				expect(
+					await idx.getAllKeys({ limit: 0, range: { only: "admin" } }),
+				).toEqual([]);
+				expect(
+					await idx.getAllKeys({ offset: 10, range: { only: "admin" } }),
+				).toEqual([]);
+			});
+		});
+
+		it("scan() should apply offset before limit and handle edge cases", async () => {
+			const adapter = await setupTaggedTable();
+
+			await adapter.trx(["users"], "readonly", async (trx) => {
+				const idx = trx.table<UserRow>("users").index("users_tag_idx");
+				const limited: number[] = [];
+				const offsetOnly: number[] = [];
+				const zeroLimit: number[] = [];
+				const largeOffset: number[] = [];
+
+				for await (const record of idx.scan({
+					limit: 2,
+					offset: 1,
+					range: { only: "admin" },
+				})) {
+					limited.push(record.primaryKey as number);
+				}
+
+				for await (const record of idx.scan({
+					offset: 3,
+					range: { only: "admin" },
+				})) {
+					offsetOnly.push(record.primaryKey as number);
+				}
+
+				for await (const record of idx.scan({
+					limit: 0,
+					range: { only: "admin" },
+				})) {
+					zeroLimit.push(record.primaryKey as number);
+				}
+
+				for await (const record of idx.scan({
+					offset: 10,
+					range: { only: "admin" },
+				})) {
+					largeOffset.push(record.primaryKey as number);
+				}
+
+				expect(limited).toEqual([2, 3]);
+				expect(offsetOnly).toEqual([4, 5]);
+				expect(zeroLimit).toEqual([]);
+				expect(largeOffset).toEqual([]);
+			});
+		});
+	});
+
+	describe("sparse indexes", () => {
+		it("should not index missing or undefined fields", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [{ keyPath: "tag", name: "tag_idx" }],
+				tableName: "sparse",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["sparse"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("sparse");
+				await table.put({ id: 1, tag: "present" });
+				await table.put({ id: 2 });
+				await table.put({ id: 3, tag: undefined });
+			});
+
+			await adapter.trx(["sparse"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("sparse").index("tag_idx");
+				expect(await idx.count()).toBe(1);
+				expect(await idx.get("present")).toEqual({ id: 1, tag: "present" });
+			});
+		});
+
+		it("should not index null values", async () => {
+			const { adapter } = await initializeTableWithComplexIndexes<TagRow>({
+				indexes: [{ keyPath: "tag", name: "tag_idx" }],
+				tableName: "sparse",
+				tableOptions: { keyPath: "id" },
+			});
+
+			await adapter.trx(["sparse"], "readwrite", async (trx) => {
+				const table = trx.table<TagRow>("sparse");
+				await table.put({ id: 1, tag: "present" });
+				await table.put({ id: 2, tag: null });
+			});
+
+			await adapter.trx(["sparse"], "readonly", async (trx) => {
+				const idx = trx.table<TagRow>("sparse").index("tag_idx");
+				const results = await idx.getAll();
+				expect(results.length).toBe(1);
+				expect(results.some((row) => row.tag === "present")).toBe(true);
+				expect(results.some((row) => row.tag === null)).toBe(false);
+			});
+		});
+	});
+});
+
+describe("type-level expectations", () => {
+	it("should preserve table, index, and transaction typing", async () => {
+		const { adapter } = await initializeUsersTable();
+
+		await adapter.trx(["users"], "readonly", async (trx) => {
+			const table = trx.table<UserRow>("users");
+			const idx = table.index<UserRow>("users_email_idx");
+
+			expectTypeOf(table).toEqualTypeOf<IdbStorageTable<UserRow>>();
+			expectTypeOf(idx).toEqualTypeOf<IdbStorageIndex<UserRow>>();
+			expectTypeOf(table.get(1)).resolves.toEqualTypeOf<UserRow | undefined>();
+			expectTypeOf(idx.get("a@test.com")).resolves.toEqualTypeOf<
+				UserRow | undefined
+			>();
+			expectTypeOf(table.scan()).toExtend<
+				AsyncIterable<StorageRecord<UserRow>>
+			>();
+			expectTypeOf(idx.scan()).toExtend<
+				AsyncIterable<StorageRecord<UserRow>>
+			>();
+		});
+	});
+});
+
+describe("fuzzing", () => {
+	it("should maintain consistency with a Map model", async () => {
+		const { adapter } = await initializeTableWithComplexIndexes<RangeRow>({
+			tableName: "fuzz_items",
+			tableOptions: { keyPath: "id" },
+		});
+
+		const model = new Map<number, RangeRow>();
+		const keys = [1, 2, 3, 4, 5];
+		const operations = ["add", "put", "delete", "clear"] as const;
+
+		let state = 1337;
+		const rng = () => {
+			state = (state * 48271) % 0x7fffffff;
+			return state / 0x7fffffff;
+		};
+
+		const pick = <T>(list: ReadonlyArray<T>): T =>
+			// biome-ignore lint/style/noNonNullAssertion: <Will never be nullish>
+			list[Math.floor(rng() * list.length)]!;
+
+		for (let step = 0; step < 40; step++) {
+			const op = pick(operations);
+			const key = pick(keys);
+			const value = { id: key, value: `value-${step}` };
+
+			if (op === "add") {
+				if (model.has(key)) {
+					await expectToThrowDrizzlidbErrorAsync(
+						() =>
+							adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
+								await trx.table<RangeRow>("fuzz_items").add(value);
+							}),
+						DrizzlidbErrorCodeEnum.ConstraintViolation,
+					);
+				} else {
+					await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
+						await trx.table<RangeRow>("fuzz_items").add(value);
+					});
+					model.set(key, value);
+				}
+			} else if (op === "put") {
+				await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
+					await trx.table<RangeRow>("fuzz_items").put(value);
+				});
+				model.set(key, value);
+			} else if (op === "delete") {
+				await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
+					await trx.table<RangeRow>("fuzz_items").delete(key);
+				});
+				model.delete(key);
+			} else {
+				await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
+					await trx.table<RangeRow>("fuzz_items").clear();
+				});
+				model.clear();
+			}
+
+			await adapter.trx(["fuzz_items"], "readonly", async (trx) => {
+				const table = trx.table<RangeRow>("fuzz_items");
+				const expectedKeys = [...model.keys()].sort((a, b) => a - b);
+				expect(await table.getAllKeys()).toEqual(expectedKeys);
+				expect(await table.count()).toBe(model.size);
+			});
+		}
 	});
 });
