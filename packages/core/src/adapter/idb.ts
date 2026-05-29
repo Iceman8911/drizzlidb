@@ -148,6 +148,8 @@ const getAllKeysOrValues = async <T extends "key" | "value">({
 	mode: T;
 	options: StorageScanOptions;
 }): Promise<T extends "key" ? IdbTypeDirectlyIndexable[] : any[]> => {
+	if (limit === 0) return [];
+
 	const query = resolveStorageKeyRangeToIdbRange(range);
 	const count = isNotUndefined(limit) ? offset + limit : undefined;
 	const isKeyMode = mode === "key";
