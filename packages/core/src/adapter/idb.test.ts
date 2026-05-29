@@ -463,12 +463,18 @@ describe(IdbStorageSchema.name, () => {
 			});
 
 			await adapter.trx(["users"], "readwrite", async (trx) => {
-				const id = await trx.table<UserRow>("users").add({
-					age: 20,
-					email: "a@test.com",
-				} as UserRow);
-
-				expect(typeof id).toBe("number");
+				expect(
+					await trx.table("users").add({
+						age: 20,
+						email: "a@test.com",
+					}),
+				).toBe(1);
+				expect(
+					await trx.table("users").add({
+						age: 20,
+						email: "a@test.com",
+					}),
+				).toBe(2);
 			});
 		});
 
