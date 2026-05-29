@@ -68,9 +68,16 @@ const promisifyIdbRequest = <T>(
 	new Promise((res, rej) => {
 		req.onsuccess = () => res(req.result);
 
-		req.onerror = () =>
-			// biome-ignore lint/style/noNonNullAssertion: <The error will always be defined in `onerror`>
-			errCb?.(req.error!, rej) ?? rej(DrizzlidbError.toErr(req.error));
+		req.onerror = (e) => {
+			// Stop bubbling since we're handling it here
+			e.preventDefault();
+			e.stopPropagation();
+
+			// biome-ignore lint/style/noNonNullAssertion: <req.error will be available in the error handler>
+			errCb?.(req.error!, rej);
+
+			rej(DrizzlidbError.toErr(req.error));
+		};
 	});
 
 const { bound, lowerBound, upperBound } = IDBKeyRange;
@@ -210,17 +217,17 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 		this.#idx = idx;
 	}
 
-	count(range?: StorageKeyRange): Promise<number> {
+	async count(range?: StorageKeyRange): Promise<number> {
 		return promisifyIdbRequest(
 			this.#idx.count(resolveStorageKeyRangeToIdbRange(range)),
 		);
 	}
 
-	get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
+	async get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
 		return promisifyIdbRequest(this.#idx.get(coerceToValidKey(key)));
 	}
 
-	getAll(options: StorageScanOptions = {}): Promise<T[]> {
+	async getAll(options: StorageScanOptions = {}): Promise<T[]> {
 		return getAllKeysOrValues({
 			mode: "value",
 			options,
@@ -229,7 +236,7 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 		});
 	}
 
-	getAllKeys(
+	async getAllKeys(
 		options: StorageScanOptions = {},
 	): Promise<IdbTypeDirectlyIndexable[]> {
 		return getAllKeysOrValues({
@@ -262,76 +269,105 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		this.#objectStore = objectStore;
 	}
 
-	add(
+	async add(
 		value: T,
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
-		const addRequest = this.#objectStore.add(
-			value,
-			isNotUndefined(key) ? coerceToValidKey(key) : key,
-		);
+		try {
+			// This underlying call may synchronously throw a DOMException
+			// (e.g. `ReadOnlyError`) if invoked inside a readonly transaction.
+			const addRequest = this.#objectStore.add(
+				value,
+				isNotUndefined(key) ? coerceToValidKey(key) : key,
+			);
 
-		return promisifyIdbRequest(addRequest, (err, rej) => {
-			// https://developer.mozilla.org/en-US/docs/Web/API/IDBObjectStore/add#exceptions
-			switch (err?.name) {
-				case "ConstraintError":
-					return rej(
-						new DrizzlidbError({
-							code: ConstraintViolation,
-							details: {
-								constraint: "Row exists",
-								key,
-							},
-							message: "Cannot replace pre-existing row. Use `.put()` instead",
-							options: { cause: err },
-						}),
-					);
-				case "DataError":
-					return rej(
-						new DrizzlidbError({
-							code: ConstraintViolation,
-							details: {
-								constraint: "Bad key",
-								key,
-							},
-							message: key
-								? "Key was required but not supplied"
-								: "Invalid key was supplied",
-							options: { cause: err },
-						}),
-					);
-				case "ReadOnlyError":
-					return rej(
-						new DrizzlidbError({
+			return promisifyIdbRequest(addRequest, (err, rej) => {
+				// https://developer.mozilla.org/en-US/docs/Web/API/IDBObjectStore/add#exceptions
+				switch (err?.name) {
+					case "ConstraintError":
+						return rej(
+							new DrizzlidbError({
+								code: ConstraintViolation,
+								details: {
+									constraint: "Row exists",
+									key,
+								},
+								message:
+									"Cannot replace pre-existing row. Use `.put()` instead",
+								options: { cause: err },
+							}),
+						);
+					case "DataError":
+						return rej(
+							new DrizzlidbError({
+								code: ConstraintViolation,
+								details: {
+									constraint: "Bad key",
+									key,
+								},
+								message: key
+									? "Key was required but not supplied"
+									: "Invalid key was supplied",
+								options: { cause: err },
+							}),
+						);
+				}
+			}) as Promise<IdbTypeDirectlyIndexable>;
+		} catch (e) {
+			// Handle Synchronous error
+			if (e instanceof DOMException) {
+				switch (e.name) {
+					case "ReadOnlyError":
+						throw new DrizzlidbError({
 							code: ReadOnlyError,
 							details: { key, operation: "add", table: this.name, value },
 							message: this.#getReadOnlyErrorMessage("Additions"),
-							options: { cause: err },
-						}),
-					);
+							options: { cause: e },
+						});
+				}
 			}
-		}) as Promise<IdbTypeDirectlyIndexable>;
+
+			throw DrizzlidbError.toErr(e);
+		}
 	}
 
-	clear(): Promise<void> {
-		const clearRequest = this.#objectStore.clear();
+	async clear(): Promise<void> {
+		try {
+			// Clearing an object store can synchronously throw a DOMException
+			// (for example `ReadOnlyError`) when the transaction is readonly.
+			const clearRequest = this.#objectStore.clear();
 
-		return promisifyIdbRequest(clearRequest, (err, rej) => {
-			switch (err.name) {
-				case "ReadOnlyError":
-					return rej(
-						new DrizzlidbError({
+			return promisifyIdbRequest(clearRequest, (err, rej) => {
+				switch (err.name) {
+					case "ReadOnlyError":
+						return rej(
+							new DrizzlidbError({
+								code: ReadOnlyError,
+								details: { operation: "clear", table: this.name },
+								message: this.#getReadOnlyErrorMessage("Full table clears"),
+								options: { cause: err },
+							}),
+						);
+				}
+			});
+		} catch (e) {
+			if (e instanceof DOMException) {
+				switch (e.name) {
+					case "ReadOnlyError":
+						throw new DrizzlidbError({
 							code: ReadOnlyError,
 							details: { operation: "clear", table: this.name },
 							message: this.#getReadOnlyErrorMessage("Full table clears"),
-							options: { cause: err },
-						}),
-					);
+							options: { cause: e },
+						});
+				}
 			}
-		});
+
+			throw DrizzlidbError.toErr(e);
+		}
 	}
 
-	count(range?: StorageKeyRange): Promise<number> {
+	async count(range?: StorageKeyRange): Promise<number> {
 		const countRequest = this.#objectStore.count(
 			resolveStorageKeyRangeToIdbRange(range),
 		);
@@ -340,23 +376,39 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	async delete(key: IdbTypeDirectlyIndexable): Promise<void> {
-		const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
+		try {
+			// Deleting a key may synchronously throw a DOMException
+			// (e.g. `ReadOnlyError`) if the transaction is readonly.
+			const deletionRequest = this.#objectStore.delete(coerceToValidKey(key));
 
-		return promisifyIdbRequest(deletionRequest, (err, rej) => {
-			switch (err.name) {
-				case "ReadOnlyError":
-					return rej(
-						new DrizzlidbError({
+			return promisifyIdbRequest(deletionRequest, (err, rej) => {
+				switch (err.name) {
+					case "ReadOnlyError":
+						return rej(
+							new DrizzlidbError({
+								code: ReadOnlyError,
+								details: { key, operation: "delete", table: this.name },
+								message: this.#getReadOnlyErrorMessage("Deletions"),
+								options: { cause: err },
+							}),
+						);
+				}
+			});
+		} catch (e) {
+			if (e instanceof DOMException) {
+				switch (e.name) {
+					case "ReadOnlyError":
+						throw new DrizzlidbError({
 							code: ReadOnlyError,
 							details: { key, operation: "delete", table: this.name },
 							message: this.#getReadOnlyErrorMessage("Deletions"),
-							options: { cause: err },
-						}),
-					);
+							options: { cause: e },
+						});
+				}
 			}
-		}).catch((e) => {
+
 			throw DrizzlidbError.toErr(e);
-		});
+		}
 	}
 
 	async deleteMany(keys: StorageKeyIterableOrRange): Promise<void> {
@@ -375,25 +427,43 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 
 			if (!query) return;
 
-			const deletionRequest = this.#objectStore.delete(query);
+			try {
+				// Deleting by range can synchronously throw a DOMException
+				// (for example `ReadOnlyError`) when invoked in a readonly trx.
+				const deletionRequest = this.#objectStore.delete(query);
 
-			return promisifyIdbRequest(deletionRequest, (err, rej) => {
-				switch (err.name) {
-					case "ReadOnlyError":
-						return rej(
-							new DrizzlidbError({
+				return promisifyIdbRequest(deletionRequest, (err, rej) => {
+					switch (err.name) {
+						case "ReadOnlyError":
+							return rej(
+								new DrizzlidbError({
+									code: ReadOnlyError,
+									details: { key: keys, operation: "delete", table: this.name },
+									message: this.#getReadOnlyErrorMessage("Deletions"),
+									options: { cause: err },
+								}),
+							);
+					}
+				});
+			} catch (e) {
+				if (e instanceof DOMException) {
+					switch (e.name) {
+						case "ReadOnlyError":
+							throw new DrizzlidbError({
 								code: ReadOnlyError,
 								details: { key: keys, operation: "delete", table: this.name },
 								message: this.#getReadOnlyErrorMessage("Deletions"),
-								options: { cause: err },
-							}),
-						);
+								options: { cause: e },
+							});
+					}
 				}
-			});
+
+				throw DrizzlidbError.toErr(e);
+			}
 		}
 	}
 
-	get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
+	async get(key: IdbTypeDirectlyIndexable): Promise<T | undefined> {
 		return promisifyIdbRequest(this.#objectStore.get(coerceToValidKey(key)));
 	}
 
@@ -445,16 +515,19 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return new IdbStorageIndex(idx);
 	}
 
-	put(
+	async put(
 		value: T,
 		key?: IdbTypeDirectlyIndexable,
 	): Promise<IdbTypeDirectlyIndexable> {
-		return promisifyIdbRequest(
-			this.#objectStore.put(
+		try {
+			// Putting a value may synchronously throw a DOMException
+			// (for example `ReadOnlyError`) if the transaction is readonly.
+			const putReq = this.#objectStore.put(
 				value,
 				isNotUndefined(key) ? coerceToValidKey(key) : key,
-			) as IDBRequest<IdbTypeDirectlyIndexable>,
-			(err, rej) => {
+			) as IDBRequest<IdbTypeDirectlyIndexable>;
+
+			return promisifyIdbRequest(putReq, (err, rej) => {
 				switch (err.name) {
 					case "ReadOnlyError":
 						return rej(
@@ -466,8 +539,22 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 							}),
 						);
 				}
-			},
-		);
+			});
+		} catch (e) {
+			if (e instanceof DOMException) {
+				switch (e.name) {
+					case "ReadOnlyError":
+						throw new DrizzlidbError({
+							code: ReadOnlyError,
+							details: { key, operation: "put", table: this.name, value },
+							message: this.#getReadOnlyErrorMessage("Puts"),
+							options: { cause: e },
+						});
+				}
+			}
+
+			throw DrizzlidbError.toErr(e);
+		}
 	}
 
 	async putMany(
@@ -724,10 +811,10 @@ export class IdbStorageAdapter implements StorageAdapter {
 		fn: (tx: IdbStorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((res, rej) => {
-			const handleError = (e: unknown, trx?: IDBTransaction) => {
+			const handleError = (err: unknown, trx?: IDBTransaction) => {
 				// https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction#exceptions
-				if (e instanceof DOMException) {
-					switch (e.name) {
+				if (err instanceof DOMException) {
+					switch (err.name) {
 						case "NotFoundError":
 							return rej(
 								new DrizzlidbError({
@@ -739,7 +826,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 										tables,
 									},
 									message: "One or more tables or indexes are missing",
-									options: { cause: e },
+									options: { cause: err },
 								}),
 							);
 						case "InvalidStateError":
@@ -753,7 +840,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 										tables,
 									},
 									message: "The database was closed beforehand",
-									options: { cause: e },
+									options: { cause: err },
 								}),
 							);
 						case "QuotaExceededError":
@@ -761,11 +848,11 @@ export class IdbStorageAdapter implements StorageAdapter {
 								new DrizzlidbError({
 									code: QuotaExceeded,
 									message: "Storage quota exceeded",
-									options: { cause: e },
+									options: { cause: err },
 								}),
 							);
 						default:
-							return rej(DrizzlidbError.toErr(e));
+							return rej(DrizzlidbError.toErr(err));
 					}
 				} else {
 					// This is an error from user code rather than indexeddb, so abort the transaction
@@ -774,7 +861,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 					} catch {}
 				}
 
-				return rej(DrizzlidbError.toErr(e));
+				return rej(DrizzlidbError.toErr(err));
 			};
 
 			try {
