@@ -433,6 +433,8 @@ export interface StorageSchema {
 export interface StorageDriverOpenOptions {
 	/**
 	 * What to do when a future operation attempts to open the database whilist in use.
+	 *
+	 * NOTE: Since this adapter only allows one db connection at a time, this may not run at all, unless something else outside this adapter attempts to open the db
 	 */
 	onBlocking?: (arg: {
 		oldVersion: number;
@@ -508,9 +510,7 @@ export interface StorageDriver {
  */
 export interface StorageAdapter {
 	/**
-	 * Close the active connection.
-	 *
-	 * Once closed, the adapter should reject new work.
+	 * Close the active connection, aborting any transactions and preventing new ones from creation.
 	 */
 	close(): Promise<void>;
 
