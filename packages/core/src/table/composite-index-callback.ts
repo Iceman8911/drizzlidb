@@ -297,7 +297,7 @@ export const makeTableCompositeIdxMethods = <
 	tableName: string,
 ): CompositeIdxMethodRecord<TColumnRecord> => ({
 	index: (...args) =>
-		getCompositeIdx({ args: args as never, suffix: "", type: "index" }),
+		getCompositeIdx({ args: args as never, suffix: "index", type: "index" }),
 
 	multiEntry: (...args) =>
 		getCompositeIdx({ args: args as never, suffix: "multi", type: "multi" }),

@@ -13,7 +13,7 @@ describe("Table-level composite indexes", () => {
 		type UserMeta = { foo: string; bar: { baz: number } };
 
 		const Users = createTable(
-			"Bob",
+			"Users",
 			{
 				age: number().validate((age) => age >= 0 && age <= 125),
 				gender: string().enum("M", "F", "NB", "NA").default({ value: "NA" }),
@@ -112,7 +112,7 @@ describe("Table-level composite indexes", () => {
 		});
 
 		const OrderAndProducts = createTable(
-			"orders-and-products",
+			"OrdersAndProducts",
 			{
 				orderId: string(),
 				productId: string(),

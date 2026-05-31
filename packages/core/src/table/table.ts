@@ -226,21 +226,21 @@ export class Table<
 					trx,
 				});
 
-				if (!hasIndex) {
-					if (idxPaths?.length) {
-						// Create indexes for each path
-						for (const path of idxPaths) {
-							await adapter.schema.createIndex({
-								keyPath: `${column.name}.${path}`,
-								name: indexName,
-								options: {
-									multiEntry: isMultiEntryIdx,
-									unique: isUniqueIndexSupported,
-								},
-								table: this.name,
-								trx,
-							});
-						}
+				if (hasIndex) continue;
+
+				if (idxPaths?.length) {
+					// Create indexes for each path
+					for (const path of idxPaths) {
+						await adapter.schema.createIndex({
+							keyPath: `${column.name}.${path}`,
+							name: indexName,
+							options: {
+								multiEntry: isMultiEntryIdx,
+								unique: isUniqueIndexSupported,
+							},
+							table: this.name,
+							trx,
+						});
 					}
 				} else {
 					await adapter.schema.createIndex({
@@ -269,28 +269,37 @@ export class Table<
 						trx,
 					});
 
-					if (!hasCompositeIndex) {
-						await adapter.schema.createIndex({
-							keyPath: idx.columns.map((col) =>
-								col.type === "path"
-									? `${col.column.name}.${col.path}`
-									: col.column.name,
-							),
-							name: idx.name,
-							options: {
-								multiEntry: idx.type === "multi",
-								unique: idx.type === "unique",
-							},
-							table: this.name,
-							trx,
-						});
-					}
+					if (hasCompositeIndex) continue;
+
+					await adapter.schema.createIndex({
+						keyPath: idx.columns.map((col) =>
+							col.type === "path"
+								? `${col.column.name}.${col.path}`
+								: col.column.name,
+						),
+						name: idx.name,
+						options: {
+							multiEntry: idx.type === "multi",
+							unique: idx.type === "unique",
+						},
+						table: this.name,
+						trx,
+					});
 
 					break;
 				}
 
-				default:
+				case "primary":
 					break;
+
+				default: {
+					const _exhaustive: never = idx.type;
+
+					throw new DrizzlidbError({
+						code: DrizzlidbErrorCodeEnum.InternalError,
+						message: `Got invalid composite idx type: '${_exhaustive}'`,
+					});
+				}
 			}
 		}
 	}
