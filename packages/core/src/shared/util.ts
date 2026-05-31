@@ -1,6 +1,6 @@
-import type { AdapterValueCompatible } from "@repo/adapter";
-import type { BaseColumn } from "repo/column/base";
-import type { GenericObject } from "repo/shared/types/util";
+import type { AdapterValueCompatible } from "@repo/adapter/shared";
+import type { BaseColumn } from "../column/base";
+import type { GenericObject } from "./types/util";
 
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
 	crypto.randomUUID();

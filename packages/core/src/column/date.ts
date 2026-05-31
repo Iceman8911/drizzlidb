@@ -1,20 +1,20 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
+import { ColumnTypeEnum } from "../shared/column";
+import type { Satisfies } from "../shared/types/util";
+import { clone } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "repo/column/base";
+} from "./base";
 import type {
 	ColumnBuild_Default,
 	ColumnBuild_Update,
-} from "repo/column/shared/types/column-build";
-import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
-import type { ColumnShape_BaseColumnState } from "repo/column/shared/types/column-shape";
-import { ColumnTypeEnum } from "repo/shared/column";
-import type { Satisfies } from "repo/shared/types/util";
-import { clone } from "repo/shared/util";
-import type { Table } from "repo/table/table";
+} from "./shared/types/column-build";
+import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 type DateColumnState = ColumnShape_BaseColumnState;
 

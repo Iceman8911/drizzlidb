@@ -4,8 +4,8 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { NumberColumnBuilder } from "repo/column/number";
-import { createTableMock } from "repo/column/shared/test";
+import { NumberColumnBuilder } from "./number";
+import { createTableMock } from "./shared/test";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {

@@ -1,4 +1,5 @@
 import { describe, expectTypeOf, it } from "bun:test";
+import type { AdapterValueBinary } from "@repo/adapter/shared";
 import {
 	array,
 	bigint,
@@ -8,16 +9,8 @@ import {
 	json,
 	number,
 	string,
-} from "repo/column/index";
-import { createTable } from "repo/table/table";
-import type {
-	AdapterValueBinary as IdbBinary,
-	AdapterValueCompatible as IdbCompatible,
-	AdapterValueDirectlyIndexable as IdbDirectlyIndexable,
-	AdapterValueGetIndexablePaths as IdbGetIndexablePaths,
-	AdapterValueJson as IdbJson,
-	AdapterValuePrimitive as IdbPrimitive,
-} from "../../../adapter/shared/adapter";
+} from "./../column";
+import { createTable } from "./table";
 
 describe("Complex multi-column migrations (real-world-like)", () => {
 	type Address = { street: string; city: string; zip: string };
@@ -121,7 +114,9 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		expectTypeOf<V2["insert"]["status"]>().toEqualTypeOf<
 			"ok" | "suspended" | null
 		>();
-		expectTypeOf<V2["select"]["checksum"]>().toEqualTypeOf<IdbBinary>();
+		expectTypeOf<
+			V2["select"]["checksum"]
+		>().toEqualTypeOf<AdapterValueBinary>();
 
 		// Negative tests: ensure incorrect migration calls are rejected by types
 		Accounts.migrate((m) =>
@@ -235,7 +230,9 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 
 		type V4 = typeof AccountsV4.$infer;
 
-		expectTypeOf<V4["select"]["lookupKey"]>().toEqualTypeOf<IdbBinary>();
+		expectTypeOf<
+			V4["select"]["lookupKey"]
+		>().toEqualTypeOf<AdapterValueBinary>();
 		expectTypeOf<V4["insert"]["scoreHistory"]>().toEqualTypeOf<number[]>();
 
 		// V5: more chaining, dependant on newly added columns

@@ -1,17 +1,15 @@
-import type { Promisable } from "type-fest";
 import type {
 	StorageAdapter,
 	StorageDriver,
 	StorageTransaction,
 	StorageTransactionMode,
-} from "../adapter/base";
+} from "@repo/adapter/base";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import type { Promisable } from "type-fest";
 import type { executeMigrations } from "../migration/executor";
 import { BaseQueryBuilder } from "../query-builder/base";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../shared/error";
-import type { Table } from "../table";
 import { ColumnMetatable, TableMetatable } from "../table/metadata";
-
-const { InternalError } = DrizzlidbErrorCodeEnum;
+import type { Table } from "../table/table";
 
 const METADATA_TABLES = [TableMetatable, ColumnMetatable] as const;
 
@@ -75,7 +73,7 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	#assertAdapterExists(): StorageAdapter {
 		if (!this.#adapter)
 			throw new DrizzlidbError({
-				code: InternalError,
+				code: DrizzlidbErrorCodeEnum.InternalError,
 				message: `Missing adapter: ${this.#name}. Did you forget to await "['~init']()"?`,
 			});
 

@@ -4,13 +4,13 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { BigIntColumnBuilder } from "repo/column/bigint";
-import type { GeneratedColumn_CanBeGenerated } from "repo/column/shared/generated";
-import { createTableMock } from "repo/column/shared/test";
+import { BigIntColumnBuilder } from "./bigint";
+import type { GeneratedColumn_CanBeGenerated } from "./shared/generated";
+import { createTableMock } from "./shared/test";
 import type {
 	ColumnCanBe_Default,
 	ColumnCanBe_Readonly,
-} from "repo/column/shared/types/column-guards";
+} from "./shared/types/column-guards";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {

@@ -1,27 +1,25 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
+import { ColumnTypeEnum } from "../shared/column";
+import type { Satisfies } from "../shared/types/util";
+import { clone, getRandomUuid } from "../shared/util";
+import type { Table } from "../table/table";
 import {
 	BaseColumn,
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "repo/column/base";
-import type {
-	GeneratedColumn_Builder,
-	GeneratedColumn_CanBeGenerated,
-	GeneratedColumn_Config,
-	GeneratedColumn_Generics,
-	GeneratedColumn_Mode,
-	GeneratedColumn_WithGenerated,
-} from "repo/column/shared/generated";
+} from "./base";
 import {
+	type GeneratedColumn_Builder,
+	type GeneratedColumn_CanBeGenerated,
+	type GeneratedColumn_Config,
 	GeneratedColumn_ERR_TEXT,
+	type GeneratedColumn_Generics,
+	type GeneratedColumn_Mode,
 	GeneratedColumn_setMethod,
-} from "repo/column/shared/generated";
-import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
-import { ColumnTypeEnum } from "repo/shared/column";
-import type { Satisfies } from "repo/shared/types/util";
-import { clone, getRandomUuid } from "repo/shared/util";
-import type { Table } from "repo/table/table";
+	type GeneratedColumn_WithGenerated,
+} from "./shared/generated";
+import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 
 type StringColumnState = GeneratedColumn_Generics;
 

@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-import type { ColumnShape_BaseColumnStatePatch } from "repo/column/shared/types/column-shape";
+
+import type { ColumnShape_BaseColumnStatePatch } from "./column-shape";
 
 /**
  * ColumnPatch: canonical partials which represent small state transitions / patches

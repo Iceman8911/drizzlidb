@@ -1,1 +1,1 @@
-export * from "repo/table/table";
+export * from "./table";

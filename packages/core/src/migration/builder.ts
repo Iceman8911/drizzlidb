@@ -1,22 +1,18 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-
-import type { BaseColumn, BaseColumnBuilder } from "repo/column/base";
-import type { ColumnBuilderHelper_GetBuiltColumnType } from "repo/column/shared/column-builder-helpers";
-import type { ColumnHelper_MapColumnsToSelectValues } from "repo/column/shared/column-helpers";
-import type { ColumnMutate_ApplyPatchToState } from "repo/column/shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "repo/column/shared/types/column-shape";
-import {
-	DrizzlidbError,
-	DrizzlidbErrorCodeEnum,
-} from "repo/migration/../../../error/index";
-import { isNotUndefined } from "repo/shared/util";
-import type { TableCompositeIdxCallback } from "repo/table/composite-index-callback";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import type { ValueOf } from "type-fest";
+import type { BaseColumn, BaseColumnBuilder } from "../column/base";
+import type { ColumnBuilderHelper_GetBuiltColumnType } from "../column/shared/column-builder-helpers";
+import type { ColumnHelper_MapColumnsToSelectValues } from "../column/shared/column-helpers";
+import type { ColumnMutate_ApplyPatchToState } from "../column/shared/types/column-mutate";
+import type { ColumnShape_BaseColumnState } from "../column/shared/types/column-shape";
+import { isNotUndefined } from "../shared/util";
+import type { TableCompositeIdxCallback } from "../table/composite-index-callback";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
-} from "repo/table/shared/column";
-import type { ValueOf } from "type-fest";
+} from "../table/shared/column";
 
 type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 

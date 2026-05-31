@@ -1,32 +1,29 @@
 import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
 import type { AdapterValueCompatible } from "@repo/adapter/shared";
-import { ArrayColumn } from "repo/column/array";
-import type { BaseColumn } from "repo/column/base";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { ArrayColumn } from "../column/array";
+import type { BaseColumn } from "../column/base";
+import type { GenericObject } from "../shared/types/util";
 import {
-	DrizzlidbError,
-	DrizzlidbErrorCodeEnum,
-} from "repo/migration/../../../error/index";
+	executeCallbackWithResolvedDeps,
+	isNotUndefined,
+} from "../shared/util";
+import {
+	makeTableCompositeIdxMethods,
+	type TableCompositeIdxObject,
+} from "../table/composite-index-callback";
+import { TableMetatable } from "../table/metadata";
+import type {
+	ReadonlyTableColumnRecord,
+	TableColumnRecord,
+} from "../table/shared/column";
+import type { Table } from "../table/table";
 import type {
 	MigrationAddColumnOperation,
 	MigrationAnyColumnOperation,
 	MigrationAnyColumnOperations,
 	MigrationDropColumnOperation,
-} from "repo/migration/builder";
-import type { GenericObject } from "repo/shared/types/util";
-import {
-	executeCallbackWithResolvedDeps,
-	isNotUndefined,
-} from "repo/shared/util";
-import {
-	makeTableCompositeIdxMethods,
-	type TableCompositeIdxObject,
-} from "repo/table/composite-index-callback";
-import { TableMetatable } from "repo/table/metadata";
-import type {
-	ReadonlyTableColumnRecord,
-	TableColumnRecord,
-} from "repo/table/shared/column";
-import type { Table } from "repo/table/table";
+} from "./builder";
 
 // The keypath always starts with the column name, since that's it's key / column in the table object. It may then optionally have sub-paths for object-like values with properties like blobs or arbitrary JSON objects.
 

@@ -3,8 +3,8 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { createTableMock } from "repo/column/shared/test";
-import { StringColumnBuilder } from "repo/column/string";
+import { createTableMock } from "./shared/test";
+import { StringColumnBuilder } from "./string";
 
 describe(StringColumnBuilder.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {

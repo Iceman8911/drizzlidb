@@ -1,13 +1,13 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
 
-import type { BaseColumn } from "repo/column/base";
+import type { Promisable } from "type-fest";
+import type { BaseColumn } from "../../base";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_ColumnSurface,
 	ColumnShape_SurfacePresence,
-} from "repo/column/shared/types/column-shape";
-import type { Promisable } from "type-fest";
+} from "./column-shape";
 
 /**
  * ColumnConfig: computed or convenience types derived from ColumnShape

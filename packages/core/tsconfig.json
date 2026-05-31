@@ -6,9 +6,6 @@
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"outDir": "./dist",
-		"paths": {
-			"repo/*": ["./src/*"]
-		},
 		"rootDir": "./src",
 		"skipLibCheck": true,
 		"strict": true,

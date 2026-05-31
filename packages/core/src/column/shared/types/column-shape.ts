@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
 
-import type { AdapterValueCompatible } from "repo/column/shared/types/../../../../../adapter/shared/types/adapter";
-import type { DeepPartial, Satisfies } from "repo/shared/types/util";
+import type { AdapterValueCompatible } from "@repo/adapter/shared";
 import type { Merge } from "type-fest";
+import type { DeepPartial, Satisfies } from "../../../shared/types/util";
 
 /**
  * ColumnShape: core, canonical types representing column surfaces and state

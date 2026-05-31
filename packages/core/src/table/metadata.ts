@@ -1,6 +1,6 @@
-import { custom, number, string } from "repo/column/index";
-import { ColumnMetatableName, TableMetatableName } from "repo/shared/constants";
-import { createTable } from "repo/table/table";
+import { custom, number, string } from "./../column";
+import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
+import { createTable } from "./table";
 
 export const TableMetatable = createTable(TableMetatableName, {
 	/** Table name */

@@ -5,8 +5,8 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { CustomColumnBuilder } from "repo/column/custom";
-import { createTableMock } from "repo/column/shared/test";
+import { CustomColumnBuilder } from "./custom";
+import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
 	name: string;

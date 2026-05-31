@@ -5,7 +5,7 @@ import type {
 	AdapterValueCompatible,
 	AdapterValueDirectlyIndexable,
 	AdapterValueGetIndexablePaths,
-} from "repo/column/shared/types/../../../../../adapter/shared/types/adapter";
+} from "@repo/adapter/shared";
 import type { And } from "type-fest";
 /** Shared prop types for builder methods */
 export type ColumnProps_IndexBuilder<

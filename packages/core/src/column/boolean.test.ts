@@ -1,7 +1,7 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { BooleanColumnBuilder } from "repo/column/boolean";
-import { createTableMock } from "repo/column/shared/test";
+import { BooleanColumnBuilder } from "./boolean";
+import { createTableMock } from "./shared/test";
 
 describe(BooleanColumnBuilder.name, () => {
 	it("should preserve nullable boolean chains and built column surfaces", () => {

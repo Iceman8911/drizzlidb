@@ -1,8 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <Typre flexibilty stuff with generics> */
 
-import type { BaseColumnBuilder } from "repo/column/base";
-import type { ColumnMutate_WithPatch } from "repo/column/shared/types/column-mutate";
+import type { Tagged } from "type-fest";
+import type { BaseColumnBuilder } from "../../base";
+import type { ColumnMutate_WithPatch } from "./column-mutate";
 import type {
 	ColumnPatch_Computed,
 	ColumnPatch_Default,
@@ -12,8 +13,7 @@ import type {
 	ColumnPatch_RegularIndex,
 	ColumnPatch_UniqueIdx,
 	ColumnPatch_Update,
-} from "repo/column/shared/types/column-patch";
-import type { Tagged } from "type-fest";
+} from "./column-patch";
 
 /**
  * ColumnBuild: helpers that apply `Transition` shapes to `BaseColumnBuilder` types

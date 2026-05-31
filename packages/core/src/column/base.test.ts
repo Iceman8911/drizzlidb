@@ -4,9 +4,15 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { BaseColumn, BaseColumnBuilder } from "repo/column/base";
-import { NumberColumnBuilder } from "repo/column/number";
-import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
+
+import type { Tagged } from "type-fest";
+import { createTable } from "..";
+import { ColumnTypeEnum } from "../shared/column";
+import type { Satisfies } from "../shared/types/util";
+import type { Table } from "../table/table";
+import { BaseColumn, BaseColumnBuilder } from "./base";
+import { NumberColumnBuilder } from "./number";
+import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type {
 	ColumnCanBe_Computed,
 	ColumnCanBe_Default,
@@ -16,16 +22,12 @@ import type {
 	ColumnCanBe_RegularIndex,
 	ColumnCanBe_UniqueIndex,
 	ColumnCanBe_Update,
-} from "repo/column/shared/types/column-guards";
+} from "./shared/types/column-guards";
 import type {
 	ColumnShape_BaseColumnState,
 	ColumnShape_DefaultBaseColumnState,
-} from "repo/column/shared/types/column-shape";
-import { StringColumnBuilder } from "repo/column/string";
-import { ColumnTypeEnum } from "repo/shared/column";
-import type { Satisfies } from "repo/shared/types/util";
-import { createTable, type Table } from "repo/table/table";
-import type { Tagged } from "type-fest";
+} from "./shared/types/column-shape";
+import { StringColumnBuilder } from "./string";
 
 type StringColumnState = Satisfies<
 	{
@@ -113,9 +115,9 @@ describe(BaseColumnBuilder.name, () => {
 		const builder = new TestColumnBuilder<StringColumnState>();
 		type builder = (typeof builder)["~state"];
 
-		expectTypeOf<builder["insertSurface"]["valueType"]>().toBeString();
-		expectTypeOf<builder["selectSurface"]["valueType"]>().toBeString();
-		expectTypeOf<builder["updateSurface"]["valueType"]>().toBeString();
+		expectTypeOf<builder["insertSurface"]["valueType"]>().toBeString;
+		expectTypeOf<builder["selectSurface"]["valueType"]>().toBeString;
+		expectTypeOf<builder["updateSurface"]["valueType"]>().toBeString;
 
 		const brandedBuilder = builder.brand("testBrand");
 		type brandedBuilder = (typeof brandedBuilder)["~state"];
@@ -245,7 +247,7 @@ describe(BaseColumnBuilder.name, () => {
 					.from(TestTable.cols.foo, TestTable.cols.bar)
 					.map((foo, bar) => `${foo} ${bar}`),
 			);
-			expectTypeOf(doubleComputed).toBeString();
+			expectTypeOf(doubleComputed).toBeString;
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
 		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
@@ -253,8 +255,7 @@ describe(BaseColumnBuilder.name, () => {
 		});
 
 		expectToThrowDrizzlidbError(
-			() =>
-				expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
+			() => expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -262,7 +263,7 @@ describe(BaseColumnBuilder.name, () => {
 			new TestColumnBuilder<StringColumnState>().nullable();
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(nullableBuilder.nullable()).toBeString(),
+			() => expectTypeOf(nullableBuilder.nullable()).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -271,7 +272,7 @@ describe(BaseColumnBuilder.name, () => {
 		});
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(primaryBuilder.primary()).toBeString(),
+			() => expectTypeOf(primaryBuilder.primary()).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -279,7 +280,7 @@ describe(BaseColumnBuilder.name, () => {
 			new TestColumnBuilder<StringColumnState>().readonly();
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(readonlyBuilder.readonly()).toBeString(),
+			() => expectTypeOf(readonlyBuilder.readonly()).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -289,9 +290,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(
 			() =>
-				expectTypeOf(
-					updateBuilder.update({ value: () => "next" }),
-				).toBeString(),
+				expectTypeOf(updateBuilder.update({ value: () => "next" })).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -301,9 +300,8 @@ describe(BaseColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(
 			() =>
-				expectTypeOf(
-					uniqueBuilder.unique({ name: "email_unique_idx" }),
-				).toBeString(),
+				expectTypeOf(uniqueBuilder.unique({ name: "email_unique_idx" }))
+					.toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});

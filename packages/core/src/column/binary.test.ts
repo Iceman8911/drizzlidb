@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { BinaryColumnBuilder } from "repo/column/binary";
-import { createTableMock } from "repo/column/shared/test";
+import { BinaryColumnBuilder } from "./binary";
+import { createTableMock } from "./shared/test";
 
 describe(BinaryColumnBuilder.name, () => {
 	it("should preserve chained binary types and built column surfaces", () => {

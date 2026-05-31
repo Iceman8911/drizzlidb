@@ -4,9 +4,9 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { array, json, number, string } from "repo/column/index";
-import { makeTableCompositeIdxMethods } from "repo/table/composite-index-callback";
-import { createTable } from "repo/table/table";
+import { array, json, number, string } from "./../column";
+import { makeTableCompositeIdxMethods } from "./composite-index-callback";
+import { createTable } from "./table";
 
 describe("Table-level composite indexes", () => {
 	it("should reject incompatible combinations on the type level and at runtime", async () => {
