@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
-import { expectToThrowDrizzlidbErrorAsync } from "../../core/src/shared/test";
+import {
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbErrorAsync,
+} from "@repo/error";
 import type { GenericObject } from "../../core/src/shared/types/util";
 import { getRandomUuid } from "../../core/src/shared/util";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "../../error";
 import type {
 	StorageAdapter,
 	StorageDriver,
@@ -200,7 +203,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("baz", { version: 0 }).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await closeDbs(fooAdapter, barAdapter);
@@ -221,7 +224,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("foo", { version: 1 }).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
@@ -242,12 +245,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should throw on successive multiple opens of the same database as long as it isn't closed", async () => {
 				await expectToThrowDrizzlidbErrorAsync(async () => {
 					await Promise.all([driver.open("foo"), driver.open("foo")]);
-				}, DrizzlidbErrorCodeEnum.DatabaseOpenConflict);
+				}, DrizzlidbErrorCodeEnum.AdapterError);
 
 				await driver.open("bar");
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("bar"),
-					DrizzlidbErrorCodeEnum.DatabaseOpenConflict,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await driver.open("foobar").then(closeDbs);
@@ -259,21 +262,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should reject negative versions", async () => {
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("neg", { version: -1 }).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
 			it("should reject fractional versions", async () => {
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("frac", { version: 1.5 }).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
 			it("should reject NaN versions", async () => {
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open("nan", { version: Number.NaN }).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
@@ -283,7 +286,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						driver
 							.open("inf", { version: Number.POSITIVE_INFINITY })
 							.then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -328,7 +331,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.delete("foo"),
-					DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await closeDbs(db);
@@ -352,7 +355,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.delete("foo"),
-					DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await openPromise;
@@ -368,7 +371,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.open(dbName).then(closeDbs),
-					DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await deletion;
@@ -383,7 +386,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(await driver.list()).not.toContain(dbName);
 			});
 
-			it("should destroy during active usage", async () => {
+			it("should not destroy during active usage", async () => {
 				const { adapter, dbName } = await initializeUsersTable();
 
 				const trxPromise = adapter.trx(["users"], "readwrite", async (trx) => {
@@ -392,11 +395,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					await trx.waitFor(new Promise((res) => setTimeout(res, 25)));
 					await table.put({ age: 21, email: "b@test.com", id: 2 });
 				});
-
-				await new Promise((res) => setTimeout(res, 5));
 				await driver.destroy(dbName);
 
-				expect(trxPromise).rejects.toThrow(DrizzlidbError);
+				expect(trxPromise).resolves.toBeUndefined();
 				expect(await driver.list()).not.toContain(dbName);
 			});
 		});
@@ -461,7 +462,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.close();
 			});
 
-			it("should abort active transactions when closed", async () => {
+			it("should wait for active transactions to complete before closing", async () => {
 				const { adapter } = await initializeUsersTable();
 
 				const trxPromise = adapter.trx(["users"], "readwrite", async (trx) => {
@@ -475,7 +476,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await adapter.close();
 
-				expect(trxPromise).rejects.toThrow(DrizzlidbError);
+				expect(trxPromise).resolves.toBeUndefined();
 			});
 
 			it("should prevent future transactions after closing", async () => {
@@ -573,7 +574,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 							throw new Error("boom");
 						}),
-					DrizzlidbErrorCodeEnum.AdapterError,
+					DrizzlidbErrorCodeEnum.TransactionError,
 				);
 
 				await adapter.trx(["users"], "readonly", async (trx) => {
@@ -705,7 +706,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							},
 							version: 1,
 						}),
-					DrizzlidbErrorCodeEnum.UpgradeError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -791,7 +792,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 								});
 							},
 						}),
-					DrizzlidbErrorCodeEnum.UpgradeError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -858,10 +859,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				});
 
 				expect(
-					await upgraded.schema.getTable({
+					await upgraded.schema.hasTable({
 						name: "users",
 					}),
-				).toBeNull();
+				).toBeFalse();
 			});
 		});
 
@@ -927,26 +928,25 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
-		describe("getTable()", () => {
-			it("should return existing tables", async () => {
+		describe("hasTable()", () => {
+			it("should return true for existing tables", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				const table = await adapter.schema.getTable<UserRow>({
+				const hasTable = await adapter.schema.hasTable({
 					name: "users",
 				});
 
-				expect(table).not.toBeNull();
-				expect(table?.name).toBe("users");
+				expect(hasTable).toBeTrue();
 			});
 
-			it("should return null for missing tables", async () => {
+			it("should return false for missing tables", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				const table = await adapter.schema.getTable({
+				const hasTable = await adapter.schema.hasTable({
 					name: "ghost",
 				});
 
-				expect(table).toBeNull();
+				expect(hasTable).toBeFalse();
 			});
 		});
 
@@ -1466,24 +1466,24 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.add({ age: 3, email: "abd@gmail.com", id: 1 }),
-						DrizzlidbErrorCodeEnum.ReadOnlyError,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.delete(1),
-						DrizzlidbErrorCodeEnum.ReadOnlyError,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
 					if (table.deleteMany) {
 						await expectToThrowDrizzlidbErrorAsync(
 							async () => table.deleteMany?.(1, 2),
-							DrizzlidbErrorCodeEnum.ReadOnlyError,
+							DrizzlidbErrorCodeEnum.AdapterError,
 						);
 					}
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => trx.table<UserRow>("users").clear(),
-						DrizzlidbErrorCodeEnum.ReadOnlyError,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
 					await expectToThrowDrizzlidbErrorAsync(
@@ -1491,7 +1491,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							trx
 								.table<UserRow>("users")
 								.put({ age: 3, email: "abd@gmail.com", id: 1 }),
-						DrizzlidbErrorCodeEnum.ReadOnlyError,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
 					{
@@ -1502,7 +1502,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 									table.putMany?.([
 										{ value: { age: 3, email: "abd@gmail.com", id: 1 } },
 									]),
-								DrizzlidbErrorCodeEnum.ReadOnlyError,
+								DrizzlidbErrorCodeEnum.AdapterError,
 							);
 						}
 					}
@@ -1639,7 +1639,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							await table.put({ age: 20, email: "a@test.com", id: 1 });
 							await table.put({ age: 21, email: "a@test.com", id: 2 });
 						}),
-					DrizzlidbErrorCodeEnum.ConstraintViolation,
+					DrizzlidbErrorCodeEnum.TransactionError,
 				);
 
 				await adapter.trx(["users"], "readonly", async (trx) => {
@@ -1696,7 +1696,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("StorageTable", () => {
+	describe("Storage Table", () => {
 		describe("name", () => {
 			it("should expose the table name", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -1735,7 +1735,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.add({ age: 30, email: "b@test.com", id: 1 }),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
 					expect(table.get(1)).resolves.toStrictEqual({
@@ -1834,10 +1834,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["users"], "readwrite", async (tx) => {
 					const table = tx.table<UserRow>("users");
 
+					if (!table.deleteMany) return;
+
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 					await table.put({ age: 21, email: "b@test.com", id: 2 });
 
-					if (table.deleteMany) await table.deleteMany(1, 2);
+					await table.deleteMany(1, 2);
 
 					expect(await table.get(1)).toBeUndefined();
 					expect(await table.get(2)).toBeUndefined();
@@ -1850,11 +1852,13 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["users"], "readwrite", async (tx) => {
 					const table = tx.table<UserRow>("users");
 
+					if (!table.deleteMany) return;
+
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
 					await table.put({ age: 22, email: "c", id: 3 });
 
-					if (table.deleteMany) await table.deleteMany(2);
+					await table.deleteMany(2);
 
 					expect(await table.get(2)).toBeUndefined();
 				});
@@ -2117,11 +2121,17 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
-					if (table.deleteMany) await table.deleteMany(3, 2);
+
+					if (!table.deleteMany) return;
+
+					await table.deleteMany(3, 2);
 				});
 
 				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					if (!table.deleteMany) return;
+
 					expect(await table.getAllKeys()).toEqual([1, 5]);
 				});
 			});
@@ -2131,11 +2141,17 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
-					if (table.deleteMany) await table.deleteMany(3);
+
+					if (!table.deleteMany) return;
+
+					await table.deleteMany(3);
 				});
 
 				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					if (!table.deleteMany) return;
+
 					expect(await table.getAllKeys()).toEqual([1, 2, 4, 5]);
 				});
 			});
@@ -2324,7 +2340,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.add({ id: 1, name: "explicit" }, 1),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 				});
 			});
@@ -2355,7 +2371,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					const table = trx.table<NoKeyRow>("no_key");
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.add({ name: "alpha" }),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 				});
 			});
@@ -2370,7 +2386,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					const table = trx.table<AutoRow>("inline_key");
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.put({ id: 1, name: "alpha" }, 1),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 				});
 			});
@@ -2384,7 +2400,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.add({ age: 22, email: "dup@test.com", id: 2 }),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 				});
 			});
@@ -2415,7 +2431,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 					await expectToThrowDrizzlidbErrorAsync(
 						() => table.put({ age: 30, email: "a@test.com", id: 2 }),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 				});
 			});
@@ -2488,7 +2504,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 									{ value: { age: 21, email: "dup@test.com", id: 2 } },
 								]);
 							}),
-						DrizzlidbErrorCodeEnum.ConstraintViolation,
+						DrizzlidbErrorCodeEnum.TransactionError,
 					);
 				});
 
@@ -2604,9 +2620,13 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["batch_delete"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("batch_delete");
 							if (table?.deleteMany) await table.deleteMany([1, Number.NaN]);
-							else throw DrizzlidbError.toInternalErr("");
+							else
+								throw DrizzlidbError.toErr(
+									"",
+									DrizzlidbErrorCodeEnum.TransactionError,
+								);
 						}),
-					DrizzlidbErrorCodeEnum.AdapterError,
+					DrizzlidbErrorCodeEnum.TransactionError,
 				);
 
 				await adapter.trx(["batch_delete"], "readonly", async (trx) => {
@@ -2789,7 +2809,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("StorageIndex", () => {
+	describe("Storage Index", () => {
 		describe("name", () => {
 			it("should expose the index name", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -3408,14 +3428,14 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						}),
 					).toBe(2);
 
-					const scanned: Array<string> = [];
+					const scanned: Array<AdapterValueDirectlyIndexable> = [];
 					for await (const record of idx.scan()) {
-						scanned.push(JSON.stringify(record.key));
+						scanned.push(record.key);
 					}
-					expect(scanned).toEqual([
-						JSON.stringify(["Ada", "Byron"]),
-						JSON.stringify(["Ada", "Lovelace"]),
-						JSON.stringify(["Grace", "Hopper"]),
+					expect(scanned).toStrictEqual([
+						["Ada", "Byron"],
+						["Ada", "Lovelace"],
+						["Grace", "Hopper"],
 					]);
 				});
 			});
@@ -3732,7 +3752,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 									adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
 										await trx.table<RangeRow>("fuzz_items").add(value);
 									}),
-								DrizzlidbErrorCodeEnum.ConstraintViolation,
+								DrizzlidbErrorCodeEnum.TransactionError,
 							);
 						} else {
 							await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {

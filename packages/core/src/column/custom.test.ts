@@ -1,9 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import {
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbError,
+} from "@repo/error";
 import { CustomColumnBuilder } from "repo/column/custom";
 import { createTableMock } from "repo/column/shared/test";
-import { expectToThrowDrizzlidbError } from "repo/shared/test";
 import type { AdapterValueGetIndexablePaths } from "../../../adapter/shared/adapter";
 
 type SerializedCustomClass = {

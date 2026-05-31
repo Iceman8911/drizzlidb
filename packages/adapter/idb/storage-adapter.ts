@@ -3,10 +3,6 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
 import type { IdbStorageConfig } from "./shared/config";
-import {
-	IdbDomExceptionEnum,
-	normalizeDomException,
-} from "./shared/dom-exception";
 import { promisifyTransaction } from "./shared/promisify";
 import { openedDatabases } from "./shared/state";
 import { IdbStorageSchema } from "./storage-schema";
@@ -32,18 +28,18 @@ export class IdbStorageAdapter implements StorageAdapter {
 	}
 
 	async close(): Promise<void> {
-		if (this.#isOpen) {
-			this.#db.close();
+		if (!this.#isOpen) return;
 
-			const existing = openedDatabases.get(this.name);
+		this.#db.close();
 
-			if (existing) existing.state = "closed";
+		const existing = openedDatabases.get(this.name);
 
-			this.#isOpen = false;
-		}
+		if (existing) existing.state = "closed";
 
 		// Wait a bit for transactions to close
 		await new Promise((res) => setTimeout(res));
+
+		this.#isOpen = false;
 	}
 
 	async trx<TReturnVal>(
@@ -55,42 +51,19 @@ export class IdbStorageAdapter implements StorageAdapter {
 	): Promise<TReturnVal> {
 		return new Promise((resolve, reject) => {
 			const mapError = (e: unknown) => {
-				if (e instanceof DOMException) {
-					const name = normalizeDomException(e).name;
-					switch (name) {
-						case IdbDomExceptionEnum.InvalidStateError:
-							return reject(
-								new DrizzlidbError({
-									cause: { cause: e },
-									code: DrizzlidbErrorCodeEnum.TransactionError,
-									details: {
-										mode: mode as StorageTransactionMode,
-										name: this.name,
-										reason: "db-closed",
-										tables: [...tables],
-									},
-									message: DrizzlidbError.#toStr(e),
-								}),
-							);
-
-						case IdbDomExceptionEnum.NotFoundError:
-							return reject(
-								new DrizzlidbError({
-									cause: { cause: e },
-									code: DrizzlidbErrorCodeEnum.TransactionError,
-									details: {
-										mode: mode as StorageTransactionMode,
-										name: this.name,
-										reason: "missing-table-or-index",
-										tables: [...tables],
-									},
-									message: DrizzlidbError.#toStr(e),
-								}),
-							);
-					}
+				if (e instanceof DrizzlidbError || e instanceof DOMException) {
+					return reject(
+						new DrizzlidbError({
+							cause: e,
+							code: DrizzlidbErrorCodeEnum.TransactionError,
+							message: e.message,
+						}),
+					);
 				}
 
-				return reject(DrizzlidbError.toInternalErr(e));
+				return reject(
+					DrizzlidbError.toErr(e, DrizzlidbErrorCodeEnum.TransactionError),
+				);
 			};
 
 			try {
@@ -98,12 +71,14 @@ export class IdbStorageAdapter implements StorageAdapter {
 
 				const wrappedTrx = new IdbStorageTransaction(trx);
 
-				const promisifiedRawTrx = promisifyTransaction({ tables, trx: trx });
+				const promisifiedRawTrx = promisifyTransaction({ trx });
 
 				// Assuming we only `await` the transaction argument, there should be no risk of auto-commits
 				fn(wrappedTrx)
 					.then(async (result) => {
+						// Wait for the transaction to complete or abort/error
 						await promisifiedRawTrx;
+
 						resolve(result);
 					})
 					.catch(async (e) => {

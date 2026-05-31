@@ -1,9 +1,5 @@
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { LIBRARY_NAME } from "@repo/shared/constants";
-import {
-	IdbDomExceptionEnum,
-	normalizeDomException,
-} from "./shared/dom-exception";
+import { toAdapterError } from "../shared/error";
 
 // Assumes browsers from 2020 have local storage cus the code is simpler and more performant for small data than pulling up idb
 
@@ -14,23 +10,7 @@ interface DbInfo {
 
 const REGISTRY_KEY = `__${LIBRARY_NAME}_fallback_indexeddb_databases`;
 
-const convertError = (e: unknown) => {
-	if (e instanceof DOMException) {
-		const err = normalizeDomException(e);
-
-		switch (err.name) {
-			case IdbDomExceptionEnum.QuotaExceededError:
-				return new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.QuotaExceeded,
-					message: err.message,
-				});
-		}
-	}
-
-	return DrizzlidbError.toInternalErr(e);
-};
-
-const getDbList = (): ReadonlyArray<DbInfo> => {
+const getDbList = async (): Promise<ReadonlyArray<DbInfo>> => {
 	try {
 		return JSON.parse(
 			localStorage.getItem(REGISTRY_KEY) ?? "[]",
@@ -40,29 +20,27 @@ const getDbList = (): ReadonlyArray<DbInfo> => {
 	}
 };
 
-const rememberDb = (db: DbInfo): void => {
-	const next = getDbList()
-		.filter((x) => x.name !== db.name)
-		.concat(db);
+const rememberDb = async (db: DbInfo) => {
+	const next = (await getDbList()).filter((x) => x.name !== db.name).concat(db);
 
 	try {
 		localStorage.setItem(REGISTRY_KEY, JSON.stringify(next));
 	} catch (e) {
-		throw convertError(e);
+		throw toAdapterError(e);
 	}
 };
 
-const forgetDb = (name: string): void => {
-	const next = getDbList().filter((x) => x.name !== name);
+const forgetDb = async (name: string) => {
+	const next = (await getDbList()).filter((x) => x.name !== name);
 
 	try {
 		localStorage.setItem(REGISTRY_KEY, JSON.stringify(next));
 	} catch (e) {
-		throw convertError(e);
+		throw toAdapterError(e);
 	}
 };
 
-const getDbVersion = (idb: IDBFactory, dbName: string): Promise<number> =>
+const getDbVersion = async (idb: IDBFactory, dbName: string): Promise<number> =>
 	new Promise<number>((resolve, reject) => {
 		const req = idb.open(dbName);
 
@@ -87,9 +65,9 @@ const getDbVersion = (idb: IDBFactory, dbName: string): Promise<number> =>
 			return resolve(exists ? version : 0);
 		};
 
-		req.onerror = () => reject(DrizzlidbError.toInternalErr(req.error));
+		req.onerror = () => reject(toAdapterError(req.error));
 
-		req.onblocked = () => reject(DrizzlidbError.toInternalErr(req.error));
+		req.onblocked = () => reject(toAdapterError(req.error));
 	});
 
 export const IDB_ES2020_FALLBACK = {

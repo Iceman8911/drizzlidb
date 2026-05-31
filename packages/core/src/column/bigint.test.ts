@@ -1,6 +1,9 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import {
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbError,
+} from "@repo/error";
 import { BigIntColumnBuilder } from "repo/column/bigint";
 import type { GeneratedColumn_CanBeGenerated } from "repo/column/shared/generated";
 import { createTableMock } from "repo/column/shared/test";
@@ -8,7 +11,6 @@ import type {
 	ColumnCanBe_Default,
 	ColumnCanBe_Readonly,
 } from "repo/column/shared/types/column-guards";
-import { expectToThrowDrizzlidbError } from "repo/shared/test";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {

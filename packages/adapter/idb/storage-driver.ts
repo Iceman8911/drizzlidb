@@ -2,11 +2,16 @@
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageDriver, StorageDriverOpenOptions } from "../base/base";
+import {
+	catchAndRethrowSynchronousErrors,
+	toAdapterError,
+} from "../shared/error";
 import type { IdbStorageConfig } from "./shared/config";
-import { catchAndRethrowSynchronousErrors } from "./shared/error";
 import { openedDatabases } from "./shared/state";
 import { IdbStorageAdapter } from "./storage-adapter";
 import { IdbStorageTransaction } from "./storage-transaction";
+
+const pendingDatabaseDeletions = new Set<string>();
 
 export class IdbStorageDriver implements StorageDriver {
 	readonly #config: IdbStorageConfig;
@@ -27,13 +32,22 @@ export class IdbStorageDriver implements StorageDriver {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const existing = openedDatabases.get(name);
 
-			if (existing?.state === "pending")
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
-					details: { db: name, reason: "blocked" },
-					message:
-						"Wait until the database is completely opened before deleting",
-				});
+			if (existing) {
+				switch (existing.state) {
+					case "opened":
+						throw new DrizzlidbError({
+							code: DrizzlidbErrorCodeEnum.AdapterError,
+							message: `Database '${name}' is open. Close it first with '.close()'`,
+						});
+					case "pending":
+						throw new DrizzlidbError({
+							code: DrizzlidbErrorCodeEnum.AdapterError,
+							message: `Database '${name}' is initializing. Wait until it is completely opened before calling '.destroy()' or '.close()' then '.delete()'`,
+						});
+				}
+			}
+
+			pendingDatabaseDeletions.add(name);
 
 			if (this.#supportsDatabaseListGetter) {
 				return new Promise<void>((resolve, reject) => {
@@ -48,26 +62,30 @@ export class IdbStorageDriver implements StorageDriver {
 					deletionRequest.onerror = () =>
 						reject(
 							new DrizzlidbError({
-								cause: { cause: deletionRequest.error },
-								code: DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
-								details: { db: name, reason: "unknown" },
-								message: deletionRequest.error?.message ?? "",
+								cause: deletionRequest.error,
+								code: DrizzlidbErrorCodeEnum.AdapterError,
+								// biome-ignore lint/style/noNonNullAssertion: <In error handlers the error in the request is always defined>
+								message: deletionRequest.error!.message,
 							}),
 						);
 
 					deletionRequest.onblocked = () =>
 						reject(
 							new DrizzlidbError({
-								code: DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
-								details: { db: name, reason: "blocked" },
-								message: deletionRequest.error?.message ?? "",
+								cause: deletionRequest.error,
+								code: DrizzlidbErrorCodeEnum.AdapterError,
+								message: deletionRequest.error?.message ?? ``,
 							}),
 						);
+				}).finally(() => {
+					pendingDatabaseDeletions.delete(name);
 				});
 			} else {
 				const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 
-				await IDB_ES2020_FALLBACK.forgetDb(name);
+				return IDB_ES2020_FALLBACK.forgetDb(name).finally(() => {
+					pendingDatabaseDeletions.delete(name);
+				});
 			}
 		});
 	}
@@ -75,10 +93,17 @@ export class IdbStorageDriver implements StorageDriver {
 	async destroy(name: string): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const data = openedDatabases.get(name);
+			const promises: Promise<void>[] = [];
 
-			if (data && data.state !== "pending") {
-				await data.db.close();
+			if (data) {
+				promises.push(
+					data.state !== "pending"
+						? data.db.close()
+						: (data.promise?.then((db) => db.close()) ?? Promise.resolve()),
+				);
 			}
+
+			await Promise.all(promises);
 
 			return this.delete(name);
 		});
@@ -100,7 +125,7 @@ export class IdbStorageDriver implements StorageDriver {
 			} else {
 				const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 
-				return IDB_ES2020_FALLBACK.getDbList().map((val) => val.name);
+				return (await IDB_ES2020_FALLBACK.getDbList()).map((val) => val.name);
 			}
 		});
 	}
@@ -117,11 +142,16 @@ export class IdbStorageDriver implements StorageDriver {
 
 		if (pending && pending.state !== "closed") {
 			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.DatabaseOpenConflict,
-				details: { db: name, state: pending.state },
-				message: `Database already exists with state: ${pending.state}. Consider calling '.close()' on it first`,
+				code: DrizzlidbErrorCodeEnum.AdapterError,
+				message: `Database '${name}' already exists with state: ${pending.state}. Consider calling '.close()' on it first`,
 			});
 		}
+
+		if (pendingDatabaseDeletions.has(name))
+			throw new DrizzlidbError({
+				code: DrizzlidbErrorCodeEnum.AdapterError,
+				message: `Database '${name}' is pending deletion and cannot be re-opened till it is deleted`,
+			});
 
 		openedDatabases.set(name, { state: "pending" });
 
@@ -133,34 +163,20 @@ export class IdbStorageDriver implements StorageDriver {
 			if (isVersionToOpenExplictlyGiven) {
 				if (versionToOpen < 1)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
-						details: {
-							minExpected: 1,
-							used: versionToOpen,
-						},
-						message: "Cannot open a database with a version lower than 1",
+						code: DrizzlidbErrorCodeEnum.AdapterError,
+						message: `Cannot open database '${name}' with a version lower than '1'. Used '${versionToOpen}'`,
 					});
 
 				if (versionToOpen < storedDbVersion)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
-						details: {
-							minExpected: storedDbVersion,
-							used: versionToOpen,
-						},
-						message:
-							"Cannot open a database with a lower version than what exists",
+						code: DrizzlidbErrorCodeEnum.AdapterError,
+						message: `Cannot open database '${name}' with a lower version than '${storedDbVersion}'.Used '${versionToOpen}'`,
 					});
 
 				if (!Number.isFinite(versionToOpen) || !Number.isInteger(versionToOpen))
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.DatabaseVersionInvalid,
-						details: {
-							minExpected: 1,
-							used: versionToOpen,
-						},
-						message:
-							"Cannot open a database with a non-finite or fractional number",
+						code: DrizzlidbErrorCodeEnum.AdapterError,
+						message: `Cannot open database '${name}' with a non-finite or fractional number. Used '${versionToOpen}'`,
 					});
 			}
 
@@ -171,7 +187,7 @@ export class IdbStorageDriver implements StorageDriver {
 
 			const openDbRequest = this.#factory.open(name, versionToOpen);
 
-			return await new Promise<IdbStorageAdapter>((resolve, reject) => {
+			const promise = new Promise<IdbStorageAdapter>((resolve, reject) => {
 				const attachSharedDbHandlers = (
 					db: IDBDatabase,
 					wrappedDb: IdbStorageAdapter,
@@ -214,9 +230,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 						attachSharedDbHandlers(db, wrappedDb);
 
-						void rememberDbFallback(versionToOpen).catch(() => {});
-
-						return resolve(wrappedDb);
+						return rememberDbFallback(versionToOpen).then(() =>
+							resolve(wrappedDb),
+						);
 					}
 				};
 
@@ -224,6 +240,8 @@ export class IdbStorageDriver implements StorageDriver {
 					const { result: db, transaction } = openDbRequest;
 
 					if (!shouldUpgrade || !transaction) return;
+
+					const resolvedNewVersion = newVersion ?? versionToOpen ?? 1;
 
 					try {
 						const wrappedDb = new IdbStorageAdapter(db, this.#config);
@@ -234,42 +252,25 @@ export class IdbStorageDriver implements StorageDriver {
 								state: "opened",
 							});
 
-							void rememberDbFallback(versionToOpen).catch(() => {});
-
-							return resolve(wrappedDb);
+							return rememberDbFallback(resolvedNewVersion).then(() =>
+								resolve(wrappedDb),
+							);
 						};
 
 						transaction.onabort = () => {
-							const { error } = transaction;
-
-							switch (error?.name) {
-								case "QuotaExceededError":
-									return fail(
-										new DrizzlidbError({
-											code: DrizzlidbErrorCodeEnum.QuotaExceeded,
-											message: "Storage quota exceeded",
-										}),
-									);
-
-								default:
-									return fail(
-										new DrizzlidbError({
-											code: DrizzlidbErrorCodeEnum.UpgradeError,
-											details: {
-												db: name,
-												version: { new: newVersion, old: oldVersion },
-											},
-											message: "Database upgrade aborted",
-										}),
-									);
-							}
+							fail(
+								new DrizzlidbError({
+									code: DrizzlidbErrorCodeEnum.AdapterError,
+									message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
+								}),
+							);
 						};
 
 						attachSharedDbHandlers(db, wrappedDb);
 
 						await onUpgrade?.({
 							adapter: wrappedDb,
-							newVersion: newVersion ?? versionToOpen ?? oldVersion,
+							newVersion: resolvedNewVersion,
 							oldVersion,
 							trx: new IdbStorageTransaction(transaction),
 						});
@@ -280,12 +281,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 						fail(
 							new DrizzlidbError({
-								code: DrizzlidbErrorCodeEnum.UpgradeError,
-								details: {
-									db: name,
-									version: { new: newVersion, old: oldVersion },
-								},
-								message: DrizzlidbError.#toStr(e),
+								cause: e,
+								code: DrizzlidbErrorCodeEnum.AdapterError,
+								message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
 							}),
 						);
 					}
@@ -294,22 +292,21 @@ export class IdbStorageDriver implements StorageDriver {
 				openDbRequest.onblocked = ({ newVersion, oldVersion }) =>
 					fail(
 						new DrizzlidbError({
-							code: DrizzlidbErrorCodeEnum.DatabaseBlocked,
-							details: {
-								db: name,
-								version: { new: newVersion, old: oldVersion },
-							},
-							message: "Database blocked",
+							code: DrizzlidbErrorCodeEnum.AdapterError,
+							message: `Upgrade blocked for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${newVersion ?? versionToOpen ?? 1}'`,
 						}),
 					);
 
-				openDbRequest.onerror = () =>
-					fail(DrizzlidbError.toInternalErr(openDbRequest.error));
+				openDbRequest.onerror = () => fail(toAdapterError(openDbRequest.error));
 			});
+
+			openedDatabases.set(name, { promise, state: "pending" });
+
+			return await promise;
 		} catch (e) {
 			openedDatabases.delete(name);
 
-			throw DrizzlidbError.toInternalErr(e);
+			throw toAdapterError(e);
 		}
 	}
 

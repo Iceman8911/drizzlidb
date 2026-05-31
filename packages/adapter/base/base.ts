@@ -327,6 +327,8 @@ export interface StorageTransaction {
 	/** For implementations that have uncontrollable auto-commiting transactions like indexedDB. Otherwise, the promise should be returned as-is.
 	 *
 	 * NOTE: Only use this when necessary since implementations will likely be expensive in order to stave off auto-committing.
+	 *
+	 * @throws if the transaction has been aborted or committed BEFORE this method is called
 	 */
 	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
@@ -446,16 +448,14 @@ export interface StorageSchema {
 	deleteTable(arg: StorageSchemaDeleteTableArg): Promise<void>;
 
 	/**
-	 * Returns a table handle if it exists, or null if it doesn't.
-	 */
-	getTable<TValue extends GenericObject>(
-		arg: StorageSchemaGetTableArg,
-	): Promise<StorageTable<TValue> | undefined>;
-
-	/**
 	 * Checks if a secondary index exists on a table.
 	 */
 	hasIndex(arg: StorageSchemaHasIndexArg): Promise<boolean>;
+
+	/**
+	 * Checks if a table exists on a table.
+	 */
+	hasTable(arg: StorageSchemaGetTableArg): Promise<boolean>;
 
 	/**
 	 * Lists index names for a table.
@@ -515,7 +515,7 @@ export interface StorageDriver {
 	delete(name: string): Promise<void>;
 
 	/**
-	 * Closes, and then deletes a database entirely.
+	 * Closes, waiting for transactions to complete, and then deletes a database entirely.
 	 *
 	 * @throws if the database cannot be closed for some reason.
 	 */
@@ -548,7 +548,7 @@ export interface StorageDriver {
  */
 export interface StorageAdapter {
 	/**
-	 * Close the active connection, aborting any transactions and preventing new ones from creation.
+	 * Close the active connection, waiting for any transactions to complete and preventing new ones from creation.
 	 */
 	close(): Promise<void>;
 
@@ -586,7 +586,7 @@ export interface StorageAdapter {
 	trx<T>(
 		tables: readonly [string, ...string[]],
 		mode: StorageTransactionMode,
-		fn: (tx: StorageTransaction) => Promisable<T>,
+		fn: (tx: StorageTransaction) => Promise<T>,
 	): Promise<T>;
 
 	/**

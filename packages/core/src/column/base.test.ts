@@ -1,6 +1,9 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import {
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbError,
+} from "@repo/error";
 import { BaseColumn, BaseColumnBuilder } from "repo/column/base";
 import { NumberColumnBuilder } from "repo/column/number";
 import type { ColumnConfig_BaseColumnBuilder } from "repo/column/shared/types/column-config";
@@ -20,7 +23,6 @@ import type {
 } from "repo/column/shared/types/column-shape";
 import { StringColumnBuilder } from "repo/column/string";
 import { ColumnTypeEnum } from "repo/shared/column";
-import { expectToThrowDrizzlidbError } from "repo/shared/test";
 import type { Satisfies } from "repo/shared/types/util";
 import { createTable, type Table } from "repo/table/table";
 import type { Tagged } from "type-fest";

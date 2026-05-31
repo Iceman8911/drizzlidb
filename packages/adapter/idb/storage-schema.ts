@@ -1,6 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import type { GenericObject } from "../../core/src/shared/types/util";
 import type {
 	StorageSchema,
 	StorageSchemaCreateIndexArg,
@@ -13,13 +12,8 @@ import type {
 	StorageSchemaListTablesArg,
 	StorageTransaction,
 } from "../base/base";
+import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import type { IdbStorageConfig } from "./shared/config";
-import {
-	IdbDomExceptionEnum,
-	normalizeDomException,
-} from "./shared/dom-exception";
-import { catchAndRethrowSynchronousErrors } from "./shared/error";
-import { IdbStorageTable } from "./storage-table";
 import { IdbStorageTransaction } from "./storage-transaction";
 
 /** This should only be used in context of db upgrades */
@@ -81,23 +75,10 @@ export class IdbStorageSchema implements StorageSchema {
 		});
 	}
 
-	async getTable<TValue extends GenericObject>({
+	async hasTable({
 		name,
-		trx,
-	}: StorageSchemaGetTableArg<StorageTransaction>): Promise<
-		IdbStorageTable<TValue> | undefined
-	> {
-		try {
-			return new IdbStorageTable<TValue>(await this.#getObjectStore(name, trx));
-		} catch (e) {
-			if (
-				e instanceof DOMException &&
-				normalizeDomException(e).name === IdbDomExceptionEnum.NotFoundError
-			)
-				return undefined;
-
-			throw e;
-		}
+	}: StorageSchemaGetTableArg<StorageTransaction>): Promise<boolean> {
+		return this.#db.objectStoreNames.contains(name);
 	}
 
 	async hasIndex({

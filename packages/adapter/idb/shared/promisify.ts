@@ -1,8 +1,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { StorageTransactionMode } from "../../base";
+import { toAdapterError } from "../../shared/error";
 import {
 	type DOMExceptionStrict,
-	IdbDomExceptionEnum,
 	normalizeDomException,
 } from "./dom-exception";
 
@@ -30,31 +29,15 @@ export const promisifyIdbRequest = <T>(
 			const customError = onError?.(error);
 			if (customError) return reject(customError);
 
-			const { name, message } = error;
-
-			switch (name) {
-				case IdbDomExceptionEnum.QuotaExceededError:
-					return reject(
-						new DrizzlidbError({
-							cause: { cause: error },
-							code: DrizzlidbErrorCodeEnum.QuotaExceeded,
-							message,
-						}),
-					);
-
-				default:
-					return reject(DrizzlidbError.toInternalErr(error));
-			}
+			return reject(toAdapterError(error));
 		};
 	});
 
 export const promisifyTransaction = ({
 	onAbort,
-	tables,
 	trx,
 }: {
 	onAbort?: (err: DOMExceptionStrict) => DrizzlidbError | undefined;
-	tables: ReadonlyArray<string>;
 	trx: IDBTransaction;
 }): Promise<void> => {
 	return new Promise((resolve, reject) => {
@@ -68,13 +51,8 @@ export const promisifyTransaction = ({
 			return reject(
 				new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.TransactionError,
-					details: {
-						mode: mode as StorageTransactionMode,
-						name: db.name ?? "",
-						reason: "aborted",
-						tables,
-					},
-					message: "Transaction Aborted",
+					details: { reason: "aborted" },
+					message: `Transaction aborted from db: '${db.name} in mode: '${mode}'`,
 				}),
 			);
 		};
@@ -82,7 +60,7 @@ export const promisifyTransaction = ({
 		trx.onerror = (e) => {
 			stopBubbling(e);
 
-			const { error: _error, mode, db } = trx;
+			const { error: _error } = trx;
 
 			// biome-ignore lint/style/noNonNullAssertion: <In error handlers the error is alwasy defined>
 			const error = normalizeDomException(_error!);
@@ -94,13 +72,10 @@ export const promisifyTransaction = ({
 
 			return reject(
 				new DrizzlidbError({
-					cause: { cause: _error },
+					cause: error,
 					code: DrizzlidbErrorCodeEnum.TransactionError,
 					details: {
-						mode: mode as StorageTransactionMode,
-						name: db.name ?? "",
-						reason: "aborted",
-						tables,
+						reason: "inactive",
 					},
 					message,
 				}),

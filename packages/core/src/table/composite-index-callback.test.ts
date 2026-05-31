@@ -1,8 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { StorageAdapter } from "@repo/adapter/base";
-import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import {
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbError,
+} from "@repo/error";
 import { array, json, number, string } from "repo/column/index";
-import { expectToThrowDrizzlidbError } from "repo/shared/test";
 import { makeTableCompositeIdxMethods } from "repo/table/composite-index-callback";
 import { createTable } from "repo/table/table";
 

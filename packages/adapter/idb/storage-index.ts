@@ -8,7 +8,7 @@ import type {
 	StorageScanOptions,
 } from "../base/base";
 import type { AdapterValueDirectlyIndexable } from "../shared";
-import { catchAndRethrowSynchronousErrors } from "./shared/error";
+import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";

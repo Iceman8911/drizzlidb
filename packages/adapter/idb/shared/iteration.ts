@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import { DrizzlidbError } from "@repo/error";
 import type { GenericObject } from "../../../core/src/shared/types/util";
 import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageRecord, StorageScanOptions } from "../../base/base";
+import { toAdapterError } from "../../shared/error";
 import type { AdapterValueDirectlyIndexable } from "../../shared/types/adapter";
 import { IdbDomExceptionEnum } from "./dom-exception";
 import { resolveStorageKeyRangeToIdbRange } from "./key-range";
@@ -63,7 +63,7 @@ export const scanUsingCursor = async function* <T extends GenericObject>(
 			);
 		}
 	} catch (e) {
-		throw DrizzlidbError.toInternalErr(e);
+		throw toAdapterError(e);
 	}
 };
 
@@ -107,7 +107,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 			!(e instanceof DOMException) ||
 			e.name !== IdbDomExceptionEnum.DataError
 		)
-			throw DrizzlidbError.toInternalErr(e);
+			throw toAdapterError(e);
 
 		return (async () => {
 			// Fallback to the more widely supported interface for Firefox and safari

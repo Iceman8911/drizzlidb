@@ -1,9 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import {
+	DrizzlidbErrorCodeEnum,
+	expectToThrowDrizzlidbError,
+} from "@repo/error";
 import { NumberColumnBuilder } from "repo/column/number";
 import { createTableMock } from "repo/column/shared/test";
-import { expectToThrowDrizzlidbError } from "repo/shared/test";
 
 describe(NumberColumnBuilder.name, () => {
 	it("should preserve the builder name and default number config", () => {

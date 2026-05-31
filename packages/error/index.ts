@@ -1,3 +1,4 @@
+import { expect } from "bun:test";
 import type { Result } from "@repo/result";
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 
@@ -28,7 +29,7 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	/** Catch-all for any errors surfaced by adapter implementations */
 	.$("AdapterError")
 
-	/** Impossible state or library bug*/
+	/** Impossible state or library bug */
 	.$("InternalError")
 	.build();
 
@@ -112,3 +113,40 @@ export type DrizzlidbErrorResult<
 	TSuccess = unknown,
 	TErrorCodes extends DrizzlidbErrorCodeEnum = DrizzlidbErrorCodeEnum,
 > = Result<TSuccess, DrizzlidbError<TErrorCodes>>;
+/** Used during testing to ensure errors are thrown with the right codes */
+
+export const expectToThrowDrizzlidbError = (
+	fn: () => unknown,
+	code: DrizzlidbErrorCodeEnum,
+): DrizzlidbError => {
+	let err: unknown = null;
+
+	try {
+		fn();
+	} catch (e) {
+		err = e;
+	}
+
+	expect(err).toBeInstanceOf(DrizzlidbError);
+	expect((err as DrizzlidbError).code).toBe(code);
+
+	return err as DrizzlidbError;
+};
+
+export const expectToThrowDrizzlidbErrorAsync = async (
+	fn: () => Promise<unknown>,
+	code: DrizzlidbErrorCodeEnum,
+): Promise<DrizzlidbError> => {
+	let err: unknown = null;
+
+	try {
+		await fn();
+	} catch (e) {
+		err = e;
+	}
+
+	expect(err).toBeInstanceOf(DrizzlidbError);
+	expect((err as DrizzlidbError).code).toBe(code);
+
+	return err as DrizzlidbError;
+};
