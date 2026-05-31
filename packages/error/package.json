@@ -1,7 +1,5 @@
 {
 	"dependencies": {
-		"@repo/adapter": "workspace:*",
-		"@repo/result": "workspace:*",
 		"better-ts-enum": "^0.6.2"
 	},
 	"devDependencies": {

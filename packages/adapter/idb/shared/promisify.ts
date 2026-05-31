@@ -36,14 +36,14 @@ export const promisifyIdbRequest = <T>(
 				case IdbDomExceptionEnum.QuotaExceededError:
 					return reject(
 						new DrizzlidbError({
+							cause: { cause: error },
 							code: DrizzlidbErrorCodeEnum.QuotaExceeded,
 							message,
-							options: { cause: error },
 						}),
 					);
 
 				default:
-					return reject(DrizzlidbError.toErr(error));
+					return reject(DrizzlidbError.toInternalErr(error));
 			}
 		};
 	});
@@ -94,6 +94,7 @@ export const promisifyTransaction = ({
 
 			return reject(
 				new DrizzlidbError({
+					cause: { cause: _error },
 					code: DrizzlidbErrorCodeEnum.TransactionError,
 					details: {
 						mode: mode as StorageTransactionMode,
@@ -102,7 +103,6 @@ export const promisifyTransaction = ({
 						tables,
 					},
 					message,
-					options: { cause: _error },
 				}),
 			);
 		};

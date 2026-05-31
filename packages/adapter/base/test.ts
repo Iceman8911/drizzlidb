@@ -573,7 +573,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 							throw new Error("boom");
 						}),
-					DrizzlidbErrorCodeEnum.InternalError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await adapter.trx(["users"], "readonly", async (trx) => {
@@ -2604,9 +2604,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["batch_delete"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("batch_delete");
 							if (table?.deleteMany) await table.deleteMany([1, Number.NaN]);
-							else throw DrizzlidbError.toErr("");
+							else throw DrizzlidbError.toInternalErr("");
 						}),
-					DrizzlidbErrorCodeEnum.InternalError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await adapter.trx(["batch_delete"], "readonly", async (trx) => {

@@ -1,4 +1,4 @@
-import { DrizzlidbError } from "@repo/error";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 
 export const catchAndRethrowSynchronousErrors = async <T>(
 	cb: () => T | Promise<T>,
@@ -7,6 +7,9 @@ export const catchAndRethrowSynchronousErrors = async <T>(
 	try {
 		return await cb();
 	} catch (e) {
-		throw errCb?.(e) ?? DrizzlidbError.toErr(e);
+		throw (
+			errCb?.(e) ??
+			DrizzlidbError.toInternalErr(e, DrizzlidbErrorCodeEnum.AdapterError)
+		);
 	}
 };

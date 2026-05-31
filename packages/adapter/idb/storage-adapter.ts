@@ -61,6 +61,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 						case IdbDomExceptionEnum.InvalidStateError:
 							return reject(
 								new DrizzlidbError({
+									cause: { cause: e },
 									code: DrizzlidbErrorCodeEnum.TransactionError,
 									details: {
 										mode: mode as StorageTransactionMode,
@@ -68,14 +69,14 @@ export class IdbStorageAdapter implements StorageAdapter {
 										reason: "db-closed",
 										tables: [...tables],
 									},
-									message: DrizzlidbError.toStr(e),
-									options: { cause: e },
+									message: DrizzlidbError.#toStr(e),
 								}),
 							);
 
 						case IdbDomExceptionEnum.NotFoundError:
 							return reject(
 								new DrizzlidbError({
+									cause: { cause: e },
 									code: DrizzlidbErrorCodeEnum.TransactionError,
 									details: {
 										mode: mode as StorageTransactionMode,
@@ -83,14 +84,13 @@ export class IdbStorageAdapter implements StorageAdapter {
 										reason: "missing-table-or-index",
 										tables: [...tables],
 									},
-									message: DrizzlidbError.toStr(e),
-									options: { cause: e },
+									message: DrizzlidbError.#toStr(e),
 								}),
 							);
 					}
 				}
 
-				return reject(DrizzlidbError.toErr(e));
+				return reject(DrizzlidbError.toInternalErr(e));
 			};
 
 			try {

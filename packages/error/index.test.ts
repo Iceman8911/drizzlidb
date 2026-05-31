@@ -1,46 +1,98 @@
 import { describe, expect, it } from "bun:test";
-
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "./index";
 
-describe("DrizzlidbError basics", () => {
-	it("toStr converts Error and non-Error values to strings", () => {
-		expect(DrizzlidbError.toStr("plain")).toBe("plain");
-		expect(DrizzlidbError.toStr(new Error("boom"))).toBe("boom");
-	});
-
-	it("toErr returns an InternalError for non-DrizzlidbError inputs", () => {
-		const e = new TypeError("oops");
-		const converted = DrizzlidbError.toErr(e);
-
-		expect(converted).toBeInstanceOf(DrizzlidbError);
-		expect(converted.name).toBe(DrizzlidbErrorCodeEnum.InternalError);
-		expect(converted.options?.cause).toBe(e);
-	});
-
-	it("toErr returns the same instance when passed a DrizzlidbError", () => {
-		const d = new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.SchemaInvalid,
-			message: "bad schema",
+describe(DrizzlidbError.name, () => {
+	it("sets code", () => {
+		const err = new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InvalidQuery,
+			message: "bad query",
 		});
 
-		expect(DrizzlidbError.toErr(d)).toBe(d);
+		expect(err.code).toBe(DrizzlidbErrorCodeEnum.InvalidQuery);
 	});
 
-	it("constructs with and without details correctly", () => {
-		const noDetails = new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.SchemaInvalid,
-			message: "no details",
+	it("sets details", () => {
+		const err = new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.ValidationError,
+			details: {
+				field: "name",
+			},
+			message: "bad value",
 		});
 
-		expect(noDetails.name).toBe(DrizzlidbErrorCodeEnum.SchemaInvalid);
+		expect(err.details).toEqual({
+			field: "name",
+		});
+	});
 
-		const withDetails = new DrizzlidbError({
+	it("sets cause", () => {
+		const cause = new Error("oops");
+
+		const err = new DrizzlidbError({
+			cause,
 			code: DrizzlidbErrorCodeEnum.AdapterError,
-			details: { name: "idb" },
-			message: "adapter failure",
+			message: "adapter failed",
 		});
 
-		expect(withDetails.name).toBe(DrizzlidbErrorCodeEnum.AdapterError);
-		expect(withDetails.details).toMatchObject({ name: "idb" });
+		expect(err.cause).toBe(cause);
+	});
+
+	it("extends Error", () => {
+		const err = new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InternalError,
+			message: "boom",
+		});
+
+		expect(err).toBeInstanceOf(Error);
+		expect(err).toBeInstanceOf(DrizzlidbError);
+	});
+
+	it("narrows constraint violation details", () => {
+		const err = new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.ConstraintViolation,
+			details: {
+				kind: "unique",
+			},
+			message: "duplicate",
+		});
+
+		if (err.code === DrizzlidbErrorCodeEnum.ConstraintViolation) {
+			expect(err.details?.kind).toBe("unique");
+		}
+	});
+
+	describe(DrizzlidbError.toErr.name, () => {
+		it("returns same DrizzlidbError instance", () => {
+			const err = new DrizzlidbError({
+				code: DrizzlidbErrorCodeEnum.InternalError,
+				message: "oops",
+			});
+
+			expect(DrizzlidbError.toErr(err)).toBe(err);
+		});
+
+		it("wraps Error instances", () => {
+			const cause = new TypeError("bad");
+
+			const err = DrizzlidbError.toErr(
+				cause,
+				DrizzlidbErrorCodeEnum.AdapterError,
+			);
+
+			expect(err.code).toBe(DrizzlidbErrorCodeEnum.AdapterError);
+
+			expect(err.cause).toBe(cause);
+		});
+
+		it("wraps non-error values", () => {
+			const err = DrizzlidbError.toErr(
+				123,
+				DrizzlidbErrorCodeEnum.InternalError,
+			);
+
+			expect(err.code).toBe(DrizzlidbErrorCodeEnum.InternalError);
+
+			expect(err.message).toBe("123");
+		});
 	});
 });

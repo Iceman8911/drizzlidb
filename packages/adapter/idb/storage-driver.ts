@@ -48,10 +48,10 @@ export class IdbStorageDriver implements StorageDriver {
 					deletionRequest.onerror = () =>
 						reject(
 							new DrizzlidbError({
+								cause: { cause: deletionRequest.error },
 								code: DrizzlidbErrorCodeEnum.DatabaseDeletionFailed,
 								details: { db: name, reason: "unknown" },
 								message: deletionRequest.error?.message ?? "",
-								options: { cause: deletionRequest.error },
 							}),
 						);
 
@@ -285,7 +285,7 @@ export class IdbStorageDriver implements StorageDriver {
 									db: name,
 									version: { new: newVersion, old: oldVersion },
 								},
-								message: DrizzlidbError.toStr(e),
+								message: DrizzlidbError.#toStr(e),
 							}),
 						);
 					}
@@ -304,12 +304,12 @@ export class IdbStorageDriver implements StorageDriver {
 					);
 
 				openDbRequest.onerror = () =>
-					fail(DrizzlidbError.toErr(openDbRequest.error));
+					fail(DrizzlidbError.toInternalErr(openDbRequest.error));
 			});
 		} catch (e) {
 			openedDatabases.delete(name);
 
-			throw DrizzlidbError.toErr(e);
+			throw DrizzlidbError.toInternalErr(e);
 		}
 	}
 

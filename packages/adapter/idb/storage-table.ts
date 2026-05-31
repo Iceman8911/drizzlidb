@@ -49,6 +49,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 					switch (err?.name) {
 						case "ConstraintError":
 							return new DrizzlidbError({
+								cause: { cause: err },
 								code: ConstraintViolation,
 								details: {
 									constraint: "Row exists",
@@ -56,10 +57,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 								},
 								message:
 									"Cannot replace pre-existing row. Use `.put()` instead",
-								options: { cause: err },
 							});
 						case "DataError":
 							return new DrizzlidbError({
+								cause: { cause: err },
 								code: ConstraintViolation,
 								details: {
 									constraint: "Bad key",
@@ -68,7 +69,6 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 								message: key
 									? "Key was required but not supplied"
 									: "Invalid key was supplied",
-								options: { cause: err },
 							});
 					}
 				});
@@ -79,10 +79,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 					normalizeDomException(e).name === IdbDomExceptionEnum.ReadOnlyError
 				) {
 					return new DrizzlidbError({
+						cause: { cause: e },
 						code: ReadOnlyError,
 						details: { key, operation: "add", table: this.name, value },
 						message: this.#getReadOnlyErrorMessage("Additions"),
-						options: { cause: e },
 					});
 				}
 			},
@@ -100,10 +100,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 					normalizeDomException(e).name === IdbDomExceptionEnum.ReadOnlyError
 				) {
 					return new DrizzlidbError({
+						cause: { cause: e },
 						code: ReadOnlyError,
 						details: { operation: "clear", table: this.name },
 						message: this.#getReadOnlyErrorMessage("Full table clears"),
-						options: { cause: e },
 					});
 				}
 			},
@@ -126,10 +126,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 			(e) => {
 				if (e instanceof DOMException && e.name === "ReadOnlyError") {
 					return new DrizzlidbError({
+						cause: { cause: e },
 						code: ReadOnlyError,
 						details: { key, operation: "delete", table: this.name },
 						message: this.#getReadOnlyErrorMessage("Deletions"),
-						options: { cause: e },
 					});
 				}
 			},
@@ -184,10 +184,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 						: { operation: "clear" as const, table: this.name };
 
 					return new DrizzlidbError({
+						cause: { cause: e },
 						code: ReadOnlyError,
 						details,
 						message: this.#getReadOnlyErrorMessage("Deletions"),
-						options: { cause: e },
 					});
 				}
 			},
@@ -229,10 +229,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 					normalizeDomException(e).name === IdbDomExceptionEnum.ReadOnlyError
 				) {
 					return new DrizzlidbError({
+						cause: { cause: e },
 						code: ReadOnlyError,
 						details: { key, operation: "put", table: this.name, value },
 						message: this.#getReadOnlyErrorMessage("Puts"),
-						options: { cause: e },
 					});
 				}
 			},

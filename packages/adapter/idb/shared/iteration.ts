@@ -63,7 +63,7 @@ export const scanUsingCursor = async function* <T extends GenericObject>(
 			);
 		}
 	} catch (e) {
-		throw DrizzlidbError.toErr(e);
+		throw DrizzlidbError.toInternalErr(e);
 	}
 };
 
@@ -107,7 +107,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 			!(e instanceof DOMException) ||
 			e.name !== IdbDomExceptionEnum.DataError
 		)
-			throw DrizzlidbError.toErr(e);
+			throw DrizzlidbError.toInternalErr(e);
 
 		return (async () => {
 			// Fallback to the more widely supported interface for Firefox and safari

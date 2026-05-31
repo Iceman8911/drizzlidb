@@ -27,7 +27,7 @@ const convertError = (e: unknown) => {
 		}
 	}
 
-	return DrizzlidbError.toErr(e);
+	return DrizzlidbError.toInternalErr(e);
 };
 
 const getDbList = (): ReadonlyArray<DbInfo> => {
@@ -87,9 +87,9 @@ const getDbVersion = (idb: IDBFactory, dbName: string): Promise<number> =>
 			return resolve(exists ? version : 0);
 		};
 
-		req.onerror = () => reject(DrizzlidbError.toErr(req.error));
+		req.onerror = () => reject(DrizzlidbError.toInternalErr(req.error));
 
-		req.onblocked = () => reject(DrizzlidbError.toErr(req.error));
+		req.onblocked = () => reject(DrizzlidbError.toInternalErr(req.error));
 	});
 
 export const IDB_ES2020_FALLBACK = {
