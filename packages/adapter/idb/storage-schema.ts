@@ -33,6 +33,7 @@ export class IdbStorageSchema implements StorageSchema {
 		options,
 		trx,
 	}: StorageSchemaCreateIndexArg<StorageTransaction>): Promise<void> {
+		// NOTE: As of May 2026, composite + multientry index combos are disallowed (this has been an issue since 2015 :D) and will throw
 		return catchAndRethrowSynchronousErrors(async () => {
 			(await this.#getObjectStore(table, trx)).createIndex(
 				name,

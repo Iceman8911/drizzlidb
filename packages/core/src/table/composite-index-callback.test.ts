@@ -23,7 +23,7 @@ describe("Table-level composite indexes", () => {
 				seed: number().generated(),
 				tags: array().of(String),
 			},
-			(columns, { index, multiEntry, path, primary, unique }) => {
+			(columns, { index, path, primary, unique }) => {
 				// Can't redeclare a new primary key constraint when one exists
 				expectToThrowDrizzlidbError(() => {
 					expectTypeOf(
@@ -44,7 +44,6 @@ describe("Table-level composite indexes", () => {
 					index("custom_name_age_idx", columns.name, columns.age),
 					unique(columns.name, columns.seed),
 					index(path(columns.meta, "bar.baz"), columns.age),
-					multiEntry(columns.tags, columns.seed),
 				];
 			},
 		);
@@ -92,17 +91,6 @@ describe("Table-level composite indexes", () => {
 			],
 			name: `${Users.cols.name.name}_${Users.cols.seed.name}_unique_idx`,
 			type: "unique",
-		});
-
-		expect(
-			testCompositeIdxMethodRecord.multiEntry(Users.cols.tags, Users.cols.seed),
-		).toStrictEqual({
-			columns: [
-				{ column: Users.cols.tags, type: "col" },
-				{ column: Users.cols.seed, type: "col" },
-			],
-			name: `${Users.cols.tags.name}_${Users.cols.seed.name}_multi_idx`,
-			type: "multi",
 		});
 
 		await InMemoryStorageDriver().open("test-users", {
