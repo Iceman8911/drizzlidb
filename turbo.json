@@ -11,8 +11,6 @@
 		},
 		"format": {},
 		"lint": {},
-		"test": {
-			"dependsOn": ["build"]
-		}
+		"test": {}
 	}
 }
