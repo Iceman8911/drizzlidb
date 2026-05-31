@@ -7,7 +7,6 @@ import type {
 	StorageTransaction,
 } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { Simplify, UnionToIntersection } from "type-fest";
 import { ArrayColumn } from "./../column/array";
 import type { BaseColumn, BaseColumnBuilder } from "./../column/base";
 import { NumberColumn } from "./../column/number";
@@ -23,6 +22,7 @@ import {
 	type TableCompositeIdxObject,
 } from "./../table/composite-index-callback";
 import type {
+	InferTableColumnRecordType,
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
@@ -34,11 +34,6 @@ interface PrimaryColumnAndPath {
 	path?: string;
 }
 
-type InferTablePayload<
-	TColumns extends TableColumnRecord,
-	TMode extends keyof BaseColumn["$infer"],
-> = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
-
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 export class Table<
@@ -46,17 +41,17 @@ export class Table<
 	const TColumnBuilders extends TableColumnBuilderRecord = any,
 > {
 	declare $infer: {
-		insert: InferTablePayload<
+		insert: InferTableColumnRecordType<
 			MapBuilderRecordToColumns<TColumnBuilders>,
 			"insert"
 		>;
 
-		select: InferTablePayload<
+		select: InferTableColumnRecordType<
 			MapBuilderRecordToColumns<TColumnBuilders>,
 			"select"
 		>;
 
-		update: InferTablePayload<
+		update: InferTableColumnRecordType<
 			MapBuilderRecordToColumns<TColumnBuilders>,
 			"update"
 		>;

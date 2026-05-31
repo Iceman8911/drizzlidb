@@ -7,7 +7,7 @@ import type {
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Promisable } from "type-fest";
 import type { executeMigrations } from "../migration/executor";
-import { BaseQueryBuilder } from "../query-builder/base";
+import { QueryBuilderContext } from "../query-builder/context";
 import { ColumnMetatable, TableMetatable } from "../table/metadata";
 import type { Table } from "../table/table";
 
@@ -51,8 +51,8 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 	/** Create a base query builder from a particular table */
 	from<TTable extends TTables[number]>(
 		table: TTable,
-	): BaseQueryBuilder<TTable> {
-		return new BaseQueryBuilder(table);
+	): QueryBuilderContext<TTable> {
+		return new QueryBuilderContext(table, this.#assertAdapterExists());
 	}
 
 	/** Manually create a transaction and have all db calls within implictly use it instead of recreating theirs */
