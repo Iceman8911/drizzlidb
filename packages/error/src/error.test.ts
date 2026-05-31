@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "./index";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "./error";
 
 describe(DrizzlidbError.name, () => {
 	it("sets code", () => {
