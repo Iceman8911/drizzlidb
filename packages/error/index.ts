@@ -112,7 +112,7 @@ export class DrizzlidbError<
 			return new DrizzlidbError({
 				cause: e,
 				code,
-				message: `Original error name: \`${e.name}\`\n\n Original error message: \`${DrizzlidbError.#toStr(e)}\``,
+				message: `Original error name: \`${e.name}\`. Original error message: \`${DrizzlidbError.#toStr(e)}\``,
 			}) as never;
 
 		return new DrizzlidbError({
