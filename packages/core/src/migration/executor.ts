@@ -12,7 +12,6 @@ import type {
 	MigrationAnyColumnOperations,
 	MigrationDropColumnOperation,
 } from "repo/migration/builder";
-import { TableMetatableName } from "repo/shared/constants";
 import type { GenericObject } from "repo/shared/types/util";
 import {
 	executeCallbackWithResolvedDeps,
@@ -40,8 +39,6 @@ interface MigrationContext {
 	table: Table;
 	trx: StorageTransaction;
 }
-
-const { InternalError, MigrationError } = DrizzlidbErrorCodeEnum;
 
 interface DropIndexMigrationContext {
 	adapter: StorageAdapter;
@@ -75,15 +72,15 @@ const dropRegularIndexes = async ({
 
 		if (isPrimaryKey) {
 			throw new DrizzlidbError({
-				code: MigrationError,
-				details: { name: tableName },
+				code: DrizzlidbErrorCodeEnum.MigrationError,
+				details: { operation: "drop", stage: "index", table: tableName },
 				message: `Cannot drop primary key column ${col.name} in a migration. You might want to \`.recreate()\` the table instead.`,
 			});
 		}
 	}
 
 	// Also drop composite indexes including this column too
-	const adapterTable = await adapter.schema.getTable({ name: tableName, trx });
+	const adapterTable = trx.table(tableName);
 
 	for (const idxName of await adapter.schema.listIndexes({
 		table: tableName,
@@ -131,8 +128,8 @@ const addRegularIndex = async ({
 
 	if (isPrimaryKey) {
 		throw new DrizzlidbError({
-			code: MigrationError,
-			details: { name: tableName },
+			code: DrizzlidbErrorCodeEnum.MigrationError,
+			details: { operation: "add", stage: "index", table: tableName },
 			message: `Cannot add primary key column ${columnToAdd.name} in a migration. Primary keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
 		});
 	}
@@ -207,8 +204,8 @@ const addCompositeIndexes = async ({
 			}
 			case "primary": {
 				throw new DrizzlidbError({
-					code: MigrationError,
-					details: { name: tableName },
+					code: DrizzlidbErrorCodeEnum.MigrationError,
+					details: { operation: "add", stage: "index", table: tableName },
 					message: `Cannot add primary composite key ${idxName} in a migration. Primary composite keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
 				});
 			}
@@ -217,7 +214,7 @@ const addCompositeIndexes = async ({
 				const _exhaustive: never = idxType;
 
 				throw new DrizzlidbError({
-					code: InternalError,
+					code: DrizzlidbErrorCodeEnum.InternalError,
 					message: `Unexpected index type: ${_exhaustive}`,
 				});
 			}
@@ -288,7 +285,7 @@ const migrateIndex = async ({
 			const _exhaustive: never = type;
 
 			throw new DrizzlidbError({
-				code: InternalError,
+				code: DrizzlidbErrorCodeEnum.InternalError,
 				message: `Unknown migration step: ${_exhaustive}`,
 			});
 		}
@@ -338,7 +335,7 @@ const resolveColumnRecordAfterOperation = ({
 			const _exhaustive: never = type;
 
 			throw new DrizzlidbError({
-				code: InternalError,
+				code: DrizzlidbErrorCodeEnum.InternalError,
 				message: `Unexpexted operation type: ${_exhaustive}`,
 			});
 		}
@@ -423,9 +420,11 @@ const addColumnData = async ({
 	if (!from) {
 		if (!computation && !isNotUndefined(defaultVal) && !isNullable) {
 			throw new DrizzlidbError({
-				code: MigrationError,
+				code: DrizzlidbErrorCodeEnum.MigrationError,
 				details: {
-					name: table.name,
+					operation: "add",
+					stage: "data",
+					table: table.name,
 				},
 				message: `Column '${columnName}' requires an insertion value and cannot be added to the table without it.`,
 			});
@@ -455,7 +454,7 @@ const addColumnData = async ({
 			(depColumnName) => {
 				if (!(depColumnName in row)) {
 					throw new DrizzlidbError({
-						code: InternalError,
+						code: DrizzlidbErrorCodeEnum.InternalError,
 						message: `Dependent column '${depColumnName}' has no value in the row.`,
 					});
 				}
@@ -534,7 +533,7 @@ const migrateColumnData = async ({
 			const _exhaustive: never = type;
 
 			throw new DrizzlidbError({
-				code: InternalError,
+				code: DrizzlidbErrorCodeEnum.InternalError,
 				message: `Unexpected operation type: ${_exhaustive}`,
 			});
 		}

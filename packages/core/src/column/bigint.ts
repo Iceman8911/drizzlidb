@@ -74,8 +74,6 @@ const ZERO_PREFIX = 0x7f;
 const NEG_MAX_PREFIX = 0x7f;
 const POS_MIN_PREFIX = 0x80;
 
-const { CodecError } = DrizzlidbErrorCodeEnum;
-
 /**
  * Counts minimal bytes needed to store unsigned bigint.
  */
@@ -127,7 +125,7 @@ export const toSortableBytes = (value: bigint): Uint8Array => {
 
 	if (lengthByteCount > NEG_MAX_PREFIX) {
 		throw new DrizzlidbError({
-			code: CodecError,
+			code: DrizzlidbErrorCodeEnum.CodecError,
 			details: { operation: "encode" },
 			message: "Bigint magnitude is too large to encode.",
 		});
@@ -180,7 +178,7 @@ export const toSortableBytes = (value: bigint): Uint8Array => {
 export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 	if (bytes.length === 0) {
 		throw new DrizzlidbError({
-			code: CodecError,
+			code: DrizzlidbErrorCodeEnum.CodecError,
 			details: { operation: "decode" },
 			message: "Invalid bigint byte sequence.",
 		});
@@ -194,7 +192,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 	if (prefix === ZERO_PREFIX) {
 		if (bytes.length !== 1) {
 			throw new DrizzlidbError({
-				code: CodecError,
+				code: DrizzlidbErrorCodeEnum.CodecError,
 				details: { operation: "decode" },
 				message: "Invalid zero encoding.",
 			});
@@ -211,7 +209,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 
 	if (lengthByteCount <= 0) {
 		throw new DrizzlidbError({
-			code: CodecError,
+			code: DrizzlidbErrorCodeEnum.CodecError,
 			details: { operation: "decode" },
 			message: "Invalid bigint length prefix.",
 		});
@@ -219,7 +217,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 
 	if (bytes.length < 1 + lengthByteCount + 1) {
 		throw new DrizzlidbError({
-			code: CodecError,
+			code: DrizzlidbErrorCodeEnum.CodecError,
 			details: { operation: "decode" },
 			message: "Invalid bigint byte sequence.",
 		});
@@ -239,7 +237,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 
 		if (magnitudeLength > Number.MAX_SAFE_INTEGER) {
 			throw new DrizzlidbError({
-				code: CodecError,
+				code: DrizzlidbErrorCodeEnum.CodecError,
 				details: { operation: "decode" },
 				message: "Bigint byte length too large.",
 			});
@@ -250,7 +248,7 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 
 	if (bytes.length !== expectedLength) {
 		throw new DrizzlidbError({
-			code: CodecError,
+			code: DrizzlidbErrorCodeEnum.CodecError,
 			details: { operation: "decode" },
 			message: "Invalid bigint byte length.",
 		});

@@ -42,9 +42,6 @@ type InferTablePayload<
 	TMode extends keyof BaseColumn["$infer"],
 > = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
 
-const { DuplicatePrimaryKey, PrimaryKeyConflict, InternalError } =
-	DrizzlidbErrorCodeEnum;
-
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 export class Table<
@@ -103,10 +100,10 @@ export class Table<
 				// Enforce a maximum of 1 primary keys
 				if (existingPrimaryIdx) {
 					throw new DrizzlidbError({
-						code: DuplicatePrimaryKey,
+						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 						details: {
-							column: column.name,
-							existingColumn: existingPrimaryIdx.name,
+							columns: [column.name, existingPrimaryIdx.name],
+							kind: "primary-key",
 							table: this.name,
 						},
 						message: `Cannot have more than a single primary key constraint in ${this.name}. Tried to replace column '${existingPrimaryIdx.name}'.`,
@@ -141,12 +138,12 @@ export class Table<
 				);
 
 			throw new DrizzlidbError({
-				code: PrimaryKeyConflict,
+				code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 				details: {
-					conflictingColumns: otherCompositePrimaryIdxs.map((cols) =>
-						cols.join(", "),
-					),
-					existingColumn: firstCompositePrimaryIdx.join(", "),
+					columns: otherCompositePrimaryIdxs
+						.map((cols) => cols.join(", "))
+						.concat(firstCompositePrimaryIdx.join(", ")),
+					kind: "primary-key",
 					table: this.name,
 				},
 				message:
@@ -157,13 +154,13 @@ export class Table<
 		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
 		if (compositePrimaryIdxs.length === 1 && existingPrimaryIdx) {
 			throw new DrizzlidbError({
-				code: PrimaryKeyConflict,
+				code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 				details: {
 					// biome-ignore lint/style/noNonNullAssertion: <This can never be nullish since it's checked in the if statement>
-					conflictingColumns: compositePrimaryIdxs[0]!.columns.map(
-						(col) => col.column.name,
-					),
-					existingColumn: existingPrimaryIdx.name,
+					columns: compositePrimaryIdxs[0]!.columns
+						.map((col) => col.column.name)
+						.concat(existingPrimaryIdx.name),
+					kind: "primary-key",
 					table: this.name,
 				},
 				message: `Pre-existing primary key in ${this.name} conflicts with composite key creation.`,
@@ -302,14 +299,14 @@ export class Table<
 	async #ensureAdapterTableExists(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
-	): Promise<StorageTable> {
-		const existingAdapterTable = await adapter.schema.getTable({
-			name: this.name,
-			trx,
-		});
-
-		if (existingAdapterTable) {
-			return existingAdapterTable;
+	): Promise<void> {
+		if (
+			await adapter.schema.hasTable({
+				name: this.name,
+				trx,
+			})
+		) {
+			return;
 		}
 
 		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
@@ -332,7 +329,7 @@ export class Table<
 					path ? `${name}.${path}` : name,
 				);
 
-		return adapter.schema.createTable({
+		await adapter.schema.createTable({
 			name: this.name,
 			options: primaryKeyConstraint
 				? { autoIncrement: isAutoIncrement, keyPath }
@@ -365,7 +362,7 @@ export class Table<
 		}
 
 		throw new DrizzlidbError({
-			code: InternalError,
+			code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 			message: `No primary key constraint found for table ${this.name}. Every table must have a single primary key constraint.`,
 		});
 	}
@@ -414,7 +411,7 @@ export class Table<
 					if (this.#migrations.length) {
 						if (!migrationExecutor)
 							throw new DrizzlidbError({
-								code: InternalError,
+								code: DrizzlidbErrorCodeEnum.InternalError,
 								message: "Migration executor required but missing",
 							});
 

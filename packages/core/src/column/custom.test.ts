@@ -1,12 +1,12 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import type { AdapterValueGetIndexablePaths } from "@repo/adapter/shared";
 import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { CustomColumnBuilder } from "repo/column/custom";
 import { createTableMock } from "repo/column/shared/test";
-import type { AdapterValueGetIndexablePaths } from "../../../adapter/shared/adapter";
 
 type SerializedCustomClass = {
 	name: string;
@@ -107,7 +107,7 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: CustomClass.fromIdb,
 				toDb: (val) => val.toIdb(),
 			});
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should require key paths for custom indexable objects", () => {

@@ -317,19 +317,22 @@ export const makeTableCompositeIdxMethods = <
 
 				if (isPrimaryKey)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.DuplicatePrimaryKey,
-						details: { column: name, existingColumn: name, table: tableName },
+						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
+						details: {
+							columns: [name],
+							kind: "primary-key",
+							table: tableName,
+						},
 						message:
 							"Pre-existing primary key conflicts with composite key creation.",
 					});
 
 				if (isNullable)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
+						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 						details: {
 							columns: [name],
-							constraintType: "primary",
-							nullableColumn: name,
+							kind: "nullability",
 							table: tableName,
 						},
 						message: "Composite primary key-pairs cannot be nullable.",
@@ -345,11 +348,10 @@ export const makeTableCompositeIdxMethods = <
 			cb(col) {
 				if (col["~cfg"].isNullable)
 					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation,
+						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 						details: {
 							columns: [col.name],
-							constraintType: "unique",
-							nullableColumn: col.name,
+							kind: "nullability",
 							table: tableName,
 						},
 						message: "Composite unique key-pairs cannot be nullable.",

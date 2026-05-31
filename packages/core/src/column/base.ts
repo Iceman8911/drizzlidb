@@ -56,8 +56,6 @@ export const DEFAULT_COLUMN_BUILDER_CONFIG =
 
 export const DUPLICATED_CHAINER_ERROR_TEXT = "🚨 Can't call it twice either.";
 
-const { SchemaInvalid } = DrizzlidbErrorCodeEnum;
-
 // TODO: add a type-level error for custom column builders with data types not directly supported by structclone and wothout a propert transform
 /** Do not add private or protected properties to this or it's sub classes since it messes up with inference.
  *
@@ -148,7 +146,7 @@ export abstract class BaseColumnBuilder<
 
 	["~throw"](err: string) {
 		throw new DrizzlidbError({
-			code: SchemaInvalid,
+			code: DrizzlidbErrorCodeEnum.InvalidSchema,
 			message: err,
 		});
 	}

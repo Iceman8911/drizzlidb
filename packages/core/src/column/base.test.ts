@@ -246,7 +246,7 @@ describe(BaseColumnBuilder.name, () => {
 					.map((foo, bar) => `${foo} ${bar}`),
 			);
 			expectTypeOf(doubleComputed).toBeString();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
 		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
 			value: "hello",
@@ -255,7 +255,7 @@ describe(BaseColumnBuilder.name, () => {
 		expectToThrowDrizzlidbError(
 			() =>
 				expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const nullableBuilder =
@@ -263,7 +263,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(
 			() => expectTypeOf(nullableBuilder.nullable()).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
@@ -272,7 +272,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(
 			() => expectTypeOf(primaryBuilder.primary()).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const readonlyBuilder =
@@ -280,7 +280,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(
 			() => expectTypeOf(readonlyBuilder.readonly()).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
@@ -292,7 +292,7 @@ describe(BaseColumnBuilder.name, () => {
 				expectTypeOf(
 					updateBuilder.update({ value: () => "next" }),
 				).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
@@ -304,7 +304,7 @@ describe(BaseColumnBuilder.name, () => {
 				expectTypeOf(
 					uniqueBuilder.unique({ name: "email_unique_idx" }),
 				).toBeString(),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 

@@ -324,8 +324,7 @@ class MigrationAddColumnBuilder<
 	): MigrationAddColumnReturnObject<TState["name"], TState["builder"]> {
 		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
 			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.MigrationError,
-				details: { name: this.#name ?? "<unknown>" },
+				code: DrizzlidbErrorCodeEnum.InternalError,
 				message:
 					"Missing name or builder when trying to add a column. Try calling `.add(name, builder)` first.",
 			});

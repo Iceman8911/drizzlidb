@@ -26,6 +26,9 @@ export const DrizzlidbErrorCodeEnum = MinimalEnumBuilder.new({
 	/** Column value encoding / decoding failed */
 	.$("CodecError")
 
+	/** An error occurred during table migration. */
+	.$("MigrationError")
+
 	/** Catch-all for any errors surfaced by adapter implementations */
 	.$("AdapterError")
 
@@ -49,6 +52,17 @@ export type DrizzlidbErrorDetailsMap = {
 		reason: "inactive" | "aborted";
 	};
 	[DrizzlidbErrorCodeEnum.CodecError]: { operation: "encode" | "decode" };
+	[DrizzlidbErrorCodeEnum.MigrationError]: {
+		table: string;
+		operation: "add" | "drop";
+
+		/** Migration is split into stages where operations run.
+		 *
+		 * - "index" -> Migrating index structures
+		 * - "data" -> Migration column data
+		 */
+		stage: "index" | "data";
+	};
 	[DrizzlidbErrorCodeEnum.AdapterError]: never;
 	[DrizzlidbErrorCodeEnum.InternalError]: never;
 };

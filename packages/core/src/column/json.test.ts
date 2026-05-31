@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import type { AdapterValueGetIndexablePaths } from "@repo/adapter/shared";
 import { JsonColumnBuilder } from "repo/column/json";
 import * as v from "valibot";
 import z from "zod";
-import type { AdapterValueGetIndexablePaths } from "../../../adapter/shared/adapter";
 
 describe(JsonColumnBuilder.name, () => {
 	it("should add a type-level schema upon initialization", () => {

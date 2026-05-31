@@ -115,7 +115,7 @@ describe(BigIntColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(() => {
 			builder.generated();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should encode sortable bytes for indexed bigint columns", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import type { StorageAdapter } from "@repo/adapter/base";
+import { InMemoryStorageDriver } from "@repo/adapter/memory";
 import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
@@ -7,44 +7,6 @@ import {
 import { array, json, number, string } from "repo/column/index";
 import { makeTableCompositeIdxMethods } from "repo/table/composite-index-callback";
 import { createTable } from "repo/table/table";
-
-const testAdapter = {
-	capabilities: {
-		autoIncrement: true,
-		compoundIndexes: true,
-		compoundKeys: true,
-		indexes: true,
-		multiTableTrxs: true,
-		rangeScans: true,
-		reverseScans: true,
-		schema: true,
-		streaming: true,
-		trxs: true,
-		uniqueIndexes: true,
-		versioning: true,
-	},
-	close: async () => {},
-	name: "test",
-	schema: {
-		createIndex: async () => {},
-		createTable: async () => "" as never,
-		deleteIndex: async () => {},
-		deleteTable: async () => {},
-		getTable: async () => "" as never,
-		listIndexes: async () => [],
-		listTables: async () => [],
-	},
-	// table: () => ({}) as never,
-	trx: async <T>() =>
-		({
-			abort: async () => {
-				throw new Error("Not implemented in test adapter");
-			},
-			mode: "readonly" as const,
-			table: () => ({}) as never,
-		}) as T,
-	version: 1,
-} satisfies StorageAdapter;
 
 describe("Table-level composite indexes", () => {
 	it("should reject incompatible combinations on the type level and at runtime", async () => {
@@ -68,7 +30,7 @@ describe("Table-level composite indexes", () => {
 						//@ts-expect-error For testing
 						primary(columns.name, columns.id),
 					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.DuplicatePrimaryKey);
+				}, DrizzlidbErrorCodeEnum.ConstraintViolation);
 
 				// Can't use nullable colums with unique composites
 				expectToThrowDrizzlidbError(() => {
@@ -76,7 +38,7 @@ describe("Table-level composite indexes", () => {
 						//@ts-expect-error For testing
 						unique(columns.meta, columns.seed),
 					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.ConstraintNullabilityViolation);
+				}, DrizzlidbErrorCodeEnum.ConstraintViolation);
 
 				return [
 					index("custom_name_age_idx", columns.name, columns.age),
@@ -143,7 +105,11 @@ describe("Table-level composite indexes", () => {
 			type: "multi",
 		});
 
-		await Users["~init"](testAdapter);
+		await InMemoryStorageDriver().open("test-users", {
+			async onUpgrade(arg) {
+				await Users["~init"](arg.adapter, arg.trx);
+			},
+		});
 
 		const OrderAndProducts = createTable(
 			"orders-and-products",
@@ -167,6 +133,10 @@ describe("Table-level composite indexes", () => {
 			},
 		);
 
-		await OrderAndProducts["~init"](testAdapter);
+		await InMemoryStorageDriver().open("test-order-and-products", {
+			async onUpgrade(arg) {
+				await OrderAndProducts["~init"](arg.adapter, arg.trx);
+			},
+		});
 	});
 });

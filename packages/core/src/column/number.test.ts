@@ -107,7 +107,7 @@ describe(NumberColumnBuilder.name, () => {
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should type-level reject generated after an update value", () => {
@@ -117,7 +117,7 @@ describe(NumberColumnBuilder.name, () => {
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
@@ -125,7 +125,7 @@ describe(NumberColumnBuilder.name, () => {
 
 		expectToThrowDrizzlidbError(() => {
 			builder.autoIncrement();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
@@ -136,6 +136,6 @@ describe(NumberColumnBuilder.name, () => {
 		expect(first["~cfg"].isAutoIncrementing).toBe(true);
 		expectToThrowDrizzlidbError(() => {
 			first.autoIncrement();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 });

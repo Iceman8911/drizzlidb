@@ -91,7 +91,7 @@ describe(StringColumnBuilder.name, () => {
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should type-level reject generated after an update value", () => {
@@ -101,6 +101,6 @@ describe(StringColumnBuilder.name, () => {
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 });

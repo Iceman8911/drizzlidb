@@ -122,13 +122,13 @@ describe(ArrayColumnBuilder.name, () => {
 			const arr1 = ArrayColumnBuilder().unique().multiEntry({});
 			expectTypeOf(arr1).toBeString();
 			expectTypeOf(arr1).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
 		expectToThrowDrizzlidbError(() => {
 			const arr2 = ArrayColumnBuilder().multiEntry({}).unique();
 			expectTypeOf(arr2).toBeString();
 			expectTypeOf(arr2).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.SchemaInvalid);
+		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
 
 	it("should not allow `.multiEntry()` to be called twice", () => {
@@ -137,7 +137,7 @@ describe(ArrayColumnBuilder.name, () => {
 		expectTypeOf<ReturnType<(typeof arr)["multiEntry"]>>().toBeString();
 		expectToThrowDrizzlidbError(
 			() => arr.multiEntry({}),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
@@ -147,7 +147,7 @@ describe(ArrayColumnBuilder.name, () => {
 		expectTypeOf<ReturnType<(typeof arr)["unique"]>>().toBeString();
 		expectToThrowDrizzlidbError(
 			() => arr.unique({ name: "duplicate_idx" }),
-			DrizzlidbErrorCodeEnum.SchemaInvalid,
+			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 });
