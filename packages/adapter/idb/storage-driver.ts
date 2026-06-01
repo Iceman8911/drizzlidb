@@ -37,7 +37,7 @@ export class IdbStorageDriver implements StorageDriver {
 					case "opened":
 						throw new DrizzlidbError({
 							code: DrizzlidbErrorCodeEnum.AdapterError,
-							message: `Database '${name}' is open. Close it first with '.close()'`,
+							message: `Database '${name}' is open. Close it first with '.close()' or call '.destroy()'`,
 						});
 					case "pending":
 						throw new DrizzlidbError({
