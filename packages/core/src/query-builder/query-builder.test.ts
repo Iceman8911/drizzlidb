@@ -1,5 +1,14 @@
-import { describe, expect, expectTypeOf, it } from "bun:test";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	expectTypeOf,
+	it,
+} from "bun:test";
+import { InMemoryStorageDriver } from "@repo/adapter/memory";
 import { boolean, date, number, string } from "../column";
+import { createDatabase, type DrizzlidbDatabase } from "../database";
 import { createTable } from "../table";
 import { QueryBuilderContext } from "./context";
 import { DeleteQueryBuilder } from "./delete";
@@ -16,11 +25,49 @@ const UserTable = createTable("UserTable", {
 	name: string(),
 	seed: number().generated("insert").readonly(),
 });
-type UserTableInsert = typeof UserTable.$infer.insert;
-type UserTableSelect = typeof UserTable.$infer.select;
-type UserTableUpdate = typeof UserTable.$infer.update;
+type UserTable = typeof UserTable;
+type UserTableInsert = UserTable["$infer"]["insert"];
+type UserTableSelect = UserTable["$infer"]["select"];
+type UserTableUpdate = UserTable["$infer"]["update"];
 
-describe(QueryBuilderContext.name, () => {});
+let db!: DrizzlidbDatabase<[typeof UserTable]>;
+
+beforeEach(async () => {
+	db = await createDatabase({
+		driver: InMemoryStorageDriver(),
+		name: "test-db",
+		tables: [UserTable],
+	});
+});
+
+afterEach(() => db.destroy());
+
+describe(QueryBuilderContext.name, () => {
+	it("should propagate the table's type to the query builders", () => {
+		const builderContext = db.from(UserTable);
+
+		expect(builderContext).toBeInstanceOf(QueryBuilderContext);
+		expectTypeOf(builderContext).toEqualTypeOf<QueryBuilderContext<UserTable>>;
+
+		const deleteBuilder = builderContext.delete();
+		expect(deleteBuilder).toBeInstanceOf(DeleteQueryBuilder);
+		expectTypeOf(deleteBuilder).toEqualTypeOf<DeleteQueryBuilder<UserTable>>;
+
+		const insertBuilder = builderContext.insert();
+		expect(insertBuilder).toBeInstanceOf(InsertQueryBuilder);
+		expectTypeOf(insertBuilder).toEqualTypeOf<InsertQueryBuilder<UserTable>>;
+
+		const selectBuilder = builderContext.select();
+		expect(selectBuilder).toBeInstanceOf(SelectQueryBuilder);
+		expectTypeOf(selectBuilder).toEqualTypeOf<SelectQueryBuilder<UserTable>>;
+
+		const updateBuilder = builderContext.update();
+		expect(updateBuilder).toBeInstanceOf(UpdateQueryBuilder);
+		expectTypeOf(updateBuilder).toEqualTypeOf<UpdateQueryBuilder<UserTable>>;
+	});
+
+	it("should reuse transactions or create them from adapters", () => {});
+});
 
 describe(DeleteQueryBuilder.name, () => {});
 

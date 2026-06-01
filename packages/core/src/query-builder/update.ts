@@ -1,12 +1,22 @@
+import type { GenericObject } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
 import type { InferTableColumnRecordType } from "../table/shared/column";
-import { SharedQueryBuilder } from "./shared/builder";
+import {
+	SharedQueryBuilder,
+	type SharedQueryBuilderState,
+} from "./shared/builder";
 import type { QueryBuilderSelectReturnShape } from "./shared/types";
+
+interface UpdateQueryBuilderState extends SharedQueryBuilderState {
+	set?: GenericObject;
+}
 
 export class UpdateQueryBuilder<
 	const TTable extends Table,
 > extends SharedQueryBuilder<TTable> {
+	protected override _state: UpdateQueryBuilderState = {};
+
 	override async returning<
 		const TSelectObjectType extends QueryBuilderSelectReturnShape<
 			TTable["cols"]
@@ -19,7 +29,17 @@ export class UpdateQueryBuilder<
 	override async run(): Promise<void> {}
 
 	/** Define the update payload */
-	set(values: InferTableColumnRecordType<TTable["cols"], "update">) {}
+	set(
+		values: InferTableColumnRecordType<TTable["cols"], "update">,
+	): UpdateQueryBuilder<TTable> {
+		this._protectState("set");
+
+		const clone = this._clone();
+
+		clone._state.set = values;
+
+		return clone;
+	}
 
 	protected override _clone<TSelf extends UpdateQueryBuilder<TTable>>(
 		this: TSelf,

@@ -1,3 +1,4 @@
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { BaseColumn } from "../column/base";
 import type { ColumnHelper_InferInsertObjectType } from "../column/shared/column-helpers";
 import type { GenericObject } from "../shared/types/util";
@@ -19,8 +20,8 @@ type OnConflictConfig<TColumn extends BaseColumn = BaseColumn> =
 	  };
 
 interface InsertQueryBuilderState extends SharedQueryBuilderState {
-	onConflict: OnConflictConfig;
-	values: ReadonlyArray<GenericObject>;
+	onConflict?: OnConflictConfig;
+	values?: ReadonlyArray<GenericObject>;
 }
 
 export class InsertQueryBuilder<
@@ -30,12 +31,14 @@ export class InsertQueryBuilder<
 		"insert"
 	> = InferTableColumnRecordType<TTable["cols"], "insert">,
 > extends SharedQueryBuilder<TTable> {
-	protected override _state: Partial<InsertQueryBuilderState> = {};
+	protected override _state: InsertQueryBuilderState = {};
 
 	/** What to do upon conflicts? */
 	onConflict<const TColumnToUpdate extends BaseColumn>(
 		config: OnConflictConfig<TColumnToUpdate>,
 	): InsertQueryBuilder<TTable> {
+		this._protectState("onConflict");
+
 		const clone = this._clone();
 
 		clone._state.onConflict = config;
@@ -58,6 +61,8 @@ export class InsertQueryBuilder<
 	values(
 		...values: ReadonlyArray<TInputObjectType>
 	): InsertQueryBuilder<TTable> {
+		this._protectState("values");
+
 		const clone = this._clone();
 
 		clone._state.values = values;

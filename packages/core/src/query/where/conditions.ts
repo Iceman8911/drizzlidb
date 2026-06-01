@@ -1,4 +1,3 @@
-import type { BaseColumn } from "../../column/base";
 import type { ColumnHelper_InferSelectObjectType } from "../../column/shared/column-helpers";
 import {
 	type InferColumnFromAnyQueryArgColumn,
@@ -6,62 +5,68 @@ import {
 	type QueryArgColumnWithPath,
 } from "../shared/utils";
 
-// All Condtions should logically resolve to a boolean value
+// All Conditions should logically resolve to a boolean value
 
 // TODO: Allow custom js callbacks
 
-interface LogicalComparisonCondtion {
-	op1: AnyQueryCondtion;
-	op2: AnyQueryCondtion;
+interface LogicalComparisonCondition {
+	op1: AnyQueryCondition;
+	op2: AnyQueryCondition;
 }
 
-interface AndCondition extends LogicalComparisonCondtion {
+interface AndCondition extends LogicalComparisonCondition {
 	type: "and";
 }
 
-interface OrCondition extends LogicalComparisonCondtion {
+interface OrCondition extends LogicalComparisonCondition {
 	type: "or";
 }
 
-interface ValueComparisonCondtion {
+interface ValueComparisonCondition {
 	columnLike: QueryArgColumnWithPath;
 	value: unknown;
 }
 
-interface EqualityCondtion extends ValueComparisonCondtion {
+interface EqualityCondition extends ValueComparisonCondition {
 	type: "eq";
 }
 
-interface GreaterThanCondtion extends ValueComparisonCondtion {
+interface GreaterThanCondition extends ValueComparisonCondition {
 	type: "gt";
 }
 
-interface GreaterThanOrEqualCondtion extends ValueComparisonCondtion {
+interface GreaterThanOrEqualCondition extends ValueComparisonCondition {
 	type: "gte";
 }
 
-interface LessThanCondtion extends ValueComparisonCondtion {
+interface LessThanCondition extends ValueComparisonCondition {
 	type: "lt";
 }
 
-interface LessThanOrEqualCondtion extends ValueComparisonCondtion {
+interface LessThanOrEqualCondition extends ValueComparisonCondition {
 	type: "lte";
 }
 
-interface NegationCondtion {
-	op: AnyQueryCondtion;
+interface InArrayCondition extends ValueComparisonCondition {
+	type: "inArray";
+	value: ReadonlyArray<unknown>;
+}
+
+interface NegationCondition {
+	op: AnyQueryCondition;
 	type: "not";
 }
 
-export type AnyQueryCondtion =
+export type AnyQueryCondition =
 	| AndCondition
 	| OrCondition
-	| EqualityCondtion
-	| GreaterThanCondtion
-	| GreaterThanOrEqualCondtion
-	| LessThanCondtion
-	| LessThanOrEqualCondtion
-	| NegationCondtion;
+	| EqualityCondition
+	| GreaterThanCondition
+	| GreaterThanOrEqualCondition
+	| LessThanCondition
+	| LessThanOrEqualCondition
+	| InArrayCondition
+	| NegationCondition;
 
 type InferColumnSelectType<TColumnLike extends QueryArgColumnWithPath> =
 	ColumnHelper_InferSelectObjectType<
@@ -71,47 +76,53 @@ type InferColumnSelectType<TColumnLike extends QueryArgColumnWithPath> =
 const eq = <TColumnLike extends QueryArgColumnWithPath>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
-): EqualityCondtion => ({ columnLike, type: "eq", value });
+): EqualityCondition => ({ columnLike, type: "eq", value });
 
 const gt = <TColumnLike extends QueryArgColumnWithPath>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
-): GreaterThanCondtion => ({ columnLike, type: "gt", value });
+): GreaterThanCondition => ({ columnLike, type: "gt", value });
 
 const gte = <TColumnLike extends QueryArgColumnWithPath>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
-): GreaterThanOrEqualCondtion => ({ columnLike, type: "gte", value });
+): GreaterThanOrEqualCondition => ({ columnLike, type: "gte", value });
 
 const lt = <TColumnLike extends QueryArgColumnWithPath>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
-): LessThanCondtion => ({ columnLike, type: "lt", value });
+): LessThanCondition => ({ columnLike, type: "lt", value });
 
 const lte = <TColumnLike extends QueryArgColumnWithPath>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
-): LessThanOrEqualCondtion => ({ columnLike, type: "lte", value });
+): LessThanOrEqualCondition => ({ columnLike, type: "lte", value });
 
-const and = (op1: AnyQueryCondtion, op2: AnyQueryCondtion): AndCondition => ({
+const inArray = <TColumnLike extends QueryArgColumnWithPath>(
+	columnLike: TColumnLike,
+	value: ReadonlyArray<InferColumnSelectType<TColumnLike>>,
+): InArrayCondition => ({ columnLike, type: "inArray", value });
+
+const and = (op1: AnyQueryCondition, op2: AnyQueryCondition): AndCondition => ({
 	op1,
 	op2,
 	type: "and",
 });
 
-const or = (op1: AnyQueryCondtion, op2: AnyQueryCondtion): OrCondition => ({
+const or = (op1: AnyQueryCondition, op2: AnyQueryCondition): OrCondition => ({
 	op1,
 	op2,
 	type: "or",
 });
 
-const not = (op: AnyQueryCondtion): NegationCondtion => ({ op, type: "not" });
+const not = (op: AnyQueryCondition): NegationCondition => ({ op, type: "not" });
 
 export const QueryConditionMethods = {
 	and,
 	eq,
 	gt,
 	gte,
+	inArray,
 	lt,
 	lte,
 	not,

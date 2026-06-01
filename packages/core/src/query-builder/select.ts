@@ -14,24 +14,25 @@ import type {
 	QueryTransactionOrAdapter,
 } from "./shared/types";
 
-interface SelectQueryBuilderConfig extends SharedQueryBuilderState {
-	limit: number;
-	offset: number;
-	order: ReadonlyArray<QueryOrderShape>;
+interface SelectQueryBuilderState extends SharedQueryBuilderState {
+	limit?: number;
+	offset?: number;
+	orderBy?: ReadonlyArray<QueryOrderShape>;
 }
 
 export class SelectQueryBuilder<
 	const TTable extends Table,
 	const TReturnShape extends QueryBuilderSelectReturnShape<
 		TTable["cols"]
-		//@ts-expect-error Inference Limitation
-	> = TTable["cols"],
+	> = //@ts-expect-error Inference Limitation
+	TTable["cols"],
+	// Generic helpers
 	const TReturnShapeType extends InferTableColumnRecordType<
 		TReturnShape,
 		"select"
 	> = InferTableColumnRecordType<TReturnShape, "select">,
 > extends SharedQueryBuilder<TTable> {
-	protected override _state: Partial<SelectQueryBuilderConfig> = {};
+	protected override _state: SelectQueryBuilderState = {};
 
 	constructor(
 		_table: TTable,
@@ -78,7 +79,9 @@ export class SelectQueryBuilder<
 
 	/** If the terminal method returns an array, caps it's maximum size */
 	limit(limit: number): SelectQueryBuilder<TTable, TReturnShape> {
-		const clone = this["_clone"]();
+		this._protectState("limit");
+
+		const clone = this._clone();
 
 		clone._state.limit = limit;
 
@@ -87,7 +90,9 @@ export class SelectQueryBuilder<
 
 	/** Skips the given amount of rows before the query is applied. */
 	offset(offset: number): SelectQueryBuilder<TTable, TReturnShape> {
-		const clone = this["_clone"]();
+		this._protectState("offset");
+
+		const clone = this._clone();
 
 		clone._state.offset = offset;
 
@@ -99,11 +104,22 @@ export class SelectQueryBuilder<
 	 * Rules are prioritized in order of insertion and is most prioritzed at the start.
 	 */
 	orderBy(
-		orderRules: (methods: QueryOrderMethods) => ReadonlyArray<QueryOrderShape>,
-	): SelectQueryBuilder<TTable, TReturnShape> {
-		const clone = this["_clone"]();
+		orderRules: (ctx: {
+			/** Helper reference to the columns of the table */
+			cols: TTable["cols"];
 
-		clone._state.order = orderRules(QueryOrderMethods);
+			/** Helper methods for ordering results */
+			helpers: QueryOrderMethods;
+		}) => ReadonlyArray<QueryOrderShape>,
+	): SelectQueryBuilder<TTable, TReturnShape> {
+		this._protectState("orderBy");
+
+		const clone = this._clone();
+
+		clone._state.orderBy = orderRules({
+			cols: this._table.cols,
+			helpers: QueryOrderMethods,
+		});
 
 		return clone;
 	}
