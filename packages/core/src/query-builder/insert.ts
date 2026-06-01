@@ -68,7 +68,7 @@ export class InsertQueryBuilder<
 	protected override _clone<TSelf extends InsertQueryBuilder<TTable>>(): TSelf;
 	protected override _clone<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
 	protected override _clone(): InsertQueryBuilder<TTable> {
-		const instance = new InsertQueryBuilder(this._table, this._adapter);
+		const instance = new InsertQueryBuilder(this._table, this._trxOrAdapter);
 
 		instance._state = clone(this._state);
 

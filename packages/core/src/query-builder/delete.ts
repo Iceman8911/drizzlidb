@@ -24,7 +24,7 @@ export class DeleteQueryBuilder<
 		this: TSelf,
 	): TSelf;
 	protected override _clone(): DeleteQueryBuilder<TTable> {
-		const instance = new DeleteQueryBuilder(this._table, this._adapter);
+		const instance = new DeleteQueryBuilder(this._table, this._trxOrAdapter);
 
 		instance._state = clone(this._state);
 

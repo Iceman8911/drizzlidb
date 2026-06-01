@@ -1,4 +1,3 @@
-import type { StorageAdapter } from "@repo/adapter/base";
 import {
 	QueryOrderMethods,
 	type QueryOrderShape,
@@ -10,7 +9,10 @@ import {
 	SharedQueryBuilder,
 	type SharedQueryBuilderState,
 } from "./shared/builder";
-import type { QueryBuilderSelectReturnShape } from "./shared/types";
+import type {
+	QueryBuilderSelectReturnShape,
+	QueryTransactionOrAdapter,
+} from "./shared/types";
 
 interface SelectQueryBuilderConfig extends SharedQueryBuilderState {
 	limit: number;
@@ -33,7 +35,7 @@ export class SelectQueryBuilder<
 
 	constructor(
 		_table: TTable,
-		_adapter: StorageAdapter,
+		_trxOrAdpter: QueryTransactionOrAdapter,
 
 		/** The DTO format to return at the end of the query
 		 *
@@ -41,7 +43,7 @@ export class SelectQueryBuilder<
 		 */
 		protected readonly _shape: TReturnShape = _table.cols as TReturnShape,
 	) {
-		super(_table, _adapter);
+		super(_table, _trxOrAdpter);
 	}
 
 	// as() {}
@@ -131,7 +133,7 @@ export class SelectQueryBuilder<
 	protected override _clone(): SelectQueryBuilder<TTable, TReturnShape> {
 		const instance = new SelectQueryBuilder(
 			this._table,
-			this._adapter,
+			this._trxOrAdapter,
 			this._shape,
 		);
 

@@ -33,7 +33,15 @@ interface DrizzlidbDatabaseConfig<TTables extends ReadonlyArray<Table>> {
 	tables: TTables;
 }
 
-class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
+type DatabaseTrxCallback = <TTable extends Table>(
+	table: TTable,
+) => QueryBuilderContext<TTable>;
+
+export class DrizzlidbDatabase<
+	TTables extends ReadonlyArray<Table>,
+	// Generic shortcuts
+	TAnyTable extends TTables[number] = TTables[number],
+> {
 	readonly #driver: StorageDriver;
 	readonly #name: string;
 	readonly #tables: TTables;
@@ -60,25 +68,37 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 		await this.#driver.destroy(this.#name);
 	}
 
-	/** Create a base query builder from a particular table */
-	from<TTable extends TTables[number]>(
+	/** Create a base query builder from a particular table.
+	 *
+	 * May reuse a given transaction or create one internally.
+	 */
+	from<TTable extends TAnyTable>(
 		table: TTable,
+		trx?: StorageTransaction,
 	): QueryBuilderContext<TTable> {
-		return new QueryBuilderContext(table, this.#assertAdapterExists());
+		return new QueryBuilderContext(
+			table,
+			trx
+				? { trx, type: "trx" }
+				: { adapter: this.#assertAdapterExists(), type: "adapter" },
+		);
 	}
 
-	/** Manually create a transaction and have all db calls within implictly use it instead of recreating theirs */
+	/** Manually create a transaction and have all db calls within implictly use it instead of recreating new transactions per query.
+	 *
+	 * Useful for batch queries.
+	 */
 	trx<TReturnVal>(
 		tables: readonly [TTables[number], ...TTables[number][]],
 		mode: StorageTransactionMode,
-		fn: () => Promise<TReturnVal>,
+		fn: (from: DatabaseTrxCallback) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		const adapter = this.#assertAdapterExists();
 
 		return adapter.trx(
 			tables.map((table) => table.name) as [string, ...string[]],
 			mode,
-			fn,
+			(trx) => fn((table) => this.from(table as never, trx)),
 		);
 	}
 

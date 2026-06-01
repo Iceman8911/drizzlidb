@@ -28,7 +28,7 @@ export class UpdateQueryBuilder<
 		this: TSelf,
 	): TSelf;
 	protected override _clone(): UpdateQueryBuilder<TTable> {
-		const instance = new UpdateQueryBuilder(this._table, this._adapter);
+		const instance = new UpdateQueryBuilder(this._table, this._trxOrAdapter);
 
 		instance._state = clone(this._state);
 

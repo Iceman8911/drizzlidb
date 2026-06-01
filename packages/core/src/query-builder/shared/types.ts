@@ -1,3 +1,4 @@
+import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
 import type { ValueOf } from "type-fest";
 import type { TableColumnRecord } from "../../table/shared/column";
 
@@ -8,3 +9,7 @@ import type { TableColumnRecord } from "../../table/shared/column";
 export type QueryBuilderSelectReturnShape<
 	TColumnRecord extends TableColumnRecord,
 > = Record<string, ValueOf<TColumnRecord>>;
+
+export type QueryTransactionOrAdapter =
+	| Readonly<{ type: "trx"; trx: StorageTransaction }>
+	| Readonly<{ type: "adapter"; adapter: StorageAdapter }>;

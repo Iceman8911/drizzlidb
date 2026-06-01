@@ -1,10 +1,12 @@
-import type { StorageAdapter } from "@repo/adapter/base";
 import {
 	type AnyQueryCondtion,
 	QueryConditionMethods,
 } from "../../query/where/conditions";
 import type { Table } from "../../table";
-import type { QueryBuilderSelectReturnShape } from "./types";
+import type {
+	QueryBuilderSelectReturnShape,
+	QueryTransactionOrAdapter,
+} from "./types";
 
 export interface SharedQueryBuilderState {
 	where: AnyQueryCondtion;
@@ -16,7 +18,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 
 	constructor(
 		protected readonly _table: TTable,
-		protected readonly _adapter: StorageAdapter,
+		protected readonly _trxOrAdapter: QueryTransactionOrAdapter,
 	) {}
 
 	where<TSelf extends SharedQueryBuilder<TTable>>(
