@@ -284,14 +284,8 @@ export class Table<
 				case "primary":
 					break;
 
-				default: {
-					const _exhaustive: never = idx.type;
-
-					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.InternalError,
-						message: `Got invalid composite idx type: '${_exhaustive}'`,
-					});
-				}
+				default:
+					throw DrizzlidbError.fromNever(idx.type);
 			}
 		}
 	}

@@ -3779,6 +3779,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						});
 						model.clear();
 						break;
+					default:
+						throw DrizzlidbError.fromNever(op);
 				}
 
 				await adapter.trx(["fuzz_items"], "readonly", async (trx) => {

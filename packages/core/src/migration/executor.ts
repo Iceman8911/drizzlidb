@@ -207,14 +207,8 @@ const addCompositeIndexes = async ({
 				});
 			}
 
-			default: {
-				const _exhaustive: never = idxType;
-
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InternalError,
-					message: `Unexpected index type: ${_exhaustive}`,
-				});
-			}
+			default:
+				throw DrizzlidbError.fromNever(idxType);
 		}
 	}
 };
@@ -278,14 +272,9 @@ const migrateIndex = async ({
 
 			break;
 		}
-		default: {
-			const _exhaustive: never = type;
 
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Unknown migration step: ${_exhaustive}`,
-			});
-		}
+		default:
+			throw DrizzlidbError.fromNever(type);
 	}
 };
 
@@ -328,14 +317,8 @@ const resolveColumnRecordAfterOperation = ({
 		case "index":
 			return cols;
 
-		default: {
-			const _exhaustive: never = type;
-
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Unexpexted operation type: ${_exhaustive}`,
-			});
-		}
+		default:
+			throw DrizzlidbError.fromNever(type);
 	}
 };
 
@@ -526,14 +509,8 @@ const migrateColumnData = async ({
 			// Indexes aren't handled here
 			return row;
 
-		default: {
-			const _exhaustive: never = type;
-
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Unexpected operation type: ${_exhaustive}`,
-			});
-		}
+		default:
+			throw DrizzlidbError.fromNever(type);
 	}
 };
 

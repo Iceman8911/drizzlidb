@@ -97,6 +97,16 @@ export class DrizzlidbError<
 		return e instanceof Error ? e.message : String(e);
 	}
 
+	/** Useful for exhaustive checking */
+	static fromNever(
+		impossibleState: never,
+	): DrizzlidbError<typeof DrizzlidbErrorCodeEnum.InternalError> {
+		return new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InternalError,
+			message: `Impossible state occurred. Got: ${impossibleState}`,
+		});
+	}
+
 	static toErr<
 		TErr,
 		TCode extends
