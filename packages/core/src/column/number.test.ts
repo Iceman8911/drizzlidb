@@ -103,7 +103,7 @@ describe(NumberColumnBuilder.name, () => {
 	it("should type-level reject generated after a default value", () => {
 		expectToThrowDrizzlidbError(() => {
 			const GeneratedAfterDefault = NumberColumnBuilder()
-				.default({ value: 1 })
+				.default(1)
 				.generated("insert");
 
 			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
@@ -113,7 +113,7 @@ describe(NumberColumnBuilder.name, () => {
 	it("should type-level reject generated after an update value", () => {
 		expectToThrowDrizzlidbError(() => {
 			const GeneratedAfterUpdate = NumberColumnBuilder()
-				.update({ value: 1 })
+				.update(1)
 				.generated("always");
 
 			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();

@@ -30,9 +30,7 @@ describe(BooleanColumnBuilder.name, () => {
 	});
 
 	it("should preserve default and readonly boolean chains and built column surfaces", () => {
-		const flagBuilder = BooleanColumnBuilder()
-			.default({ value: true })
-			.readonly();
+		const flagBuilder = BooleanColumnBuilder().default(true).readonly();
 		type flagBuilder = (typeof flagBuilder)["~state"];
 		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
 		type flagColumn = typeof flagColumn.$infer;

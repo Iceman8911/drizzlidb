@@ -12,7 +12,7 @@ const UserTable = createTable("UserTable", {
 	createdOn: date().defaultNow(),
 	gender: string().enum("M", "F", "NB", "N/A"),
 	id: number().primary().autoIncrement(),
-	isVerified: boolean().default({ value: false }),
+	isVerified: boolean().default(false),
 	name: string(),
 	seed: number().generated("insert").readonly(),
 });

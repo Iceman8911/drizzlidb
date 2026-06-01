@@ -16,7 +16,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 	type Address = { street: string; city: string; zip: string };
 
 	const Accounts = createTable("Accounts", {
-		active: boolean().default({ value: true }),
+		active: boolean().default(true),
 		combinedName: string().computed((computer) =>
 			computer
 				.from(Accounts.cols.username, Accounts.cols.profile)
@@ -27,13 +27,13 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				),
 		),
 		createdAt: date().defaultNow(),
-		email: string().nullable().default({ value: null }),
+		email: string().nullable().default(null),
 		flags: array().of(String).nullable(),
 		id: number().primary().autoIncrement(),
 		lastSeen: date().nullable(),
 		profile: json<{ displayName: string }>().nullable(),
 		rev: bigint().generated(),
-		score: number().default({ value: 0 }),
+		score: number().default(0),
 		username: string(),
 	});
 
@@ -83,7 +83,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 			m
 				.add((cols, adder) =>
 					adder
-						.column("loginCount", bigint().default({ value: 0n }))
+						.column("loginCount", bigint().default(0n))
 						.from(cols.rev)
 						.map(() => 0n)
 						.build(),

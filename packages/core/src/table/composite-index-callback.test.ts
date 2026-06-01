@@ -16,7 +16,7 @@ describe("Table-level composite indexes", () => {
 			"Users",
 			{
 				age: number().validate((age) => age >= 0 && age <= 125),
-				gender: string().enum("M", "F", "NB", "NA").default({ value: "NA" }),
+				gender: string().enum("M", "F", "NB", "NA").default("NA"),
 				id: number().primary().autoIncrement(),
 				meta: json<UserMeta>().nullable(),
 				name: string(),

@@ -212,11 +212,7 @@ export abstract class BaseColumnBuilder<
 	 */
 	default<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-		{
-			value,
-		}: {
-			value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["defaultVal"];
-		},
+		value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["defaultVal"],
 	): true extends ColumnCanBe_Default<TSelf["~state"]>
 		? ColumnBuild_Default<TSelf>
 		: TSelf["~err"]["default"] {
@@ -341,11 +337,7 @@ export abstract class BaseColumnBuilder<
 	 */
 	update<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-		{
-			value,
-		}: {
-			value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["updater"];
-		},
+		value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["updater"],
 	): true extends ColumnCanBe_Update<TSelf["~state"]>
 		? ColumnBuild_Update<TSelf>
 		: TSelf["~err"]["updater"] {

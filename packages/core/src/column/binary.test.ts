@@ -26,7 +26,7 @@ describe(BinaryColumnBuilder.name, () => {
 
 		const bufferBuilder = BinaryColumnBuilder()
 			.type(ArrayBuffer)
-			.default({ value: new ArrayBuffer(0) });
+			.default(new ArrayBuffer(0));
 		type bufferBuilder = (typeof bufferBuilder)["~state"];
 		const bufferColumn = bufferBuilder["~build"](createTableMock(), "buffer");
 		type bufferColumn = typeof bufferColumn.$infer;

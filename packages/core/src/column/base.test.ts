@@ -148,9 +148,9 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should apply default configuration and preserve type-level state", () => {
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
-			value: "hello",
-		});
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default(
+			"hello",
+		);
 		const defaultBuilderConfig = defaultBuilder["~cfg"];
 		type defaultBuilder = (typeof defaultBuilder)["~state"];
 
@@ -215,9 +215,9 @@ describe(BaseColumnBuilder.name, () => {
 			ColumnCanBe_Readonly<readonlyBuilder>
 		>().toEqualTypeOf<false>();
 
-		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
-			value: () => "next",
-		});
+		const updateBuilder = new TestColumnBuilder<StringColumnState>().update(
+			() => "next",
+		);
 		type updateBuilder = (typeof updateBuilder)["~state"];
 
 		expect(updateBuilder["~cfg"].updater).toBeInstanceOf(Function);
@@ -250,12 +250,12 @@ describe(BaseColumnBuilder.name, () => {
 			expectTypeOf(doubleComputed).toBeString;
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default({
-			value: "hello",
-		});
+		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default(
+			"hello",
+		);
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(defaultBuilder.default({ value: "hello" })).toBeString,
+			() => expectTypeOf(defaultBuilder.default("hello")).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -284,13 +284,12 @@ describe(BaseColumnBuilder.name, () => {
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const updateBuilder = new TestColumnBuilder<StringColumnState>().update({
-			value: () => "next",
-		});
+		const updateBuilder = new TestColumnBuilder<StringColumnState>().update(
+			() => "next",
+		);
 
 		expectToThrowDrizzlidbError(
-			() =>
-				expectTypeOf(updateBuilder.update({ value: () => "next" })).toBeString,
+			() => expectTypeOf(updateBuilder.update(() => "next")).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -335,7 +334,7 @@ describe(BaseColumnBuilder.name, () => {
 		}>();
 
 		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
-			.default({ value: "active" })
+			.default("hello")
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)["~state"];
 		const defaultColumn = defaultBuilder["~build"]({} as never, "status");
@@ -416,7 +415,7 @@ describe(BaseColumnBuilder.name, () => {
 		}>();
 
 		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
-			.default({ value: "active" })
+			.default("hello")
 			.index({ name: "status_idx" });
 		type defaultBuilder = (typeof defaultBuilder)["~state"];
 		const defaultColumn = defaultBuilder["~build"]({} as never, "status");
@@ -485,7 +484,7 @@ describe(BaseColumn.name, () => {
 	type computedStringColumn = typeof computedStringColumn.$infer;
 
 	const defaultStringColumn = makeBuilder()
-		.default({ value: "" })
+		.default("hello")
 		["~build"]({} as never, "foo");
 	type defaultStringColumn = typeof defaultStringColumn.$infer;
 
