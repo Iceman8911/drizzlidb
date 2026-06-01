@@ -48,6 +48,18 @@ class DrizzlidbDatabase<TTables extends ReadonlyArray<Table>> {
 		this.#tables = tables;
 	}
 
+	async close(): Promise<void> {
+		await this.#assertAdapterExists().close();
+	}
+
+	async delete(): Promise<void> {
+		await this.#driver.delete(this.#name);
+	}
+
+	async destroy(): Promise<void> {
+		await this.#driver.destroy(this.#name);
+	}
+
 	/** Create a base query builder from a particular table */
 	from<TTable extends TTables[number]>(
 		table: TTable,
