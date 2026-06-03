@@ -2,6 +2,7 @@
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
+import type { AdapterValueDirectlyIndexable } from "../shared";
 import type { IdbStorageConfig } from "./shared/config";
 import { promisifyTransaction } from "./shared/promisify";
 import { openedDatabases } from "./shared/state";
@@ -40,6 +41,17 @@ export class IdbStorageAdapter implements StorageAdapter {
 		await new Promise((res) => setTimeout(res));
 
 		this.#isOpen = false;
+	}
+
+	cmp(
+		val1: AdapterValueDirectlyIndexable,
+		val2: AdapterValueDirectlyIndexable,
+	): number {
+		try {
+			return indexedDB.cmp(val1, val2);
+		} catch (e) {
+			throw DrizzlidbError.toErr(e);
+		}
 	}
 
 	async trx<TReturnVal>(
