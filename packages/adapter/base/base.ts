@@ -280,7 +280,7 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 	): Promise<ReadonlyArray<T | undefined>>;
 
 	/** The key path of the index */
-	keyPath: string | ReadonlyArray<string> | null;
+	keyPath: string | ReadonlyArray<string>;
 
 	/**
 	 * Index name.
