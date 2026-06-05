@@ -420,6 +420,8 @@ export abstract class BaseColumn<
 	TName extends string = string,
 	TGenerics extends ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
 > {
+	readonly id: string;
+
 	abstract ["~type"]: ColumnTypeEnum;
 
 	declare $infer: {
@@ -438,5 +440,6 @@ export abstract class BaseColumn<
 		config: ColumnConfig_BaseColumnBuilder<TGenerics>,
 	) {
 		this["~cfg"] = config;
+		this.id = `table:[${this.table.name}]_column:[${this.name}]`;
 	}
 }
