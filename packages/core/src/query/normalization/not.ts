@@ -1,0 +1,84 @@
+import { DrizzlidbError } from "@repo/error";
+import {
+	AndCondition,
+	GreaterThanCondition,
+	InArrayCondition,
+	LessThanCondition,
+	LikeCondition,
+	NotCondition,
+	OrCondition,
+	type QueryCondition,
+} from "../conditions/where";
+
+const wrapThenNormalize = (condition: QueryCondition): QueryCondition =>
+	normalizeNotCondition(new NotCondition(condition));
+
+export const normalizeNotCondition = (
+	notCondition: NotCondition,
+): QueryCondition => {
+	const { condition: conditionToNegate } = notCondition;
+
+	switch (conditionToNegate.type) {
+		case "not":
+			// Iteratively unwrap nested `not`s
+			// `not(not(not(eq(foo, 1))))` -> `not(eq(foo, 1))``
+			return normalizeNotCondition(conditionToNegate);
+		case "and":
+			// Push down De Morgan style
+			// `not(and(A, B))` -> `or(not(A), not(B))`
+			return new OrCondition(
+				conditionToNegate.conditions.map(wrapThenNormalize),
+			);
+		case "or":
+			// Push down De Morgan style
+			// `not(or(A, B))` -> `and(not(A), not(B))`
+			return new AndCondition(
+				conditionToNegate.conditions.map(wrapThenNormalize),
+			);
+		case "eq": {
+			const { columnLike, value } = conditionToNegate;
+
+			// `not(eq(foo, 1))` -> `or(gt(foo, 1), lt(foo, 1))`
+			return new OrCondition([
+				new GreaterThanCondition(columnLike, value, false),
+				new LessThanCondition(columnLike, value, false),
+			]);
+		}
+		case "gt":
+			// `not(gt(foo, 1))` -> `lte(foo, 1)`
+			// `not(gte(foo, 1))` -> `lt(foo, 1)`
+			return new LessThanCondition(
+				conditionToNegate.columnLike,
+				conditionToNegate.value,
+				!conditionToNegate.inclusive,
+			);
+		case "lt":
+			// `not(lt(bar, "A"))` -> `gte(bar, "A")`.
+			// `not(lte(bar, "A"))` -> `gt(bar, "A")`
+			return new GreaterThanCondition(
+				conditionToNegate.columnLike,
+				conditionToNegate.value,
+				!conditionToNegate.inclusive,
+			);
+		case "range": {
+			// `and(gt(foo, 20), lte(foo, 50))` -> `or(lte(foo, 20), gt(foo, 50))`
+			return wrapThenNormalize(conditionToNegate.asBoundedAnd);
+		}
+		// These cannot be expressed as condition complements to toggle a flag for use in filtering
+		case "inArray":
+			return new InArrayCondition(
+				conditionToNegate.columnLike,
+				conditionToNegate.value,
+				true,
+			);
+		// These cannot be expressed as condition complements to toggle a flag for use in filtering
+		case "like":
+			return new LikeCondition(
+				conditionToNegate.columnLike,
+				conditionToNegate.regex,
+				true,
+			);
+		default:
+			throw DrizzlidbError.fromNever(conditionToNegate);
+	}
+};
