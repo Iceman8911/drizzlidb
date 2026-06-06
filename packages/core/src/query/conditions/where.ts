@@ -16,12 +16,6 @@ import {
 
 type ValidComparisonValue = AdapterValueDirectlyIndexable;
 
-type AtLeastTwoConditions = readonly [
-	QueryCondition,
-	QueryCondition,
-	...QueryCondition[],
-];
-
 type ConditionType =
 	| "and"
 	| "or"
@@ -37,6 +31,15 @@ const getIdFromColumnLike = (columnLike: AnyQueryArgColumn) =>
 	columnLike instanceof BaseColumn
 		? columnLike.id
 		: `${columnLike.column.id}_path:[${columnLike.path}]`;
+
+/** For conditions that cannot be transformed into other conditions when negated because determining their complement condition is infeasible or non-performant.
+ *
+ * E.g. `like`, `isArray`
+ */
+interface IsNegatableCondition {
+	/** If `true`, the query algo should use a full scan and use the negation of the evaluated conditions */
+	negated: boolean;
+}
 
 /** Basic data that must exist in each condition */
 abstract class BaseCondition {
@@ -62,29 +65,29 @@ abstract class BaseCondition {
 }
 
 abstract class LogicalComparisonCondition extends BaseCondition {
-	/** Conditions to perform a logical comparison with */
-	readonly conditions: AtLeastTwoConditions;
-
-	constructor(...conditions: AtLeastTwoConditions) {
+	constructor(
+		/** Conditions to perform a logical comparison with */
+		readonly conditions: QueryConditions,
+	) {
 		super();
-
-		this.conditions = conditions;
 	}
 
-	override _getId(): string {
+	protected override _getId(): string {
 		return `${this._idPrefix}_conditionIds:[${this.conditions.map((condition) => condition.id).join("_")}]`;
 	}
 }
 
-class AndCondition extends LogicalComparisonCondition {
+export class AndCondition extends LogicalComparisonCondition {
 	override readonly type = "and";
 }
 
-class OrCondition extends LogicalComparisonCondition {
+export class OrCondition extends LogicalComparisonCondition {
 	override readonly type = "or";
 }
 
 abstract class ValueComparisonCondition extends BaseCondition {
+	readonly columnLikeId: string;
+
 	constructor(
 		/** Column to make the comparison with */
 		readonly columnLike: AnyQueryArgColumn,
@@ -93,18 +96,20 @@ abstract class ValueComparisonCondition extends BaseCondition {
 		readonly value: ValidComparisonValue,
 	) {
 		super();
+
+		this.columnLikeId = getIdFromColumnLike(this.columnLike);
 	}
 
-	override _getId(): string {
-		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_${this.#valueId}`;
+	protected override _getId(): string {
+		return `${this._idPrefix}_${this.columnLikeId}_${this._valueId}`;
 	}
 
-	get #valueId(): string {
+	protected get _valueId(): string {
 		return `value:[${getIdFromDirectlyIndexableAdapterValue(this.value)}]`;
 	}
 }
 
-class EqualityCondition extends ValueComparisonCondition {
+export class EqualityCondition extends ValueComparisonCondition {
 	override readonly type = "eq";
 }
 
@@ -127,17 +132,24 @@ abstract class PartiallyBoundedRangeCondition
 	) {
 		super(columnLike, value);
 	}
+
+	protected override _getId(): string {
+		return `${this._idPrefix}_${this.columnLikeId}_${this._valueId}_inclusive:[${this.inclusive}]`;
+	}
 }
 
-class GreaterThanCondition extends PartiallyBoundedRangeCondition {
+export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "gt";
 }
 
-class LessThanCondition extends PartiallyBoundedRangeCondition {
+export class LessThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "lt";
 }
 
-class InArrayCondition extends ValueComparisonCondition {
+export class InArrayCondition
+	extends ValueComparisonCondition
+	implements IsNegatableCondition
+{
 	override readonly type = "inArray";
 
 	constructor(
@@ -146,12 +158,17 @@ class InArrayCondition extends ValueComparisonCondition {
 
 		/** An array of values to make the comparison */
 		override readonly value: ValidComparisonValue[],
+
+		readonly negated = false,
 	) {
 		super(columnLike, value);
 	}
 }
 
-class LikeCondition extends BaseCondition {
+export class LikeCondition
+	extends BaseCondition
+	implements IsNegatableCondition
+{
 	override readonly type = "like";
 
 	constructor(
@@ -160,11 +177,13 @@ class LikeCondition extends BaseCondition {
 
 		/** Arbitrary regex for string matching */
 		readonly regex: RegExp,
+
+		readonly negated = false,
 	) {
 		super();
 	}
 
-	override _getId(): string {
+	protected override _getId(): string {
 		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_${this.#regexId}`;
 	}
 
@@ -173,7 +192,7 @@ class LikeCondition extends BaseCondition {
 	}
 }
 
-class NotCondition extends BaseCondition {
+export class NotCondition extends BaseCondition {
 	override readonly type = "not";
 
 	constructor(readonly condition: QueryCondition) {
@@ -185,7 +204,7 @@ class NotCondition extends BaseCondition {
 	}
 }
 
-class FullyBoundedRangeCondition extends BaseCondition {
+export class FullyBoundedRangeCondition extends BaseCondition {
 	readonly columnLike: AnyQueryArgColumn;
 	readonly min: RangeBoundary;
 	readonly max: RangeBoundary;
@@ -214,8 +233,24 @@ class FullyBoundedRangeCondition extends BaseCondition {
 		this.columnLike = greaterThanCondition.columnLike;
 
 		// If it's shaped like a duck, it's a duck
-		this.min = lessThanCondition;
-		this.max = greaterThanCondition;
+		this.min = greaterThanCondition;
+		this.max = lessThanCondition;
+	}
+
+	/** Returns the `and` condition form of a range. Useful for stuff like negation normalization */
+	get asBoundedAnd(): AndCondition {
+		return new AndCondition([
+			new GreaterThanCondition(
+				this.columnLike,
+				this.min.value,
+				this.min.inclusive,
+			),
+			new LessThanCondition(
+				this.columnLike,
+				this.max.value,
+				this.max.inclusive,
+			),
+		]);
 	}
 
 	static #getRangeBoundaryId({ inclusive, value }: RangeBoundary): string {
@@ -238,6 +273,7 @@ export type QueryCondition =
 	| NotCondition
 	| LikeCondition
 	| FullyBoundedRangeCondition;
+export type QueryConditions = ReadonlyArray<QueryCondition>;
 
 type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
 	TColumnLike extends BaseColumn
@@ -282,6 +318,10 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 	],
 ): InArrayCondition => new InArrayCondition(columnLike, value);
 
+const range = (
+	...args: ConstructorParameters<typeof FullyBoundedRangeCondition>
+): FullyBoundedRangeCondition => new FullyBoundedRangeCondition(...args);
+
 const extractValidPrefixFromString = (str: string): string => {
 	const [prefixToMatch, percentChar, ...rest] = str.split("%");
 
@@ -321,7 +361,7 @@ const like = <const TColumnLike extends AnyQueryArgColumn>(
 	const prefix = extractValidPrefixFromString(pattern);
 
 	// Use a range scan between "foo" and "foo￿" (the latter of which is ALWAYS last lexicographically)
-	return new AndCondition(
+	return and(
 		gte(columnLike, prefix as never),
 		lte(columnLike, `${prefix}\uffff` as never),
 	);
@@ -345,13 +385,12 @@ const ilike = <const TColumnLike extends AnyQueryArgColumn>(
 		const combos = getAllUpperAndLowerCaseCombinations(prefix);
 
 		return new OrCondition(
-			...(combos.map<AndCondition>(
-				(str) =>
-					new AndCondition(
-						gte(columnLike, str as never),
-						lte(columnLike, `${str}\uffff` as never),
-					),
-			) as [AndCondition, AndCondition, ...AndCondition[]]),
+			combos.map<AndCondition>((str) =>
+				and(
+					gte(columnLike, str as never),
+					lte(columnLike, `${str}\uffff` as never),
+				),
+			),
 		);
 	}
 
@@ -359,11 +398,11 @@ const ilike = <const TColumnLike extends AnyQueryArgColumn>(
 	return new LikeCondition(columnLike, new RegExp(`^${prefix}`));
 };
 
-const and = (...conditions: AtLeastTwoConditions): AndCondition =>
-	new AndCondition(...conditions);
+const and = (...conditions: QueryConditions): AndCondition =>
+	new AndCondition(conditions);
 
-const or = (...conditions: AtLeastTwoConditions): OrCondition =>
-	new OrCondition(...conditions);
+const or = (...conditions: QueryConditions): OrCondition =>
+	new OrCondition(conditions);
 
 const not = (condition: QueryCondition): NotCondition =>
 	new NotCondition(condition);
@@ -381,5 +420,6 @@ export const QueryConditionMethods = {
 	not,
 	or,
 	path,
+	range,
 } as const;
 export type QueryConditionMethods = typeof QueryConditionMethods;
