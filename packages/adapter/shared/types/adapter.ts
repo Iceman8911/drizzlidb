@@ -42,3 +42,15 @@ export type AdapterValueGetIndexablePaths<T> = {
 			? `${K}.${AdapterValueGetIndexablePaths<T[K]>}`
 			: never;
 }[keyof T & string];
+
+/** With an object type `{ foo: { bar: { baz: string } } }`, a path of `foo.bar.baz` should return a string type (foo["bar"]["baz"]) */
+export type AdapterValueGetTypeAtPathInObject<
+	TObject,
+	TDotPath extends string,
+> = TDotPath extends `${infer K}.${infer Rest}`
+	? K extends keyof TObject
+		? AdapterValueGetTypeAtPathInObject<TObject[K], Rest>
+		: never
+	: TDotPath extends keyof TObject
+		? TObject[TDotPath]
+		: never;
