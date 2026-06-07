@@ -14,10 +14,10 @@ import { normalizeInArrayCondition } from "./inArray";
 import { normalizeOrCondition } from "./or";
 import {
 	deduplicatePartiallyBoundedRangeConditions,
-	deduplicateRedundantConditions,
 	expandNestedConditions,
-	type QueryNormalizerFunction,
-} from "./util";
+} from "./shared/range";
+import type { QueryNormalizerFunction } from "./shared/types";
+import { deduplicateRedundantConditions } from "./shared/util";
 
 /**
  *  if an `eq` condition affects the **same column** as one or more range conditions, keep the `eq` only if it satisfies all of them, else throw

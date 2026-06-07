@@ -7,10 +7,10 @@ import {
 } from "../conditions/where";
 import {
 	deduplicatePartiallyBoundedRangeConditions,
-	deduplicateRedundantConditions,
 	expandNestedConditions,
-	type QueryNormalizerFunction,
-} from "./util";
+} from "./shared/range";
+import type { QueryNormalizerFunction } from "./shared/types";
+import { deduplicateRedundantConditions } from "./shared/util";
 
 /**
  * if there exists at least one `gt` / `gte` condition and at least one `lt` / `lte` condition, both of which targeting the **same column**, where the `gt` / `gte` condition's comparison value is **smaller** than the `lt` / `lte` condition, the range will match all rows in the table and is effectively useless.

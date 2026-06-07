@@ -4,26 +4,10 @@ import type {
 	LessThanCondition,
 	QueryCondition,
 	QueryConditions,
-} from "../conditions/where";
-
-export type QueryNormalizerFunction = (
-	conditions: QueryConditions,
-	comparator: StorageAdapter["cmp"],
-) => QueryConditions;
-
-export const deduplicateRedundantConditions = (
-	conditions: QueryConditions,
-): QueryConditions => {
-	const map = new Map<string, QueryCondition>();
-
-	for (const condition of conditions) {
-		if (!map.has(condition.id)) map.set(condition.id, condition);
-	}
-
-	return [...map.values()];
-};
+} from "../../conditions/where";
 
 /** Given an array of conditions, it removes all nested "and"s / "or"s and flattens their conditions to one level */
+
 export const expandNestedConditions = (
 	conditions: QueryConditions,
 	comparator: StorageAdapter["cmp"],
@@ -47,7 +31,6 @@ export const expandNestedConditions = (
 
 	return expandedConditions;
 };
-
 export const deduplicatePartiallyBoundedRangeConditions = (
 	conditions: QueryConditions,
 	comparator: StorageAdapter["cmp"],
