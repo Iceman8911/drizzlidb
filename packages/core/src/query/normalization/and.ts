@@ -13,104 +13,11 @@ import {
 import { normalizeInArrayCondition } from "./inArray";
 import { normalizeOrCondition } from "./or";
 import {
-	deduplicateEqualConditions,
+	deduplicatePartiallyBoundedRangeConditions,
+	deduplicateRedundantConditions,
+	expandNestedConditions,
 	type QueryNormalizerFunction,
 } from "./util";
-
-/** Given an array of conditions, it removes all nested "and"s and flattens their conditions to one level */
-const expandNestedAndConditions: QueryNormalizerFunction = (
-	conditions,
-	comparator,
-) => {
-	const expandedConditions: QueryCondition[] = [];
-
-	for (const conditionToExpand of conditions) {
-		if (conditionToExpand.type === "and") {
-			expandedConditions.push(
-				...expandNestedAndConditions(conditionToExpand.conditions, comparator),
-			);
-		} else {
-			expandedConditions.push(conditionToExpand);
-		}
-	}
-
-	return expandedConditions;
-};
-
-/**
- * if there are **at least two** `gt` or `gte` conditions that affect the **same** column, remove all but the one having the **highest** comparison value.
- *
- * if there are **at least two** `lt` or `lte` conditions that affect the **same** column, remove all but the one having the **lowest** comparison value.
- *
- * E.g.
- *
- * `and(gt(foo, 10), gte(foo, 1), gt(foo, 20), gte(foo, 19))` -> `gt(foo, 20)`
- * `and(gt(foo, 10), gte(foo, 1), gte(foo, 20), gt(foo, 19))` -> `gte(foo, 20)`
- *
- * `and(lt(foo, 10), lte(foo, 1), lt(foo, 20), lte(foo, 19))` -> `lte(foo, 1)`
- * `and(lt(foo, 10), lte(foo, 20), lt(foo, 1), lt(foo, 19))` -> `lt(foo, 1)`
- */
-const deduplicatePartiallyBoundedRangeConditions: QueryNormalizerFunction = (
-	conditions,
-	comparator,
-) => {
-	const lowerBounds = new Map<string, GreaterThanCondition>();
-	const upperBounds = new Map<string, LessThanCondition>();
-	const otherConditions: QueryCondition[] = [];
-
-	for (const condition of conditions) {
-		if (condition.type === "gt") {
-			const existing = lowerBounds.get(condition.columnLikeId);
-
-			if (!existing) {
-				lowerBounds.set(condition.columnLikeId, condition);
-				continue;
-			}
-
-			const comparison = comparator(condition.value, existing.value);
-
-			if (comparison > 0) {
-				lowerBounds.set(condition.columnLikeId, condition);
-			} else if (comparison === 0) {
-				// Since their values are equal, use the iterated condition if it's narrower
-				if (existing.inclusive && !condition.inclusive) {
-					lowerBounds.set(condition.columnLikeId, condition);
-				}
-			}
-
-			continue;
-		}
-
-		if (condition.type === "lt") {
-			const existing = upperBounds.get(condition.columnLikeId);
-
-			if (!existing) {
-				upperBounds.set(condition.columnLikeId, condition);
-				continue;
-			}
-
-			const comparison = comparator(condition.value, existing.value);
-
-			if (comparison < 0) {
-				upperBounds.set(condition.columnLikeId, condition);
-			} else if (comparison === 0) {
-				// Since their values are equal, use the iterated condition if it's narrower
-				if (existing.inclusive && !condition.inclusive) {
-					upperBounds.set(condition.columnLikeId, condition);
-				}
-			}
-
-			continue;
-		}
-
-		otherConditions.push(condition);
-	}
-
-	return otherConditions.concat(
-		...lowerBounds.values(),
-		...upperBounds.values(),
-	);
-};
 
 /**
  *  if an `eq` condition affects the **same column** as one or more range conditions, keep the `eq` only if it satisfies all of them, else throw
@@ -506,16 +413,18 @@ export const normalizeAndCondition = (
 	andCondition: AndCondition,
 	comparator: StorageAdapter["cmp"],
 ): QueryCondition | undefined => {
-	let normalizedConditions = expandNestedAndConditions(
+	let normalizedConditions = expandNestedConditions(
 		andCondition.conditions,
 		comparator,
+		"and",
 	);
 
-	normalizedConditions = deduplicateEqualConditions(normalizedConditions);
+	normalizedConditions = deduplicateRedundantConditions(normalizedConditions);
 
 	normalizedConditions = deduplicatePartiallyBoundedRangeConditions(
 		normalizedConditions,
 		comparator,
+		"and",
 	);
 
 	normalizedConditions = normalizeEqualityConditions(
