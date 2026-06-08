@@ -4,7 +4,7 @@ import {
 	getIdFromDirectlyIndexableAdapterValue,
 } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { ValueOf } from "type-fest";
+import type { Tagged, ValueOf } from "type-fest";
 import { BaseColumn } from "../../column/base";
 import type { ColumnHelper_InferSelectObjectType } from "../../column/shared/column-helpers";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
@@ -15,6 +15,9 @@ import {
 } from "../shared/utils";
 
 type ValidComparisonValue = AdapterValueDirectlyIndexable;
+
+type ConditionId = Tagged<string, "query-condition-id">;
+type ColumnLikeId = Tagged<string, "column-like-id">;
 
 type ConditionType =
 	| "and"
@@ -27,10 +30,10 @@ type ConditionType =
 	| "like"
 	| "inArray";
 
-const getIdFromColumnLike = (columnLike: AnyQueryArgColumn) =>
-	columnLike instanceof BaseColumn
+const getIdFromColumnLike = (columnLike: AnyQueryArgColumn): ColumnLikeId =>
+	(columnLike instanceof BaseColumn
 		? columnLike.id
-		: `${columnLike.column.id}_path:[${columnLike.path}]`;
+		: `${columnLike.column.id}_path:[${columnLike.path}]`) as ColumnLikeId;
 
 /** For conditions that cannot be transformed into other conditions when negated because determining their complement condition is infeasible or non-performant.
  *
@@ -52,10 +55,10 @@ abstract class BaseCondition {
 	/** Method for generating unique ids */
 	protected abstract _getId(): string;
 
-	get id(): string {
+	get id(): ConditionId {
 		if (!this.#idCache) this.#idCache = this._getId();
 
-		return this.#idCache;
+		return this.#idCache as ConditionId;
 	}
 
 	/** To reduce repetition */
@@ -65,15 +68,82 @@ abstract class BaseCondition {
 }
 
 abstract class LogicalComparisonCondition extends BaseCondition {
+	/** Map of all the conditions for comparison. */
+	readonly conditions: ReadonlyMap<ConditionId, QueryCondition>;
+
+	/** Other condition types.
+	 *
+	 * This exists so it's easier to reconstruct the entire map of conditions from `valueConditions` and `nonValueConditions`.
+	 */
+	readonly nonValueConditions: ReadonlyMap<ConditionId, QueryCondition>;
+	/** Logical grouping of value comparison condition types since they will be accessed frequently when normalizing. */
+	readonly valueConditions: Readonly<{
+		eq: ReadonlyMap<ColumnLikeId, ReadonlyArray<EqualityCondition>>;
+		gt: ReadonlyMap<ColumnLikeId, ReadonlyArray<GreaterThanCondition>>;
+		inArray: ReadonlyMap<ColumnLikeId, ReadonlyArray<InArrayCondition>>;
+		like: ReadonlyMap<ColumnLikeId, ReadonlyArray<LikeCondition>>;
+		lt: ReadonlyMap<ColumnLikeId, ReadonlyArray<LessThanCondition>>;
+		range: ReadonlyMap<ColumnLikeId, ReadonlyArray<FullyBoundedRangeCondition>>;
+	}>;
+
 	constructor(
 		/** Conditions to perform a logical comparison with */
-		readonly conditions: QueryConditions,
+		conditionArgs: QueryConditions,
 	) {
 		super();
+
+		const conditions = new Map<ConditionId, QueryCondition>();
+
+		const valueConditions = {
+			eq: new Map<ColumnLikeId, Array<EqualityCondition>>(),
+			gt: new Map<ColumnLikeId, Array<GreaterThanCondition>>(),
+			inArray: new Map<ColumnLikeId, Array<InArrayCondition>>(),
+			like: new Map<ColumnLikeId, Array<LikeCondition>>(),
+			lt: new Map<ColumnLikeId, Array<LessThanCondition>>(),
+			range: new Map<ColumnLikeId, Array<FullyBoundedRangeCondition>>(),
+		};
+
+		const nonValueConditions = new Map<ConditionId, QueryCondition>();
+
+		for (const condition of conditionArgs) {
+			switch (condition.type) {
+				case "gt":
+				case "eq":
+				case "like":
+				case "inArray":
+				case "lt":
+				case "range": {
+					const { columnLikeId, type } = condition;
+					const existing = valueConditions[type].get(columnLikeId) ?? [];
+
+					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
+					existing.push(condition);
+
+					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
+					valueConditions[type].set(columnLikeId, existing);
+
+					break;
+				}
+				case "and":
+				case "or":
+				case "not":
+					nonValueConditions.set(condition.id, condition);
+					break;
+				default:
+					throw DrizzlidbError.fromNever(condition);
+			}
+
+			// Free deduplication of identical conditions :D
+			conditions.set(condition.id, condition);
+		}
+
+		this.conditions = conditions;
+		this.valueConditions = valueConditions;
+		this.nonValueConditions = nonValueConditions;
 	}
 
 	protected override _getId(): string {
-		return `${this._idPrefix}_conditionIds:[${this.conditions.map((condition) => condition.id).join("_")}]`;
+		return `${this._idPrefix}_conditionIds:[${[...this.conditions.keys()].join("_")}]`;
 	}
 }
 
@@ -85,8 +155,15 @@ export class OrCondition extends LogicalComparisonCondition {
 	override readonly type = "or";
 }
 
-abstract class ValueComparisonCondition extends BaseCondition {
-	readonly columnLikeId: string;
+interface HasColumnLike {
+	readonly columnLikeId: ColumnLikeId;
+}
+
+abstract class ValueComparisonCondition
+	extends BaseCondition
+	implements HasColumnLike
+{
+	readonly columnLikeId: ColumnLikeId;
 
 	constructor(
 		/** Column to make the comparison with */
@@ -166,29 +243,25 @@ export class InArrayCondition
 }
 
 export class LikeCondition
-	extends BaseCondition
-	implements IsNegatableCondition
+	extends ValueComparisonCondition
+	implements IsNegatableCondition, HasColumnLike
 {
 	override readonly type = "like";
+	/** The value here is just the stringified regex and is not really used :p */
+	override readonly value: string;
 
 	constructor(
 		/** Column to make the comparison with */
-		readonly columnLike: AnyQueryArgColumn,
+		columnLike: AnyQueryArgColumn,
 
 		/** Arbitrary regex for string matching */
 		readonly regex: RegExp,
 
 		readonly negated = false,
 	) {
-		super();
-	}
+		super(columnLike, regex.source);
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_${this.#regexId}`;
-	}
-
-	get #regexId(): string {
-		return `${this.regex.source}`;
+		this.value = regex.source;
 	}
 }
 
@@ -204,8 +277,12 @@ export class NotCondition extends BaseCondition {
 	}
 }
 
-export class FullyBoundedRangeCondition extends BaseCondition {
+export class FullyBoundedRangeCondition
+	extends BaseCondition
+	implements HasColumnLike
+{
 	readonly columnLike: AnyQueryArgColumn;
+	readonly columnLikeId: ColumnLikeId;
 	readonly min: RangeBoundary;
 	readonly max: RangeBoundary;
 
@@ -231,6 +308,7 @@ export class FullyBoundedRangeCondition extends BaseCondition {
 			});
 
 		this.columnLike = greaterThanCondition.columnLike;
+		this.columnLikeId = getIdFromColumnLike(this.columnLike);
 
 		// If it's shaped like a duck, it's a duck
 		this.min = greaterThanCondition;
@@ -261,7 +339,6 @@ export class FullyBoundedRangeCondition extends BaseCondition {
 		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_max:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.max)}]_min:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.min)}]`;
 	}
 }
-
 /** Any condition class used in query building */
 export type QueryCondition =
 	| AndCondition
@@ -270,9 +347,9 @@ export type QueryCondition =
 	| GreaterThanCondition
 	| LessThanCondition
 	| InArrayCondition
-	| NotCondition
 	| LikeCondition
-	| FullyBoundedRangeCondition;
+	| FullyBoundedRangeCondition
+	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
 type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
