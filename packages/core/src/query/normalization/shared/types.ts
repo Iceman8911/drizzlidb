@@ -1,7 +1,14 @@
 import type { StorageAdapter } from "@repo/adapter/base";
-import type { QueryConditions } from "../../conditions/where";
+import type {
+	AndCondition,
+	NotCondition,
+	OrCondition,
+	QueryCondition,
+	QueryConditions,
+} from "../../conditions/where";
 
-export type QueryNormalizerFunction = (
-	conditions: QueryConditions,
-	comparator: StorageAdapter["cmp"],
-) => QueryConditions;
+type LogicalCondition = AndCondition | OrCondition;
+
+export type LogicalComparisonConditionNormalizer<
+	TCondition extends LogicalCondition,
+> = (parent: TCondition, comparator: StorageAdapter["cmp"]) => TCondition;

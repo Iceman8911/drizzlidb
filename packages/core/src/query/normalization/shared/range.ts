@@ -1,121 +1,153 @@
 import type { StorageAdapter } from "@repo/adapter/base";
-import type {
-	GreaterThanCondition,
-	LessThanCondition,
-	QueryCondition,
-	QueryConditions,
+import {
+	AndCondition,
+	type ColumnLikeId,
+	type GreaterThanCondition,
+	type LessThanCondition,
+	OrCondition,
+	type QueryCondition,
 } from "../../conditions/where";
 
-/** Given an array of conditions, it removes all nested "and"s / "or"s and flattens their conditions to one level */
+type LogicalComparisonCondition = AndCondition | OrCondition;
 
-export const expandNestedConditions = (
-	conditions: QueryConditions,
-	comparator: StorageAdapter["cmp"],
-	type: "and" | "or",
-): QueryConditions => {
+const flattenConditions = (
+	condition: LogicalComparisonCondition,
+): QueryCondition[] => {
 	const expandedConditions: QueryCondition[] = [];
 
-	for (const conditionToExpand of conditions) {
-		if (conditionToExpand.type === "and") {
-			expandedConditions.push(
-				...expandNestedConditions(
-					conditionToExpand.conditions,
-					comparator,
-					type,
-				),
-			);
+	for (const nestedCondition of condition.conditions.values()) {
+		// Only unnest nested `and` within a parent `and` / nested `or` within a parent `or` but don;t mix em
+		if (
+			(nestedCondition.type === "and" && condition.type === "and") ||
+			(nestedCondition.type === "or" && condition.type === "or")
+		) {
+			expandedConditions.push(...flattenConditions(nestedCondition));
 		} else {
-			expandedConditions.push(conditionToExpand);
+			// Non-logical comparisons can't be nested so push them directly
+			expandedConditions.push(nestedCondition);
 		}
 	}
 
 	return expandedConditions;
 };
-export const deduplicatePartiallyBoundedRangeConditions = (
-	conditions: QueryConditions,
+
+export function expandNestedConditions(condition: AndCondition): AndCondition;
+export function expandNestedConditions(condition: OrCondition): OrCondition;
+export function expandNestedConditions(
+	condition: LogicalComparisonCondition,
+): LogicalComparisonCondition {
+	const flattened = flattenConditions(condition);
+
+	return condition.type === "and"
+		? new AndCondition(flattened)
+		: new OrCondition(flattened);
+}
+
+export function deduplicatePartiallyBoundedRangeConditions(
+	condition: AndCondition,
 	comparator: StorageAdapter["cmp"],
-	conditionType: "and" | "or",
-): QueryConditions => {
-	const lowerBounds = new Map<string, GreaterThanCondition>();
-	const upperBounds = new Map<string, LessThanCondition>();
-	const otherConditions: QueryCondition[] = [];
+): AndCondition;
+export function deduplicatePartiallyBoundedRangeConditions(
+	condition: OrCondition,
+	comparator: StorageAdapter["cmp"],
+): OrCondition;
+export function deduplicatePartiallyBoundedRangeConditions(
+	logicalComparisonCondition: LogicalComparisonCondition,
+	comparator: StorageAdapter["cmp"],
+): LogicalComparisonCondition {
+	const dedupedGtConditions = new Map<
+		ColumnLikeId,
+		readonly [GreaterThanCondition]
+	>();
+	const dedupedLtConditions = new Map<
+		ColumnLikeId,
+		readonly [LessThanCondition]
+	>();
 
-	for (const condition of conditions) {
-		if (condition.type === "gt") {
-			const existing = lowerBounds.get(condition.columnLikeId);
+	const { nonValueConditions, type, valueConditions } =
+		logicalComparisonCondition;
 
-			if (!existing) {
-				lowerBounds.set(condition.columnLikeId, condition);
+	for (const [affectedColumnLikeId, gtConditions] of valueConditions.gt) {
+		let deduped: GreaterThanCondition | undefined;
+
+		for (const gtCondition of gtConditions) {
+			if (!deduped) {
+				deduped = gtCondition;
 				continue;
 			}
 
-			const comparison = comparator(condition.value, existing.value);
+			const comparison = comparator(gtCondition.value, deduped.value);
 
-			if (conditionType === "and") {
+			if (type === "and") {
 				// Pick the narrower range `and(gt(foo, 3), gte(foo, 5))` -> `gte(foo, 5)`
-				if (comparison > 0) {
-					lowerBounds.set(condition.columnLikeId, condition);
-				} else if (comparison === 0) {
-					// Since their values are equal, use the iterated condition if it's narrower / not-inclusive
-					if (existing.inclusive && !condition.inclusive) {
-						lowerBounds.set(condition.columnLikeId, condition);
-					}
+				if (
+					// `gt(foo, 5)` is narrower than `gt(foo, 3)`
+					comparison === 1 ||
+					// `gt(foo, 5)` is narrower than `gte(foo, 5)`
+					(comparison === 0 && !gtCondition.inclusive)
+				) {
+					deduped = gtCondition;
 				}
 			} else {
 				// Pick the wider range `or(gt(foo, 3), gte(foo, 5))` -> `gt(foo, 3)`
-				if (comparison < 0) {
-					lowerBounds.set(condition.columnLikeId, condition);
-				} else if (comparison === 0) {
-					// Since their values are equal, use the iterated condition if it's wider / inclusive
-					if (!existing.inclusive && condition.inclusive) {
-						lowerBounds.set(condition.columnLikeId, condition);
-					}
+				if (
+					// `gt(foo, 3)` is wider than `gt(foo, 5)`
+					comparison === -1 ||
+					// `gte(foo, 5)` is wider than `gt(foo, 5)`
+					(comparison === 0 && gtCondition.inclusive)
+				) {
+					deduped = gtCondition;
 				}
 			}
-
-			continue;
 		}
 
-		if (condition.type === "lt") {
-			const existing = upperBounds.get(condition.columnLikeId);
+		if (deduped) dedupedGtConditions.set(affectedColumnLikeId, [deduped]);
+	}
 
-			if (!existing) {
-				upperBounds.set(condition.columnLikeId, condition);
+	for (const [affectedColumnLikeId, ltConditions] of valueConditions.lt) {
+		let deduped: LessThanCondition | undefined;
+
+		for (const ltCondition of ltConditions) {
+			if (!deduped) {
+				deduped = ltCondition;
 				continue;
 			}
 
-			const comparison = comparator(condition.value, existing.value);
+			const comparison = comparator(ltCondition.value, deduped.value);
 
-			if (conditionType === "and") {
+			if (type === "and") {
 				// Pick the narrower range `and(lt(foo, 3), lte(foo, 5))` -> `lt(foo, 3)`
-				if (comparison < 0) {
-					upperBounds.set(condition.columnLikeId, condition);
-				} else if (comparison === 0) {
-					// Since their values are equal, use the iterated condition if it's narrower / not inclusive
-					if (existing.inclusive && !condition.inclusive) {
-						upperBounds.set(condition.columnLikeId, condition);
-					}
+				if (
+					// `lt(foo, 3)` is narrower than `lt(foo, 5)`
+					comparison === -1 ||
+					// `lt(foo, 5)` is narrower than `lte(foo, 5)`
+					(comparison === 0 && !ltCondition.inclusive)
+				) {
+					deduped = ltCondition;
 				}
 			} else {
-				// Pick the wider range `or(lt(foo, 3), lte(foo, 5))` -> `lte(foo, 3)`
-				if (comparison > 0) {
-					upperBounds.set(condition.columnLikeId, condition);
-				} else if (comparison === 0) {
-					// Since their values are equal, use the iterated condition if it's wider / inclusive
-					if (!existing.inclusive && condition.inclusive) {
-						upperBounds.set(condition.columnLikeId, condition);
-					}
+				// Pick the wider range `or(lt(foo, 3), lte(foo, 5))` -> `lte(foo, 5)`
+				if (
+					// `lt(foo, 5)` is wider than `lt(foo, 3)`
+					comparison === 1 ||
+					// `lte(foo, 5)` is wider than `lt(foo, 5)`
+					(comparison === 0 && ltCondition.inclusive)
+				) {
+					deduped = ltCondition;
 				}
 			}
-
-			continue;
 		}
 
-		otherConditions.push(condition);
+		if (deduped) dedupedLtConditions.set(affectedColumnLikeId, [deduped]);
 	}
 
-	return otherConditions.concat(
-		...lowerBounds.values(),
-		...upperBounds.values(),
-	);
-};
+	const newValueConditions = {
+		...valueConditions,
+		gt: dedupedGtConditions,
+		lt: dedupedLtConditions,
+	};
+
+	return type === "and"
+		? AndCondition.from(newValueConditions, nonValueConditions)
+		: OrCondition.from(newValueConditions, nonValueConditions);
+}
