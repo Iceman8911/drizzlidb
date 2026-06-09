@@ -9,37 +9,35 @@ import {
 } from "./util";
 
 describe(isValueDirectlyIndexableInAdapter.name, () => {
-	it("should return `true` for valid values", () => {
+	it("valid primitives and binary types", () => {
 		expect(isValueDirectlyIndexableInAdapter(1)).toBeTrue();
 		expect(isValueDirectlyIndexableInAdapter("1")).toBeTrue();
 		expect(isValueDirectlyIndexableInAdapter(new Date(1))).toBeTrue();
 		expect(isValueDirectlyIndexableInAdapter(new ArrayBuffer(1))).toBeTrue();
 		expect(isValueDirectlyIndexableInAdapter(new Uint8Array([1]))).toBeTrue();
-		expect(
-			isValueDirectlyIndexableInAdapter([
-				1,
-				"1",
-				new Date(1),
-				new ArrayBuffer(1),
-				new Uint8Array([1]),
-			]),
-		).toBeTrue();
 	});
 
-	it("should return `false` for non-valid values", () => {
+	it("invalid values", () => {
 		expect(isValueDirectlyIndexableInAdapter(null)).toBeFalse();
 		expect(isValueDirectlyIndexableInAdapter(undefined)).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter({ foo: "foo" })).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter(new Blob([]))).toBeFalse();
+		expect(isValueDirectlyIndexableInAdapter({})).toBeFalse();
 		expect(isValueDirectlyIndexableInAdapter(new Set())).toBeFalse();
+		expect(isValueDirectlyIndexableInAdapter(new Blob([]))).toBeFalse();
 	});
 
-	it("should reject nested arrays (arrays of arrays)", () => {
-		expect(isValueDirectlyIndexableInAdapter([[1]])).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter([1, [2]])).toBeFalse();
+	it("arrays including nested arrays", () => {
+		expect(isValueDirectlyIndexableInAdapter([])).toBeTrue();
+		expect(isValueDirectlyIndexableInAdapter([1, "x"])).toBeTrue();
+		expect(isValueDirectlyIndexableInAdapter([[1]])).toBeTrue();
+		expect(isValueDirectlyIndexableInAdapter([1, [2, [3]]])).toBeTrue();
 	});
 
-	it("should accept typed arrays with non-zero byteOffset", () => {
+	it("rejects arrays containing invalid values", () => {
+		expect(isValueDirectlyIndexableInAdapter([1, {}])).toBeFalse();
+		expect(isValueDirectlyIndexableInAdapter([1, null])).toBeFalse();
+	});
+
+	it("typed arrays with byteOffset", () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
 		expect(isValueDirectlyIndexableInAdapter(view)).toBeTrue();
@@ -47,15 +45,19 @@ describe(isValueDirectlyIndexableInAdapter.name, () => {
 });
 
 describe(getIdFromDirectlyIndexableAdapterValue.name, () => {
-	it("derives ids for primitives and binary types", () => {
+	it("primitives", () => {
 		expect(getIdFromDirectlyIndexableAdapterValue("abc")).toBe("string:abc");
 		expect(getIdFromDirectlyIndexableAdapterValue(42)).toBe("number:42");
+	});
 
+	it("dates", () => {
 		const d = new Date(12345);
 		expect(getIdFromDirectlyIndexableAdapterValue(d)).toBe(
 			`date:${d.getTime()}`,
 		);
+	});
 
+	it("buffers and typed arrays", () => {
 		const buf = new ArrayBuffer(8);
 		expect(getIdFromDirectlyIndexableAdapterValue(buf)).toBe("buffer:8");
 
@@ -65,26 +67,34 @@ describe(getIdFromDirectlyIndexableAdapterValue.name, () => {
 		);
 	});
 
-	it("derives ids for arrays and nested arrays", () => {
-		const arr = [1, "a", new Date(1)];
-		const expected = `array:[number:1,string:a,date:${new Date(1).getTime()}]`;
-		expect(getIdFromDirectlyIndexableAdapterValue(arr)).toBe(expected);
+	it("arrays and nested arrays", () => {
+		expect(getIdFromDirectlyIndexableAdapterValue([])).toBe("array:[]");
 
-		const nested = [[1], 2];
-		const expectedNested = `array:[array:[number:1],number:2]`;
-		expect(getIdFromDirectlyIndexableAdapterValue(nested)).toBe(expectedNested);
+		expect(getIdFromDirectlyIndexableAdapterValue([1, "a"])).toBe(
+			"array:[number:1,string:a]",
+		);
+
+		expect(getIdFromDirectlyIndexableAdapterValue([1, [2]])).toBe(
+			"array:[number:1,array:[number:2]]",
+		);
+
+		expect(getIdFromDirectlyIndexableAdapterValue([1, [2, [3]]])).toBe(
+			"array:[number:1,array:[number:2,array:[number:3]]]",
+		);
 	});
 
-	it("derives ids for typed-array views with byteOffset", () => {
+	it("typed array byteOffset correctness", () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
+
 		expect(getIdFromDirectlyIndexableAdapterValue(view)).toBe(
 			`typedArray:${view.byteLength}:${view.byteOffset}`,
 		);
 	});
 
-	it("throws a DrizzlidbError for unknown runtime types", () => {
-		const bad = { not: "indexable" };
+	it("throws on unknown types", () => {
+		const bad = { x: 1 };
+
 		expectToThrowDrizzlidbError(
 			() => getIdFromDirectlyIndexableAdapterValue(bad as never),
 			DrizzlidbErrorCodeEnum.InternalError,

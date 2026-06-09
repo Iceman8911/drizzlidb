@@ -3,6 +3,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
 import type { AdapterValueDirectlyIndexable } from "../shared";
+import { cmp } from "../shared/comparison";
 import type { IdbStorageConfig } from "./shared/config";
 import { promisifyTransaction } from "./shared/promisify";
 import { openedDatabases } from "./shared/state";
@@ -44,11 +45,11 @@ export class IdbStorageAdapter implements StorageAdapter {
 	}
 
 	cmp(
-		val1: AdapterValueDirectlyIndexable,
-		val2: AdapterValueDirectlyIndexable,
+		key1: AdapterValueDirectlyIndexable,
+		key2: AdapterValueDirectlyIndexable,
 	): number {
 		try {
-			return indexedDB.cmp(val1, val2);
+			return cmp(key1, key2);
 		} catch (e) {
 			throw DrizzlidbError.toErr(e);
 		}

@@ -1,32 +1,38 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { AdapterKeyTypeEnum } from "./enum";
 import type { AdapterValueDirectlyIndexable } from "./types/adapter";
+
+const getTypeTag = (value: unknown) =>
+	Object.prototype.toString.call(value).slice(8, -1);
+
+/** If the given value is a valid adapter key, returns it's exact type, else null */
+export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null {
+	if (typeof value === "string") return AdapterKeyTypeEnum.String;
+	if (typeof value === "number") return AdapterKeyTypeEnum.Number;
+	if (Array.isArray(value)) {
+		for (const ele of value) {
+			if (!getAdapterKeyType(ele)) return null;
+		}
+		return AdapterKeyTypeEnum.Array;
+	}
+	// Matches all typed arrays and data views
+	if (ArrayBuffer.isView(value)) return AdapterKeyTypeEnum.Binary;
+
+	// `instanceof` checks are not cross-realm safe so rely on the tag type from `Object.prototype.toString`
+	switch (getTypeTag(value)) {
+		case "Date":
+			return AdapterKeyTypeEnum.Date;
+		case "ArrayBuffer":
+			return AdapterKeyTypeEnum.Binary;
+		default:
+			return null;
+	}
+}
 
 export const isValueDirectlyIndexableInAdapter = (
 	val: unknown,
-): val is AdapterValueDirectlyIndexable => {
-	const typeOfVal = typeof val;
-
-	if (typeOfVal === "string" || typeOfVal === "number") return true;
-
-	if (
-		val instanceof Date ||
-		val instanceof ArrayBuffer ||
-		ArrayBuffer.isView(val)
-	)
-		return true;
-
-	if (Array.isArray(val)) {
-		for (const element of val) {
-			// Don't allow nested arrays and ensure each element is directly indexable
-			if (Array.isArray(element) || !isValueDirectlyIndexableInAdapter(element))
-				return false;
-		}
-
-		return true;
-	}
-
-	return false;
-};
+): val is AdapterValueDirectlyIndexable =>
+	AdapterKeyTypeEnum.$.isValue(getAdapterKeyType(val));
 
 export const getIdFromDirectlyIndexableAdapterValue = (
 	value: AdapterValueDirectlyIndexable,

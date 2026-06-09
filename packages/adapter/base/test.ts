@@ -593,6 +593,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				// Cross-type comparisons: if environment provides indexedDB.cmp, ensure parity,
 				// otherwise assert a deterministic non-equality.
+				// biome-ignore lint/suspicious/noExplicitAny: <:p>
 				const crossPairs: Array<[any, any]> = [
 					[1, "1"],
 					[0, new Date(0)],
