@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <they'r all in bounded checks> */
-import type { AdapterValueCompatible } from "@repo/adapter/shared";
+import type { AdapterCompatibleValue } from "@repo/adapter/shared";
 import type { BaseColumn } from "../column/base";
 import type { GenericObject } from "./types/util";
 
@@ -29,13 +29,13 @@ export const executeCallbackWithResolvedDeps = (
 		deps,
 	}: {
 		deps?: ReadonlyArray<BaseColumn>;
-		cb(...deps: unknown[]): AdapterValueCompatible;
+		cb(...deps: unknown[]): AdapterCompatibleValue;
 
 		/** This should be a row of data gotten from a table */
 		row: GenericObject;
 	},
 	validateDependency?: (depColumnName: string) => void,
-): AdapterValueCompatible => {
+): AdapterCompatibleValue => {
 	const resolvedDepValues =
 		deps?.map(({ name: depColumnName }) => {
 			validateDependency?.(depColumnName);

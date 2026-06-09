@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import type { AdapterValueBinary } from "@repo/adapter/shared";
+import type { AdapterBinaryValue } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
@@ -15,14 +15,14 @@ import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 type BinaryConstructor = {
-	prototype: AdapterValueBinary;
+	prototype: AdapterBinaryValue;
 };
 
 type BinaryColumnState = ColumnShape_BaseColumnState;
 
 type WithType<
 	TBuilder extends BaseColumnBuilder,
-	TType extends AdapterValueBinary,
+	TType extends AdapterBinaryValue,
 > = ColumnMutate_WithPatch<
 	TBuilder,
 	{
@@ -34,7 +34,7 @@ type WithType<
 >;
 
 type DefaultBinaryColumnState<
-	TType extends AdapterValueBinary = AdapterValueBinary,
+	TType extends AdapterBinaryValue = AdapterBinaryValue,
 > = Satisfies<
 	{
 		other: {
@@ -112,7 +112,7 @@ class _BinaryColumnBuilder<
 	}
 }
 
-export const BinaryColumnBuilder = <TType extends AdapterValueBinary>() =>
+export const BinaryColumnBuilder = <TType extends AdapterBinaryValue>() =>
 	new _BinaryColumnBuilder<DefaultBinaryColumnState<TType>>();
 
 export class BinaryColumn<

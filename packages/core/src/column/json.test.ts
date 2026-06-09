@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import type { AdapterValueGetIndexablePaths } from "@repo/adapter/shared";
+import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import * as v from "valibot";
 import z from "zod";
 import { JsonColumnBuilder } from "./json";
@@ -89,7 +89,7 @@ describe(JsonColumnBuilder.name, () => {
 				region: string;
 			};
 		};
-		type JsonIndexablePaths = AdapterValueGetIndexablePaths<JsonIndexable>;
+		type JsonIndexablePaths = GetIndexablePathsFromObject<JsonIndexable>;
 
 		expectTypeOf<JsonIndexablePaths>().toEqualTypeOf<
 			"user.id" | "user.age" | "flags" | "meta.region"

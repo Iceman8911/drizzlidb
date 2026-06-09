@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "bun:test";
-import type { AdapterValueBinary } from "@repo/adapter/shared";
+import type { AdapterBinaryValue } from "@repo/adapter/shared";
 import {
 	array,
 	bigint,
@@ -116,7 +116,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		>();
 		expectTypeOf<
 			V2["select"]["checksum"]
-		>().toEqualTypeOf<AdapterValueBinary>();
+		>().toEqualTypeOf<AdapterBinaryValue>();
 
 		// Negative tests: ensure incorrect migration calls are rejected by types
 		Accounts.migrate((m) =>
@@ -232,7 +232,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 
 		expectTypeOf<
 			V4["select"]["lookupKey"]
-		>().toEqualTypeOf<AdapterValueBinary>();
+		>().toEqualTypeOf<AdapterBinaryValue>();
 		expectTypeOf<V4["insert"]["scoreHistory"]>().toEqualTypeOf<number[]>();
 
 		// V5: more chaining, dependant on newly added columns

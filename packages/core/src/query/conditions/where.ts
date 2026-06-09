@@ -1,7 +1,7 @@
 import {
-	type AdapterValueDirectlyIndexable,
-	type AdapterValueGetTypeAtPathInObject,
-	getIdFromDirectlyIndexableAdapterValue,
+	type AdapterValidKey,
+	type GetTypeAtPathInObject,
+	getIdFromAdapterKey,
 } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Tagged, ValueOf } from "type-fest";
@@ -13,8 +13,6 @@ import {
 	path,
 	type QueryArgColumnWithPath,
 } from "../shared/utils";
-
-type ValidComparisonValue = AdapterValueDirectlyIndexable;
 
 type ConditionId = Tagged<string, "query-condition-id">;
 type ColumnLikeId = Tagged<string, "column-like-id">;
@@ -170,7 +168,7 @@ abstract class ValueComparisonCondition
 		readonly columnLike: AnyQueryArgColumn,
 
 		/** A sortable value to make the comparison */
-		readonly value: ValidComparisonValue,
+		readonly value: AdapterValidKey,
 	) {
 		super();
 
@@ -182,7 +180,7 @@ abstract class ValueComparisonCondition
 	}
 
 	protected get _valueId(): string {
-		return `value:[${getIdFromDirectlyIndexableAdapterValue(this.value)}]`;
+		return `value:[${getIdFromAdapterKey(this.value)}]`;
 	}
 }
 
@@ -193,7 +191,7 @@ export class EqualityCondition extends ValueComparisonCondition {
 interface RangeBoundary {
 	/** If `true`, includes the given value in the range (`gte` / `lte) else excludes it (`gt` / `lt`) */
 	inclusive: boolean;
-	value: ValidComparisonValue;
+	value: AdapterValidKey;
 }
 
 abstract class PartiallyBoundedRangeCondition
@@ -203,7 +201,7 @@ abstract class PartiallyBoundedRangeCondition
 	constructor(
 		columnLike: AnyQueryArgColumn,
 
-		value: ValidComparisonValue,
+		value: AdapterValidKey,
 
 		readonly inclusive: boolean,
 	) {
@@ -234,7 +232,7 @@ export class InArrayCondition
 		columnLike: AnyQueryArgColumn,
 
 		/** An array of values to make the comparison */
-		override readonly value: ValidComparisonValue[],
+		override readonly value: AdapterValidKey[],
 
 		readonly negated = false,
 	) {
@@ -332,7 +330,7 @@ export class FullyBoundedRangeCondition
 	}
 
 	static #getRangeBoundaryId({ inclusive, value }: RangeBoundary): string {
-		return `value:[${getIdFromDirectlyIndexableAdapterValue(value)}]_inclusive:[${inclusive}]`;
+		return `value:[${getIdFromAdapterKey(value)}]_inclusive:[${inclusive}]`;
 	}
 
 	protected override _getId(): string {
@@ -356,7 +354,7 @@ type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
 	TColumnLike extends BaseColumn
 		? ValueOf<ColumnHelper_InferSelectObjectType<TColumnLike>>
 		: TColumnLike extends QueryArgColumnWithPath
-			? AdapterValueGetTypeAtPathInObject<
+			? GetTypeAtPathInObject<
 					ValueOf<ColumnHelper_InferSelectObjectType<TColumnLike["column"]>>,
 					TColumnLike["path"]
 				>

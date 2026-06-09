@@ -3,82 +3,75 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import {
-	getIdFromDirectlyIndexableAdapterValue,
-	isValueDirectlyIndexableInAdapter,
-} from "./util";
+import { getIdFromAdapterKey, isValidAdapterKey } from "./util";
 
-describe(isValueDirectlyIndexableInAdapter.name, () => {
+describe(isValidAdapterKey.name, () => {
 	it("valid primitives and binary types", () => {
-		expect(isValueDirectlyIndexableInAdapter(1)).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter("1")).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter(new Date(1))).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter(new ArrayBuffer(1))).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter(new Uint8Array([1]))).toBeTrue();
+		expect(isValidAdapterKey(1)).toBeTrue();
+		expect(isValidAdapterKey("1")).toBeTrue();
+		expect(isValidAdapterKey(new Date(1))).toBeTrue();
+		expect(isValidAdapterKey(new ArrayBuffer(1))).toBeTrue();
+		expect(isValidAdapterKey(new Uint8Array([1]))).toBeTrue();
 	});
 
 	it("invalid values", () => {
-		expect(isValueDirectlyIndexableInAdapter(null)).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter(undefined)).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter({})).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter(new Set())).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter(new Blob([]))).toBeFalse();
+		expect(isValidAdapterKey(null)).toBeFalse();
+		expect(isValidAdapterKey(undefined)).toBeFalse();
+		expect(isValidAdapterKey({})).toBeFalse();
+		expect(isValidAdapterKey(new Set())).toBeFalse();
+		expect(isValidAdapterKey(new Blob([]))).toBeFalse();
 	});
 
 	it("arrays including nested arrays", () => {
-		expect(isValueDirectlyIndexableInAdapter([])).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter([1, "x"])).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter([[1]])).toBeTrue();
-		expect(isValueDirectlyIndexableInAdapter([1, [2, [3]]])).toBeTrue();
+		expect(isValidAdapterKey([])).toBeTrue();
+		expect(isValidAdapterKey([1, "x"])).toBeTrue();
+		expect(isValidAdapterKey([[1]])).toBeTrue();
+		expect(isValidAdapterKey([1, [2, [3]]])).toBeTrue();
 	});
 
 	it("rejects arrays containing invalid values", () => {
-		expect(isValueDirectlyIndexableInAdapter([1, {}])).toBeFalse();
-		expect(isValueDirectlyIndexableInAdapter([1, null])).toBeFalse();
+		expect(isValidAdapterKey([1, {}])).toBeFalse();
+		expect(isValidAdapterKey([1, null])).toBeFalse();
 	});
 
 	it("typed arrays with byteOffset", () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
-		expect(isValueDirectlyIndexableInAdapter(view)).toBeTrue();
+		expect(isValidAdapterKey(view)).toBeTrue();
 	});
 });
 
-describe(getIdFromDirectlyIndexableAdapterValue.name, () => {
+describe(getIdFromAdapterKey.name, () => {
 	it("primitives", () => {
-		expect(getIdFromDirectlyIndexableAdapterValue("abc")).toBe("string:abc");
-		expect(getIdFromDirectlyIndexableAdapterValue(42)).toBe("number:42");
+		expect(getIdFromAdapterKey("abc")).toBe("string:abc");
+		expect(getIdFromAdapterKey(42)).toBe("number:42");
 	});
 
 	it("dates", () => {
 		const d = new Date(12345);
-		expect(getIdFromDirectlyIndexableAdapterValue(d)).toBe(
-			`date:${d.getTime()}`,
-		);
+		expect(getIdFromAdapterKey(d)).toBe(`date:${d.getTime()}`);
 	});
 
 	it("buffers and typed arrays", () => {
 		const buf = new ArrayBuffer(8);
-		expect(getIdFromDirectlyIndexableAdapterValue(buf)).toBe("buffer:8");
+		expect(getIdFromAdapterKey(buf)).toBe("buffer:8");
 
 		const ta = new Uint16Array([1, 2]);
-		expect(getIdFromDirectlyIndexableAdapterValue(ta)).toBe(
+		expect(getIdFromAdapterKey(ta)).toBe(
 			`typedArray:${ta.byteLength}:${ta.byteOffset}`,
 		);
 	});
 
 	it("arrays and nested arrays", () => {
-		expect(getIdFromDirectlyIndexableAdapterValue([])).toBe("array:[]");
+		expect(getIdFromAdapterKey([])).toBe("array:[]");
 
-		expect(getIdFromDirectlyIndexableAdapterValue([1, "a"])).toBe(
-			"array:[number:1,string:a]",
-		);
+		expect(getIdFromAdapterKey([1, "a"])).toBe("array:[number:1,string:a]");
 
-		expect(getIdFromDirectlyIndexableAdapterValue([1, [2]])).toBe(
+		expect(getIdFromAdapterKey([1, [2]])).toBe(
 			"array:[number:1,array:[number:2]]",
 		);
 
-		expect(getIdFromDirectlyIndexableAdapterValue([1, [2, [3]]])).toBe(
+		expect(getIdFromAdapterKey([1, [2, [3]]])).toBe(
 			"array:[number:1,array:[number:2,array:[number:3]]]",
 		);
 	});
@@ -87,7 +80,7 @@ describe(getIdFromDirectlyIndexableAdapterValue.name, () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
 
-		expect(getIdFromDirectlyIndexableAdapterValue(view)).toBe(
+		expect(getIdFromAdapterKey(view)).toBe(
 			`typedArray:${view.byteLength}:${view.byteOffset}`,
 		);
 	});
@@ -96,7 +89,7 @@ describe(getIdFromDirectlyIndexableAdapterValue.name, () => {
 		const bad = { x: 1 };
 
 		expectToThrowDrizzlidbError(
-			() => getIdFromDirectlyIndexableAdapterValue(bad as never),
+			() => getIdFromAdapterKey(bad as never),
 			DrizzlidbErrorCodeEnum.InternalError,
 		);
 	});

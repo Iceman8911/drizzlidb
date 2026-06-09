@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { AdapterValueJson } from "@repo/adapter/shared";
+import type { AdapterJsonValue } from "@repo/adapter/shared";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
@@ -17,7 +17,7 @@ import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 type JsonColumnState = ColumnShape_BaseColumnState;
 
 type DefaultJsonColumnState<
-	TSchema extends AdapterValueJson = AdapterValueJson,
+	TSchema extends AdapterJsonValue = AdapterJsonValue,
 > = Satisfies<
 	{
 		other: {
@@ -59,12 +59,12 @@ const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 } as const satisfies JsonColumnBuilderConfig;
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferInput<TSchema> extends AdapterValueJson
+	StandardSchemaV1.InferInput<TSchema> extends AdapterJsonValue
 		? StandardSchemaV1.InferInput<TSchema>
 		: "🚨 Input schema is not a compatible JSON object.";
 
 type InferStandardSchemaOutput<TSchema extends StandardSchemaV1> =
-	StandardSchemaV1.InferOutput<TSchema> extends AdapterValueJson
+	StandardSchemaV1.InferOutput<TSchema> extends AdapterJsonValue
 		? StandardSchemaV1.InferOutput<TSchema>
 		: "🚨 Output schema is not a compatible JSON object.";
 
@@ -139,7 +139,7 @@ class _JsonColumnBuilder<
  * NOTE: The generic parameters are: Column Name (use `string` if the name isn't important), and the actual schema to respect.
  *
  */
-export const JsonColumnBuilder = <TSchema extends AdapterValueJson>() =>
+export const JsonColumnBuilder = <TSchema extends AdapterJsonValue>() =>
 	new _JsonColumnBuilder<DefaultJsonColumnState<TSchema>>();
 
 export class JsonColumn<

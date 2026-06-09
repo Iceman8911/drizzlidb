@@ -1,13 +1,10 @@
 // Inspired by https://github.com/dexie/Dexie.js/blob/30134f6bc3e32a3a2a31cb12e69eb6bc838b0dcd/src/functions/utils.ts#L310
 
 import { DrizzlidbError } from "@repo/error";
-import { type AdapterValueDirectlyIndexable, getAdapterKeyType } from ".";
+import { type AdapterValidKey, getAdapterKeyType } from ".";
 import { AdapterKeyTypeEnum } from "./enum";
 
-export function cmp(
-	key1: AdapterValueDirectlyIndexable,
-	key2: AdapterValueDirectlyIndexable,
-): number {
+export function cmp(key1: AdapterValidKey, key2: AdapterValidKey): number {
 	const key1Type = getAdapterKeyType(key1);
 	const key2Type = getAdapterKeyType(key2);
 
@@ -43,8 +40,8 @@ export function cmp(
 }
 
 export function compareArrays(
-	a: AdapterValueDirectlyIndexable[],
-	b: AdapterValueDirectlyIndexable[],
+	a: AdapterValidKey[],
+	b: AdapterValidKey[],
 ): number {
 	const al = a.length;
 	const bl = b.length;

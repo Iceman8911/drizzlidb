@@ -1,6 +1,6 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { AdapterKeyTypeEnum } from "./enum";
-import type { AdapterValueDirectlyIndexable } from "./types/adapter";
+import type { AdapterValidKey } from "./types/adapter";
 
 const getTypeTag = (value: unknown) =>
 	Object.prototype.toString.call(value).slice(8, -1);
@@ -29,14 +29,10 @@ export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null {
 	}
 }
 
-export const isValueDirectlyIndexableInAdapter = (
-	val: unknown,
-): val is AdapterValueDirectlyIndexable =>
+export const isValidAdapterKey = (val: unknown): val is AdapterValidKey =>
 	AdapterKeyTypeEnum.$.isValue(getAdapterKeyType(val));
 
-export const getIdFromDirectlyIndexableAdapterValue = (
-	value: AdapterValueDirectlyIndexable,
-): string => {
+export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	if (typeof value === "string") return `string:${value}`;
 	if (typeof value === "number") return `number:${value}`;
 	if (value instanceof Date) return `date:${value.getTime()}`;
@@ -50,7 +46,7 @@ export const getIdFromDirectlyIndexableAdapterValue = (
 	}
 
 	if (Array.isArray(value)) {
-		return `array:[${value.map(getIdFromDirectlyIndexableAdapterValue).join(",")}]`;
+		return `array:[${value.map(getIdFromAdapterKey).join(",")}]`;
 	}
 
 	throw new DrizzlidbError({

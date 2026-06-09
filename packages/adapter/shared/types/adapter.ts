@@ -1,55 +1,55 @@
 import type { TypedArray } from "type-fest";
 
-export type AdapterValuePrimitive = number | string | boolean | null | bigint;
+export type AdapterPrimitiveValue = number | string | boolean | null | bigint;
 
-export type AdapterValueBinary = ArrayBuffer | TypedArray | Blob | File;
+export type AdapterBinaryValue = ArrayBuffer | TypedArray | Blob | File;
 
-export type AdapterValueJson =
-	| AdapterValuePrimitive
-	| AdapterValueJson[]
-	| { [key: string]: AdapterValueJson | AdapterValueJson[] };
+export type AdapterJsonValue =
+	| AdapterPrimitiveValue
+	| AdapterJsonValue[]
+	| { [key: string]: AdapterJsonValue | AdapterJsonValue[] };
 
 /** Anything natively cloneable by `structuredclone()` */
-export type AdapterValueCompatible =
-	| AdapterValuePrimitive
+export type AdapterCompatibleValue =
+	| AdapterPrimitiveValue
 	| Date
 	| RegExp
-	| AdapterValueBinary
-	| AdapterValueCompatible[]
-	| AdapterValueJson
-	| { [key: string]: AdapterValueCompatible }
-	| Map<AdapterValueCompatible, AdapterValueCompatible>
-	| Set<AdapterValueCompatible>;
+	| AdapterBinaryValue
+	| AdapterCompatibleValue[]
+	| AdapterJsonValue
+	| { [key: string]: AdapterCompatibleValue }
+	| Map<AdapterCompatibleValue, AdapterCompatibleValue>
+	| Set<AdapterCompatibleValue>;
 
-/** Anything directly indexable by the storage layer */
-export type AdapterValueDirectlyIndexable =
+/** Anything directly indexable / a valid key by the storage layer */
+export type AdapterValidKey =
 	| string
 	| number
 	| Date
 	| ArrayBuffer
 	| TypedArray
-	| AdapterValueDirectlyIndexable[];
+	| AdapterValidKey[];
 
 /** Returns all the indexable paths in an object.
  *
  * @example
  * type Paths = IdbTypeGetIndexablePaths<{ foo: string, bar: { baz: number } }> // ` 'foo' | 'bar.baz'`.
  */
-export type AdapterValueGetIndexablePaths<T> = {
-	[K in keyof T & string]: T[K] extends AdapterValueDirectlyIndexable
+export type GetIndexablePathsFromObject<T> = {
+	[K in keyof T & string]: T[K] extends AdapterValidKey
 		? K
 		: T[K] extends object
-			? `${K}.${AdapterValueGetIndexablePaths<T[K]>}`
+			? `${K}.${GetIndexablePathsFromObject<T[K]>}`
 			: never;
 }[keyof T & string];
 
 /** With an object type `{ foo: { bar: { baz: string } } }`, a path of `foo.bar.baz` should return a string type (foo["bar"]["baz"]) */
-export type AdapterValueGetTypeAtPathInObject<
+export type GetTypeAtPathInObject<
 	TObject,
 	TDotPath extends string,
 > = TDotPath extends `${infer K}.${infer Rest}`
 	? K extends keyof TObject
-		? AdapterValueGetTypeAtPathInObject<TObject[K], Rest>
+		? GetTypeAtPathInObject<TObject[K], Rest>
 		: never
 	: TDotPath extends keyof TObject
 		? TObject[TDotPath]

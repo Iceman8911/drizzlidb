@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import type { AdapterValueCompatible } from "@repo/adapter/shared";
+import type { AdapterCompatibleValue } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
@@ -17,13 +17,13 @@ const CustomError = "~customErr" as const;
 
 type CustomColumnState = ColumnShape_BaseColumnState & {
 	other: {
-		dbType: AdapterValueCompatible;
+		dbType: AdapterCompatibleValue;
 	};
 };
 
 type DefaultCustomColumnState<
 	TType,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 > = Satisfies<
 	{
 		other: {
@@ -59,7 +59,7 @@ type DefaultCustomColumnState<
 type CodecConfig<
 	TSelf extends _CustomColumnBuilder,
 	TType,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 > = CustomColumnBuilderConfig<{
 	other: {
 		dbType: TDbType;
@@ -94,7 +94,7 @@ const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
 type WithTransform<
 	TBuilder extends _CustomColumnBuilder,
 	TType,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 > = ColumnMutate_WithPatch<
 	TBuilder,
 	{
@@ -135,7 +135,7 @@ class _CustomColumnBuilder<
 	codec<
 		TSelf extends _CustomColumnBuilder,
 		TType = TSelf["~state"]["selectSurface"]["valueType"],
-		TDbType extends AdapterValueCompatible = TSelf["~state"]["other"]["dbType"],
+		TDbType extends AdapterCompatibleValue = TSelf["~state"]["other"]["dbType"],
 	>(
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
@@ -165,7 +165,7 @@ class _CustomColumnBuilder<
 /** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
 export const CustomColumnBuilder = <
 	TType,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 >() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
 
 export class CustomColumn<

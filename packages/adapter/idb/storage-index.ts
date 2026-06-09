@@ -7,7 +7,7 @@ import type {
 	StorageRecord,
 	StorageScanOptions,
 } from "../base/base";
-import type { AdapterValueDirectlyIndexable } from "../shared";
+import type { AdapterValidKey } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
@@ -36,7 +36,7 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 		);
 	}
 
-	async get(key: AdapterValueDirectlyIndexable): Promise<T | undefined> {
+	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
 			promisifyIdbRequest(this.#idx.get(key as IDBValidKey)),
 		);
@@ -53,7 +53,7 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 
 	async getAllKeys(
 		options: StorageScanOptions = {},
-	): Promise<AdapterValueDirectlyIndexable[]> {
+	): Promise<AdapterValidKey[]> {
 		return getAllKeysOrValues({
 			mode: "key",
 			options,

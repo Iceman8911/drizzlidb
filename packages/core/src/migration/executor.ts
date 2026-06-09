@@ -1,5 +1,5 @@
 import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
-import type { AdapterValueCompatible } from "@repo/adapter/shared";
+import type { AdapterCompatibleValue } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ArrayColumn } from "../column/array";
 import type { BaseColumn } from "../column/base";
@@ -394,7 +394,7 @@ const addColumnData = async ({
 
 	const { computation, defaultVal, isNullable } = columnBuilder["~cfg"];
 
-	let resolvedInsertionValue: AdapterValueCompatible | undefined;
+	let resolvedInsertionValue: AdapterCompatibleValue | undefined;
 
 	/** If no intializer, check if a default value cb exists, the column is nullable, or the insert value is auto-generated. If not, throw */
 	if (!from) {

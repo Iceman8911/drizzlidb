@@ -2,26 +2,26 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
 
 import type {
-	AdapterValueCompatible,
-	AdapterValueDirectlyIndexable,
-	AdapterValueGetIndexablePaths,
+	AdapterCompatibleValue,
+	AdapterValidKey,
+	GetIndexablePathsFromObject,
 } from "@repo/adapter/shared";
 import type { And } from "type-fest";
 /** Shared prop types for builder methods */
 export type ColumnProps_IndexBuilder<
 	TName extends string,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 > = {
 	name?: TName;
 } & (true extends And<
 	// Require paths if the stored db type is an object and not directly indexable via idb
 	TDbType extends object ? true : false,
-	TDbType extends AdapterValueDirectlyIndexable ? false : true
+	TDbType extends AdapterValidKey ? false : true
 >
 	? {
 			/** All the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
 			 */
-			paths: AdapterValueGetIndexablePaths<TDbType>[];
+			paths: GetIndexablePathsFromObject<TDbType>[];
 		}
 	: {
 			/** No valid paths available */
@@ -30,18 +30,18 @@ export type ColumnProps_IndexBuilder<
 
 export type ColumnProps_PrimaryIndexBuilder<
 	TName extends string,
-	TDbType extends AdapterValueCompatible,
+	TDbType extends AdapterCompatibleValue,
 > = {
 	name?: TName;
 } & (true extends And<
 	// Require paths if the stored db type is an object and not directly indexable via idb
 	TDbType extends object ? true : false,
-	TDbType extends AdapterValueDirectlyIndexable ? false : true
+	TDbType extends AdapterValidKey ? false : true
 >
 	? {
 			/** All the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
 			 */
-			path: AdapterValueGetIndexablePaths<TDbType>;
+			path: GetIndexablePathsFromObject<TDbType>;
 		}
 	: {
 			/** No valid paths available */

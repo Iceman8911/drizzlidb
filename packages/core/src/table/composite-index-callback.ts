@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
 
-import type { AdapterValueGetIndexablePaths } from "@repo/adapter/shared";
+import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ValueOf } from "type-fest";
 import { BaseColumn } from "../column/base";
@@ -158,7 +158,7 @@ type CompositeIdxPrimaryMethod<
 type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
 	<
 		TColumn extends TAllowed,
-		TPath extends AdapterValueGetIndexablePaths<
+		TPath extends GetIndexablePathsFromObject<
 			ColumnHelper_InferDbType<TColumn>
 		>,
 	>(

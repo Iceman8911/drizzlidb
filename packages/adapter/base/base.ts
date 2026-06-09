@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Promisable } from "type-fest";
-import type { AdapterValueDirectlyIndexable } from "../shared/types/adapter";
+import type { AdapterValidKey } from "../shared/types/adapter";
 import type { GenericObject } from "../shared/types/util";
 
 /**
@@ -9,7 +9,7 @@ import type { GenericObject } from "../shared/types/util";
  *
  * This is the primary key domain used by the abstraction layer.
  */
-type StorageKey = AdapterValueDirectlyIndexable;
+type StorageKey = AdapterValidKey;
 
 /**
  * Transaction mode supported by the storage layer.
@@ -558,10 +558,7 @@ export interface StorageAdapter {
 	 *
 	 * @throws if a key has an invalid data type
 	 */
-	cmp(
-		key1: AdapterValueDirectlyIndexable,
-		key2: AdapterValueDirectlyIndexable,
-	): number;
+	cmp(key1: AdapterValidKey, key2: AdapterValidKey): number;
 
 	// /**
 	//  * Destroys the database if the backend supports deletion through the live

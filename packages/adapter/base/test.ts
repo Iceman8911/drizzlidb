@@ -13,7 +13,7 @@ import type {
 	StorageRecord,
 	StorageTable,
 } from "../base/base";
-import type { AdapterValueDirectlyIndexable } from "../shared/types/adapter";
+import type { AdapterValidKey } from "../shared/types/adapter";
 
 interface AdapterTestCtx {
 	driver: StorageDriver;
@@ -3209,8 +3209,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					const idx = tx.table<UserRow>("users").index("users_tag_idx");
 
 					const results: Array<{
-						key: AdapterValueDirectlyIndexable;
-						primaryKey: AdapterValueDirectlyIndexable;
+						key: AdapterValidKey;
+						primaryKey: AdapterValidKey;
 					}> = [];
 
 					for await (const record of idx.scan({
@@ -3555,7 +3555,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						}),
 					).toBe(2);
 
-					const scanned: Array<AdapterValueDirectlyIndexable> = [];
+					const scanned: Array<AdapterValidKey> = [];
 					for await (const record of idx.scan()) {
 						scanned.push(record.key);
 					}

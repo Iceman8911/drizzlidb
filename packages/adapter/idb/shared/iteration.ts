@@ -4,7 +4,7 @@ import type { GenericObject } from "../../../core/src/shared/types/util";
 import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageRecord, StorageScanOptions } from "../../base/base";
 import { toAdapterError } from "../../shared/error";
-import type { AdapterValueDirectlyIndexable } from "../../shared/types/adapter";
+import type { AdapterValidKey } from "../../shared/types/adapter";
 import { IdbDomExceptionEnum } from "./dom-exception";
 import { resolveStorageKeyRangeToIdbRange } from "./key-range";
 import { promisifyIdbRequest } from "./promisify";
@@ -49,8 +49,8 @@ export const scanUsingCursor = async function* <T extends GenericObject>(
 
 		while (cursor && yielded < limit) {
 			yield {
-				key: cursor.key as AdapterValueDirectlyIndexable,
-				primaryKey: cursor.primaryKey as AdapterValueDirectlyIndexable,
+				key: cursor.key as AdapterValidKey,
+				primaryKey: cursor.primaryKey as AdapterValidKey,
 				value: cursor.value,
 			};
 
@@ -77,7 +77,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 	scanner: (options: StorageScanOptions) => AsyncIterable<StorageRecord<any>>;
 	mode: T;
 	options: StorageScanOptions;
-}): Promise<T extends "key" ? AdapterValueDirectlyIndexable[] : any[]> => {
+}): Promise<T extends "key" ? AdapterValidKey[] : any[]> => {
 	if (limit === 0) return [];
 
 	const query = resolveStorageKeyRangeToIdbRange(range);

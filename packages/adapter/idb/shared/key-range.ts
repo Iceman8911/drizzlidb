@@ -1,14 +1,10 @@
 import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageKeyRange } from "../../base";
-import type { AdapterValueDirectlyIndexable } from "../../shared";
+import type { AdapterValidKey } from "../../shared";
 
-export const coerceToValidKey = <
-	T extends AdapterValueDirectlyIndexable | IDBValidKey,
->(
+export const coerceToValidKey = <T extends AdapterValidKey | IDBValidKey>(
 	key: T,
-): T extends AdapterValueDirectlyIndexable
-	? IDBValidKey
-	: AdapterValueDirectlyIndexable => key as never;
+): T extends AdapterValidKey ? IDBValidKey : AdapterValidKey => key as never;
 
 export const resolveStorageKeyRangeToIdbRange = (
 	range?: StorageKeyRange,

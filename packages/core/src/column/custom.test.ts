@@ -1,6 +1,6 @@
 // biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import type { AdapterValueGetIndexablePaths } from "@repo/adapter/shared";
+import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
@@ -32,8 +32,7 @@ class CustomClass {
 	}
 }
 
-type CustomIndexablePaths =
-	AdapterValueGetIndexablePaths<SerializedCustomClass>;
+type CustomIndexablePaths = GetIndexablePathsFromObject<SerializedCustomClass>;
 
 describe(CustomColumnBuilder.name, () => {
 	it("should strongly type itself with generics", () => {

@@ -9,7 +9,7 @@ import type {
 	StorageTable,
 } from "../base/base";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
-import type { AdapterValueDirectlyIndexable } from "../shared/types/adapter";
+import type { AdapterValidKey } from "../shared/types/adapter";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
@@ -27,15 +27,12 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		this.#objectStore = objectStore;
 	}
 
-	async add(
-		value: T,
-		key?: AdapterValueDirectlyIndexable,
-	): Promise<AdapterValueDirectlyIndexable> {
+	async add(value: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const addRequest = this.#objectStore.add(
 				value,
 				isNotUndefined(key) ? (key as IDBValidKey) : key,
-			) as IDBRequest<AdapterValueDirectlyIndexable>;
+			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(addRequest);
 		});
@@ -55,13 +52,13 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		);
 	}
 
-	async delete(key: AdapterValueDirectlyIndexable): Promise<void> {
+	async delete(key: AdapterValidKey): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			await promisifyIdbRequest(this.#objectStore.delete(key as IDBValidKey));
 		});
 	}
 
-	async get(key: AdapterValueDirectlyIndexable): Promise<T | undefined> {
+	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
 			promisifyIdbRequest(this.#objectStore.get(key as IDBValidKey)),
 		);
@@ -78,7 +75,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 
 	async getAllKeys(
 		options: StorageScanOptions = {},
-	): Promise<ReadonlyArray<AdapterValueDirectlyIndexable>> {
+	): Promise<ReadonlyArray<AdapterValidKey>> {
 		return getAllKeysOrValues({
 			mode: "key",
 			options,
@@ -100,7 +97,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		});
 	}
 
-	async has(key: AdapterValueDirectlyIndexable): Promise<boolean> {
+	async has(key: AdapterValidKey): Promise<boolean> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const count = await promisifyIdbRequest(
 				this.#objectStore.count(key as IDBValidKey),
@@ -116,15 +113,12 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return new IdbStorageIndex(this.#objectStore.index(name));
 	}
 
-	async put(
-		value: T,
-		key?: AdapterValueDirectlyIndexable,
-	): Promise<AdapterValueDirectlyIndexable> {
+	async put(value: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const putReq = this.#objectStore.put(
 				value,
 				isNotUndefined(key) ? (key as IDBValidKey) : key,
-			) as IDBRequest<AdapterValueDirectlyIndexable>;
+			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(putReq);
 		});
