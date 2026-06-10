@@ -1,5 +1,4 @@
-import type { StorageAdapter } from "@repo/adapter/base";
-import type { AdapterKeyComparator } from "@repo/adapter/shared";
+import { compareAdapterKeys } from "@repo/adapter/shared";
 import {
 	AndCondition,
 	type ColumnLikeId,
@@ -46,15 +45,12 @@ export function expandNestedConditions(
 
 export function deduplicatePartiallyBoundedRangeConditions(
 	condition: AndCondition,
-	comparator: AdapterKeyComparator,
 ): AndCondition;
 export function deduplicatePartiallyBoundedRangeConditions(
 	condition: OrCondition,
-	comparator: AdapterKeyComparator,
 ): OrCondition;
 export function deduplicatePartiallyBoundedRangeConditions(
 	logicalComparisonCondition: LogicalComparisonCondition,
-	comparator: AdapterKeyComparator,
 ): LogicalComparisonCondition {
 	const dedupedGtConditions = new Map<
 		ColumnLikeId,
@@ -77,7 +73,7 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = comparator(gtCondition.value, deduped.value);
+			const comparison = compareAdapterKeys(gtCondition.value, deduped.value);
 
 			if (type === "and") {
 				// Pick the narrower range `and(gt(foo, 3), gte(foo, 5))` -> `gte(foo, 5)`
@@ -114,7 +110,7 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = comparator(ltCondition.value, deduped.value);
+			const comparison = compareAdapterKeys(ltCondition.value, deduped.value);
 
 			if (type === "and") {
 				// Pick the narrower range `and(lt(foo, 3), lte(foo, 5))` -> `lt(foo, 3)`
