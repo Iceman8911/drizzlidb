@@ -1,4 +1,5 @@
 import type { StorageAdapter } from "@repo/adapter/base";
+import type { AdapterKeyComparator } from "@repo/adapter/shared";
 import {
 	AndCondition,
 	type ColumnLikeId,
@@ -45,15 +46,15 @@ export function expandNestedConditions(
 
 export function deduplicatePartiallyBoundedRangeConditions(
 	condition: AndCondition,
-	comparator: StorageAdapter["cmp"],
+	comparator: AdapterKeyComparator,
 ): AndCondition;
 export function deduplicatePartiallyBoundedRangeConditions(
 	condition: OrCondition,
-	comparator: StorageAdapter["cmp"],
+	comparator: AdapterKeyComparator,
 ): OrCondition;
 export function deduplicatePartiallyBoundedRangeConditions(
 	logicalComparisonCondition: LogicalComparisonCondition,
-	comparator: StorageAdapter["cmp"],
+	comparator: AdapterKeyComparator,
 ): LogicalComparisonCondition {
 	const dedupedGtConditions = new Map<
 		ColumnLikeId,
