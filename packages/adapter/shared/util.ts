@@ -1,4 +1,5 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { type AdapterKeyComparator, compareAdapterKeys } from "./comparison";
 import { AdapterKeyTypeEnum } from "./enum";
 import type { AdapterValidKey } from "./types/adapter";
 
@@ -56,4 +57,59 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 		code: DrizzlidbErrorCodeEnum.InternalError,
 		message: `Unknown value type. Got:${value}`,
 	});
+};
+
+type AdapterKeyComparisonUtility = (
+	...keys: ReadonlyArray<AdapterValidKey[]>
+) => AdapterValidKey[];
+
+const keysEqual = (a: AdapterValidKey, b: AdapterValidKey) =>
+	compareAdapterKeys(a, b) === 0;
+
+const hasKey = (keys: readonly AdapterValidKey[], target: AdapterValidKey) =>
+	keys.some((key) => keysEqual(key, target));
+
+/** The first prop is what the difference will be based off
+ *
+ * E.g.
+ *
+ * if a = [1, 2, 3], and b = [2, 3, 4], getDifference(a, b) -> [1]
+ */
+export const getDifferenceOfAdapterKeys: AdapterKeyComparisonUtility = (
+	a,
+	...others
+) => {
+	return a.filter((key) => !others.some((group) => hasKey(group, key)));
+};
+
+export const getIntersectionOfAdapterKeys: AdapterKeyComparisonUtility = (
+	a,
+	...others
+) => {
+	const result: AdapterValidKey[] = [];
+
+	for (const x of a) {
+		if (
+			others.every((group) =>
+				group.some((val) => compareAdapterKeys(x, val) === 0),
+			)
+		) {
+			result.push(x);
+		}
+	}
+
+	return result;
+};
+
+export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
+	a,
+	...others
+) => {
+	const result: AdapterValidKey[] = [];
+
+	for (const key of [a, ...others].flat()) {
+		if (!hasKey(result, key)) result.push(key);
+	}
+
+	return result;
 };
