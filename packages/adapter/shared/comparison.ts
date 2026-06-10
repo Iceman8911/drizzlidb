@@ -4,20 +4,33 @@ import { DrizzlidbError } from "@repo/error";
 import { type AdapterValidKey, getAdapterKeyType } from ".";
 import { AdapterKeyTypeEnum } from "./enum";
 
-export function cmp(key1: AdapterValidKey, key2: AdapterValidKey): number {
+type ComparisonResult = -1 | 0 | 1;
+
+export type AdapterKeyComparator = (
+	key1: AdapterValidKey,
+	key2: AdapterValidKey,
+) => ComparisonResult;
+
+const SORTING_RANK = {
+	[AdapterKeyTypeEnum.Number]: 0,
+	[AdapterKeyTypeEnum.Date]: 1,
+	[AdapterKeyTypeEnum.String]: 2,
+	[AdapterKeyTypeEnum.Binary]: 3,
+	[AdapterKeyTypeEnum.Array]: 4,
+} as const satisfies Record<AdapterKeyTypeEnum, number>;
+
+/** Optimized key-comparison algorithm for all adapter implementations. All adapter implementations must ensure their key-comparison uses this or is identical to this.
+ *
+ * 	Nearly identical with the native `indexedDB.cmp()` implementation, bar the exception throwing.
+ *
+ * @returns -1 if the 1st key is less than the 2nd, 0 if the 1st key is equal to the 2nd, and 1 if the 1st key is greater than the 2nd.
+ */
+export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 	const key1Type = getAdapterKeyType(key1);
 	const key2Type = getAdapterKeyType(key2);
 
 	if (key1Type !== key2Type) {
-		if (key1Type === AdapterKeyTypeEnum.Array) return 1;
-		if (key2Type === AdapterKeyTypeEnum.Array) return -1;
-		if (key1Type === AdapterKeyTypeEnum.Binary) return 1;
-		if (key2Type === AdapterKeyTypeEnum.Binary) return -1;
-		if (key1Type === AdapterKeyTypeEnum.String) return 1;
-		if (key2Type === AdapterKeyTypeEnum.Number) return -1;
-		if (key1Type === AdapterKeyTypeEnum.Date) return 1;
-		if (key2Type !== AdapterKeyTypeEnum.Date) return -1;
-		return -1;
+		return SORTING_RANK[key1Type] < SORTING_RANK[key2Type] ? -1 : 1;
 	}
 
 	switch (key1Type) {
@@ -37,24 +50,27 @@ export function cmp(key1: AdapterValidKey, key2: AdapterValidKey): number {
 			// This will only happen if the user forgoes the function typing and forces a crappy input
 			throw DrizzlidbError.fromNever(key1Type as never);
 	}
-}
+};
 
-export function compareArrays(
+export const compareArrays = (
 	a: AdapterValidKey[],
 	b: AdapterValidKey[],
-): number {
+): ComparisonResult => {
 	const al = a.length;
 	const bl = b.length;
 	const l = al < bl ? al : bl;
 	for (let i = 0; i < l; ++i) {
 		// biome-ignore lint/style/noNonNullAssertion: <Bounded by loop>
-		const res = cmp(a[i]!, b[i]!);
+		const res = compareAdapterKeys(a[i]!, b[i]!);
 		if (res !== 0) return res;
 	}
 	return al === bl ? 0 : al < bl ? -1 : 1;
-}
+};
 
-export function compareUint8Arrays(a: Uint8Array, b: Uint8Array) {
+export const compareUint8Arrays = (
+	a: Uint8Array,
+	b: Uint8Array,
+): ComparisonResult => {
 	const al = a.length;
 	const bl = b.length;
 	const l = al < bl ? al : bl;
@@ -63,7 +79,7 @@ export function compareUint8Arrays(a: Uint8Array, b: Uint8Array) {
 		if (a[i] !== b[i]) return a[i]! < b[i]! ? -1 : 1;
 	}
 	return al === bl ? 0 : al < bl ? -1 : 1;
-}
+};
 
 type BinaryType =
 	| ArrayBuffer

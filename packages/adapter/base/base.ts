@@ -552,14 +552,6 @@ export interface StorageAdapter {
 	 */
 	close(): Promise<void>;
 
-	/** This should expose whatever alogrithm the adapter uses internally to compare and sort 2 keys.
-	 *
-	 * @returns -1 if the 1st key is less than the 2nd, 0 if the 1st key is equal to the 2nd, and 1 if the 1st key is greater than the 2nd.
-	 *
-	 * @throws if a key has an invalid data type
-	 */
-	cmp(key1: AdapterValidKey, key2: AdapterValidKey): number;
-
 	// /**
 	//  * Destroys the database if the backend supports deletion through the live
 	//  * adapter.

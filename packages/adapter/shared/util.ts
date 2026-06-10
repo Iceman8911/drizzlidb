@@ -5,7 +5,10 @@ import type { AdapterValidKey } from "./types/adapter";
 const getTypeTag = (value: unknown) =>
 	Object.prototype.toString.call(value).slice(8, -1);
 
-/** If the given value is a valid adapter key, returns it's exact type, else null */
+/** @returns the name of the key's type */
+export function getAdapterKeyType(value: AdapterValidKey): AdapterKeyTypeEnum;
+/** @returns the name of the key's type if the value is a valid adapter key, else null */
+export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null;
 export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null {
 	if (typeof value === "string") return AdapterKeyTypeEnum.String;
 	if (typeof value === "number") return AdapterKeyTypeEnum.Number;

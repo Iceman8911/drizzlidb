@@ -3,7 +3,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
 import type { AdapterValidKey } from "../shared";
-import { cmp } from "../shared/comparison";
+import { compareAdapterKeys } from "../shared/comparison";
 import type { IdbStorageConfig } from "./shared/config";
 import { promisifyTransaction } from "./shared/promisify";
 import { openedDatabases } from "./shared/state";
@@ -42,14 +42,6 @@ export class IdbStorageAdapter implements StorageAdapter {
 		await new Promise((res) => setTimeout(res));
 
 		this.#isOpen = false;
-	}
-
-	cmp(key1: AdapterValidKey, key2: AdapterValidKey): number {
-		try {
-			return cmp(key1, key2);
-		} catch (e) {
-			throw DrizzlidbError.toErr(e);
-		}
 	}
 
 	async trx<TReturnVal>(
