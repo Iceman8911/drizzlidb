@@ -18,13 +18,12 @@ import {
 	type QueryCondition,
 } from "../conditions/where";
 import { normalizeInArrayCondition } from "./inArray";
-import { normalizeNotCondition } from "./not";
-import { normalizeOrCondition } from "./or";
 import {
 	deduplicatePartiallyBoundedRangeConditions,
 	expandNestedConditions,
 } from "./shared/range";
 import type { LogicalComparisonConditionNormalizer } from "./shared/types";
+import { normalizeOtherRelevantConditionsInLogicalComparisonCondition } from "./shared/util";
 
 type AndConditionNormalizer =
 	LogicalComparisonConditionNormalizer<AndCondition>;
@@ -343,49 +342,6 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 		);
 	};
 
-const normalizeOtherConditions: AndConditionNormalizer = (logicalCondition) => {
-	const normalizedConditions: QueryCondition[] = [];
-
-	for (const condition of logicalCondition.conditions.values()) {
-		switch (condition.type) {
-			case "or": {
-				const normalized = normalizeOrCondition(condition);
-				if (normalized) normalizedConditions.push(normalized);
-				break;
-			}
-			case "not": {
-				const normalized = normalizeNotCondition(condition);
-				if (normalized) normalizedConditions.push(normalized);
-				break;
-			}
-			// `and` conditons are assumed to have been flattened beforehand
-			case "and":
-				throw new DrizzlidbError({
-					// InternalError > InvalidQuery since this is a bug from the library itself
-					code: DrizzlidbErrorCodeEnum.InternalError,
-					message: `Nested "and" conditions should be flattened. Got "${condition.id}" in "${logicalCondition.id}"`,
-				});
-			case "inArray": {
-				const normalized = normalizeInArrayCondition(condition);
-				if (normalized) normalizedConditions.push(normalized);
-
-				break;
-			}
-			case "eq":
-			case "gt":
-			case "lt":
-			case "like":
-			case "range":
-				normalizedConditions.push(condition);
-				break;
-			default:
-				throw DrizzlidbError.fromNever(condition);
-		}
-	}
-
-	return new AndCondition(normalizedConditions);
-};
-
 export const normalizeAndCondition = (
 	andCondition: AndCondition,
 ): QueryCondition | undefined => {
@@ -400,7 +356,8 @@ export const normalizeAndCondition = (
 	normalizedAnd =
 		normalizePartiallyBoundedRangesToFullyBoundedRange(normalizedAnd);
 
-	normalizedAnd = normalizeOtherConditions(normalizedAnd);
+	normalizedAnd =
+		normalizeOtherRelevantConditionsInLogicalComparisonCondition(normalizedAnd);
 
 	const numberOfConditions = normalizedAnd.conditions.size;
 
