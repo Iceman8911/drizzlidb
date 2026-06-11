@@ -355,7 +355,7 @@ const normalizeOtherConditions: AndConditionNormalizer = (logicalCondition) => {
 			}
 			case "not": {
 				const normalized = normalizeNotCondition(condition);
-				normalizedConditions.push(normalized);
+				if (normalized) normalizedConditions.push(normalized);
 				break;
 			}
 			// `and` conditons are assumed to have been flattened beforehand
