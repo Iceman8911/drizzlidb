@@ -1,19 +1,15 @@
-import type { StorageAdapter } from "@repo/adapter/base";
-import type { AdapterValueDirectlyIndexable } from "@repo/adapter/shared";
-import {
-	EqualityCondition,
-	InArrayCondition,
-	type QueryCondition,
-} from "../conditions/where";
+import { type AdapterValidKey, compareAdapterKeys } from "@repo/adapter/shared";
+import { EqualityCondition, InArrayCondition } from "../conditions/where";
 
 const dedupeComparisonValues = (
-	values: AdapterValueDirectlyIndexable[],
-	comparator: StorageAdapter["cmp"],
-): AdapterValueDirectlyIndexable[] => {
-	const deduped: AdapterValueDirectlyIndexable[] = [];
+	values: AdapterValidKey[],
+): AdapterValidKey[] => {
+	const deduped: AdapterValidKey[] = [];
 
 	for (const val of values) {
-		if (!deduped.some((dedupedVal) => comparator(val, dedupedVal) === 0))
+		if (
+			!deduped.some((dedupedVal) => compareAdapterKeys(val, dedupedVal) === 0)
+		)
 			deduped.push(val);
 	}
 
@@ -23,12 +19,8 @@ const dedupeComparisonValues = (
 // TODO: Add deduping and removal when empty comparison value array
 export const normalizeInArrayCondition = (
 	inArrayCondition: InArrayCondition,
-	comparator: StorageAdapter["cmp"],
-): QueryCondition | undefined => {
-	const dedupedValues = dedupeComparisonValues(
-		inArrayCondition.value,
-		comparator,
-	);
+): InArrayCondition | EqualityCondition | undefined => {
+	const dedupedValues = dedupeComparisonValues(inArrayCondition.value);
 
 	const comparisonValueCount = dedupedValues.length;
 
