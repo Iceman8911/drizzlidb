@@ -9,13 +9,15 @@ import {
 	OrCondition,
 	type QueryCondition,
 } from "../conditions/where";
+import { normalizeAndCondition } from "./and";
+import { normalizeOrCondition } from "./or";
 
-const wrapThenNormalize = (condition: QueryCondition): QueryCondition =>
+const wrapThenNormalize = (condition: QueryCondition) =>
 	normalizeNotCondition(new NotCondition(condition));
 
 export const normalizeNotCondition = (
 	notCondition: NotCondition,
-): QueryCondition => {
+): QueryCondition | undefined => {
 	const { condition: conditionToNegate } = notCondition;
 
 	switch (conditionToNegate.type) {
@@ -23,18 +25,30 @@ export const normalizeNotCondition = (
 			// Iteratively unwrap nested `not`s
 			// `not(not(not(eq(foo, 1))))` -> `not(eq(foo, 1))``
 			return normalizeNotCondition(conditionToNegate);
-		case "and":
+		case "and": {
 			// Push down De Morgan style
 			// `not(and(A, B))` -> `or(not(A), not(B))`
-			return new OrCondition(
-				conditionToNegate.conditions.map(wrapThenNormalize),
-			);
-		case "or":
+			const normalized: QueryCondition[] = [];
+
+			for (const condition of conditionToNegate.conditions.values()) {
+				const cond = wrapThenNormalize(condition);
+				if (cond) normalized.push(cond);
+			}
+
+			return normalizeOrCondition(new OrCondition(normalized));
+		}
+		case "or": {
 			// Push down De Morgan style
 			// `not(or(A, B))` -> `and(not(A), not(B))`
-			return new AndCondition(
-				conditionToNegate.conditions.map(wrapThenNormalize),
-			);
+			const normalized: QueryCondition[] = [];
+
+			for (const condition of conditionToNegate.conditions.values()) {
+				const cond = wrapThenNormalize(condition);
+				if (cond) normalized.push(cond);
+			}
+
+			return normalizeAndCondition(new AndCondition(normalized));
+		}
 		case "eq": {
 			const { columnLike, value } = conditionToNegate;
 
