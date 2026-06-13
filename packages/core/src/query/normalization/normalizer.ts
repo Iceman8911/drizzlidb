@@ -1,19 +1,15 @@
-import type { StorageAdapter } from "@repo/adapter/base";
 import type { QueryCondition } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
 import { normalizeInArrayCondition } from "./inArray";
 import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
-export const normalizeQuery = (
-	query: QueryCondition,
-	comparator: StorageAdapter["cmp"],
-): QueryCondition | undefined => {
+const _normalizeQuery = (query: QueryCondition): QueryCondition | undefined => {
 	switch (query.type) {
 		case "and":
-			return normalizeAndCondition(query, comparator);
+			return normalizeAndCondition(query);
 		case "or":
-			return normalizeOrCondition(query, comparator);
+			return normalizeOrCondition(query);
 		case "eq":
 		case "gt":
 		case "lt":
@@ -21,8 +17,22 @@ export const normalizeQuery = (
 		case "like":
 			return query;
 		case "inArray":
-			return normalizeInArrayCondition(query, comparator);
+			return normalizeInArrayCondition(query);
 		case "not":
 			return normalizeNotCondition(query);
 	}
+};
+
+export const normalizeQuery = (
+	query: QueryCondition,
+	passes = 2,
+): QueryCondition | undefined => {
+	let current: QueryCondition | undefined = query;
+
+	for (let i = 0; i < passes; i++) {
+		if (!current) return;
+		current = _normalizeQuery(current);
+	}
+
+	return current;
 };
