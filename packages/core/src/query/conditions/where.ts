@@ -483,10 +483,6 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 	],
 ): InArrayCondition => new InArrayCondition(columnLike, value);
 
-const range = (
-	...args: ConstructorParameters<typeof FullyBoundedRangeCondition>
-): FullyBoundedRangeCondition => new FullyBoundedRangeCondition(...args);
-
 const extractValidPrefixFromString = (str: string): string => {
 	const [prefixToMatch, percentChar, ...rest] = str.split("%");
 
@@ -585,6 +581,5 @@ export const QueryConditionMethods = {
 	not,
 	or,
 	path,
-	range,
 } as const;
 export type QueryConditionMethods = typeof QueryConditionMethods;
