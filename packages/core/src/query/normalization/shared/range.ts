@@ -1,7 +1,7 @@
 import { compareAdapterKeys } from "@repo/adapter/shared";
 import {
 	AndCondition,
-	type ColumnLikeId,
+	type ConditionColumnLikeId,
 	type GreaterThanCondition,
 	type LessThanCondition,
 	OrCondition,
@@ -53,11 +53,11 @@ export function deduplicatePartiallyBoundedRangeConditions(
 	logicalComparisonCondition: LogicalComparisonCondition,
 ): LogicalComparisonCondition {
 	const dedupedGtConditions = new Map<
-		ColumnLikeId,
+		ConditionColumnLikeId,
 		readonly [GreaterThanCondition]
 	>();
 	const dedupedLtConditions = new Map<
-		ColumnLikeId,
+		ConditionColumnLikeId,
 		readonly [LessThanCondition]
 	>();
 

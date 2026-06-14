@@ -14,7 +14,10 @@ import {
 	expandNestedConditions,
 } from "./shared/range";
 import type { LogicalComparisonConditionNormalizer } from "./shared/types";
-import { normalizeOtherRelevantConditionsInLogicalComparisonCondition as normalizeOtherRelevantConditions } from "./shared/util";
+import {
+	chainValueConditonMapKeys,
+	normalizeOtherRelevantConditionsInLogicalComparisonCondition as normalizeOtherRelevantConditions,
+} from "./shared/util";
 
 type OrConditionNormalizer = LogicalComparisonConditionNormalizer<OrCondition>;
 
@@ -43,7 +46,7 @@ const removeUselessRanges: OrConditionNormalizer = ({
 		const comparison = compareAdapterKeys(gtCondition.value, ltCondition.value);
 
 		// `or(gt(foo, 13), lt(foo, 14), eq(bar, 4))` -> `eq(bar, 4)`
-		// `or(gte(foo, 14), lt(foo, 14), eq(bar, 4))` -> `eq(bar, 4)`
+		// `or(gte(foo, 14), lt(foo, 14))` -> `<nothing>`
 		const doesNotOverlapWithNonInclusiveRanges =
 			!gtCondition.inclusive && !ltCondition.inclusive && comparison >= 0;
 		const doesNotOverlapWithInclusiveRanges =
@@ -219,6 +222,16 @@ const normalizeRangeAndEq = ({
 		newLtConditions.set(columnLikeId, mergedLtConditions);
 	}
 
+	// Copy over `gt` and `lt` for columns that don't have `eq`
+	for (const [columnLikeId, gtConditions] of gt) {
+		if (!newGtConditions.has(columnLikeId))
+			newGtConditions.set(columnLikeId, [...gtConditions]);
+	}
+	for (const [columnLikeId, ltConditions] of lt) {
+		if (!newLtConditions.has(columnLikeId))
+			newLtConditions.set(columnLikeId, [...ltConditions]);
+	}
+
 	return OrCondition.from(
 		{
 			...valueConditions,
@@ -244,18 +257,21 @@ const combineEqAndInArray = ({
 		InArrayCondition[]
 	>();
 
-	for (const [columnLikeId, eqConditions] of eq) {
-		const existingInArrayConditions = inArray.get(columnLikeId) ?? [];
+	for (const columnLikeId of chainValueConditonMapKeys(eq, inArray)) {
+		if (combinedInArrayConditionMap.has(columnLikeId)) continue;
+
+		const eqConditions = eq.get(columnLikeId) ?? [];
+		const inArrayConditions = inArray.get(columnLikeId) ?? [];
 
 		const columnLike =
-			existingInArrayConditions[0]?.columnLike ?? eqConditions[0]?.columnLike;
+			inArrayConditions[0]?.columnLike ?? eqConditions[0]?.columnLike;
 
 		if (!columnLike) continue;
 
 		const regularInArrayConditions: InArrayCondition[] = [];
 		const negatedInArrayConditions: InArrayCondition[] = [];
 
-		for (const inArrayCondition of existingInArrayConditions) {
+		for (const inArrayCondition of inArrayConditions) {
 			if (inArrayCondition.negated)
 				negatedInArrayConditions.push(inArrayCondition);
 			else regularInArrayConditions.push(inArrayCondition);
@@ -279,13 +295,10 @@ const combineEqAndInArray = ({
 			true,
 		);
 
-		combinedInArrayConditionMap.set(
-			columnLikeId,
-			existingInArrayConditions.concat(
-				combinedRegularInArrayCondition,
-				combinedNegatedInArrayCondition,
-			),
-		);
+		combinedInArrayConditionMap.set(columnLikeId, [
+			combinedRegularInArrayCondition,
+			combinedNegatedInArrayCondition,
+		]);
 	}
 
 	return OrCondition.from(
@@ -326,8 +339,8 @@ const filterAwayRedundantInArrayValues = ({
 
 		for (const inArrayCondition of inArrayConditions) {
 			if (inArrayCondition.negated)
-				regularInArrayConditions.push(inArrayCondition);
-			else negatedInArrayConditions.push(inArrayCondition);
+				negatedInArrayConditions.push(inArrayCondition);
+			else regularInArrayConditions.push(inArrayCondition);
 		}
 
 		// We only want comparison values that won't be covered by the existing ranges

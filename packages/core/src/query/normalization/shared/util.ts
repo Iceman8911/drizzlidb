@@ -1,6 +1,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import {
 	AndCondition,
+	type ConditionColumnLikeId,
 	OrCondition,
 	type QueryCondition,
 } from "../../conditions/where";
@@ -81,4 +82,12 @@ export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
 	return isParentAndCondition
 		? new AndCondition(normalizedConditions)
 		: new OrCondition(normalizedConditions);
+}
+
+export function* chainValueConditonMapKeys(
+	...conditionMaps: ReadonlyArray<ReadonlyMap<ConditionColumnLikeId, unknown>>
+): Generator<ConditionColumnLikeId> {
+	for (const conditionMap of conditionMaps) {
+		yield* conditionMap.keys();
+	}
 }

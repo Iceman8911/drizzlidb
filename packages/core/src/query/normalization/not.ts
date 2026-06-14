@@ -21,10 +21,21 @@ export const normalizeNotCondition = (
 	const { condition: conditionToNegate } = notCondition;
 
 	switch (conditionToNegate.type) {
-		case "not":
+		case "not": {
 			// Iteratively unwrap nested `not`s
 			// `not(not(not(eq(foo, 1))))` -> `not(eq(foo, 1))``
-			return normalizeNotCondition(conditionToNegate);
+			let innerCondition: QueryCondition = conditionToNegate;
+			let negationCount = 0;
+
+			while (innerCondition.type === "not") {
+				negationCount++;
+				innerCondition = innerCondition.condition;
+			}
+
+			const shouldNegate = negationCount % 2 === 0;
+
+			return shouldNegate ? wrapThenNormalize(innerCondition) : innerCondition;
+		}
 		case "and": {
 			// Push down De Morgan style
 			// `not(and(A, B))` -> `or(not(A), not(B))`

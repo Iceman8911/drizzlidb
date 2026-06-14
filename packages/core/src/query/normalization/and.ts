@@ -23,7 +23,10 @@ import {
 	expandNestedConditions,
 } from "./shared/range";
 import type { LogicalComparisonConditionNormalizer } from "./shared/types";
-import { normalizeOtherRelevantConditionsInLogicalComparisonCondition } from "./shared/util";
+import {
+	chainValueConditonMapKeys,
+	normalizeOtherRelevantConditionsInLogicalComparisonCondition,
+} from "./shared/util";
 
 type AndConditionNormalizer =
 	LogicalComparisonConditionNormalizer<AndCondition>;
@@ -91,10 +94,11 @@ const validateEqualityAndLessThanCondition = (
 /**
  * When normalizing for equality, the ideal output should only have a single value comparison condition (`eq`) per column-like since that is the narrowest choice.
  */
-const validateEqualityConditionsConstraint: AndConditionNormalizer = (
-	logicalCondition,
-) => {
-	const { eq, gt, inArray, like, lt, range } = logicalCondition.valueConditions;
+const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
+	nonValueConditions,
+	valueConditions,
+}) => {
+	const { eq, gt, inArray, like, lt, range } = valueConditions;
 
 	for (const [columnLikeId, equalityConditions] of eq) {
 		const likeConditions = like.get(columnLikeId) ?? [];
@@ -156,12 +160,7 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = (
 		}
 	}
 
-	return AndCondition.from(
-		{
-			eq,
-		},
-		logicalCondition.nonValueConditions,
-	);
+	return AndCondition.from({ ...valueConditions, eq }, nonValueConditions);
 };
 
 const doesMatchGtCondition = (
@@ -207,12 +206,15 @@ const doesMatchLtCondition = (
  *
  * The aim is to remove all other `gt`, `like`, `lt`, `range`
  */
-const normalizeInArrayConditions: AndConditionNormalizer = (
-	logicalCondition,
-) => {
+const normalizeInArrayConditions: AndConditionNormalizer = ({
+	nonValueConditions,
+	valueConditions,
+}) => {
 	// It is assumed that `eq` has already been handled (which also handles `eq` & `inArray` cases)
-	const { gt, like, inArray, lt, range } = logicalCondition.valueConditions;
-	const newEqConditions = new Map<ConditionColumnLikeId, [EqualityCondition]>();
+	const { gt, like, inArray, lt, range, eq } = valueConditions;
+	const newEqConditions = new Map<ConditionColumnLikeId, EqualityCondition[]>(
+		eq as Map<ConditionColumnLikeId, EqualityCondition[]>,
+	);
 	const newInArrayConditions = new Map<
 		ConditionColumnLikeId,
 		[InArrayCondition]
@@ -227,7 +229,7 @@ const normalizeInArrayConditions: AndConditionNormalizer = (
 				message: `In-array conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
 			});
 
-		const columnLike = inArrayConditions[0]?.columnLike;
+		const { columnLike } = inArrayConditions[0] ?? {};
 
 		// No array conditions
 		if (!columnLike) continue;
@@ -294,8 +296,8 @@ const normalizeInArrayConditions: AndConditionNormalizer = (
 	}
 
 	return AndCondition.from(
-		{ eq: newEqConditions, inArray: newInArrayConditions },
-		logicalCondition.nonValueConditions,
+		{ ...valueConditions, eq: newEqConditions, inArray: newInArrayConditions },
+		nonValueConditions,
 	);
 };
 
@@ -321,7 +323,15 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 
 		// We just wanna join related `gt` and `lt` together into a single `range`
 
-		for (const [columnLikeId, [gtCondition]] of gt) {
+		for (const columnLikeId of chainValueConditonMapKeys(gt, lt)) {
+			if (
+				trimmedGtConditions.has(columnLikeId) ||
+				trimmedLtConditions.has(columnLikeId)
+			)
+				continue;
+
+			const [gtCondition] = gt.get(columnLikeId) ?? [];
+
 			const [ltCondition] = lt.get(columnLikeId) ?? [];
 
 			if (!ltCondition && gtCondition) {
@@ -343,6 +353,7 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 
 		return AndCondition.from(
 			{
+				...valueConditions,
 				gt: trimmedGtConditions,
 				lt: trimmedLtConditions,
 				range: newRangeConditions,
