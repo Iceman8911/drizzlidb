@@ -8,7 +8,7 @@ import {
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import {
 	AndCondition,
-	type ColumnLikeId,
+	type ConditionColumnLikeId,
 	type ConditionId,
 	type EqualityCondition,
 	FullyBoundedRangeCondition,
@@ -212,8 +212,11 @@ const normalizeInArrayConditions: AndConditionNormalizer = (
 ) => {
 	// It is assumed that `eq` has already been handled (which also handles `eq` & `inArray` cases)
 	const { gt, like, inArray, lt, range } = logicalCondition.valueConditions;
-	const newEqConditions = new Map<ColumnLikeId, [EqualityCondition]>();
-	const newInArrayConditions = new Map<ColumnLikeId, [InArrayCondition]>();
+	const newEqConditions = new Map<ConditionColumnLikeId, [EqualityCondition]>();
+	const newInArrayConditions = new Map<
+		ConditionColumnLikeId,
+		[InArrayCondition]
+	>();
 
 	for (const [columnLikeId, inArrayConditions] of inArray) {
 		const likeConditions = like.get(columnLikeId) ?? [];
@@ -303,10 +306,16 @@ const normalizeInArrayConditions: AndConditionNormalizer = (
 const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer =
 	({ valueConditions, nonValueConditions }) => {
 		const { gt, lt } = valueConditions;
-		const trimmedGtConditions = new Map<ColumnLikeId, GreaterThanCondition[]>();
-		const trimmedLtConditions = new Map<ColumnLikeId, LessThanCondition[]>();
+		const trimmedGtConditions = new Map<
+			ConditionColumnLikeId,
+			GreaterThanCondition[]
+		>();
+		const trimmedLtConditions = new Map<
+			ConditionColumnLikeId,
+			LessThanCondition[]
+		>();
 		const newRangeConditions = new Map<
-			ColumnLikeId,
+			ConditionColumnLikeId,
 			[FullyBoundedRangeCondition]
 		>();
 
