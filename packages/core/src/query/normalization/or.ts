@@ -1,101 +1,402 @@
-import type { StorageAdapter } from "@repo/adapter/base";
+import { compareAdapterKeys } from "@repo/adapter/shared";
 import {
-	type GreaterThanCondition,
-	type LessThanCondition,
+	type ConditionColumnLikeId,
+	type ConditionValueId,
+	type EqualityCondition,
+	GreaterThanCondition,
+	InArrayCondition,
+	LessThanCondition,
 	OrCondition,
 	type QueryCondition,
 } from "../conditions/where";
 import {
-	deduplicatePartiallyBoundedRangeConditions,
+	deduplicatePartiallyBoundedRangeConditions as deduplicateRanges,
 	expandNestedConditions,
 } from "./shared/range";
-import type { QueryNormalizerFunction } from "./shared/types";
-import { deduplicateRedundantConditions } from "./shared/util";
+import type { LogicalComparisonConditionNormalizer } from "./shared/types";
+import { normalizeOtherRelevantConditionsInLogicalComparisonCondition as normalizeOtherRelevantConditions } from "./shared/util";
+
+type OrConditionNormalizer = LogicalComparisonConditionNormalizer<OrCondition>;
+
+type EqConditonMap = Map<ConditionColumnLikeId, Array<EqualityCondition>>;
+type GtConditonMap = Map<ConditionColumnLikeId, Array<GreaterThanCondition>>;
+type LtConditonMap = Map<ConditionColumnLikeId, Array<LessThanCondition>>;
 
 /**
  * if there exists at least one `gt` / `gte` condition and at least one `lt` / `lte` condition, both of which targeting the **same column**, where the `gt` / `gte` condition's comparison value is **smaller** than the `lt` / `lte` condition, the range will match all rows in the table and is effectively useless.
  */
-const removeUselessPartiallyBoundedRangeConditions: QueryNormalizerFunction = (
-	conditions,
-	comparator,
-) => {
-	const ranges = new Map<
-		string,
-		{ gt?: GreaterThanCondition; lt?: LessThanCondition }
+const removeUselessRanges: OrConditionNormalizer = ({
+	nonValueConditions,
+	valueConditions,
+}) => {
+	const { gt, lt } = valueConditions;
+
+	const newGtConditions: GtConditonMap = new Map();
+	const newLtConditions: LtConditonMap = new Map();
+
+	// Assumes that both partially bounded range conditions have been deduplicated to at most 1
+	for (const [columnLikeId, [gtCondition]] of gt) {
+		const [ltCondition] = lt.get(columnLikeId) ?? [];
+
+		if (!gtCondition || !ltCondition) continue;
+
+		const comparison = compareAdapterKeys(gtCondition.value, ltCondition.value);
+
+		// `or(gt(foo, 13), lt(foo, 14), eq(bar, 4))` -> `eq(bar, 4)`
+		// `or(gte(foo, 14), lt(foo, 14), eq(bar, 4))` -> `eq(bar, 4)`
+		const doesNotOverlapWithNonInclusiveRanges =
+			!gtCondition.inclusive && !ltCondition.inclusive && comparison >= 0;
+		const doesNotOverlapWithInclusiveRanges =
+			(gtCondition.inclusive || ltCondition.inclusive) && comparison > 0;
+
+		// If there's no overlap, the range conditions are have actual use and so will be preserved
+		if (
+			doesNotOverlapWithInclusiveRanges ||
+			doesNotOverlapWithNonInclusiveRanges
+		) {
+			newGtConditions.set(
+				columnLikeId,
+				(newGtConditions.get(columnLikeId) ?? []).concat(gtCondition),
+			);
+			newLtConditions.set(
+				columnLikeId,
+				(newLtConditions.get(columnLikeId) ?? []).concat(ltCondition),
+			);
+		}
+	}
+
+	return OrCondition.from(
+		{ ...valueConditions, gt: newGtConditions, lt: newLtConditions },
+		nonValueConditions,
+	);
+};
+
+// `or(gt(foo, 10), eq(foo, 15))` -> `gt(foo, 10)`
+// `or(lt(foo, 10), eq(foo, 15))` -> or(lt(foo, 10), eq(foo, 15))`
+// `or(lt(foo, 20), eq(foo, 15))` -> `lt(foo, 20)`
+const getNonRedundantEqualityConditions = (
+	eqConditions: ReadonlyArray<EqualityCondition>,
+	gtConditions: ReadonlyArray<GreaterThanCondition>,
+	ltConditions: ReadonlyArray<LessThanCondition>,
+): EqualityCondition[] =>
+	eqConditions.filter((eqCondition) => {
+		const doesGtConditionSatisfy = gtConditions.some((gtCondition) => {
+			const comparison = compareAdapterKeys(
+				gtCondition.value,
+				eqCondition.value,
+			);
+
+			// `or(gt(foo, 10), eq(foo, 15))`
+			return (
+				comparison < 0 ||
+				// `or(gte(foo, 15), eq(foo, 15))`
+				(comparison === 0 && gtCondition.inclusive)
+			);
+		});
+
+		const doesLtConditionSatisfy = ltConditions.some((ltCondition) => {
+			const comparison = compareAdapterKeys(
+				ltCondition.value,
+				eqCondition.value,
+			);
+
+			// `or(lt(foo, 20), eq(foo, 15))`
+			return (
+				comparison > 0 ||
+				// `or(lte(foo, 15), eq(foo, 15))`
+				(comparison === 0 && ltCondition.inclusive)
+			);
+		});
+
+		const isEqConditionRelevant = !(
+			doesGtConditionSatisfy || doesLtConditionSatisfy
+		);
+
+		return isEqConditionRelevant;
+	});
+
+/**
+	 * if there exists a `gt` / `gte` or `lt` / `lte` condition and an `eq` condition that **share the same comparison value**, combine them into a single `gte` or `lte` respectively.
+	- i.e
+		- `or(gt(foo, 10), eq(foo, 10))` -> `gte(foo, 10)`.
+		- `or(gte(foo, 5), eq(foo, 5), lt(bar, 10))` -> `or(gte(foo, 5), lt(bar, 10))`
+	 */
+const mergePartiallyBoundRangeAndEqualityConditions = (
+	eqConditions: ReadonlyArray<EqualityCondition>,
+	gtConditions: ReadonlyArray<GreaterThanCondition>,
+	ltConditions: ReadonlyArray<LessThanCondition>,
+): [
+	eq: EqualityCondition[],
+	gt: GreaterThanCondition[],
+	lt: LessThanCondition[],
+] => {
+	// For prevent redundant iterations, make a map
+	const eqConditionMap = new Map<ConditionValueId, EqualityCondition>();
+
+	for (const condition of eqConditions) {
+		eqConditionMap.set(condition.valueId, condition);
+	}
+
+	const mergedGtConditions: GreaterThanCondition[] = gtConditions.map(
+		(gtCondition) => {
+			const eqConditionWithSameValue = eqConditionMap.get(gtCondition.valueId);
+
+			if (!eqConditionWithSameValue) return gtCondition;
+
+			// Since we're merging, get rid of the now redundant `eq` condition
+			eqConditionMap.delete(gtCondition.valueId);
+
+			// use `gte`
+			return new GreaterThanCondition(
+				gtCondition.columnLike,
+				gtCondition.value,
+				true,
+			);
+		},
+	);
+
+	const mergedLtConditions: LessThanCondition[] = ltConditions.map(
+		(ltCondition) => {
+			const eqConditionWithSameValue = eqConditionMap.get(ltCondition.valueId);
+
+			if (!eqConditionWithSameValue) return ltCondition;
+
+			// Since we're merging, get rid of the now redundant `eq` condition
+			eqConditionMap.delete(ltCondition.valueId);
+
+			// use `lte`
+			return new LessThanCondition(
+				ltCondition.columnLike,
+				ltCondition.value,
+				true,
+			);
+		},
+	);
+
+	return [[...eqConditionMap.values()], mergedGtConditions, mergedLtConditions];
+};
+
+/**
+ * if there exists a `gt` / `gte` or `lt` / `lte` condition and an `eq` condition that **share the same comparison value**, combine them into a single `gte` or `lte` respectively.
+	- i.e
+		- `or(gt(foo, 10), eq(foo, 10))` -> `gte(foo, 10)`.
+		- `or(gte(foo, 5), eq(foo, 5), lt(bar, 10))` -> `or(gte(foo, 5), lt(bar, 10))`
+
+	if there exists a `gt` / `gte` or `lt` / `lte` condition and any amount of `eq` conditions that affect the **same column** whose **comparison value is satisfied by the range**, remove the `eq`.
+	- i.e
+		- `or(gt(foo, 10), eq(foo, 15))` -> `gt(foo, 10)`.
+		- `or(gte(foo, 5), eq(foo, 54), lt(bar, 10))` -> `or(gte(foo, 5), lt(bar, 10))`.
+ */
+const normalizeRangeAndEq = ({
+	nonValueConditions,
+	valueConditions,
+}: OrCondition): OrCondition => {
+	const { eq, gt, lt } = valueConditions;
+
+	const newEqConditions: EqConditonMap = new Map();
+	const newGtConditions: GtConditonMap = new Map();
+	const newLtConditions: LtConditonMap = new Map();
+
+	for (const [columnLikeId, eqConditions] of eq) {
+		const gtConditions = gt.get(columnLikeId) ?? [];
+		const ltConditions = lt.get(columnLikeId) ?? [];
+
+		const nonRedundantEqConditions = getNonRedundantEqualityConditions(
+			eqConditions,
+			gtConditions,
+			ltConditions,
+		);
+
+		const [mergedEqConditions, mergedGtConditions, mergedLtConditions] =
+			mergePartiallyBoundRangeAndEqualityConditions(
+				nonRedundantEqConditions,
+				gtConditions,
+				ltConditions,
+			);
+
+		newEqConditions.set(columnLikeId, mergedEqConditions);
+		newGtConditions.set(columnLikeId, mergedGtConditions);
+		newLtConditions.set(columnLikeId, mergedLtConditions);
+	}
+
+	return OrCondition.from(
+		{
+			...valueConditions,
+			eq: newEqConditions,
+			gt: newGtConditions,
+			lt: newLtConditions,
+		},
+		nonValueConditions,
+	);
+};
+
+/**
+ * Combines all `eq`s and `inArray`s for the same column into a single `inArray`
+ */
+const combineEqAndInArray = ({
+	nonValueConditions,
+	valueConditions,
+}: OrCondition): OrCondition => {
+	const { eq, inArray } = valueConditions;
+
+	const combinedInArrayConditionMap = new Map<
+		ConditionColumnLikeId,
+		InArrayCondition[]
 	>();
-	const filteredConditions: QueryCondition[] = [];
 
-	for (const iteratedCondition of conditions) {
-		if (iteratedCondition.type === "gt" || iteratedCondition.type === "lt") {
-			const existing = ranges.get(iteratedCondition.columnLikeId) ?? {};
+	for (const [columnLikeId, eqConditions] of eq) {
+		const existingInArrayConditions = inArray.get(columnLikeId) ?? [];
 
-			if (iteratedCondition.type === "gt") {
-				existing.gt = iteratedCondition;
-			} else {
-				existing.lt = iteratedCondition;
-			}
+		const columnLike =
+			existingInArrayConditions[0]?.columnLike ?? eqConditions[0]?.columnLike;
 
-			continue;
+		if (!columnLike) continue;
+
+		const regularInArrayConditions: InArrayCondition[] = [];
+		const negatedInArrayConditions: InArrayCondition[] = [];
+
+		for (const inArrayCondition of existingInArrayConditions) {
+			if (inArrayCondition.negated)
+				negatedInArrayConditions.push(inArrayCondition);
+			else regularInArrayConditions.push(inArrayCondition);
 		}
 
-		/** Ignore unrelated conditions */
-		filteredConditions.push(iteratedCondition);
+		const allRegularComparisonValues = regularInArrayConditions
+			.flatMap((condition) => condition.value)
+			.concat(eqConditions.map((condition) => condition.value));
+		const allNegatedComparisonValues = negatedInArrayConditions
+			.flatMap((condition) => condition.value)
+			.concat(eqConditions.map((condition) => condition.value));
+
+		const combinedRegularInArrayCondition = new InArrayCondition(
+			columnLike,
+			allRegularComparisonValues,
+			false,
+		);
+		const combinedNegatedInArrayCondition = new InArrayCondition(
+			columnLike,
+			allNegatedComparisonValues,
+			true,
+		);
+
+		combinedInArrayConditionMap.set(
+			columnLikeId,
+			existingInArrayConditions.concat(
+				combinedRegularInArrayCondition,
+				combinedNegatedInArrayCondition,
+			),
+		);
 	}
 
-	// Check if the given ranges are useful
-	for (const { gt, lt } of ranges.values()) {
-		if (gt && lt) {
-			// `or(gt(foo, 1), lt(foo, 14), eq(bar, 4))` -> `eq(bar, 4)` since the range matches everything :p
-			// Only push if the ranges don't collapse, e.g. `or(gt(foo, 15), lte(foo, 10))` is useful since it doesn't match EVERY row, but `or(gt(foo, 10), lte(foo, 15))` is redundant
+	return OrCondition.from(
+		{
+			...valueConditions,
+			eq: new Map(),
+			inArray: new Map([
+				...inArray.entries(),
+				...combinedInArrayConditionMap.entries(),
+			]),
+		},
+		nonValueConditions,
+	);
+};
 
-			const doesNotOverlapWithNonInclusiveRanges =
-				!gt.inclusive && !lt.inclusive && comparator(gt.value, lt.value) >= 0;
-			const doesNotOverlapWithInclusiveRanges =
-				(gt.inclusive || lt.inclusive) && comparator(gt.value, lt.value) > 0;
+/**
+ *  if there exists a `gt` / `gte` or `lt` / `lte` condition and any amount of `inArray` conditions that affect the **same column** whose **comparison values are partially or completely satisfied by the range**, trim out the redundant values in the `inArray` conditions.
+	- i.e
+		- `or(gt(foo, 10), inArray(foo, [3, 5, 15]))` -> `or(gt(foo, 10), inArray(foo, [3, 5]))`. 
+		- `or(gte(foo, 5), inArray(foo, [3, 5, 15]), lt(bar, 10))` -> `or(gte(foo, 5), inArray(foo, []), lt(bar, 10))` or `or(gte(foo, 5), lt(bar, 10))`. 
+ */
+const filterAwayRedundantInArrayValues = ({
+	nonValueConditions,
+	valueConditions,
+}: OrCondition): OrCondition => {
+	const { gt, inArray, lt } = valueConditions;
+	const newInArrayConditions = new Map<
+		ConditionColumnLikeId,
+		InArrayCondition[]
+	>();
 
-			if (
-				doesNotOverlapWithNonInclusiveRanges ||
-				doesNotOverlapWithInclusiveRanges
-			)
-				filteredConditions.push(gt, lt);
-		} else if (gt) {
-			// No fully bounded range, so just push em
-			filteredConditions.push(gt);
-		} else if (lt) {
-			// No fully bounded range, so just push em
-			filteredConditions.push(lt);
+	for (const [columnLikeId, inArrayConditions] of inArray) {
+		const gtConditions = gt.get(columnLikeId) ?? [];
+		const ltConditions = lt.get(columnLikeId) ?? [];
+
+		const regularInArrayConditions: InArrayCondition[] = [];
+		const negatedInArrayConditions: InArrayCondition[] = []; // This will not be normalized
+
+		for (const inArrayCondition of inArrayConditions) {
+			if (inArrayCondition.negated)
+				regularInArrayConditions.push(inArrayCondition);
+			else negatedInArrayConditions.push(inArrayCondition);
 		}
+
+		// We only want comparison values that won't be covered by the existing ranges
+		const trimmedRegularInArrayConditions = regularInArrayConditions.map(
+			({ columnLike, value: values }) => {
+				const trimmedComparisonValues = values.filter((inArrayValue) => {
+					const isCoveredByGtRange = gtConditions.some(
+						({ value: gtValue, inclusive }) => {
+							const comparison = compareAdapterKeys(gtValue, inArrayValue);
+
+							// - `or(gt(foo, 10), inArray(foo, [3, 5, 15]))` -> `or(gt(foo, 10), inArray(foo, [3, 5]))`.
+							return (
+								comparison < 0 ||
+								// - `or(gte(foo, 5), inArray(foo, [2, 3, 5, 15]))` -> `or(gte(foo, 5), inArray(foo, [2, 3]))`.
+								(comparison === 0 && inclusive)
+							);
+						},
+					);
+
+					const isCoveredByLtRange = ltConditions.some(
+						({ value: ltValue, inclusive }) => {
+							const comparison = compareAdapterKeys(ltValue, inArrayValue);
+
+							// - `or(lt(foo, 10), inArray(foo, [3, 11, 15]))` -> `or(lt(foo, 10), inArray(foo, [11, 15]))`.
+							return (
+								comparison > 0 ||
+								// - `or(lte(foo, 5), inArray(foo, [2, 5, 10, 15]))` -> `or(lte(foo, 5), inArray(foo, [5, 10, 15]))`.
+								(comparison === 0 && inclusive)
+							);
+						},
+					);
+
+					return !(isCoveredByGtRange || isCoveredByLtRange);
+				});
+
+				return new InArrayCondition(columnLike, trimmedComparisonValues);
+			},
+		);
+
+		newInArrayConditions.set(columnLikeId, trimmedRegularInArrayConditions);
 	}
 
-	return filteredConditions;
+	return OrCondition.from(
+		{ ...valueConditions, inArray: newInArrayConditions },
+		nonValueConditions,
+	);
 };
 
 export const normalizeOrCondition = (
 	orCondition: OrCondition,
-	comparator: StorageAdapter["cmp"],
 ): QueryCondition | undefined => {
-	let normalizedConditions = expandNestedConditions(
-		orCondition.conditions,
-		comparator,
-		"or",
-	);
+	let normalizedOr = expandNestedConditions(orCondition);
 
-	normalizedConditions = deduplicateRedundantConditions(normalizedConditions);
+	normalizedOr = deduplicateRanges(normalizedOr);
 
-	normalizedConditions = deduplicatePartiallyBoundedRangeConditions(
-		normalizedConditions,
-		comparator,
-		"or",
-	);
+	normalizedOr = removeUselessRanges(normalizedOr);
 
-	normalizedConditions = removeUselessPartiallyBoundedRangeConditions(
-		normalizedConditions,
-		comparator,
-	);
+	normalizedOr = normalizeRangeAndEq(normalizedOr);
 
-	const numberOfConditions = normalizedConditions.length;
+	normalizedOr = combineEqAndInArray(normalizedOr);
 
-	if (numberOfConditions > 1) return new OrCondition(normalizedConditions);
+	normalizedOr = filterAwayRedundantInArrayValues(normalizedOr);
 
-	if (numberOfConditions === 1) return normalizedConditions[0];
+	normalizedOr = normalizeOtherRelevantConditions(normalizedOr);
+
+	const numberOfConditions = normalizedOr.conditions.size;
+
+	if (numberOfConditions > 1) return normalizedOr;
+
+	if (numberOfConditions === 1)
+		return normalizedOr.conditions.values().next().value;
 };
