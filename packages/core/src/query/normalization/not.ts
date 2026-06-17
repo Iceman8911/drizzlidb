@@ -94,14 +94,14 @@ export const normalizeNotCondition = (
 			return new InArrayCondition(
 				conditionToNegate.columnLike,
 				conditionToNegate.value,
-				true,
+				!conditionToNegate.negated,
 			);
 		// These cannot be expressed as condition complements to toggle a flag for use in filtering
 		case "like":
 			return new LikeCondition(
 				conditionToNegate.columnLike,
 				conditionToNegate.regex,
-				true,
+				!conditionToNegate.negated,
 			);
 		default:
 			throw DrizzlidbError.fromNever(conditionToNegate);
