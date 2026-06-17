@@ -555,8 +555,8 @@ const ilike = <const TColumnLike extends AnyQueryArgColumn>(
 		);
 	}
 
-	// Default to simple regex
-	return new LikeCondition(columnLike, new RegExp(`^${prefix}`));
+	// Default to simple case-insensitive regex
+	return new LikeCondition(columnLike, new RegExp(`^${prefix}`, "i"));
 };
 
 const and = (...conditions: QueryConditions): AndCondition =>
