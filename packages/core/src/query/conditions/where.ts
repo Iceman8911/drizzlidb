@@ -483,27 +483,24 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 	],
 ): InArrayCondition => new InArrayCondition(columnLike, value);
 
-const extractValidPrefixFromString = (str: string): string => {
-	const [prefixToMatch, percentChar, ...rest] = str.split("%");
+// "foo%" -> GOOD
+// "foo%%" -> GOOD (The second-to-last "%" is treated like a regular character)
+// "foo" -> BAD
+// "%" -> BAD
+// "foo%bar" -> BAD
+const PREFIX_FROM_PREFIX_STRING_REGEX = /^(.+)%$/;
 
-	// Ensure the last character is a "%" and there is an actual string before the "%"
-	// "foo%" -> GOOD
-	// "foo%%" -> GOOD (The second-to-last "%" is treated like a regular character)
-	// "foo" -> BAD
-	// "%" -> BAD
-	// "foo%bar" -> BAD
-	if (
-		percentChar !== "%" ||
-		!prefixToMatch ||
-		prefixToMatch.includes("%") ||
-		rest.length
-	)
+const extractValidPrefixFromString = (str: string): string => {
+	// The capture group should be the second element
+	const prefix = str.match(PREFIX_FROM_PREFIX_STRING_REGEX)?.[1];
+
+	if (!prefix)
 		throw new DrizzlidbError({
 			code: DrizzlidbErrorCodeEnum.InvalidQuery,
 			message: `Expected a prefix string pattern, got: ${str}`,
 		});
 
-	return prefixToMatch;
+	return prefix;
 };
 
 /** Supports an SQL-style prefix match string since that's the easiest and least expensive pattern to convert to a fully bounded ranged scan */
