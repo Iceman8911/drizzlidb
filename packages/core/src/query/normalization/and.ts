@@ -100,6 +100,12 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 }) => {
 	const { eq, gt, inArray, like, lt, range } = valueConditions;
 
+	// Maps of conditions that won't have entries affecting the same column as the `eq` conditions since we're filtering them out
+	const trimmedGtConditions = new Map(gt);
+	const trimmedLtConditions = new Map(lt);
+	const trimmedInArrayConditions = new Map(inArray);
+	const trimmedRangeConditions = new Map(range);
+
 	for (const [columnLikeId, equalityConditions] of eq) {
 		const likeConditions = like.get(columnLikeId) ?? [];
 
@@ -122,10 +128,12 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 		for (const gtCondition of gt.get(columnLikeId) ?? []) {
 			validateEqualityAndGreaterThanCondition(equalityCondition, gtCondition);
 		}
+		trimmedGtConditions.delete(columnLikeId);
 
 		for (const ltCondition of lt.get(columnLikeId) ?? []) {
 			validateEqualityAndLessThanCondition(equalityCondition, ltCondition);
 		}
+		trimmedLtConditions.delete(columnLikeId);
 
 		for (const inArrayCondition of inArray.get(columnLikeId) ?? []) {
 			// `and(eq(foo, 3), inArray(foo, [1, 2, 3, 4]))` -> `eq(foo, 3)`.
@@ -147,6 +155,7 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 				});
 			}
 		}
+		trimmedInArrayConditions.delete(columnLikeId);
 
 		for (const rangeCondition of range.get(columnLikeId) ?? []) {
 			const { id, max, min } = rangeCondition;
@@ -158,9 +167,20 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 
 			validateEqualityAndLessThanCondition(equalityCondition, { ...max, id });
 		}
+		trimmedRangeConditions.delete(columnLikeId);
 	}
 
-	return AndCondition.from({ ...valueConditions, eq }, nonValueConditions);
+	return AndCondition.from(
+		{
+			...valueConditions,
+			eq,
+			gt: trimmedGtConditions,
+			inArray: trimmedInArrayConditions,
+			lt: trimmedLtConditions,
+			range: trimmedRangeConditions,
+		},
+		nonValueConditions,
+	);
 };
 
 const doesMatchGtCondition = (
