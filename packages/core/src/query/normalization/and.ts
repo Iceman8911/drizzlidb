@@ -220,6 +220,11 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		[InArrayCondition]
 	>();
 
+	// For filtering out all entries with the same columns as the ones the `inArray` conditions affect since we're narrowing them away
+	const trimmedGtConditions = new Map(gt);
+	const trimmedLtConditions = new Map(lt);
+	const trimmedRangeConditions = new Map(range);
+
 	for (const [columnLikeId, inArrayConditions] of inArray) {
 		const likeConditions = like.get(columnLikeId) ?? [];
 
@@ -267,6 +272,7 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 					doesMatchGtCondition(valToCompare, gtValue, inclusive),
 			);
 		}
+		trimmedGtConditions.delete(columnLikeId);
 
 		for (const { inclusive, value: ltValue } of lt
 			.get(columnLikeId)
@@ -276,6 +282,7 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 					doesMatchLtCondition(valToCompare, ltValue, inclusive),
 			);
 		}
+		trimmedLtConditions.delete(columnLikeId);
 
 		for (const { max, min } of range.get(columnLikeId)?.values() ?? []) {
 			resolvedRegularInArrayValues = resolvedRegularInArrayValues.filter(
@@ -284,6 +291,7 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 					doesMatchLtCondition(valToCompare, max.value, max.inclusive),
 			);
 		}
+		trimmedRangeConditions.delete(columnLikeId);
 
 		const normalizedCondition = normalizeInArrayCondition(
 			new InArrayCondition(columnLike, resolvedRegularInArrayValues),
@@ -296,7 +304,14 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 	}
 
 	return AndCondition.from(
-		{ ...valueConditions, eq: newEqConditions, inArray: newInArrayConditions },
+		{
+			...valueConditions,
+			eq: newEqConditions,
+			gt: trimmedGtConditions,
+			inArray: newInArrayConditions,
+			lt: trimmedLtConditions,
+			range: trimmedRangeConditions,
+		},
 		nonValueConditions,
 	);
 };
