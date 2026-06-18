@@ -35,7 +35,17 @@ type LtConditonMap = Map<
 >;
 
 /**
- * if there exists at least one `gt` / `gte` condition and at least one `lt` / `lte` condition, both of which targeting the **same column**, where the `gt` / `gte` condition's comparison value is **smaller** than the `lt` / `lte` condition, the range will match all rows in the table and is effectively useless.
+ * If there exists a `gt` / `gte` condition and a `lt` / `lte` condition
+ * targeting the same column, and the greater-than boundary is below the
+ * less-than boundary, the union covers the entire column domain.
+ *
+ * Examples:
+ * - `or(gt(foo, 10), lt(foo, 15))` -> `<nothing>`
+ * - `or(gte(foo, 10), lt(foo, 10))` -> `<nothing>`
+ *
+ * The range is only preserved when the two boundaries do not overlap:
+ * - `or(gt(foo, 10), lt(foo, 9))` -> `or(gt(foo, 10), lt(foo, 9))`
+ * - `or(gte(foo, 10), lt(foo, 10))` -> `<nothing>`
  */
 const removeUselessRanges: OrConditionNormalizer = ({
 	nonValueConditions,
