@@ -21,9 +21,18 @@ import {
 
 type OrConditionNormalizer = LogicalComparisonConditionNormalizer<OrCondition>;
 
-type EqConditonMap = Map<ConditionColumnLikeId, Array<EqualityCondition>>;
-type GtConditonMap = Map<ConditionColumnLikeId, Array<GreaterThanCondition>>;
-type LtConditonMap = Map<ConditionColumnLikeId, Array<LessThanCondition>>;
+type EqConditonMap = Map<
+	ConditionColumnLikeId,
+	ReadonlyArray<EqualityCondition>
+>;
+type GtConditonMap = Map<
+	ConditionColumnLikeId,
+	ReadonlyArray<GreaterThanCondition>
+>;
+type LtConditonMap = Map<
+	ConditionColumnLikeId,
+	ReadonlyArray<LessThanCondition>
+>;
 
 /**
  * if there exists at least one `gt` / `gte` condition and at least one `lt` / `lte` condition, both of which targeting the **same column**, where the `gt` / `gte` condition's comparison value is **smaller** than the `lt` / `lte` condition, the range will match all rows in the table and is effectively useless.
@@ -34,14 +43,33 @@ const removeUselessRanges: OrConditionNormalizer = ({
 }) => {
 	const { gt, lt } = valueConditions;
 
-	const newGtConditions: GtConditonMap = new Map();
-	const newLtConditions: LtConditonMap = new Map();
+	const newGtConditionMap: GtConditonMap = new Map();
+	const newLtConditionMap: LtConditonMap = new Map();
 
-	// Assumes that both partially bounded range conditions have been deduplicated to at most 1
-	for (const [columnLikeId, [gtCondition]] of gt) {
+	for (const columnLikeId of chainValueConditonMapKeys(gt, lt)) {
+		// Assumes that both partially bounded range conditions have been deduplicated to at most 1
+		const [gtCondition] = gt.get(columnLikeId) ?? [];
 		const [ltCondition] = lt.get(columnLikeId) ?? [];
 
-		if (!gtCondition || !ltCondition) continue;
+		const newGtConditionsToConcatWith =
+			newGtConditionMap.get(columnLikeId) ?? [];
+		const newLtConditionsToConcatWith =
+			newLtConditionMap.get(columnLikeId) ?? [];
+
+		// If a `gt` / `lt` is missing from the pair, preserve the other existing one
+		if (!gtCondition && ltCondition) {
+			newLtConditionMap.set(
+				columnLikeId,
+				newLtConditionsToConcatWith.concat(ltCondition),
+			);
+			continue;
+		} else if (gtCondition && !ltCondition) {
+			newGtConditionMap.set(
+				columnLikeId,
+				newGtConditionsToConcatWith.concat(gtCondition),
+			);
+			continue;
+		} else if (!gtCondition || !ltCondition) continue;
 
 		const comparison = compareAdapterKeys(gtCondition.value, ltCondition.value);
 
@@ -52,24 +80,24 @@ const removeUselessRanges: OrConditionNormalizer = ({
 		const doesNotOverlapWithInclusiveRanges =
 			(gtCondition.inclusive || ltCondition.inclusive) && comparison > 0;
 
-		// If there's no overlap, the range conditions are have actual use and so will be preserved
+		// If there's no overlap, the range conditions have actual use and will be preserved
 		if (
 			doesNotOverlapWithInclusiveRanges ||
 			doesNotOverlapWithNonInclusiveRanges
 		) {
-			newGtConditions.set(
+			newGtConditionMap.set(
 				columnLikeId,
-				(newGtConditions.get(columnLikeId) ?? []).concat(gtCondition),
+				newGtConditionsToConcatWith.concat(gtCondition),
 			);
-			newLtConditions.set(
+			newLtConditionMap.set(
 				columnLikeId,
-				(newLtConditions.get(columnLikeId) ?? []).concat(ltCondition),
+				newLtConditionsToConcatWith.concat(ltCondition),
 			);
 		}
 	}
 
 	return OrCondition.from(
-		{ ...valueConditions, gt: newGtConditions, lt: newLtConditions },
+		{ ...valueConditions, gt: newGtConditionMap, lt: newLtConditionMap },
 		nonValueConditions,
 	);
 };
@@ -174,6 +202,7 @@ const mergePartiallyBoundRangeAndEqualityConditions = (
 				true,
 			);
 		},
+		ltConditions,
 	);
 
 	return [[...eqConditionMap.values()], mergedGtConditions, mergedLtConditions];
@@ -225,11 +254,11 @@ const normalizeRangeAndEq = ({
 	// Copy over `gt` and `lt` for columns that don't have `eq`
 	for (const [columnLikeId, gtConditions] of gt) {
 		if (!newGtConditions.has(columnLikeId))
-			newGtConditions.set(columnLikeId, [...gtConditions]);
+			newGtConditions.set(columnLikeId, gtConditions);
 	}
 	for (const [columnLikeId, ltConditions] of lt) {
 		if (!newLtConditions.has(columnLikeId))
-			newLtConditions.set(columnLikeId, [...ltConditions]);
+			newLtConditions.set(columnLikeId, ltConditions);
 	}
 
 	return OrCondition.from(
