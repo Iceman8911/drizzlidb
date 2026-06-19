@@ -1,9 +1,9 @@
 import type { StorageTransaction } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import {
-	type AnyQueryCondition,
+	type QueryCondition,
 	QueryConditionMethods,
-} from "../../query/where/conditions";
+} from "../../query/conditions/where";
 import type { GenericObject } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
 import type { Table } from "../../table";
@@ -14,7 +14,7 @@ import type {
 } from "./types";
 
 export interface SharedQueryBuilderState {
-	where?: AnyQueryCondition;
+	where?: QueryCondition;
 }
 
 /** Contains common methods for the delete, insert, select, and update query builders */
@@ -38,7 +38,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 
 			/** Helper methods for building up the query */
 			helpers: QueryConditionMethods;
-		}) => AnyQueryCondition,
+		}) => QueryCondition,
 	): TSelf {
 		this._protectState("where");
 
