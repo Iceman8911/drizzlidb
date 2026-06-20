@@ -9,13 +9,16 @@ import {
 	isNotUndefined,
 	normalizeOptionalArray,
 } from "../shared/util";
+import type { TableCompositeIdxObject } from "../table/composite-index-callback";
 import type { Table } from "../table/table";
+import { ArrayColumn } from "./array";
 import type {
 	ColumnHelper_InferInsertObjectType,
 	ColumnHelper_InferSelectObjectType,
 	ColumnHelper_InferUpdateObjectType,
 } from "./shared/column-helpers";
 import { ColumnComputedCallbackArgBuilder } from "./shared/computed";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import type {
 	ColumnBuild_Brand,
 	ColumnBuild_Computed,
@@ -413,6 +416,28 @@ export abstract class BaseColumnBuilder<
 }
 
 export type ColumnId = Tagged<string, "column-id">;
+
+type CompositeIdxData = Omit<TableCompositeIdxObject, "type">;
+
+type ColumnIndexType =
+	| {
+			type:
+				| typeof ColumnIndexTypeEnum.Index
+				| typeof ColumnIndexTypeEnum.Unique
+				| typeof ColumnIndexTypeEnum.Primary
+				| typeof ColumnIndexTypeEnum.MultiEntry;
+			name: string;
+			paths?: ReadonlyArray<string>;
+	  }
+	| {
+			type:
+				| typeof ColumnIndexTypeEnum.CompositeIndex
+				| typeof ColumnIndexTypeEnum.CompositePrimary
+				| typeof ColumnIndexTypeEnum.CompositeUnique;
+			idxs: ReadonlyArray<CompositeIdxData>;
+	  }
+	| { type: typeof ColumnIndexTypeEnum.NA };
+
 /** Finalized column state
  *
  * @internal
@@ -442,5 +467,70 @@ export abstract class BaseColumn<
 	) {
 		this["~cfg"] = config;
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
+	}
+
+	get idxType(): ColumnIndexType {
+		const {
+			idxPaths: paths,
+			indexName: name,
+			isPrimaryKey,
+			isUniqueIndex,
+		} = this["~cfg"];
+		const { isMultiEntryIndex } =
+			this instanceof ArrayColumn ? this["~cfg"] : {};
+
+		if (name) {
+			if (isPrimaryKey)
+				return { name, paths, type: ColumnIndexTypeEnum.Primary };
+
+			if (isUniqueIndex)
+				return { name, paths, type: ColumnIndexTypeEnum.Unique };
+
+			if (isMultiEntryIndex)
+				return { name, paths, type: ColumnIndexTypeEnum.MultiEntry };
+
+			return { name, paths, type: ColumnIndexTypeEnum.Index };
+		}
+
+		// Check for composites
+		const compositeIdxs = this.table["~compositeIdxMap"].get(this.id);
+
+		if (compositeIdxs?.length) {
+			const primaryIdxData: CompositeIdxData[] = [],
+				uniqueIdxData: CompositeIdxData[] = [],
+				regularIdxData: CompositeIdxData[] = [];
+
+			for (const idx of compositeIdxs) {
+				switch (idx.type) {
+					case "index":
+						primaryIdxData.push(idx);
+						break;
+					case "primary":
+						uniqueIdxData.push(idx);
+						break;
+					case "unique":
+						regularIdxData.push(idx);
+						break;
+					default:
+						throw DrizzlidbError.fromNever(idx.type);
+				}
+			}
+
+			if (primaryIdxData.length)
+				return {
+					idxs: primaryIdxData,
+					type: ColumnIndexTypeEnum.CompositePrimary,
+				};
+
+			if (uniqueIdxData.length)
+				return {
+					idxs: uniqueIdxData,
+					type: ColumnIndexTypeEnum.CompositeUnique,
+				};
+
+			return { idxs: regularIdxData, type: ColumnIndexTypeEnum.CompositeIndex };
+		}
+
+		return { type: ColumnIndexTypeEnum.NA };
 	}
 }
