@@ -8,7 +8,7 @@ import type {
 } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ArrayColumn } from "./../column/array";
-import type { BaseColumn, BaseColumnBuilder } from "./../column/base";
+import type { BaseColumn, BaseColumnBuilder, ColumnId } from "./../column/base";
 import { NumberColumn } from "./../column/number";
 import {
 	type MigrationAnyColumnOperations,
@@ -33,6 +33,11 @@ interface PrimaryColumnAndPath {
 	column: BaseColumn;
 	path?: string;
 }
+
+type ColumnToCompositeIndexMap = Map<
+	ColumnId,
+	ReadonlyArray<TableCompositeIdxObject>
+>;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -62,7 +67,7 @@ export class Table<
 		cols: MapBuilderRecordToColumns<TColumnBuilders>;
 	};
 
-	#compositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
+	#intialCompositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
 	/** This is an array of promises so i can lazyload the migration builder code */
@@ -71,6 +76,8 @@ export class Table<
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
 	cols: typeof this._type.cols = {} as never;
+	/** For easily getting all composite indexes that include a given column. */
+	readonly "~compositeIdxMap": ColumnToCompositeIndexMap = new Map();
 
 	constructor(
 		public readonly name: TName,
@@ -159,7 +166,16 @@ export class Table<
 			});
 		}
 
-		this.#compositeIdxs = compositeIdxs;
+		this.#intialCompositeIdxs = compositeIdxs;
+
+		// Populate the private-ish map for use elsewhere
+		for (const compositeIdx of compositeIdxs) {
+			for (const { column } of compositeIdx.columns) {
+				const arr = this["~compositeIdxMap"].get(column.id) ?? [];
+
+				this["~compositeIdxMap"].set(column.id, arr.concat(compositeIdx));
+			}
+		}
 	}
 
 	/** Returns the intended version number based off the amount of migrations */
@@ -250,7 +266,7 @@ export class Table<
 		}
 
 		// Process composite indexes
-		for (const idx of this.#compositeIdxs) {
+		for (const idx of this.#intialCompositeIdxs) {
 			switch (idx.type) {
 				case "unique":
 				case "index": {
@@ -343,7 +359,7 @@ export class Table<
 			}
 		}
 
-		const primaryIdx = this.#compositeIdxs.find(
+		const primaryIdx = this.#intialCompositeIdxs.find(
 			(idx) => idx.type === "primary",
 		);
 

@@ -256,6 +256,21 @@ const migrateIndex = async ({
 				tableName: table.name,
 				trx,
 			});
+
+			// Remove composite idxs from the table map that have a constituent column that was dropped
+			for (const droppedColumn of colsToDrop) {
+				const idxsThatHaveADroppedColumn =
+					table["~compositeIdxMap"].get(droppedColumn.id) ?? [];
+
+				for (const {
+					columns: columnsToRemoveFromMap,
+				} of idxsThatHaveADroppedColumn) {
+					for (const col of columnsToRemoveFromMap) {
+						table["~compositeIdxMap"].delete(col.column.id);
+					}
+				}
+			}
+
 			break;
 		}
 		case "index": {
@@ -267,6 +282,15 @@ const migrateIndex = async ({
 				tableName: table.name,
 				trx,
 			});
+
+			// Add composite idxs to table map
+			for (const idx of compositeIdxs) {
+				for (const { column } of idx.columns) {
+					const existing = table["~compositeIdxMap"].get(column.id) ?? [];
+
+					table["~compositeIdxMap"].set(column.id, existing.concat(idx));
+				}
+			}
 
 			break;
 		}
