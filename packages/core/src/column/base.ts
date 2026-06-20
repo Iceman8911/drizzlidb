@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { Promisable } from "type-fest";
+import type { Promisable, Tagged } from "type-fest";
 import type { ColumnTypeEnum } from "../shared/column";
 import {
 	clone,
@@ -412,6 +412,7 @@ export abstract class BaseColumnBuilder<
 	BaseColumn;
 }
 
+export type ColumnId = Tagged<string, "column-id">;
 /** Finalized column state
  *
  * @internal
@@ -420,7 +421,7 @@ export abstract class BaseColumn<
 	TName extends string = string,
 	TGenerics extends ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
 > {
-	readonly id: string;
+	readonly id: ColumnId;
 
 	abstract ["~type"]: ColumnTypeEnum;
 
@@ -440,6 +441,6 @@ export abstract class BaseColumn<
 		config: ColumnConfig_BaseColumnBuilder<TGenerics>,
 	) {
 		this["~cfg"] = config;
-		this.id = `table:[${this.table.name}]_column:[${this.name}]`;
+		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
 }
