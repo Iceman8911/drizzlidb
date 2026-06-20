@@ -183,16 +183,14 @@ const addCompositeIndexes = async ({
 }: AddCompositeColumnIndexesContext): Promise<void> => {
 	for (const { name: idxName, columns, type: idxType } of compositeIdxsToAdd) {
 		switch (idxType) {
-			case "multi":
 			case "unique":
 			case "index": {
 				const isUnique = idxType === "unique";
-				const isMultiEntry = idxType === "multi";
 
 				await adapter.schema.createIndex({
 					keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
 					name: idxName,
-					options: { multiEntry: isMultiEntry, unique: isUnique },
+					options: { unique: isUnique },
 					table: tableName,
 					trx,
 				});

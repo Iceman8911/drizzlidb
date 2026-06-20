@@ -252,7 +252,6 @@ export class Table<
 		// Process composite indexes
 		for (const idx of this.#compositeIdxs) {
 			switch (idx.type) {
-				case "multi":
 				case "unique":
 				case "index": {
 					const hasCompositeIndex = await adapter.schema.hasIndex({
@@ -271,7 +270,6 @@ export class Table<
 						),
 						name: idx.name,
 						options: {
-							multiEntry: idx.type === "multi",
 							unique: idx.type === "unique",
 						},
 						table: this.name,

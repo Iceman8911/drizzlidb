@@ -7,7 +7,7 @@ import { BaseColumn } from "../column/base";
 import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
 import type { TableColumnRecord } from "./shared/column";
 
-type CompositeIdxType = "index" | "primary" | "unique" | "multi";
+type CompositeIdxType = "index" | "primary" | "unique";
 
 interface ResolvedNormalColumn<TColumn extends BaseColumn = BaseColumn> {
 	column: TColumn;
