@@ -11,7 +11,6 @@ import {
 } from "./base";
 import {
 	type GeneratedColumn_Builder,
-	type GeneratedColumn_CanBeGenerated,
 	type GeneratedColumn_Config,
 	GeneratedColumn_ERR_TEXT,
 	type GeneratedColumn_Generics,
@@ -75,25 +74,16 @@ type WithEnum<
 	}
 >;
 
-const StringError = "~strErr" as const;
-type StringError = typeof StringError;
-
 class _StringColumnBuilder<
 		const TGenerics extends StringColumnState = StringColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumn_Builder
 {
-	/** @internal */
-	readonly [StringError] = {
-		enum: "🚨 Enum values must be a non-empty array of strings",
-		generated: GeneratedColumn_ERR_TEXT,
-	} as const;
+	override readonly "~cfg": StringColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
 
-	override readonly ["~cfg"]: StringColumnBuilderConfig;
-	declare readonly ["~state"]: TGenerics;
-
-	["~type"] = ColumnTypeEnum.String;
+	"~type" = ColumnTypeEnum.String;
 
 	constructor(
 		config: StringColumnBuilderConfig = clone(
@@ -110,15 +100,16 @@ class _StringColumnBuilder<
 		TSelf extends _StringColumnBuilder,
 		const TValues extends ReadonlyArray<string>,
 	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
-		if (values.length === 0) this["~throw"](this[StringError].enum);
+		if (values.length === 0)
+			this["~throw"]("Enum values must be a non-empty array");
 
-		return this["~fact"]<
-			_StringColumnBuilder,
-			Partial<StringColumnState>,
-			StringColumnBuilderConfig
-		>({
-			validator: [(v) => values.includes(v) || `Invalid enum value: ${v}`],
-		}) as never;
+		const clonedConfig = _StringColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.validator = [
+			(v) => values.includes(v) || `Invalid enum value: ${v}`,
+		];
+
+		return this["~fact"](clonedConfig);
 	}
 
 	generated<
@@ -127,18 +118,16 @@ class _StringColumnBuilder<
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumn_CanBeGenerated<TSelf["~state"]>
-		? GeneratedColumn_WithGenerated<TSelf, TMode>
-		: TSelf[StringError]["generated"] {
+	): GeneratedColumn_WithGenerated<TSelf, TMode> {
 		return GeneratedColumn_setMethod({
 			builder: this,
 			cb: getRandomUuid,
-			err: this[StringError].generated,
+			err: GeneratedColumn_ERR_TEXT,
 			mode,
 		});
 	}
 
-	["~build"]<TSelf extends _StringColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _StringColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -154,9 +143,9 @@ export class StringColumn<
 	const TName extends string,
 	TState extends StringColumnState,
 > extends BaseColumn<TName, TState> {
-	override ["~cfg"]: StringColumnBuilderConfig<TState>;
+	override "~cfg": StringColumnBuilderConfig<TState>;
 
-	["~type"] = ColumnTypeEnum.String;
+	"~type" = ColumnTypeEnum.String;
 
 	constructor(
 		table: Table,

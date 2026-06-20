@@ -14,7 +14,6 @@ import {
 import type { CodecColumnBuilderConfig } from "./shared/codec";
 import {
 	type GeneratedColumn_Builder,
-	type GeneratedColumn_CanBeGenerated,
 	type GeneratedColumn_Config,
 	GeneratedColumn_ERR_TEXT,
 	type GeneratedColumn_Generics,
@@ -267,29 +266,16 @@ export const fromSortableBytes = (bytes: Uint8Array): bigint => {
 	return negative ? -magnitude : magnitude;
 };
 
-// type WithBigIntColumnBuilderState<
-// 	TBuilder extends _BigIntColumnBuilder,
-// 	TUpdates extends Partial<BigIntColumnState>,
-// > = WithColumnBuilderState<TBuilder, TUpdates>;
-
-const BigIntErr = "~bigIntErr" as const;
-type BigIntErr = typeof BigIntErr;
-
 class _BigIntColumnBuilder<
 		const TGenerics extends BigIntColumnState = BigIntColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumn_Builder
 {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: BigIntColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": BigIntColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Bigint;
-
-	/** @internal */
-	readonly [BigIntErr] = {
-		generated: GeneratedColumn_ERR_TEXT,
-	} as const;
+	"~type" = ColumnTypeEnum.Bigint;
 
 	constructor(
 		config: BigIntColumnBuilderConfig = clone(
@@ -301,7 +287,7 @@ class _BigIntColumnBuilder<
 		this["~cfg"] = config;
 	}
 
-	override ["~fact"]<
+	override "~fact"<
 		TSelf extends BaseColumnBuilder,
 		TUpdates extends ColumnShape_BaseColumnStatePatch,
 		TConfig extends
@@ -310,7 +296,7 @@ class _BigIntColumnBuilder<
 		>,
 	>(this: TSelf, updates: TConfig): ColumnMutate_WithPatch<TSelf, TUpdates> {
 		// If an index is set to be created, store it in an indexable form
-		if (updates.indexName) {
+		if (updates.idxs) {
 			const newUpdates: BigIntColumnBuilderConfig = {
 				...updates,
 				codec: {
@@ -331,9 +317,7 @@ class _BigIntColumnBuilder<
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumn_CanBeGenerated<TSelf["~state"]>
-		? GeneratedColumn_WithGenerated<TSelf, TMode>
-		: TSelf[BigIntErr]["generated"] {
+	): GeneratedColumn_WithGenerated<TSelf, TMode> {
 		return GeneratedColumn_setMethod({
 			builder: this,
 			cb(): bigint {
@@ -346,17 +330,17 @@ class _BigIntColumnBuilder<
 
 				return (time << 32n) | rand;
 			},
-			err: this[BigIntErr].generated,
+			err: GeneratedColumn_ERR_TEXT,
 			mode,
 		});
 	}
 
-	["~build"]<TSelf extends _BigIntColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _BigIntColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): BigIntColumn<TKey, TSelf["~state"]>;
-	["~build"](table: Table, key: string) {
+	"~build"(table: Table, key: string) {
 		return new BigIntColumn(table, key, this["~cfg"]) as never;
 	}
 }
@@ -368,9 +352,9 @@ export class BigIntColumn<
 	TName extends string = string,
 	TGenerics extends BigIntColumnState = BigIntColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: BigIntColumnBuilderConfig<TGenerics>;
+	override "~cfg": BigIntColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Bigint;
+	"~type" = ColumnTypeEnum.Bigint;
 
 	constructor(
 		table: Table,

@@ -9,9 +9,9 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import {
 	type GeneratedColumn_Builder,
-	type GeneratedColumn_CanBeGenerated,
 	type GeneratedColumn_Config,
 	GeneratedColumn_ERR_TEXT,
 	type GeneratedColumn_Generics,
@@ -37,13 +37,6 @@ const DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies NumberColumnBuilderConfig;
 
-type CanAutoIncrement<TGenerics extends NumberColumnState> =
-	true extends TGenerics["indexMeta"]["isPrimaryKey"]
-		? true extends TGenerics["isAutoIncrementing"]
-			? false
-			: true
-		: false;
-
 type WithNumberColumnBuilderState<
 	TBuilder extends _NumberColumnBuilder,
 	TUpdates extends NumberColumnStatePatch,
@@ -58,28 +51,16 @@ type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
 let generatedLastAt = 0,
 	generatedCounter = 0;
 
-const NumberError = "~numErr" as const;
-type NumberError = typeof NumberError;
-
 class _NumberColumnBuilder<
 		const TGenerics extends NumberColumnState = NumberColumnState,
 	>
 	extends BaseColumnBuilder<TGenerics>
 	implements GeneratedColumn_Builder
 {
-	/** @internal */
-	readonly [NumberError] = {
-		autoIncrement:
-			"🚨 Only `.autoIncrement()` can only be used once on `.primary({})` key columns.",
-		generated: `${GeneratedColumn_ERR_TEXT} `.concat(
-			"`.autoIncrement()` counts too.",
-		),
-	} as const;
+	override readonly "~cfg": NumberColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
 
-	override readonly ["~cfg"]: NumberColumnBuilderConfig;
-	declare readonly ["~state"]: TGenerics;
-
-	["~type"] = ColumnTypeEnum.Number;
+	"~type" = ColumnTypeEnum.Number;
 
 	constructor(
 		config: NumberColumnBuilderConfig = clone(
@@ -91,21 +72,26 @@ class _NumberColumnBuilder<
 		this["~cfg"] = config;
 	}
 
+	/** Autoincrements the primary key number builder.
+	 *
+	 * NOTE: Only works if the builder is set as the primary key.
+	 */
 	autoIncrement<TSelf extends _NumberColumnBuilder>(
 		this: TSelf,
-	): true extends CanAutoIncrement<TSelf["~state"]>
-		? WithAutoIncrement<TSelf>
-		: TSelf[NumberError]["autoIncrement"] {
-		const { isPrimaryKey, isAutoIncrementing } = this["~cfg"];
+	): WithAutoIncrement<TSelf> {
+		if (!this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+			this["~throw"](
+				"Only primary key number builders can be set to autoincrement",
+			);
 
-		if (!isPrimaryKey || isAutoIncrementing)
-			this["~throw"](this[NumberError].autoIncrement);
+		if (this["~cfg"].isAutoIncrementing)
+			this["~throw"]("Builder is already set to autoincrement");
 
-		return this["~fact"]<
-			_NumberColumnBuilder,
-			Partial<NumberColumnState>,
-			NumberColumnBuilderConfig
-		>({ isAutoIncrementing: true }) as never;
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.isAutoIncrementing = true;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	generated<
@@ -114,11 +100,7 @@ class _NumberColumnBuilder<
 	>(
 		this: TSelf,
 		mode: TMode = "insert" as TMode,
-	): true extends GeneratedColumn_CanBeGenerated<TSelf["~state"]>
-		? true extends TSelf["~state"]["isAutoIncrementing"]
-			? TSelf[NumberError]["generated"]
-			: GeneratedColumn_WithGenerated<TSelf, TMode>
-		: TSelf[NumberError]["generated"] {
+	): GeneratedColumn_WithGenerated<TSelf, TMode> {
 		return GeneratedColumn_setMethod({
 			builder: this,
 			cb(): number {
@@ -133,12 +115,12 @@ class _NumberColumnBuilder<
 
 				return now * 1024 + generatedCounter;
 			},
-			err: this[NumberError].generated,
+			err: `${GeneratedColumn_ERR_TEXT} Or be set to autoincrement`,
 			mode,
 		});
 	}
 
-	["~build"]<TSelf extends _NumberColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _NumberColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -188,9 +170,9 @@ export class NumberColumn<
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
 > extends BaseColumn<TName, TState> {
-	override readonly ["~cfg"]: NumberColumnBuilderConfig<TState>;
+	override readonly "~cfg": NumberColumnBuilderConfig<TState>;
 
-	readonly ["~type"] = ColumnTypeEnum.Number;
+	readonly "~type" = ColumnTypeEnum.Number;
 
 	constructor(
 		table: Table,

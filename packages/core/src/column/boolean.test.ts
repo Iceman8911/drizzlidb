@@ -12,7 +12,7 @@ describe(BooleanColumnBuilder.name, () => {
 		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
 		type flagColumn = typeof flagColumn.$infer;
 
-		expect(flagBuilder["~cfg"].indexName).toBe("flag_idx");
+		expect(flagBuilder["~cfg"].idxs?.[0]?.name).toBe("flag_idx");
 		expectTypeOf<
 			flagBuilder["insertSurface"]["valueType"] &
 				flagBuilder["selectSurface"]["valueType"] &

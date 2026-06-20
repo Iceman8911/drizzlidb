@@ -77,10 +77,10 @@ const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 class _BinaryColumnBuilder<
 	const TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: BinaryColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": BinaryColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Binary;
+	"~type" = ColumnTypeEnum.Binary;
 
 	constructor(
 		config: BinaryColumnBuilderConfig = clone(
@@ -103,12 +103,12 @@ class _BinaryColumnBuilder<
 		return this as never;
 	}
 
-	["~build"]<TSelf extends _BinaryColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _BinaryColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): BinaryColumn<TKey, TSelf["~state"]> {
-		return new BinaryColumn(table, key, this["~cfg"]) as never;
+		return new BinaryColumn(table, key, this["~cfg"]);
 	}
 }
 
@@ -119,9 +119,9 @@ export class BinaryColumn<
 	TName extends string = string,
 	TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: BinaryColumnBuilderConfig<TGenerics>;
+	override "~cfg": BinaryColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Binary;
+	"~type" = ColumnTypeEnum.Binary;
 
 	constructor(
 		table: Table,

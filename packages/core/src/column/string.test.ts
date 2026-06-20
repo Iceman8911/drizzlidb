@@ -85,22 +85,16 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should type-level reject generated after a default value", () => {
-		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterDefault = StringColumnBuilder()
-				.default("1")
-				.generated("insert");
-
-			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
+		expectToThrowDrizzlidbError(
+			() => StringColumnBuilder().default("1").generated("insert"),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
 	});
 
 	it("should type-level reject generated after an update value", () => {
-		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterUpdate = StringColumnBuilder()
-				.update("1")
-				.generated("always");
-
-			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
+		expectToThrowDrizzlidbError(
+			() => StringColumnBuilder().update("1").generated("always"),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
 	});
 });

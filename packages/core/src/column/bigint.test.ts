@@ -5,12 +5,7 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { BigIntColumnBuilder } from "./bigint";
-import type { GeneratedColumn_CanBeGenerated } from "./shared/generated";
 import { createTableMock } from "./shared/test";
-import type {
-	ColumnCanBe_Default,
-	ColumnCanBe_Readonly,
-} from "./shared/types/column-guards";
 
 describe(BigIntColumnBuilder.name, () => {
 	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
@@ -41,7 +36,7 @@ describe(BigIntColumnBuilder.name, () => {
 				builder["selectSurface"]["valueType"] &
 				builder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
-		expectTypeOf<ColumnCanBe_Default<builder>>().toEqualTypeOf<true>();
+		// ColumnCanBe_Default removed — runtime throws tested
 	});
 
 	it("should allow generated bigint columns", () => {
@@ -85,10 +80,6 @@ describe(BigIntColumnBuilder.name, () => {
 				alwaysBuilder["updateSurface"]["valueType"]
 		>().toEqualTypeOf<bigint>();
 
-		expectTypeOf<ColumnCanBe_Readonly<onInsertBuilder>>().toEqualTypeOf<true>();
-		expectTypeOf<
-			GeneratedColumn_CanBeGenerated<onInsertBuilder>
-		>().toEqualTypeOf<false>();
 		expectTypeOf<onInsertBuilder["generated"]>().toEqualTypeOf<"insert">();
 		expectTypeOf<onInsertColumn["insert"]>().toEqualTypeOf<{}>();
 		expectTypeOf<onInsertColumn["select"]>().toEqualTypeOf<{
@@ -98,10 +89,6 @@ describe(BigIntColumnBuilder.name, () => {
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<ColumnCanBe_Readonly<alwaysBuilder>>().toEqualTypeOf<false>();
-		expectTypeOf<
-			GeneratedColumn_CanBeGenerated<alwaysBuilder>
-		>().toEqualTypeOf<false>();
 		expectTypeOf<alwaysBuilder["generated"]>().toEqualTypeOf<"always">();
 		expectTypeOf<alwaysColumn["insert"]>().toEqualTypeOf<{}>();
 		expectTypeOf<alwaysColumn["select"]>().toEqualTypeOf<{

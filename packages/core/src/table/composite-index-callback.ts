@@ -5,9 +5,11 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ValueOf } from "type-fest";
 import { BaseColumn } from "../column/base";
 import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
+import {
+	ColumnIndexTypeEnum,
+	type CompositeColumnIndexTypeEnum,
+} from "../column/shared/enum";
 import type { TableColumnRecord } from "./shared/column";
-
-type CompositeIdxType = "index" | "primary" | "unique";
 
 interface ResolvedNormalColumn<TColumn extends BaseColumn = BaseColumn> {
 	column: TColumn;
@@ -41,7 +43,7 @@ type ResolveAnyColumnArgs<TArg extends AnyColumnLikeArg[]> = {
 export type TableCompositeIdxObject<
 	TResolvedColumns extends AnyResolvedColumn[] = AnyResolvedColumn[],
 > = {
-	type: CompositeIdxType;
+	type: CompositeColumnIndexTypeEnum;
 	columns: TResolvedColumns;
 	name: string;
 };
@@ -231,7 +233,7 @@ const getCompositeIdx = ({
 	suffix,
 }: {
 	args: [string, ...AtLeastTwo] | AtLeastTwo;
-	type: CompositeIdxType;
+	type: CompositeColumnIndexTypeEnum;
 	cb?(column: BaseColumn): void;
 	suffix: string;
 }) => {
@@ -274,7 +276,11 @@ export const makeTableCompositeIdxMethods = <
 	tableName: string,
 ): CompositeIdxMethodRecord<TColumnRecord> => ({
 	index: (...args) =>
-		getCompositeIdx({ args: args as never, suffix: "index", type: "index" }),
+		getCompositeIdx({
+			args: args as never,
+			suffix: "index",
+			type: ColumnIndexTypeEnum.CompositeIndex,
+		}),
 
 	path: (column, path) => ({
 		column,
@@ -287,9 +293,9 @@ export const makeTableCompositeIdxMethods = <
 			args: args as never,
 			cb(col) {
 				const { name } = col;
-				const { isPrimaryKey, isNullable } = col["~cfg"];
+				const { isNullable } = col["~cfg"];
 
-				if (isPrimaryKey)
+				if (col["~hasIdxType"](ColumnIndexTypeEnum.Primary))
 					throw new DrizzlidbError({
 						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
 						details: {
@@ -313,7 +319,7 @@ export const makeTableCompositeIdxMethods = <
 					});
 			},
 			suffix: "primary",
-			type: "primary",
+			type: ColumnIndexTypeEnum.CompositePrimary,
 		}),
 
 	unique: (...args) =>
@@ -332,6 +338,6 @@ export const makeTableCompositeIdxMethods = <
 					});
 			},
 			suffix: "unique",
-			type: "unique",
+			type: ColumnIndexTypeEnum.CompositeUnique,
 		}),
 });

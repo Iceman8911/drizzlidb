@@ -13,8 +13,6 @@ import {
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
-const CustomError = "~customErr" as const;
-
 type CustomColumnState = ColumnShape_BaseColumnState & {
 	other: {
 		dbType: AdapterCompatibleValue;
@@ -109,14 +107,10 @@ type WithTransform<
 class _CustomColumnBuilder<
 	const TGenerics extends CustomColumnState = CustomColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	override readonly ["~cfg"]: CustomColumnBuilderConfig;
-	declare readonly ["~state"]: TGenerics;
+	override readonly "~cfg": CustomColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
 
-	["~type"] = ColumnTypeEnum.Custom;
-
-	readonly [CustomError] = {
-		codec: "🚨 A codec has already been set, and cannot be replaced.",
-	} as const;
+	"~type" = ColumnTypeEnum.Custom;
 
 	constructor(
 		config: CustomColumnBuilderConfig = clone(
@@ -140,24 +134,31 @@ class _CustomColumnBuilder<
 		this: TSelf,
 		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
 	): WithTransform<TSelf, TType, TDbType> {
-		if (this["~cfg"].codec !== DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG.codec)
-			this["~throw"](this[CustomError].codec);
+		if (!this["~isDefaultCodec"])
+			this["~throw"]("A codec has already been set, and cannot be replaced.");
 
-		return this["~fact"]<
-			_CustomColumnBuilder,
-			TGenerics,
-			CodecConfig<_CustomColumnBuilder, TType, TDbType>
-		>({
-			codec: fn,
-		}) as never;
+		const clonedConfig = _CustomColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.codec = fn;
+
+		return this["~fact"](clonedConfig);
 	}
 
-	["~build"]<TSelf extends _CustomColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _CustomColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): CustomColumn<TKey, TSelf["~state"]> {
 		return new CustomColumn(table, key, this["~cfg"]) as never;
+	}
+
+	get "~isDefaultCodec"(): boolean {
+		const { fromDb: existingFromDb, toDb: existingToDb } = this["~cfg"].codec;
+		const { fromDb: defaultFromDb, toDb: defaultToDb } =
+			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG.codec;
+
+		// This reference check is alright since the cloning algo preserves function references
+		return existingFromDb === defaultFromDb && existingToDb === defaultToDb;
 	}
 }
 
@@ -172,9 +173,9 @@ export class CustomColumn<
 	TName extends string = string,
 	TGenerics extends CustomColumnState = CustomColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: CustomColumnBuilderConfig<TGenerics>;
+	override "~cfg": CustomColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Custom;
+	"~type" = ColumnTypeEnum.Custom;
 
 	constructor(
 		table: Table,

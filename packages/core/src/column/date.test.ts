@@ -16,7 +16,7 @@ describe(DateColumnBuilder.name, () => {
 		type createdColumn = typeof createdColumn.$infer;
 
 		expect(createdBuilder["~cfg"].defaultVal).toBeFunction();
-		expect(createdBuilder["~cfg"].indexName).toBe("created_idx");
+		expect(createdBuilder["~cfg"].idxs?.[0]?.name).toBe("created_idx");
 		expectTypeOf<
 			createdBuilder["insertSurface"]["valueType"] &
 				createdBuilder["selectSurface"]["valueType"] &

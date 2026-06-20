@@ -86,10 +86,10 @@ type WithStandardSchema<
 class _JsonColumnBuilder<
 	const TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: JsonColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": JsonColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Json;
+	"~type" = ColumnTypeEnum.Json;
 
 	constructor(
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
@@ -110,27 +110,25 @@ class _JsonColumnBuilder<
 		this: TSelf,
 		schema: TStandardSchema,
 	): WithStandardSchema<TSelf, TStandardSchema> {
-		return this["~fact"]<
-			_JsonColumnBuilder,
-			Partial<JsonColumnState>,
-			JsonColumnBuilderConfig
-		>({
-			validator: [
-				async (val) => {
-					const res = await schema["~standard"].validate(val);
+		const clonedConfig = _JsonColumnBuilder["~clone"](this["~cfg"]);
 
-					return "issues" in res ? res.issues?.join("\n\n") || false : true;
-				},
-			],
-		}) as never;
+		clonedConfig.validator = [
+			async (val) => {
+				const res = await schema["~standard"].validate(val);
+
+				return "issues" in res ? res.issues?.join("\n\n") || false : true;
+			},
+		];
+
+		return this["~fact"](clonedConfig);
 	}
 
-	["~build"]<TSelf extends _JsonColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _JsonColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): JsonColumn<TKey, TSelf["~state"]> {
-		return new JsonColumn(table, key, this["~cfg"]) as never;
+		return new JsonColumn(table, key, this["~cfg"]);
 	}
 }
 
@@ -146,9 +144,9 @@ export class JsonColumn<
 	TName extends string = string,
 	TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: JsonColumnBuilderConfig<TGenerics>;
+	override "~cfg": JsonColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Json;
+	"~type" = ColumnTypeEnum.Json;
 
 	constructor(
 		table: Table,

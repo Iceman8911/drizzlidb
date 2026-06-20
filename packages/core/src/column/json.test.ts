@@ -95,11 +95,14 @@ describe(JsonColumnBuilder.name, () => {
 			"user.id" | "user.age" | "flags" | "meta.region"
 		>();
 
-		const indexBuilder = JsonColumnBuilder<JsonIndexable>().index({
-			paths: ["user.id", "user.age", "flags", "meta.region"],
-		});
+		const indexBuilder = JsonColumnBuilder<JsonIndexable>().index(
+			{ path: "user.id" },
+			{ path: "user.age" },
+			{ path: "flags" },
+			{ path: "meta.region" },
+		);
 
-		expect(indexBuilder["~cfg"].idxPaths).toEqual([
+		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"user.id",
 			"user.age",
 			"flags",

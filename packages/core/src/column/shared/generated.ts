@@ -1,17 +1,8 @@
-import type { OrAll } from "type-fest";
-import type { DeepPartial, Not, Satisfies } from "../../shared/types/util";
+import type { DeepPartial, Satisfies } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
-import type { BaseColumnBuilder } from "../base";
+import { BaseColumnBuilder } from "../base";
 import type { ColumnConfig_BaseColumnBuilder } from "./types/column-config";
-import type {
-	ColumnCanBe_Computed,
-	ColumnCanBe_Default,
-	ColumnCanBe_Update,
-} from "./types/column-guards";
-import type {
-	ColumnMutate_SatisfiesPatch,
-	ColumnMutate_WithPatch,
-} from "./types/column-mutate";
+import type { ColumnMutate_WithPatch } from "./types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./types/column-shape";
 
 export type GeneratedColumn_Mode = "insert" | "always";
@@ -63,28 +54,13 @@ export type GeneratedColumn_WithGenerated<
 	TMode extends GeneratedColumn_Mode,
 > = ColumnMutate_WithPatch<TBuilder, GeneratedColumn_Patch<TMode>>;
 
-export type GeneratedColumn_CanBeGenerated<
-	TState extends GeneratedColumn_Generics,
-> =
-	true extends OrAll<
-		[
-			ColumnMutate_SatisfiesPatch<TState, GeneratedColumn_Patch<"always">>,
-			ColumnMutate_SatisfiesPatch<TState, GeneratedColumn_Patch<"insert">>,
-			Not<ColumnCanBe_Default<TState>>,
-			Not<ColumnCanBe_Update<TState>>,
-			Not<ColumnCanBe_Computed<TState>>,
-		]
-	>
-		? false
-		: true;
-
 export const GeneratedColumn_ERR_TEXT =
-	"🚨 A column must not use `.default({ value })`, `.update({ value })`, `.computed({ compute })`, or `.generate()` beforehand.";
+	"A column must not use `.default({ value })`, `.update({ value })`, `.computed({ compute })`, or `.generate()` beforehand.";
 
 export const GeneratedColumn_setMethod = <
 	TState extends GeneratedColumn_Generics,
 	TBuilder extends BaseColumnBuilder<TState> & {
-		["~cfg"]: GeneratedColumn_Config<TState>;
+		"~cfg": GeneratedColumn_Config<TState>;
 	},
 >(arg: {
 	builder: TBuilder;
@@ -96,7 +72,9 @@ export const GeneratedColumn_setMethod = <
 
 	const isInsertMode = mode === "insert";
 
-	const { defaultVal, updater, computation } = builder["~cfg"];
+	const clonedConfig = BaseColumnBuilder["~clone"](builder["~cfg"]);
+
+	const { defaultVal, updater, computation } = clonedConfig;
 
 	if (
 		isNotUndefined(defaultVal) ||
@@ -105,15 +83,10 @@ export const GeneratedColumn_setMethod = <
 	)
 		builder["~throw"](err);
 
-	return builder["~fact"]<
-		TBuilder,
-		GeneratedColumn_GenericsPatch,
-		ColumnConfig_BaseColumnBuilder & GeneratedColumn_Config
-	>({
-		defaultVal: cb,
-		generated: mode || false,
-		// isNullable: false,
-		isReadonly: !isInsertMode,
-		updater: isInsertMode ? undefined : cb,
-	}) as never;
+	clonedConfig.defaultVal = cb;
+	clonedConfig.generated = mode || false;
+	clonedConfig.isReadonly = !isInsertMode;
+	clonedConfig.updater = isInsertMode ? undefined : cb;
+
+	return builder["~fact"](clonedConfig);
 };

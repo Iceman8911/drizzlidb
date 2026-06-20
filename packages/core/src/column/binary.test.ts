@@ -50,17 +50,21 @@ describe(BinaryColumnBuilder.name, () => {
 	it("should require key paths for blobs and files", () => {
 		const blobBuilder = BinaryColumnBuilder()
 			.type(Blob)
-			.index({
-				paths: ["size", "type"],
-			});
-		expect(blobBuilder["~cfg"].idxPaths).toEqual(["size", "type"]);
+			.index({ path: "size" }, { path: "type" });
+		expect(blobBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
+			"size",
+			"type",
+		]);
 
 		const fileBuilder = BinaryColumnBuilder()
 			.type(File)
-			.index({
-				paths: ["size", "type", "lastModified", "name"],
-			});
-		expect(fileBuilder["~cfg"].idxPaths).toEqual([
+			.index(
+				{ path: "size" },
+				{ path: "type" },
+				{ path: "lastModified" },
+				{ path: "name" },
+			);
+		expect(fileBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"size",
 			"type",
 			"lastModified",

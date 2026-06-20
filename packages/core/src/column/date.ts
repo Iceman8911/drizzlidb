@@ -60,10 +60,10 @@ const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 class _DateColumnBuilder<
 	const TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: DateColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": DateColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Date;
+	"~type" = ColumnTypeEnum.Date;
 
 	constructor(
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
@@ -77,26 +77,30 @@ class _DateColumnBuilder<
 	defaultNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
 	): ColumnBuild_Default<TSelf> {
-		return this["~fact"]({
-			defaultVal: () => new Date(),
-		}) as never;
+		const clonedConfig = _DateColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.defaultVal = () => new Date();
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Like `.update({ value })` but uses the current date. */
 	updateNow<TSelf extends _DateColumnBuilder>(
 		this: TSelf,
 	): ColumnBuild_Update<TSelf> {
-		return this["~fact"]({
-			updater: () => new Date(),
-		}) as never;
+		const clonedConfig = _DateColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.updater = () => new Date();
+
+		return this["~fact"](clonedConfig);
 	}
 
-	["~build"]<TSelf extends _DateColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _DateColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): DateColumn<TKey, TSelf["~state"]> {
-		return new DateColumn(table, key, this["~cfg"]) as never;
+		return new DateColumn(table, key, this["~cfg"]);
 	}
 }
 
@@ -107,9 +111,9 @@ export class DateColumn<
 	TName extends string = string,
 	TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: DateColumnBuilderConfig<TGenerics>;
+	override "~cfg": DateColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Date;
+	"~type" = ColumnTypeEnum.Date;
 
 	constructor(
 		table: Table,

@@ -9,41 +9,23 @@ import type {
 import type { And } from "type-fest";
 /** Shared prop types for builder methods */
 export type ColumnProps_IndexBuilder<
-	TName extends string,
-	TDbType extends AdapterCompatibleValue,
-> = {
-	name?: TName;
-} & (true extends And<
-	// Require paths if the stored db type is an object and not directly indexable via idb
-	TDbType extends object ? true : false,
-	TDbType extends AdapterValidKey ? false : true
->
-	? {
-			/** All the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
-			 */
-			paths: GetIndexablePathsFromObject<TDbType>[];
-		}
-	: {
-			/** No valid paths available */
-			paths?: never;
-		});
-
-export type ColumnProps_PrimaryIndexBuilder<
-	TName extends string,
-	TDbType extends AdapterCompatibleValue,
-> = {
-	name?: TName;
-} & (true extends And<
-	// Require paths if the stored db type is an object and not directly indexable via idb
-	TDbType extends object ? true : false,
-	TDbType extends AdapterValidKey ? false : true
->
-	? {
-			/** All the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
-			 */
-			path: GetIndexablePathsFromObject<TDbType>;
-		}
-	: {
-			/** No valid paths available */
-			path?: never;
-		});
+	TName extends string = string,
+	TDbType extends AdapterCompatibleValue = AdapterCompatibleValue,
+> = Array<
+	{
+		name?: TName;
+	} & (true extends And<
+		// Require paths if the stored db type is an object and not directly indexable via idb
+		TDbType extends object ? true : false,
+		TDbType extends AdapterValidKey ? false : true
+	>
+		? {
+				/** Any the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
+				 */
+				path: GetIndexablePathsFromObject<TDbType>;
+			}
+		: {
+				/** No valid paths available */
+				path?: never;
+			})
+>;

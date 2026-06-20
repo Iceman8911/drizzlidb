@@ -7,9 +7,9 @@ import type {
 	StorageTransaction,
 } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { ArrayColumn } from "./../column/array";
 import type { BaseColumn, BaseColumnBuilder, ColumnId } from "./../column/base";
 import { NumberColumn } from "./../column/number";
+import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import {
 	type MigrationAnyColumnOperations,
 	MigrationBuilder,
@@ -95,7 +95,9 @@ export class Table<
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
 			const column = columnBuilders[key]!["~build"](this, key);
 
-			if (column["~cfg"].isPrimaryKey) {
+			const hasPrimaryIdx = column["~hasIdxType"](ColumnIndexTypeEnum.Primary);
+
+			if (hasPrimaryIdx) {
 				// Enforce a maximum of 1 primary keys
 				if (existingPrimaryIdx) {
 					throw new DrizzlidbError({
@@ -126,7 +128,7 @@ export class Table<
 			) ?? [];
 
 		const compositePrimaryIdxs = compositeIdxs.filter(
-			(idx) => idx.type === "primary",
+			(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
 		);
 
 		// Enforce a maximum of 1 composite primary key, since multiple composite primary keys on the same table would conflict with each other and indexedDB semantics
@@ -218,58 +220,39 @@ export class Table<
 	): Promise<void> {
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
-			const { indexName, idxPaths, isUniqueIndex } = column["~cfg"];
+			const { idxs } = column["~cfg"];
 
-			const isUniqueIndexSupported = isUniqueIndex;
+			for (const idx of idxs ?? []) {
+				const { name, path: idxPath, type } = idx;
 
-			const isMultiEntryIdx = !!(
-				column instanceof ArrayColumn && column["~cfg"].isMultiEntryIndex
-			);
-
-			// If we're dealing with an index
-			if (indexName) {
 				const hasIndex = await adapter.schema.hasIndex({
-					name: indexName,
+					name,
 					table: this.name,
 					trx,
 				});
 
 				if (hasIndex) continue;
 
-				if (idxPaths?.length) {
-					// Create indexes for each path
-					for (const path of idxPaths) {
-						await adapter.schema.createIndex({
-							keyPath: `${column.name}.${path}`,
-							name: indexName,
-							options: {
-								multiEntry: isMultiEntryIdx,
-								unique: isUniqueIndexSupported,
-							},
-							table: this.name,
-							trx,
-						});
-					}
-				} else {
-					await adapter.schema.createIndex({
-						keyPath: column.name,
-						name: indexName,
-						options: {
-							multiEntry: isMultiEntryIdx,
-							unique: isUniqueIndexSupported,
-						},
-						table: this.name,
-						trx,
-					});
-				}
+				await adapter.schema.createIndex({
+					keyPath: idxPath ? `${column.name}.${idxPath}` : column.name,
+					name,
+					options: {
+						multiEntry: type === ColumnIndexTypeEnum.MultiEntry,
+						unique:
+							type === ColumnIndexTypeEnum.Unique ||
+							type === ColumnIndexTypeEnum.Primary,
+					},
+					table: this.name,
+					trx,
+				});
 			}
 		}
 
 		// Process composite indexes
 		for (const idx of this.#intialCompositeIdxs) {
 			switch (idx.type) {
-				case "unique":
-				case "index": {
+				case ColumnIndexTypeEnum.CompositeUnique:
+				case ColumnIndexTypeEnum.CompositeIndex: {
 					const hasCompositeIndex = await adapter.schema.hasIndex({
 						name: idx.name,
 						table: this.name,
@@ -286,7 +269,7 @@ export class Table<
 						),
 						name: idx.name,
 						options: {
-							unique: idx.type === "unique",
+							unique: idx.type === ColumnIndexTypeEnum.CompositeUnique,
 						},
 						table: this.name,
 						trx,
@@ -295,7 +278,7 @@ export class Table<
 					break;
 				}
 
-				case "primary":
+				case ColumnIndexTypeEnum.CompositePrimary:
 					break;
 
 				default:
@@ -354,13 +337,17 @@ export class Table<
 		for (const column of this.#iterableCols()) {
 			const columnConfig = column["~cfg"];
 
-			if (columnConfig.isPrimaryKey) {
-				return { column, path: columnConfig.idxPaths?.[0] };
+			const primaryIdxData = columnConfig.idxs?.find(
+				(idx) => idx.type === ColumnIndexTypeEnum.Primary,
+			);
+
+			if (primaryIdxData) {
+				return { column, path: primaryIdxData.path };
 			}
 		}
 
 		const primaryIdx = this.#intialCompositeIdxs.find(
-			(idx) => idx.type === "primary",
+			(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
 		);
 
 		if (primaryIdx) {

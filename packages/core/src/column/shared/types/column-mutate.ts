@@ -8,14 +8,6 @@ import type {
 	ColumnShape_BaseColumnStatePatch,
 } from "./column-shape";
 
-/**
- * Mutate: helpers for creating and comparing partial/updated column state.
- */
-export type ColumnMutate_SatisfiesPatch<
-	TState extends ColumnShape_BaseColumnState,
-	TPatch extends ColumnShape_BaseColumnStatePatch,
-> = TState extends TPatch ? true : false;
-
 export type ColumnMutate_ApplyPatchToState<
 	TState extends ColumnShape_BaseColumnState,
 	TPatch extends ColumnShape_BaseColumnStatePatch,
@@ -38,8 +30,5 @@ export type ColumnMutate_WithPatch<
 	TBuilder extends BaseColumnBuilder,
 	TPatch extends ColumnShape_BaseColumnStatePatch,
 > = Omit<TBuilder, "~state"> & {
-	readonly ["~state"]: ColumnMutate_ApplyPatchToState<
-		TBuilder["~state"],
-		TPatch
-	>;
+	readonly "~state": ColumnMutate_ApplyPatchToState<TBuilder["~state"], TPatch>;
 };

@@ -5,6 +5,7 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { array, json, number, string } from "./../column";
+import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
 import { createTable } from "./table";
 
@@ -62,7 +63,7 @@ describe("Table-level composite indexes", () => {
 				{ column: Users.cols.age, type: "col" },
 			],
 			name: "custom_name_age_idx",
-			type: "index",
+			type: ColumnIndexTypeEnum.CompositeIndex,
 		});
 
 		expect(
@@ -79,7 +80,7 @@ describe("Table-level composite indexes", () => {
 				{ column: Users.cols.meta, path: "bar.baz", type: "path" },
 			],
 			name: "custom_name_age_idx",
-			type: "index",
+			type: ColumnIndexTypeEnum.CompositeIndex,
 		});
 
 		expect(
@@ -90,7 +91,7 @@ describe("Table-level composite indexes", () => {
 				{ column: Users.cols.seed, type: "col" },
 			],
 			name: `${Users.cols.name.name}_${Users.cols.seed.name}_unique_idx`,
-			type: "unique",
+			type: ColumnIndexTypeEnum.CompositeUnique,
 		});
 
 		await InMemoryStorageDriver().open("test-users", {
@@ -114,7 +115,7 @@ describe("Table-level composite indexes", () => {
 						{ column: columns.productId, type: "col" },
 					],
 					name: `${columns.orderId.name}_${columns.productId.name}_primary_idx`,
-					type: "primary",
+					type: ColumnIndexTypeEnum.CompositePrimary,
 				});
 
 				return [primaryIdx];

@@ -120,10 +120,11 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: (val) => new CustomClass(val.name, val.age),
 				toDb: (val) => ({ age: val.age, name: val.name }),
 			})
-			.index({
-				paths: ["name", "age"],
-			});
+			.index({ path: "name" }, { path: "age" });
 
-		expect(indexBuilder["~cfg"].idxPaths).toEqual(["name", "age"]);
+		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
+			"name",
+			"age",
+		]);
 	});
 });

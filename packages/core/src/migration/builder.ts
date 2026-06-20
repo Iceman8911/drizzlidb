@@ -400,7 +400,7 @@ export class MigrationBuilder<
 		return this as never;
 	}
 
-	["~build"](): MigrationAnyColumnOperations {
+	"~build"(): MigrationAnyColumnOperations {
 		return this.#operations;
 	}
 }

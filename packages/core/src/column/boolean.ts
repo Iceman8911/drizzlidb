@@ -11,11 +11,7 @@ import {
 } from "./base";
 import type { CodecColumnBuilderConfig } from "./shared/codec";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type {
-	ColumnShape_BaseColumnState,
-	ColumnShape_BaseColumnStatePatch,
-} from "./shared/types/column-shape";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 type BooleanColumnState = ColumnShape_BaseColumnState;
 
@@ -61,10 +57,10 @@ const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 class _BooleanColumnBuilder<
 	const TGenerics extends BooleanColumnState = BooleanColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: BooleanColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": BooleanColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Boolean;
+	"~type" = ColumnTypeEnum.Boolean;
 
 	constructor(
 		config: BooleanColumnBuilderConfig = clone(
@@ -76,36 +72,29 @@ class _BooleanColumnBuilder<
 		this["~cfg"] = config;
 	}
 
-	override ["~fact"]<
-		TSelf extends BaseColumnBuilder,
-		TUpdates extends ColumnShape_BaseColumnStatePatch,
-		TConfig extends
-			ColumnConfig_BaseColumnBuilder = ColumnConfig_BaseColumnBuilder<
-			TSelf["~state"]
-		>,
-	>(this: TSelf, updates: TConfig): ColumnMutate_WithPatch<TSelf, TUpdates> {
+	override "~fact"(newConfig: ColumnConfig_BaseColumnBuilder) {
 		// If an index is set to be created, store it in an indexable form
-		if (updates.indexName) {
-			const newUpdates: BooleanColumnBuilderConfig = {
-				...updates,
+		if (newConfig.idxs) {
+			const modifiedConfig: BooleanColumnBuilderConfig = {
+				...newConfig,
 				codec: {
 					fromDb: Boolean,
 					toDb: (val: boolean) => (val ? 1 : 0),
 				},
 			};
 
-			return super["~fact"](newUpdates) as never;
+			return super["~fact"](modifiedConfig);
 		}
 
-		return super["~fact"](updates) as never;
+		return super["~fact"](newConfig);
 	}
 
-	["~build"]<TSelf extends _BooleanColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): BooleanColumn<TKey, TSelf["~state"]> {
-		return new BooleanColumn(table, key, this["~cfg"]) as never;
+		return new BooleanColumn(table, key, this["~cfg"]);
 	}
 }
 
@@ -116,9 +105,9 @@ export class BooleanColumn<
 	TName extends string = string,
 	TGenerics extends BooleanColumnState = BooleanColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: BooleanColumnBuilderConfig<TGenerics>;
+	override "~cfg": BooleanColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Boolean;
+	"~type" = ColumnTypeEnum.Boolean;
 
 	constructor(
 		table: Table,

@@ -5,6 +5,7 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { NumberColumnBuilder } from "./number";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
 describe(NumberColumnBuilder.name, () => {
@@ -37,13 +38,9 @@ describe(NumberColumnBuilder.name, () => {
 		);
 		type autoIncrementColumn = typeof autoIncrementColumn.$infer;
 
-		expect(config.isPrimaryKey).toBe(true);
+		expect(config.idxs?.[0].type === ColumnIndexTypeEnum.Primary).toBe(true);
 		expect(config.isAutoIncrementing).toBe(true);
 		expect(!!config.isNullable).toBe(false);
-
-		expectTypeOf<
-			autoIncrementBuilder["indexMeta"]["isPrimaryKey"]
-		>().toEqualTypeOf<true>();
 		expectTypeOf<
 			autoIncrementBuilder["isAutoIncrementing"]
 		>().toEqualTypeOf<true>();
@@ -100,24 +97,18 @@ describe(NumberColumnBuilder.name, () => {
 		expectTypeOf<alwaysColumn["update"]>().toEqualTypeOf<{}>();
 	});
 
-	it("should type-level reject generated after a default value", () => {
-		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterDefault = NumberColumnBuilder()
-				.default(1)
-				.generated("insert");
-
-			expectTypeOf(GeneratedAfterDefault).not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
+	it("should   reject generated after a default value", () => {
+		expectToThrowDrizzlidbError(
+			() => NumberColumnBuilder().default(1).generated("insert"),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
 	});
 
 	it("should type-level reject generated after an update value", () => {
-		expectToThrowDrizzlidbError(() => {
-			const GeneratedAfterUpdate = NumberColumnBuilder()
-				.update(1)
-				.generated("always");
-
-			expectTypeOf<typeof GeneratedAfterUpdate>().not.toBeObject();
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
+		expectToThrowDrizzlidbError(
+			() => NumberColumnBuilder().update(1).generated("always"),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
@@ -129,7 +120,7 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
-		const builder = NumberColumnBuilder().primary({});
+		const builder = NumberColumnBuilder().primary();
 
 		const first = builder.autoIncrement();
 

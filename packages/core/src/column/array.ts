@@ -9,8 +9,8 @@ import {
 	BaseColumn,
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
-	DUPLICATED_CHAINER_ERROR_TEXT,
 } from "./base";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
@@ -89,24 +89,11 @@ type DefaultArrayColumnState<
 
 type ArrayColumnBuilderConfig<
 	TGenerics extends ArrayColumnState = ArrayColumnState,
-> = ColumnConfig_BaseColumnBuilder<TGenerics> & {
-	isMultiEntryIndex?: boolean;
-};
+> = ColumnConfig_BaseColumnBuilder<TGenerics> & {};
 
 const DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
 } as const satisfies ArrayColumnBuilderConfig;
-
-/** For simplicity, unique indexes cannot be multi entry, since while technically legal, the uniqueness is checked per array element, so having 2 rows with ["a"], and ["a", "b"] is invalid in IDB. */
-type CanHaveUniqueOrMultiEntryIndex<
-	TGenerics extends ColumnShape_BaseColumnState,
-> = true extends TGenerics["indexMeta"]["isUnique"]
-	? false
-	: TGenerics extends ArrayColumnState
-		? true extends TGenerics["indexMeta"]["isMultiEntry"]
-			? false
-			: true
-		: true;
 
 type WithOf<
 	TBuilder extends _ArrayColumnBuilder,
@@ -150,21 +137,13 @@ type WithMultiEntryIndex<
 	}>
 >;
 
-const ArrayError = "~arrErr" as const;
-type ArrayError = typeof ArrayError;
-
 class _ArrayColumnBuilder<
 	const TGenerics extends ArrayColumnState = ArrayColumnState,
 > extends BaseColumnBuilder<TGenerics> {
-	declare readonly ["~state"]: TGenerics;
-	override readonly ["~cfg"]: ArrayColumnBuilderConfig;
+	declare readonly "~state": TGenerics;
+	override readonly "~cfg": ArrayColumnBuilderConfig;
 
-	["~type"] = ColumnTypeEnum.Array;
-
-	/** @internal */
-	readonly [ArrayError] = {
-		multiEntryOrUnique: `🚨 For simplicity, multi entry indexes cannot be unique and vice versa, since while technically legal, the uniqueness is checked per array element, so having 2 rows with [1], and [1, 2] is invalid in IDB. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
-	} as const;
+	"~type" = ColumnTypeEnum.Array;
 
 	constructor(
 		config: ArrayColumnBuilderConfig = clone(
@@ -220,56 +199,57 @@ class _ArrayColumnBuilder<
 
 	multiEntry<
 		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${string}_multi_entry_idx`,
+		const TIdxName extends string = `${string}_multientry_idx`,
 	>(
 		this: TSelf,
 		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
-		? WithMultiEntryIndex<TSelf, TIdxName>
-		: TSelf[ArrayError]["multiEntryOrUnique"] {
-		const { name } = opts ?? {};
-		const { isUniqueIndex, isMultiEntryIndex } = this["~cfg"];
+	): WithMultiEntryIndex<TSelf, TIdxName> {
+		const { name = `${this["~rand"]}_multientry_idx` } = opts ?? {};
 
-		if (isUniqueIndex || isMultiEntryIndex)
-			this["~throw"](this[ArrayError].multiEntryOrUnique);
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.Unique))
+			this["~throw"](
+				"For simplicity reasons, unique array builders cannot be multientry",
+			);
 
-		return this["~fact"]({
-			indexName: name ?? `${this["~rand"]}_multi_entry_idx`,
-			isMultiEntryIndex: true,
-		}) as never;
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.MultiEntry))
+			this["~throw"]("Builder is already multientry");
+
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.idxs = [{ name, type: ColumnIndexTypeEnum.MultiEntry }];
+
+		return this["~fact"](clonedConfig);
 	}
 
 	override unique<
 		TSelf extends BaseColumnBuilder,
 		const TIdxName extends string = `${string}_unique_idx`,
-	>(
-		this: TSelf,
-		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
-		? WithUniqueIndex<TSelf, TIdxName>
-		: _ArrayColumnBuilder[ArrayError]["multiEntryOrUnique"];
+	>(this: TSelf, opts?: { name?: TIdxName }): WithUniqueIndex<TSelf, TIdxName>;
 
 	override unique<
 		TSelf extends _ArrayColumnBuilder,
 		const TIdxName extends string = `${string}_unique_idx`,
-	>(
-		this: TSelf,
-		opts?: { name?: TIdxName },
-	): true extends CanHaveUniqueOrMultiEntryIndex<TSelf["~state"]>
-		? WithUniqueIndex<TSelf, TIdxName>
-		: _ArrayColumnBuilder[ArrayError]["multiEntryOrUnique"];
+	>(this: TSelf, opts?: { name?: TIdxName }): WithUniqueIndex<TSelf, TIdxName>;
 
 	override unique(this: _ArrayColumnBuilder, opts?: { name?: string }) {
-		const { name } = opts ?? {};
-		const { isUniqueIndex, isMultiEntryIndex } = this["~cfg"];
+		const { name = `${this["~rand"]}_unique_idx` } = opts ?? {};
 
-		if (isUniqueIndex || isMultiEntryIndex)
-			this["~throw"](this[ArrayError].multiEntryOrUnique);
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.MultiEntry))
+			this["~throw"](
+				"For simplicity reasons, multientry array builders cannot be unique",
+			);
 
-		return super.unique({ name }) as never;
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.Unique))
+			this["~throw"]("Builder is already unique");
+
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.idxs = [{ name, type: ColumnIndexTypeEnum.Unique }];
+
+		return this["~fact"](clonedConfig);
 	}
 
-	["~build"]<TSelf extends _ArrayColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends _ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -282,9 +262,9 @@ export class ArrayColumn<
 	TName extends string = string,
 	TGenerics extends ArrayColumnState = ArrayColumnState,
 > extends BaseColumn<TName, TGenerics> {
-	override ["~cfg"]: ArrayColumnBuilderConfig<TGenerics>;
+	override "~cfg": ArrayColumnBuilderConfig<TGenerics>;
 
-	["~type"] = ColumnTypeEnum.Array;
+	"~type" = ColumnTypeEnum.Array;
 
 	constructor(
 		table: Table,

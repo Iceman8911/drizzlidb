@@ -1,8 +1,8 @@
 import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
 import type { AdapterCompatibleValue } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { ArrayColumn } from "../column/array";
 import type { BaseColumn } from "../column/base";
+import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import type { GenericObject } from "../shared/types/util";
 import {
 	executeCallbackWithResolvedDeps,
@@ -65,9 +65,7 @@ const dropRegularIndexes = async ({
 	for (const col of columnsToDrop) {
 		keyPathPrefixesOfIdxsToDrop.add(col.name);
 
-		const { isPrimaryKey } = col["~cfg"];
-
-		if (isPrimaryKey) {
+		if (col["~hasIdxType"](ColumnIndexTypeEnum.Primary)) {
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.MigrationError,
 				details: { operation: "drop", stage: "index", table: tableName },
@@ -121,43 +119,31 @@ const addRegularIndex = async ({
 	tableName,
 	trx,
 }: AddIndexMigrationContext): Promise<void> => {
-	const { indexName, idxPaths, isPrimaryKey } = columnToAdd["~cfg"];
+	const { idxs } = columnToAdd["~cfg"];
 
-	if (isPrimaryKey) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.MigrationError,
-			details: { operation: "add", stage: "index", table: tableName },
-			message: `Cannot add primary key column ${columnToAdd.name} in a migration. Primary keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
-		});
-	}
+	if (!idxs) return;
 
-	const isMultiEntry =
-		columnToAdd instanceof ArrayColumn && columnToAdd["~cfg"].isMultiEntryIndex;
-	const isUnique = columnToAdd["~cfg"].isUniqueIndex;
-
-	if (indexName) {
-		if (idxPaths) {
-			for (const path of idxPaths) {
-				await adapter.schema.createIndex({
-					keyPath: `${columnToAdd.name}.${path}`,
-					name: indexName,
-					options: { multiEntry: isMultiEntry, unique: isUnique },
-					table: tableName,
-					trx,
-				});
-			}
-		} else {
-			await adapter.schema.createIndex({
-				keyPath: columnToAdd.name,
-				name: indexName,
-				options: {
-					multiEntry: isMultiEntry,
-					unique: isUnique,
-				},
-				table: tableName,
-				trx,
+	for (const idx of idxs) {
+		if (idx.type === ColumnIndexTypeEnum.Primary) {
+			throw new DrizzlidbError({
+				code: DrizzlidbErrorCodeEnum.MigrationError,
+				details: { operation: "add", stage: "index", table: tableName },
+				message: `Cannot add primary key column ${columnToAdd.name} in a migration. Primary keys must be defined at table initialization. You might want to \`.recreate()\` the table instead.`,
 			});
 		}
+	}
+
+	for (const idx of idxs) {
+		await adapter.schema.createIndex({
+			keyPath: idx.path ? `${columnToAdd.name}.${idx.path}` : columnToAdd.name,
+			name: idx.name,
+			options: {
+				multiEntry: idx.type === ColumnIndexTypeEnum.MultiEntry,
+				unique: idx.type === ColumnIndexTypeEnum.Unique,
+			},
+			table: tableName,
+			trx,
+		});
 	}
 };
 
@@ -183,9 +169,9 @@ const addCompositeIndexes = async ({
 }: AddCompositeColumnIndexesContext): Promise<void> => {
 	for (const { name: idxName, columns, type: idxType } of compositeIdxsToAdd) {
 		switch (idxType) {
-			case "unique":
-			case "index": {
-				const isUnique = idxType === "unique";
+			case ColumnIndexTypeEnum.CompositeIndex:
+			case ColumnIndexTypeEnum.CompositeUnique: {
+				const isUnique = idxType === ColumnIndexTypeEnum.CompositeUnique;
 
 				await adapter.schema.createIndex({
 					keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
@@ -197,7 +183,7 @@ const addCompositeIndexes = async ({
 
 				break;
 			}
-			case "primary": {
+			case ColumnIndexTypeEnum.CompositePrimary: {
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.MigrationError,
 					details: { operation: "add", stage: "index", table: tableName },
@@ -232,10 +218,10 @@ const migrateIndex = async ({
 		case "add": {
 			const { builder: columnBuilder, name } = op(cols);
 
-			const { indexName } = columnBuilder["~cfg"];
+			const { idxs } = columnBuilder["~cfg"];
 
 			// If no index, then there's no point in doing wasted work
-			if (!indexName) break;
+			if (!idxs) break;
 
 			const newCol = columnBuilder["~build"](table, name);
 

@@ -1,24 +1,21 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { Promisable, Tagged } from "type-fest";
+import type { Promisable, Tagged, Writable } from "type-fest";
 import type { ColumnTypeEnum } from "../shared/column";
-import {
-	clone,
-	getRandomUuid,
-	isNotUndefined,
-	normalizeOptionalArray,
-} from "../shared/util";
+import { getRandomUuid, isNotUndefined } from "../shared/util";
 import type { TableCompositeIdxObject } from "../table/composite-index-callback";
 import type { Table } from "../table/table";
-import { ArrayColumn } from "./array";
 import type {
 	ColumnHelper_InferInsertObjectType,
 	ColumnHelper_InferSelectObjectType,
 	ColumnHelper_InferUpdateObjectType,
 } from "./shared/column-helpers";
 import { ColumnComputedCallbackArgBuilder } from "./shared/computed";
-import { ColumnIndexTypeEnum } from "./shared/enum";
+import {
+	ColumnIndexTypeEnum,
+	type NonCompositeColumnIndexTypeEnum,
+} from "./shared/enum";
 import type {
 	ColumnBuild_Brand,
 	ColumnBuild_Computed,
@@ -30,26 +27,12 @@ import type {
 	ColumnBuild_UniqueIdx,
 	ColumnBuild_Update,
 } from "./shared/types/column-build";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type {
-	ColumnCanBe_Computed,
-	ColumnCanBe_Default,
-	ColumnCanBe_Nullable,
-	ColumnCanBe_PrimaryIndex,
-	ColumnCanBe_Readonly,
-	ColumnCanBe_RegularIndex,
-	ColumnCanBe_UniqueIndex,
-	ColumnCanBe_Update,
-} from "./shared/types/column-guards";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type {
-	ColumnProps_IndexBuilder,
-	ColumnProps_PrimaryIndexBuilder,
-} from "./shared/types/column-props";
-import type {
-	ColumnShape_BaseColumnState,
-	ColumnShape_BaseColumnStatePatch,
-} from "./shared/types/column-shape";
+	ColumnConfig_BaseColumnBuilder,
+	ColumnConfigIdxData,
+} from "./shared/types/column-config";
+import type { ColumnProps_IndexBuilder } from "./shared/types/column-props";
+import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 export const DEFAULT_COLUMN_BUILDER_CONFIG =
 	{} as const satisfies ColumnConfig_BaseColumnBuilder;
@@ -67,7 +50,7 @@ export abstract class BaseColumnBuilder<
 		ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
 > {
 	/** @internal */
-	readonly ["~ctor"] = this.constructor as {
+	readonly "~ctor" = this.constructor as {
 		new <const TGenerics extends ColumnShape_BaseColumnState>(
 			config?: ColumnConfig_BaseColumnBuilder<TGenerics>,
 		): any;
@@ -77,40 +60,24 @@ export abstract class BaseColumnBuilder<
 	 *
 	 * @internal
 	 */
-	readonly ["~cfg"]: ColumnConfig_BaseColumnBuilder<TGenerics>;
-
-	/** Error messages.
-	 *
-	 * @internal
-	 */
-	readonly ["~err"] = {
-		computed: `${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		default: `🚨 Cannot set \`.default({ value })\` on a \`.computed({ compute })\` column. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		index:
-			`🚨 An index of some kind already exists. Try removing any \`.primary({})\` or \`.unique()\`. ${DUPLICATED_CHAINER_ERROR_TEXT}` as const,
-		nullable: `🚨 Cannot enforce \`.nullable()\` when \`.unique()\` or \`.primary({})\` is present. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		primary: `${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		readonly: `${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		unique: `${DUPLICATED_CHAINER_ERROR_TEXT}`,
-		updater: `🚨 Cannot add \`.update({ value })\` when \`.readonly({})\` or \`.computed({ compute })\`. ${DUPLICATED_CHAINER_ERROR_TEXT}`,
-	} as const;
+	readonly "~cfg": ColumnConfig_BaseColumnBuilder<TGenerics>;
 
 	/** Randomly generated string used for creating default index names.
 	 *
 	 * @internal
 	 */
-	readonly ["~rand"]: string;
+	readonly "~rand": string;
 
 	/** Type-level only generic state. Use this over `TGenerics`.
 	 *
 	 * @internal
 	 */
-	declare readonly ["~state"]: TGenerics;
+	declare readonly "~state": TGenerics;
 
-	abstract readonly ["~type"]: ColumnTypeEnum;
+	abstract readonly "~type": ColumnTypeEnum;
 
 	constructor(
-		config: ColumnConfig_BaseColumnBuilder = clone(
+		config: ColumnConfig_BaseColumnBuilder = BaseColumnBuilder["~clone"](
 			DEFAULT_COLUMN_BUILDER_CONFIG,
 		),
 	) {
@@ -118,37 +85,41 @@ export abstract class BaseColumnBuilder<
 		this["~cfg"] = config;
 	}
 
-	/** Reusable helper for returning a new immutable class instance
+	/** Returns a new deep copy of the configuration (doesn't deep copy functions tho)
 	 *
 	 * @internal
 	 */
-	["~fact"]<
-		TSelf extends BaseColumnBuilder,
-		TUpdates extends ColumnShape_BaseColumnStatePatch,
-		TConfig extends
-			ColumnConfig_BaseColumnBuilder = ColumnConfig_BaseColumnBuilder<
-			TSelf["~state"]
-		>,
-	>(this: TSelf, updates: TConfig): ColumnMutate_WithPatch<TSelf, TUpdates> {
-		const oldConfig = this["~cfg"];
+	static "~clone"<T>(value: T): Writable<T> {
+		if (
+			typeof value !== "object" ||
+			value === null ||
+			typeof value === "function"
+		) {
+			return value as never;
+		}
 
-		return new this["~ctor"]({
-			...oldConfig,
-			...updates,
-			idxPaths: normalizeOptionalArray(oldConfig.idxPaths).concat(
-				normalizeOptionalArray(updates.idxPaths),
-			),
-			validator: normalizeOptionalArray(oldConfig.validator).concat(
-				normalizeOptionalArray(updates.validator),
-			),
-		});
-	}
+		if (Array.isArray(value)) {
+			return value.map(BaseColumnBuilder["~clone"]) as never;
+		}
 
-	["~throw"](err: string) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidSchema,
-			message: err,
-		});
+		if (value instanceof Map) {
+			const map = new Map();
+
+			for (const [k, v] of map) {
+				map.set(BaseColumnBuilder["~clone"](k), BaseColumnBuilder["~clone"](v));
+			}
+
+			return map as never;
+		}
+
+		const out: T = {} as never;
+
+		for (const key in value) {
+			//@ts-expect-error Inference limitation
+			out[key] = BaseColumnBuilder["~clone"]((value as never)[key]);
+		}
+
+		return out as never;
 	}
 
 	/** Brand the columns type for better uniqueness.
@@ -178,12 +149,11 @@ export abstract class BaseColumnBuilder<
 				NonNullable<TSelf["~state"]["selectSurface"]["valueType"]>
 			>,
 		) => void,
-	): true extends ColumnCanBe_Computed<TSelf["~state"]>
-		? ColumnBuild_Computed<TSelf>
-		: TSelf["~err"]["computed"] {
+	): ColumnBuild_Computed<TSelf> {
 		const { computation } = this["~cfg"];
 
-		if (isNotUndefined(computation)) this["~throw"](this["~err"].computed);
+		if (isNotUndefined(computation))
+			this["~throw"]("Builder already has a computation");
 
 		// To combat ts issues, we obtain the computation from the internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
 		const fn = () => {
@@ -196,13 +166,14 @@ export abstract class BaseColumnBuilder<
 			return ColumnComputedCallbackArgBuilder.build(builder);
 		};
 
-		return this["~fact"]({
-			computation: fn,
-			defaultVal: undefined,
-			isNullable: true,
-			isReadonly: true,
-			updater: undefined,
-		}) as never;
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.computation = fn;
+		clonedConfig.defaultVal = undefined;
+		clonedConfig.isReadonly = true;
+		clonedConfig.updater = undefined;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Set a default value or a callback that produces a value for the cell for `insert`s that don't provide a value.
@@ -216,18 +187,21 @@ export abstract class BaseColumnBuilder<
 	default<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
 		value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["defaultVal"],
-	): true extends ColumnCanBe_Default<TSelf["~state"]>
-		? ColumnBuild_Default<TSelf>
-		: TSelf["~err"]["default"] {
+	): ColumnBuild_Default<TSelf> {
 		const { computation, defaultVal } = this["~cfg"];
 
-		if (isNotUndefined(computation) || isNotUndefined(defaultVal))
-			this["~throw"](this["~err"].default);
+		if (isNotUndefined(computation))
+			this["~throw"]("Cannot set a default for columns with computations");
 
-		return this["~fact"]({
-			defaultVal: value,
-			isNullable: false,
-		}) as never;
+		if (isNotUndefined(defaultVal))
+			this["~throw"]("Builder already has a default");
+
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.defaultVal = value;
+		clonedConfig.isNullable = false;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Creates an index for this column for fast querying.
@@ -241,21 +215,22 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: ColumnProps_IndexBuilder<
+		...idxArgs: ColumnProps_IndexBuilder<
 			TIdxName,
 			TSelf["~state"]["other"]["dbType"]
-		>,
-	): true extends ColumnCanBe_RegularIndex<TSelf["~state"]>
-		? ColumnBuild_RegularIdx<TSelf>
-		: TSelf["~err"]["index"] {
-		const oldIdxName = this["~cfg"].indexName;
+		>
+	): ColumnBuild_RegularIdx<TSelf> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		if (isNotUndefined(oldIdxName)) this["~throw"](this["~err"].index);
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as ColumnProps_IndexBuilder,
+			ColumnIndexTypeEnum.Index,
+		);
 
-		return this["~fact"]({
-			idxPaths: opts?.paths,
-			indexName: opts?.name ?? `${this["~rand"]}_idx`,
-		}) as never;
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Explicitly denotes that the column is nullable.
@@ -266,17 +241,19 @@ export abstract class BaseColumnBuilder<
 	 */
 	nullable<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-	): true extends ColumnCanBe_Nullable<TSelf["~state"]>
-		? ColumnBuild_Nullable<TSelf>
-		: TSelf["~err"]["nullable"] {
-		const { isPrimaryKey, isNullable, isUniqueIndex } = this["~cfg"];
+	): ColumnBuild_Nullable<TSelf> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		if (isUniqueIndex || isPrimaryKey || isNullable)
-			this["~throw"](this["~err"].nullable);
+		const { isNullable } = clonedConfig;
 
-		return this["~fact"]({
-			isNullable: true,
-		}) as never;
+		if (isNullable) this["~throw"]("Builder is already nullable");
+
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+			this["~throw"]("Primary key builders cannot be nullable");
+
+		clonedConfig.isNullable = true;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Denotes that this column should be the primary key of a table.
@@ -292,22 +269,26 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: ColumnProps_PrimaryIndexBuilder<
+		...idxArgs: ColumnProps_IndexBuilder<
 			TIdxName,
 			TSelf["~state"]["other"]["dbType"]
-		>,
-	): true extends ColumnCanBe_PrimaryIndex<TSelf["~state"]>
-		? ColumnBuild_PrimaryIdx<TSelf, TIdxName>
-		: TSelf["~err"]["primary"] {
-		if (this["~cfg"].isPrimaryKey) this["~throw"](this["~err"].primary);
+		>
+	): ColumnBuild_PrimaryIdx<TSelf, TIdxName> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		return this["~fact"]({
-			idxPaths: opts?.path ? [opts.path] : undefined,
-			indexName: opts?.name ?? `${this["~rand"]}_primary_idx`,
-			isNullable: false,
-			isPrimaryKey: true,
-			isUniqueIndex: true,
-		}) as never;
+		if (this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+			this["~throw"]("Builder is already a primary key");
+
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as ColumnProps_IndexBuilder,
+			ColumnIndexTypeEnum.Primary,
+		);
+
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+		clonedConfig.isNullable = false;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Prevents modifications to this column after `insert`s.
@@ -318,16 +299,16 @@ export abstract class BaseColumnBuilder<
 	 */
 	readonly<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
-	): true extends ColumnCanBe_Readonly<TSelf["~state"]>
-		? ColumnBuild_Readonly<TSelf>
-		: TSelf["~err"]["readonly"] {
-		if (this["~cfg"].isReadonly) this["~throw"](this["~err"].readonly);
+	): ColumnBuild_Readonly<TSelf> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		return this["~fact"]({
-			isNullable: false,
-			isReadonly: true,
-			updater: undefined,
-		}) as never;
+		if (clonedConfig.isReadonly) this["~throw"]("Builder is already readonly");
+
+		clonedConfig.isNullable = false;
+		clonedConfig.isReadonly = true;
+		clonedConfig.updater = undefined;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** `Update`s the cell when the row is updated without providing a respective value.
@@ -341,18 +322,22 @@ export abstract class BaseColumnBuilder<
 	update<TSelf extends BaseColumnBuilder>(
 		this: TSelf,
 		value: ColumnConfig_BaseColumnBuilder<TSelf["~state"]>["updater"],
-	): true extends ColumnCanBe_Update<TSelf["~state"]>
-		? ColumnBuild_Update<TSelf>
-		: TSelf["~err"]["updater"] {
-		const { isReadonly, computation, updater } = this["~cfg"];
+	): ColumnBuild_Update<TSelf> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		if (isReadonly || isNotUndefined(computation) || isNotUndefined(updater))
-			this["~throw"](this["~err"].updater);
+		if (clonedConfig.isReadonly)
+			this["~throw"]("Cannot add updater to readonly builder");
 
-		return this["~fact"]({
-			isNullable: false,
-			updater: value,
-		}) as never;
+		if (clonedConfig.computation)
+			this["~throw"]("Cannot add updater when a computation exists");
+
+		if (clonedConfig.updater)
+			this["~throw"]("Cannot add updater when one already exists");
+
+		clonedConfig.isNullable = false;
+		clonedConfig.updater = value;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Enforces that values in this column must be unique.
@@ -368,20 +353,22 @@ export abstract class BaseColumnBuilder<
 		const TIdxName extends string = string,
 	>(
 		this: TSelf,
-		opts?: ColumnProps_IndexBuilder<
+		...idxArgs: ColumnProps_IndexBuilder<
 			TIdxName,
 			TSelf["~state"]["other"]["dbType"]
-		>,
-	): true extends ColumnCanBe_UniqueIndex<TSelf["~state"]>
-		? ColumnBuild_UniqueIdx<TSelf, TIdxName>
-		: TSelf["~err"]["unique"] {
-		if (this["~cfg"].isUniqueIndex) this["~throw"](this["~err"].unique);
+		>
+	): ColumnBuild_UniqueIdx<TSelf, TIdxName> {
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		return this["~fact"]({
-			idxPaths: opts?.paths,
-			indexName: opts?.name ?? `${this["~rand"]}_unique_idx`,
-			isUniqueIndex: true,
-		}) as never;
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as ColumnProps_IndexBuilder,
+			ColumnIndexTypeEnum.Unique,
+		);
+
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Validates inputs during inserts and updates.
@@ -396,9 +383,11 @@ export abstract class BaseColumnBuilder<
 			) => Promisable<boolean | string>
 		>
 	): TSelf {
-		return this["~fact"]({
-			validator: fns,
-		}) as never;
+		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+
+		clonedConfig.validator = (clonedConfig.validator ?? []).concat(fns);
+
+		return this["~fact"](clonedConfig);
 	}
 
 	/** Uses the given table reference to intializ
@@ -408,11 +397,65 @@ export abstract class BaseColumnBuilder<
 	 *
 	 * @internal
 	 */
-	abstract ["~build"](
+	abstract "~build"(
 		table: Table,
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
 	BaseColumn;
+
+	/** Reusable helper for returning a new immutable class instance
+	 *
+	 * @internal
+	 */
+	"~fact"(newConfig: ColumnConfig_BaseColumnBuilder) {
+		return new this["~ctor"](newConfig);
+	}
+
+	/** @internal */
+	"~throw"(err: string) {
+		throw new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InvalidSchema,
+			message: err,
+		});
+	}
+
+	/** @internal */
+	"~hasIdxType"(idxType: NonCompositeColumnIndexTypeEnum): boolean {
+		return !!this["~cfg"].idxs?.some((idx) => idx.type === idxType);
+	}
+
+	/** @internal */
+	"~normalizeIdxArgs"(
+		idxArgs: ColumnProps_IndexBuilder,
+		type: NonCompositeColumnIndexTypeEnum,
+	): ColumnConfigIdxData[] {
+		// `idxArgs` can be empty since it comes from rest params. In such case, default to a single regular/primary/unique index
+		const resolvedArgs: ColumnProps_IndexBuilder = idxArgs.length
+			? idxArgs
+			: [{ path: undefined as never }];
+
+		return resolvedArgs.map(
+			({
+				path,
+				name = `${this["~rand"]}_${path}${type === ColumnIndexTypeEnum.Primary ? "_primary" : type === ColumnIndexTypeEnum.Unique ? "_unique" : "_regular"}_idx`,
+			}) => {
+				const existingIdxData = this["~cfg"].idxs?.find(
+					(idx) => idx.path === path,
+				);
+
+				if (isNotUndefined(existingIdxData))
+					this["~throw"](
+						`An index named '${name}' with path '${path}' already exists and cannot be replaced`,
+					);
+
+				return {
+					name,
+					path,
+					type: type,
+				};
+			},
+		);
+	}
 }
 
 export type ColumnId = Tagged<string, "column-id">;
@@ -427,7 +470,7 @@ type ColumnIndexType =
 				| typeof ColumnIndexTypeEnum.Primary
 				| typeof ColumnIndexTypeEnum.MultiEntry;
 			name: string;
-			paths?: ReadonlyArray<string>;
+			path?: string;
 	  }
 	| {
 			type:
@@ -436,7 +479,7 @@ type ColumnIndexType =
 				| typeof ColumnIndexTypeEnum.CompositeUnique;
 			idxs: ReadonlyArray<CompositeIdxData>;
 	  }
-	| { type: typeof ColumnIndexTypeEnum.NA };
+	| { type: typeof ColumnIndexTypeEnum.NA; path?: string };
 
 /** Finalized column state
  *
@@ -448,7 +491,8 @@ export abstract class BaseColumn<
 > {
 	readonly id: ColumnId;
 
-	abstract ["~type"]: ColumnTypeEnum;
+	/** @internal */
+	abstract "~type": ColumnTypeEnum;
 
 	declare $infer: {
 		insert: ColumnHelper_InferInsertObjectType<BaseColumn<TName, TGenerics>>;
@@ -456,9 +500,11 @@ export abstract class BaseColumn<
 		update: ColumnHelper_InferUpdateObjectType<BaseColumn<TName, TGenerics>>;
 	};
 
-	declare ["~state"]: TGenerics;
+	/** @internal */
+	declare "~state": TGenerics;
 
-	["~cfg"]: ColumnConfig_BaseColumnBuilder<TGenerics>;
+	/** @internal */
+	"~cfg": ColumnConfig_BaseColumnBuilder<TGenerics>;
 
 	constructor(
 		readonly table: Table,
@@ -469,27 +515,23 @@ export abstract class BaseColumn<
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
 
-	get idxType(): ColumnIndexType {
-		const {
-			idxPaths: paths,
-			indexName: name,
-			isPrimaryKey,
-			isUniqueIndex,
-		} = this["~cfg"];
-		const { isMultiEntryIndex } =
-			this instanceof ArrayColumn ? this["~cfg"] : {};
+	/** Returns the appropriate index data for a type
+	 *
+	 * @param path Optional path for object-based data like `File`
+	 */
+	getIdxType(path?: string): ColumnIndexType {
+		const { idxs } = this["~cfg"];
 
-		if (name) {
-			if (isPrimaryKey)
-				return { name, paths, type: ColumnIndexTypeEnum.Primary };
+		if (idxs) {
+			const matchingIdxEntry = idxs.find((idx) => idx.path === path);
 
-			if (isUniqueIndex)
-				return { name, paths, type: ColumnIndexTypeEnum.Unique };
-
-			if (isMultiEntryIndex)
-				return { name, paths, type: ColumnIndexTypeEnum.MultiEntry };
-
-			return { name, paths, type: ColumnIndexTypeEnum.Index };
+			switch (matchingIdxEntry?.type) {
+				case ColumnIndexTypeEnum.Index:
+				case ColumnIndexTypeEnum.Primary:
+				case ColumnIndexTypeEnum.Unique:
+				case ColumnIndexTypeEnum.MultiEntry:
+					return matchingIdxEntry;
+			}
 		}
 
 		// Check for composites
@@ -502,13 +544,13 @@ export abstract class BaseColumn<
 
 			for (const idx of compositeIdxs) {
 				switch (idx.type) {
-					case "index":
+					case ColumnIndexTypeEnum.CompositeIndex:
 						primaryIdxData.push(idx);
 						break;
-					case "primary":
+					case ColumnIndexTypeEnum.CompositePrimary:
 						uniqueIdxData.push(idx);
 						break;
-					case "unique":
+					case ColumnIndexTypeEnum.CompositeUnique:
 						regularIdxData.push(idx);
 						break;
 					default:
@@ -531,6 +573,11 @@ export abstract class BaseColumn<
 			return { idxs: regularIdxData, type: ColumnIndexTypeEnum.CompositeIndex };
 		}
 
-		return { type: ColumnIndexTypeEnum.NA };
+		return { path, type: ColumnIndexTypeEnum.NA };
+	}
+
+	/** @internal */
+	"~hasIdxType"(idxType: NonCompositeColumnIndexTypeEnum): boolean {
+		return !!this["~cfg"].idxs?.some((idx) => idx.type === idxType);
 	}
 }
