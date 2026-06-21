@@ -3,7 +3,11 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { getIdFromAdapterKey, isValidAdapterKey } from "./util";
+import {
+	getIdFromAdapterKey,
+	getValueAtPathInObject,
+	isValidAdapterKey,
+} from "./util";
 
 describe(isValidAdapterKey.name, () => {
 	it("valid primitives and binary types", () => {
@@ -92,5 +96,71 @@ describe(getIdFromAdapterKey.name, () => {
 			() => getIdFromAdapterKey(bad as never),
 			DrizzlidbErrorCodeEnum.InternalError,
 		);
+	});
+});
+
+describe(getValueAtPathInObject.name, () => {
+	it("returns undefined for null or undefined obj", () => {
+		expect(getValueAtPathInObject(null, "foo")).toBeUndefined();
+		expect(getValueAtPathInObject(undefined, "foo")).toBeUndefined();
+	});
+
+	it("returns undefined for non-object obj", () => {
+		expect(getValueAtPathInObject(42, "foo")).toBeUndefined();
+		expect(getValueAtPathInObject("str", "foo")).toBeUndefined();
+		expect(getValueAtPathInObject(true, "foo")).toBeUndefined();
+	});
+
+	it("returns the value for a single-level key", () => {
+		const obj = { id: 42, name: "test" };
+		expect(getValueAtPathInObject(obj, "id")).toBe(42);
+		expect(getValueAtPathInObject(obj, "name")).toBe("test");
+	});
+
+	it("returns undefined for a missing key", () => {
+		const obj = { id: 42 };
+		expect(getValueAtPathInObject(obj, "missing")).toBeUndefined();
+	});
+
+	it("traverses nested objects with dot notation", () => {
+		const obj = { user: { profile: { id: 1 } } };
+		expect(getValueAtPathInObject(obj, "user")).toEqual({ profile: { id: 1 } });
+		expect(getValueAtPathInObject(obj, "user.profile")).toEqual({ id: 1 });
+		expect(getValueAtPathInObject(obj, "user.profile.id")).toBe(1);
+	});
+
+	it("returns undefined when an intermediate key is missing", () => {
+		const obj = { user: { profile: { id: 1 } } };
+		expect(getValueAtPathInObject(obj, "user.missing.id")).toBeUndefined();
+		expect(getValueAtPathInObject(obj, "missing.profile.id")).toBeUndefined();
+	});
+
+	it("returns the value when the path ends at an object", () => {
+		const obj = { a: { b: { c: 1 } } };
+		expect(getValueAtPathInObject(obj, "a")).toEqual({ b: { c: 1 } });
+		expect(getValueAtPathInObject(obj, "a.b")).toEqual({ c: 1 });
+	});
+
+	it("returns undefined for empty path string", () => {
+		const obj = { foo: "bar" };
+		expect(getValueAtPathInObject(obj, "")).toBeUndefined();
+	});
+
+	it("returns nested primitives", () => {
+		const obj = { a: { b: "hello", c: true, d: null, e: 3.14 } };
+		expect(getValueAtPathInObject(obj, "a.b")).toBe("hello");
+		expect(getValueAtPathInObject(obj, "a.c")).toBeTrue();
+		expect(getValueAtPathInObject(obj, "a.d")).toBeNull();
+		expect(getValueAtPathInObject(obj, "a.e")).toBe(3.14);
+	});
+
+	it("returns undefined for path through a primitive", () => {
+		const obj = { a: { b: "hello" } };
+		expect(getValueAtPathInObject(obj, "a.b.c")).toBeUndefined();
+	});
+
+	it("handles arrays inside objects", () => {
+		const obj = { items: [1, 2, 3] };
+		expect(getValueAtPathInObject(obj, "items")).toEqual([1, 2, 3]);
 	});
 });

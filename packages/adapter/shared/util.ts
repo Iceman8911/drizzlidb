@@ -1,5 +1,5 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { type AdapterKeyComparator, compareAdapterKeys } from "./comparison";
+import { compareAdapterKeys } from "./comparison";
 import { AdapterKeyTypeEnum } from "./enum";
 import type { AdapterValidKey } from "./types/adapter";
 
@@ -112,4 +112,22 @@ export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	}
 
 	return result;
+};
+
+/**
+ *
+ * @param obj The object to check
+ * @param path A dot notation-style path, e.g `foo.bar`, `user.meta.id`, `id`, etc
+ * @returns `undefined` if the path didn't resolve fully, or the value if it did
+ */
+export const getValueAtPathInObject = (obj: unknown, path: string): unknown => {
+	let val: unknown = obj;
+
+	for (const str of path.split(".")) {
+		if (typeof val === "object" && val && str in val) {
+			val = val[str as never];
+		} else return undefined;
+	}
+
+	return val;
 };
