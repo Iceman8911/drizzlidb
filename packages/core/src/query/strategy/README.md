@@ -1,4 +1,4 @@
-# Query Strategy
+	# Query Strategy
 
 For ergonomic table filtering, Drizzlidb employs an SQL-inspired `.where()` method on all it's query builders. This method takes in a condition (which may also contain nested conditions) and, during execution, evaluates the given conditions into optimized plans[^1].
 
@@ -99,10 +99,11 @@ These conditions only have a few rules, namely:
 
 #### `and` condition
 
-- nested `and` conditions are expanded first.
+- nested `and` conditions are expanded first by `normalizeAndCondition`.
 	- i.e
 		- `and(eq(foo, 1), and(gte(bar, "A"), lt(baz, 30)))` -> `and(eq(foo, 1), gte(bar, "A"), lt(baz, 30))`.
 		- `and(and(and(eq(foo, 1), eq(bar, "A")), lt(baz, 5)), gte(foobar, 20))` -> `and(eq(foo, 1), eq(bar, "A"), lt(baz, 5), gte(foobar, 20))`.
+- if an `and` condition containing another `and` condition is passed to `normalizeOtherRelevantConditionsInLogicalComparisonCondition`, it should throw an error.
 - deduplicate identical conditions.
 	- i.e
 		- `and(eq(foo, 2), gte(bar, 4), eq(foo, 2))` -> `and(eq(foo, 2), gte(bar, 4))`.
@@ -214,7 +215,7 @@ These conditions only have a few rules, namely:
 	- i.e
 		- `or(eq(foo, 3), inArray(foo, []))` -> `eq(foo, 3)`.
 
-#### Sorting
+#### Sorting (TODO: prolly remove this)
 
 - Sort conditions deterministically after all other normalization rules have been applied.
 	- This should happen only after flattening, deduplication, merging, and simplification are complete.
@@ -747,6 +748,9 @@ Expected breakdown:
 	- Any condition with an `and` condition returns an empty array or `undefined`.
 	- A `not` condition containing an `and` condition resolving to an empty array or `undefined`.
 		- Since that matches every element in the table.
+- There should likely be a `range` condition which is just a normalized version of `and(gt, lt)`. Whether this should be exposed or not to the user is unimportant (but there's not much point in it).
+	- If not exposed, no need for any normalizations on it in specific.
+- Normalization should be done in as few passes as minimal.
 
 ## Glossary
 

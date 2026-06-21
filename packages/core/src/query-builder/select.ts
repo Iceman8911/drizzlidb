@@ -1,7 +1,7 @@
 import {
 	QueryOrderMethods,
 	type QueryOrderShape,
-} from "../query/order-by/ordering";
+} from "../query/conditions/order-by";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
 import type { InferTableColumnRecordType } from "../table/shared/column";
