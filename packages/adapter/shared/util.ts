@@ -114,16 +114,48 @@ export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	return result;
 };
 
+const splitKeyPath = (keyPath: string): ReadonlyArray<string> =>
+	keyPath.split(".").map((str) => str.trim());
+
+const validateKeyPathFragment = (fragment: string): string => {
+	const [firstChar] = fragment;
+
+	if (!firstChar)
+		throw new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InvalidSchema,
+			message: "Key path segments cannot be empty",
+		});
+
+	if (firstChar >= "0" && firstChar <= "9")
+		throw new DrizzlidbError({
+			code: DrizzlidbErrorCodeEnum.InvalidSchema,
+			message: `Sub-paths cannot start with numbers. Got '${fragment}'`,
+		});
+
+	return fragment;
+};
+
+/** @returns the constituent sub-paths of a key path */
+export const getKeyPathFragments = (keyPath: string): ReadonlyArray<string> =>
+	splitKeyPath(keyPath).map(validateKeyPathFragment);
+
+/** Validates & normalizes a key path and returns it */
+export const normalizeKeyPath = (keyPath: string): string =>
+	getKeyPathFragments(keyPath).join(".");
+
 /**
  *
  * @param obj The object to check
- * @param path A dot notation-style path, e.g `foo.bar`, `user.meta.id`, `id`, etc
+ * @param keyPath A dot notation-style path, e.g `foo.bar`, `user.meta.id`, `id`, etc
  * @returns `undefined` if the path didn't resolve fully, or the value if it did
  */
-export const getValueAtPathInObject = (obj: unknown, path: string): unknown => {
+export const getValueAtKeyPathInObject = (
+	obj: unknown,
+	keyPath: string,
+): unknown => {
 	let val: unknown = obj;
 
-	for (const str of path.split(".")) {
+	for (const str of getKeyPathFragments(keyPath)) {
 		if (typeof val === "object" && val && str in val) {
 			val = val[str as never];
 		} else return undefined;

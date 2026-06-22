@@ -439,6 +439,8 @@ export abstract class BaseColumnBuilder<
 				path,
 				name = `${this["~rand"]}_${path}${type === ColumnIndexTypeEnum.Primary ? "_primary" : type === ColumnIndexTypeEnum.Unique ? "_unique" : "_regular"}_idx`,
 			}) => {
+				path;
+
 				const existingIdxData = this["~cfg"].idxs?.find(
 					(idx) => idx.path === path,
 				);
