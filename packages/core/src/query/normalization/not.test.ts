@@ -3,9 +3,11 @@ import { describe, expect, it } from "bun:test";
 import { number } from "../../column";
 import { createTable } from "../../table";
 import {
+	FullyBoundedRangeCondition,
 	type InArrayCondition,
 	type IsNullCondition,
 	type LikeCondition,
+	type OrCondition,
 	QueryConditionMethods,
 } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
@@ -13,10 +15,12 @@ import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
 const TestTable = createTable("test", {
+	other: number(),
 	value: number(),
 });
 
 const mockColumn = TestTable.cols.value;
+const otherColumn = TestTable.cols.other;
 
 const { and, eq, gt, gte, inArray, ilike, isNull, like, lt, lte, not, or } =
 	QueryConditionMethods;
@@ -141,5 +145,100 @@ describe(normalizeNotCondition.name, () => {
 		// Double negation restores non-negated
 		const isNullAgain = normalizeNotCondition(not(isNotNull))!;
 		expect((isNullAgain as IsNullCondition).negated).toBeFalse();
+	});
+
+	describe("deeply nested not cycles", () => {
+		// Spec: "not(not(not(eq(foo, 1)))) -> not(eq(foo, 1))",
+		// which itself normalizes to or(gt(foo, 1), lt(foo, 1)).
+		it("collapses triple-nested not to the negated inner condition", () => {
+			const normalized = normalizeNotCondition(
+				not(not(not(eq(mockColumn, 1)))),
+			);
+
+			expect(normalized).toStrictEqual(
+				normalizeOrCondition(or(gt(mockColumn, 1), lt(mockColumn, 1))),
+			);
+		});
+
+		it("collapses quadruple-nested not back to the original positive condition", () => {
+			// Spec: even-depth negation cancels out.
+			const normalized = normalizeNotCondition(
+				not(not(not(not(eq(mockColumn, 1))))),
+			);
+
+			expect(normalized).toStrictEqual(eq(mockColumn, 1));
+		});
+
+		it("collapses the spec's 6-deep example back to the original", () => {
+			// Spec: "not(not(not(not(not(not(eq(foo, 1))))))) -> eq(foo, 1)".
+			const normalized = normalizeNotCondition(
+				not(not(not(not(not(not(eq(mockColumn, 1))))))),
+			);
+
+			expect(normalized).toStrictEqual(eq(mockColumn, 1));
+		});
+	});
+
+	describe("not over a fully-bounded range", () => {
+		it("flattens via asBoundedAnd into an or of negated boundaries", () => {
+			// not(range(c, gt, lt)) == not(and(gt, lt)) == or(not(gt), not(lt))
+			// Given gt(c, 5) exclusive + lt(c, 10) exclusive:
+			//   not(gt(c, 5)) -> lte(c, 5)
+			//   not(lt(c, 10)) -> gte(c, 10)
+			// Result should be an or of complementary ends.
+			const range = new FullyBoundedRangeCondition(
+				gt(mockColumn, 5),
+				lt(mockColumn, 10),
+			);
+			const normalized = normalizeNotCondition(not(range)) as OrCondition;
+
+			expect(normalized.type).toBe("or");
+			const children = [...normalized.conditions.values()].map((c) => c.type);
+			expect(children).toContain("lt");
+			expect(children).toContain("gt");
+		});
+
+		it("works when range was constructed via and-normalization (integration with asBoundedAnd)", () => {
+			// End-to-end: build a real range via the and normalizer, then negate it.
+			const range = normalizeAndCondition(
+				and(gt(mockColumn, 5), lt(mockColumn, 10)),
+			);
+
+			expect(range?.type).toBe("range");
+			const normalized = normalizeNotCondition(
+				not(range as FullyBoundedRangeCondition),
+			);
+
+			expect(normalized?.type).toBe("or");
+		});
+	});
+
+	describe("isNull composition", () => {
+		it("double negation of isNull restores the original non-negated state", () => {
+			const normalized = normalizeNotCondition(not(not(isNull(mockColumn))));
+
+			expect((normalized as IsNullCondition).negated).toBeFalse();
+			expect((normalized as IsNullCondition).eval(null)).toBeTrue();
+			expect((normalized as IsNullCondition).eval(5)).toBeFalse();
+		});
+
+		it("isNull composed with eq on a different column normalizes without throwing", () => {
+			// Cross-column composition: isNull(foo) and eq(bar, 1).
+			const normalized = normalizeAndCondition(
+				and(isNull(mockColumn), eq(otherColumn, 1)),
+			);
+
+			expect(normalized).toBeDefined();
+		});
+
+		// `or(isNull(c), not(isNull(c)))` is a logical tautology (matches all rows).
+		// The spec doesn't specify how that should simplify. Document current behavior.
+		it("or(isNull(c), not(isNull(c))) is preserved without throwing (tautology left to a future optimiser)", () => {
+			const normalized = normalizeOrCondition(
+				or(isNull(mockColumn), not(isNull(mockColumn))),
+			);
+
+			expect(normalized).toBeDefined();
+		});
 	});
 });
