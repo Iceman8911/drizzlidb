@@ -279,11 +279,8 @@ describe(normalizeOrCondition.name, () => {
 			expect(normalized!.type).toBe("or");
 		});
 
-		// TODO: spec calls for "or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10))
-		// -> or(gt(foo, 5), lte(bar, 10))". Implementation currently produces
-		// or(gt(foo, 5), eq(bar, 10), lt(bar, 10)) instead of collapsing to
-		// lte(bar, 10). Re-enable once that lands.
-		it.skip("trims inArray values that exactly match an inclusive boundary into a single lte", () => {
+		// Spec: "or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10)) -> or(gt(foo, 5), lte(bar, 10))".
+		it("upgrades an exclusive lt to lte when an inArray value exactly matches the boundary", () => {
 			const normalized = normalizeOrCondition(
 				or(
 					gt(mockColumn, 5),
@@ -294,6 +291,40 @@ describe(normalizeOrCondition.name, () => {
 
 			expect(normalized).toStrictEqual(
 				or(gt(mockColumn, 5), lte(otherColumn, 10)),
+			);
+		});
+
+		it("upgrades an exclusive gt to gte when an inArray value exactly matches the boundary", () => {
+			// `or(gt(bar, 10), inArray(bar, [2, 5, 10]))` -> `or(gte(bar, 10), inArray(bar, [2, 5]))`.
+			// The 10 in inArray merges into the gt, upgrading it to gte and
+			// removing the value; 2 and 5 are not covered by any range so they stay.
+			const normalized = normalizeOrCondition(
+				or(gt(otherColumn, 10), inArray(otherColumn, [2, 5, 10])),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gte(otherColumn, 10), inArray(otherColumn, [2, 5])),
+			);
+		});
+
+		it("upgrades both boundaries when inArray values match both ends of a range on different columns", () => {
+			// Per spec, two boundaries on the *same* column get treated as a
+			// useless range and removed by `removeUselessRanges` first, so we
+			// exercise the upgrade path on different columns:
+			// `or(gt(bar, 10), inArray(bar, [10, 15, 20]), lt(mockColumn, 20))`
+			//   -> `or(gte(bar, 10), lt(mockColumn, 20))`.
+			// 10 merges into gt -> gte; 15 and 20 are both covered by gte(10),
+			// so the inArray becomes empty and is dropped.
+			const normalized = normalizeOrCondition(
+				or(
+					gt(otherColumn, 10),
+					inArray(otherColumn, [10, 15, 20]),
+					lt(mockColumn, 20),
+				),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gte(otherColumn, 10), lt(mockColumn, 20)),
 			);
 		});
 	});

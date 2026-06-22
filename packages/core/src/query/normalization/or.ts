@@ -356,8 +356,11 @@ const combineEqAndInArray = ({
 /**
  *  if there exists a `gt` / `gte` or `lt` / `lte` condition and any amount of `inArray` conditions that affect the **same column** whose **comparison values are partially or completely satisfied by the range**, trim out the redundant values in the `inArray` conditions.
 	- i.e
-		- `or(gt(foo, 10), inArray(foo, [3, 5, 15]))` -> `or(gt(foo, 10), inArray(foo, [3, 5]))`. 
-		- `or(gte(foo, 5), inArray(foo, [3, 5, 15]), lt(bar, 10))` -> `or(gte(foo, 5), inArray(foo, []), lt(bar, 10))` or `or(gte(foo, 5), lt(bar, 10))`. 
+		- `or(gt(foo, 10), inArray(foo, [3, 5, 15]))` -> `or(gt(foo, 10), inArray(foo, [3, 5]))`.
+		- `or(gte(foo, 5), inArray(foo, [3, 5, 15]), lt(bar, 10))` -> `or(gte(foo, 5), inArray(foo, []), lt(bar, 10))` or `or(gte(foo, 5), lt(bar, 10))`.
+	- if the `inArray` condition has comparison values that exactly match that of another `gt` / `gte` or `lt` / `lte`, also trim them out and use `gte` / `lte` respectively.
+		- i.e
+			- `or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10))` -> `or(gt(foo, 5), lte(bar, 10))`.
  */
 const filterAwayRedundantInArrayValues = ({
 	nonValueConditions,
@@ -368,10 +371,78 @@ const filterAwayRedundantInArrayValues = ({
 		ConditionColumnLikeId,
 		InArrayCondition[]
 	>();
+	// Track columns whose exclusive gt/lt boundary was matched by an inArray
+	// value, so we can upgrade those bounds to inclusive (gte/lte) below.
+	const gtColumnsToUpgrade = new Set<ConditionColumnLikeId>();
+	const ltColumnsToUpgrade = new Set<ConditionColumnLikeId>();
 
+	// First pass: detect boundary-upgrade candidates. We need to see what
+	// inArray values would still survive the trim with the (potentially)
+	// upgraded bounds, otherwise we risk keeping redundant values.
 	for (const [columnLikeId, inArrayConditions] of inArray) {
 		const gtConditions = gt.get(columnLikeId) ?? [];
 		const ltConditions = lt.get(columnLikeId) ?? [];
+
+		const allInArrayValues = inArrayConditions.flatMap((c) =>
+			c.negated ? [] : c.value,
+		);
+
+		for (const inArrayValue of allInArrayValues) {
+			for (const { value: gtValue, inclusive } of gtConditions) {
+				const comparison = compareAdapterKeys(gtValue, inArrayValue);
+				if (comparison === 0 && !inclusive)
+					gtColumnsToUpgrade.add(columnLikeId);
+			}
+			for (const { value: ltValue, inclusive } of ltConditions) {
+				const comparison = compareAdapterKeys(ltValue, inArrayValue);
+				if (comparison === 0 && !inclusive)
+					ltColumnsToUpgrade.add(columnLikeId);
+			}
+		}
+	}
+
+	// Build upgraded gt/lt conditions, then trim inArray against them.
+	const upgradedGt: GtConditonMap = new Map();
+	for (const [columnLikeId, gtConditions] of gt) {
+		if (gtColumnsToUpgrade.has(columnLikeId)) {
+			upgradedGt.set(
+				columnLikeId,
+				gtConditions.map(
+					(gtCondition) =>
+						new GreaterThanCondition(
+							gtCondition.columnLike,
+							gtCondition.value,
+							true,
+						),
+				),
+			);
+		} else {
+			upgradedGt.set(columnLikeId, gtConditions);
+		}
+	}
+	const upgradedLt: LtConditonMap = new Map();
+	for (const [columnLikeId, ltConditions] of lt) {
+		if (ltColumnsToUpgrade.has(columnLikeId)) {
+			upgradedLt.set(
+				columnLikeId,
+				ltConditions.map(
+					(ltCondition) =>
+						new LessThanCondition(
+							ltCondition.columnLike,
+							ltCondition.value,
+							true,
+						),
+				),
+			);
+		} else {
+			upgradedLt.set(columnLikeId, ltConditions);
+		}
+	}
+
+	// Trim inArray values against the (possibly upgraded) ranges.
+	for (const [columnLikeId, inArrayConditions] of inArray) {
+		const gtConditions = upgradedGt.get(columnLikeId) ?? [];
+		const ltConditions = upgradedLt.get(columnLikeId) ?? [];
 
 		const regularInArrayConditions: InArrayCondition[] = [];
 		const negatedInArrayConditions: InArrayCondition[] = []; // This will not be normalized
@@ -382,18 +453,15 @@ const filterAwayRedundantInArrayValues = ({
 			else regularInArrayConditions.push(inArrayCondition);
 		}
 
-		// We only want comparison values that won't be covered by the existing ranges
 		const trimmedRegularInArrayConditions = regularInArrayConditions.map(
 			({ columnLike, value: values }) => {
 				const trimmedComparisonValues = values.filter((inArrayValue) => {
 					const isCoveredByGtRange = gtConditions.some(
 						({ value: gtValue, inclusive }) => {
 							const comparison = compareAdapterKeys(gtValue, inArrayValue);
-
-							// - `or(gt(foo, 10), inArray(foo, [3, 5, 15]))` -> `or(gt(foo, 10), inArray(foo, [3, 5]))`.
 							return (
 								comparison < 0 ||
-								// - `or(gte(foo, 5), inArray(foo, [2, 3, 5, 15]))` -> `or(gte(foo, 5), inArray(foo, [2, 3]))`.
+								// After the upgrade the bound may now be inclusive.
 								(comparison === 0 && inclusive)
 							);
 						},
@@ -402,13 +470,7 @@ const filterAwayRedundantInArrayValues = ({
 					const isCoveredByLtRange = ltConditions.some(
 						({ value: ltValue, inclusive }) => {
 							const comparison = compareAdapterKeys(ltValue, inArrayValue);
-
-							// - `or(lt(foo, 10), inArray(foo, [3, 11, 15]))` -> `or(lt(foo, 10), inArray(foo, [11, 15]))`.
-							return (
-								comparison > 0 ||
-								// - `or(lte(foo, 5), inArray(foo, [2, 5, 10, 15]))` -> `or(lte(foo, 5), inArray(foo, [5, 10, 15]))`.
-								(comparison === 0 && inclusive)
-							);
+							return comparison > 0 || (comparison === 0 && inclusive);
 						},
 					);
 
@@ -423,7 +485,12 @@ const filterAwayRedundantInArrayValues = ({
 	}
 
 	return OrCondition.from(
-		{ ...valueConditions, inArray: newInArrayConditions },
+		{
+			...valueConditions,
+			gt: upgradedGt,
+			inArray: newInArrayConditions,
+			lt: upgradedLt,
+		},
 		nonValueConditions,
 	);
 };
@@ -437,6 +504,13 @@ export const normalizeOrCondition = (
 
 	normalizedOr = removeUselessRanges(normalizedOr);
 
+	// `normalizeRangeAndEq` runs both before and after the inArray pipeline:
+	//  - early run merges any user-written eq + range combinations
+	//  - late run picks up eq values produced by `normalizeOtherRelevantConditions`
+	//    collapsing single-value inArrays (e.g. `or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10))`
+	//    -> after the inArray pipeline `lt(bar, 10)` has been upgraded to `lte(bar, 10)` and
+	//    `inArray(bar, [10])` has been collapsed to `eq(bar, 10)`; the late run then merges
+	//    the eq into the lte).
 	normalizedOr = normalizeRangeAndEq(normalizedOr);
 
 	normalizedOr = combineEqAndInArray(normalizedOr);
@@ -444,6 +518,8 @@ export const normalizeOrCondition = (
 	normalizedOr = filterAwayRedundantInArrayValues(normalizedOr);
 
 	normalizedOr = normalizeOtherRelevantConditions(normalizedOr);
+
+	normalizedOr = normalizeRangeAndEq(normalizedOr);
 
 	const numberOfConditions = normalizedOr.conditions.size;
 
