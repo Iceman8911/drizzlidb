@@ -361,21 +361,17 @@ export class LikeCondition
 	implements IsNegatableCondition, HasColumnLike
 {
 	override readonly type = "like";
-	/** The value here is just the stringified regex and is not really used :p */
-	override readonly value: string;
 
 	constructor(
 		/** Column to make the comparison with */
 		columnLike: AnyQueryArgColumn,
 
-		/** Arbitrary regex for string matching */
+		/** Arbitrary regex for string matching. The source is reused as the comparison value. */
 		readonly regex: RegExp,
 
 		readonly negated = false,
 	) {
 		super(columnLike, regex.source);
-
-		this.value = regex.source;
 	}
 
 	override eval(val: string): boolean {
