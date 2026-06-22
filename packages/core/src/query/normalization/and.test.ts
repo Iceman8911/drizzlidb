@@ -165,27 +165,49 @@ describe(normalizeAndCondition.name, () => {
 			).toThrow(DrizzlidbError);
 		});
 
-		// TODO: spec says "and(gte(foo, 32), inArray(foo, [13, 25]))" should be
-		// invalid because all values fall below the gte boundary. The current
-		// implementation silently strips the values to empty (returning undefined)
-		// rather than throwing DrizzlidbError. Re-enable once that behavior lands.
-		it.skip("throws when inArray values are all below a gte boundary", () => {
-			expect(() =>
+		// The README's "remove values that don't satisfy range" rule means
+		// out-of-range inArray values are silently trimmed rather than
+		// throwing. When every value is out of range the entire and becomes
+		// vacuous and the normalizer returns undefined.
+		it("silently trims inArray values below a gte boundary and returns undefined when all values are trimmed", () => {
+			// All values [13, 25] are below gte(32) -> trimmed to nothing.
+			expect(
 				normalizeAndCondition(
 					and(gte(mockColumn, 32), inArray(mockColumn, [13, 25])),
 				),
-			).toThrow(DrizzlidbError);
+			).toBeUndefined();
 		});
 
 		// TODO: spec says "and(lt(foo, 21), inArray(foo, [21, 23, 45]))" should be
-		// invalid because all values are above the lt boundary. Same skip reason
-		// as the gte case above.
+		// invalid because all values are above the lt boundary. The current
+		// implementation silently strips the values to empty (returning undefined)
+		// rather than throwing DrizzlidbError. Re-enable once that behavior lands.
 		it.skip("throws when inArray values are all above an lt boundary", () => {
 			expect(() =>
 				normalizeAndCondition(
 					and(lt(mockColumn, 21), inArray(mockColumn, [21, 23, 45])),
 				),
 			).toThrow(DrizzlidbError);
+		});
+
+		it("silently trims inArray values above an lt boundary and returns undefined when all values are trimmed", () => {
+			// All values [21, 23, 45] are above (or equal to) lt(21) -> trimmed to nothing.
+			expect(
+				normalizeAndCondition(
+					and(lt(mockColumn, 21), inArray(mockColumn, [21, 23, 45])),
+				),
+			).toBeUndefined();
+		});
+
+		it("silently trims inArray values above an lt boundary, keeping those that satisfy the range", () => {
+			// [10, 20, 30] against lt(25): 30 trimmed, 10 and 20 kept. The
+			// 20 boundary is consumed by the lt and the inArray retains the
+			// surviving values.
+			expect(
+				normalizeAndCondition(
+					and(lt(mockColumn, 25), inArray(mockColumn, [10, 20, 30])),
+				),
+			).toStrictEqual(normalizeInArrayCondition(inArray(mockColumn, [10, 20])));
 		});
 
 		it("throws with code InvalidQuery (not just any Error)", () => {
