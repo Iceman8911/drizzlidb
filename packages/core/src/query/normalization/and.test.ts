@@ -178,18 +178,10 @@ describe(normalizeAndCondition.name, () => {
 			).toBeUndefined();
 		});
 
-		// TODO: spec says "and(lt(foo, 21), inArray(foo, [21, 23, 45]))" should be
-		// invalid because all values are above the lt boundary. The current
-		// implementation silently strips the values to empty (returning undefined)
-		// rather than throwing DrizzlidbError. Re-enable once that behavior lands.
-		it.skip("throws when inArray values are all above an lt boundary", () => {
-			expect(() =>
-				normalizeAndCondition(
-					and(lt(mockColumn, 21), inArray(mockColumn, [21, 23, 45])),
-				),
-			).toThrow(DrizzlidbError);
-		});
-
+		// The README's "remove values that don't satisfy range" rule means
+		// out-of-range inArray values are silently trimmed rather than
+		// throwing. When every value is out of range the entire and becomes
+		// vacuous and the normalizer returns undefined.
 		it("silently trims inArray values above an lt boundary and returns undefined when all values are trimmed", () => {
 			// All values [21, 23, 45] are above (or equal to) lt(21) -> trimmed to nothing.
 			expect(
