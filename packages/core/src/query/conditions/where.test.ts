@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { AdapterValidKey } from "@repo/adapter/shared";
 import { DrizzlidbError } from "@repo/error";
-import { number, string } from "../../column";
+import { json, number, string } from "../../column";
 import { createTable } from "../../table";
 import { path } from "../shared/utils";
 import {
@@ -20,7 +20,7 @@ import {
 
 const TestTable = createTable("test", {
 	label: string(),
-	nested: string(),
+	nested: json<{ foo: string; bar: { baz: number } }>(),
 	value: number(),
 });
 
@@ -554,7 +554,9 @@ describe("Factory helpers: QueryConditionMethods", () => {
 
 describe("path-augmented columns", () => {
 	it("getIdFromColumnLike handles the path-augmented branch", () => {
-		const pathColumn = path(TestTable.cols.nested, "nested");
+		const pathColumn = path(TestTable.cols.nested, "bar.baz");
+		expect(pathColumn.path).toBe("bar.baz");
+
 		const condition = new EqualityCondition(pathColumn, "deep");
 
 		// The id should embed the path, distinct from the bare column id.

@@ -5,9 +5,9 @@ import {
 	getIdFromAdapterKey,
 } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { Tagged, ValueOf } from "type-fest";
+import type { Tagged } from "type-fest";
 import { BaseColumn } from "../../column/base";
-import type { ColumnHelper_InferSelectObjectType } from "../../column/shared/column-helpers";
+import type { InferSelectType } from "../../column/shared/column-helpers";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 import {
 	type AnyQueryArgColumn,
@@ -524,10 +524,10 @@ export type QueryConditions = ReadonlyArray<QueryCondition>;
 
 type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
 	TColumnLike extends BaseColumn
-		? ValueOf<ColumnHelper_InferSelectObjectType<TColumnLike>>
+		? InferSelectType<TColumnLike>
 		: TColumnLike extends QueryArgColumnWithPath
 			? GetTypeAtPathInObject<
-					ValueOf<ColumnHelper_InferSelectObjectType<TColumnLike["column"]>>,
+					InferSelectType<TColumnLike["column"]>,
 					TColumnLike["path"]
 				>
 			: never;

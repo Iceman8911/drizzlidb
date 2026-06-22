@@ -70,7 +70,7 @@ type IsColumnSelectNullableAndOptional<TColumn extends BaseColumn> = And<
 	IsColumnSelectOptional<TColumn>
 >;
 
-type InferSelectType<TColumn extends BaseColumn> =
+export type InferSelectType<TColumn extends BaseColumn> =
 	ColumnHelper_StateOf<TColumn>["selectSurface"]["valueType"];
 type InferSelectValue<TColumn extends BaseColumn> = ValueOf<
 	TColumn["$infer"]["select"]

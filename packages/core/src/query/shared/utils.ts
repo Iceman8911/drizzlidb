@@ -1,9 +1,14 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { BaseColumn } from "../../column/base";
+import type { InferSelectType } from "../../column/shared/column-helpers";
+
+/** Infers the indexable paths for a column's select value type */
+type ColumnIndexablePaths<TColumn extends BaseColumn> =
+	GetIndexablePathsFromObject<InferSelectType<TColumn>>;
 
 export interface QueryArgColumnWithPath<
 	TColumn extends BaseColumn = BaseColumn,
-	TPath extends GetIndexablePathsFromObject<TColumn> = never,
+	TPath extends ColumnIndexablePaths<TColumn> = never,
 > {
 	column: TColumn;
 
@@ -13,7 +18,7 @@ export interface QueryArgColumnWithPath<
 
 export type AnyQueryArgColumn<
 	TColumn extends BaseColumn = BaseColumn,
-	TPath extends GetIndexablePathsFromObject<TColumn> = never,
+	TPath extends ColumnIndexablePaths<TColumn> = ColumnIndexablePaths<TColumn>,
 > = TColumn | QueryArgColumnWithPath<TColumn, TPath>;
 
 export type InferColumnFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
@@ -25,15 +30,15 @@ export type InferColumnFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
 
 export type InferPathFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
 	T extends BaseColumn
-		? T
+		? never
 		: T extends QueryArgColumnWithPath
-			? T["column"]
+			? T["path"]
 			: never;
 
 /** For columns storing object values with nested props that are indexable / comparable */
 export const path = <
 	TColumn extends BaseColumn,
-	TPath extends GetIndexablePathsFromObject<TColumn>,
+	TPath extends ColumnIndexablePaths<TColumn>,
 >(
 	column: TColumn,
 	path: TPath,
