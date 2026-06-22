@@ -3,6 +3,7 @@ import { number } from "../../../column";
 import { createTable } from "../../../table";
 import {
 	AndCondition,
+	EqualityCondition,
 	GreaterThanCondition,
 	LessThanCondition,
 	OrCondition,
@@ -13,10 +14,12 @@ import {
 } from "./range";
 
 const TestTable = createTable("test", {
+	other: number(),
 	value: number(),
 });
 
 const mockColumn = TestTable.cols.value;
+const otherColumn = TestTable.cols.other;
 
 describe(expandNestedConditions.name, () => {
 	it("should flatten nested and conditions", () => {
@@ -37,6 +40,19 @@ describe(expandNestedConditions.name, () => {
 
 		const expanded = expandNestedConditions(or2);
 		expect(expanded.conditions.size).toBe(2);
+	});
+
+	it("should flatten deeply nested (3-level) and conditions down to leaves", () => {
+		// and(and(and(eq))) -> eq (single leaf exposed).
+		const leaf = new EqualityCondition(mockColumn, 1);
+		const level1 = new AndCondition([leaf]);
+		const level2 = new AndCondition([level1]);
+		const level3 = new AndCondition([level2]);
+
+		const expanded = expandNestedConditions(level3);
+
+		expect(expanded.conditions.size).toBe(1);
+		expect(expanded).toBeInstanceOf(AndCondition);
 	});
 });
 
@@ -66,5 +82,42 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(and);
 		expect(deduped.conditions.size).toBe(1);
+	});
+
+	it("preserves gt conditions targeting different columns (no cross-column collapse)", () => {
+		// and(gt(foo, 5), gt(bar, 10)) should leave two separate gt entries.
+		const gtFoo = new GreaterThanCondition(mockColumn, 5, false);
+		const gtBar = new GreaterThanCondition(otherColumn, 10, false);
+		const and = new AndCondition([gtFoo, gtBar]);
+
+		const deduped = deduplicatePartiallyBoundedRangeConditions(and);
+
+		expect(deduped.valueConditions.gt.size).toBe(2);
+	});
+
+	it("or tiebreak keeps the lowest gt value for the same column", () => {
+		// or(gt(c, 10), gt(c, 1)) -> gt(c, 1).
+		const gtHigh = new GreaterThanCondition(mockColumn, 10, false);
+		const gtLow = new GreaterThanCondition(mockColumn, 1, false);
+		const or = new OrCondition([gtHigh, gtLow]);
+
+		const deduped = deduplicatePartiallyBoundedRangeConditions(or);
+		const gtEntries = [...deduped.valueConditions.gt.values()];
+		const winningCondition = gtEntries[0]?.[0];
+
+		expect(winningCondition?.value).toBe(1);
+	});
+
+	it("or tiebreak keeps the highest lt value for the same column", () => {
+		// or(lt(c, 10), lt(c, 20)) -> lt(c, 20).
+		const ltLow = new LessThanCondition(mockColumn, 10, false);
+		const ltHigh = new LessThanCondition(mockColumn, 20, false);
+		const or = new OrCondition([ltLow, ltHigh]);
+
+		const deduped = deduplicatePartiallyBoundedRangeConditions(or);
+		const ltEntries = [...deduped.valueConditions.lt.values()];
+		const winningCondition = ltEntries[0]?.[0];
+
+		expect(winningCondition?.value).toBe(20);
 	});
 });
