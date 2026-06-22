@@ -177,15 +177,24 @@ describe(normalizeOrCondition.name, () => {
 
 	describe("tiebreak preference: lte over lt at the same value", () => {
 		// Spec: "or(lt(foo, 10), lte(foo, 10)) -> lte(foo, 10)".
-		// TODO: the current implementation keeps "lt" rather than upgrading to
-		// "lte" when both share the same comparison value. Re-enable once it
-		// matches the spec.
-		it.skip("prefers lte over lt when comparisons share the same value", () => {
+		it("prefers lte over lt when comparisons share the same value", () => {
 			const normalized = normalizeOrCondition(
 				or(lt(mockColumn, 10), lte(mockColumn, 10)),
 			);
 
 			expect(normalized).toStrictEqual(lte(mockColumn, 10));
+		});
+
+		it("prefers lte over lt regardless of argument order", () => {
+			const a = normalizeOrCondition(
+				or(lt(mockColumn, 10), lte(mockColumn, 10)),
+			);
+			const b = normalizeOrCondition(
+				or(lte(mockColumn, 10), lt(mockColumn, 10)),
+			);
+
+			expect(a).toStrictEqual(lte(mockColumn, 10));
+			expect(b).toStrictEqual(lte(mockColumn, 10));
 		});
 	});
 
