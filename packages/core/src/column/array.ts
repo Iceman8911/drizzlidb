@@ -196,22 +196,22 @@ class _ArrayColumnBuilder<
 	 * - Does not apply to composite (multi-column) indexes.
 	 * - Affects how equality queries on this field behave.
 	 */
-
 	multiEntry<
 		TSelf extends _ArrayColumnBuilder,
 		const TIdxName extends string = `${string}_multientry_idx`,
 	>(
 		this: TSelf,
+		// No "path" support since it doesn't really make much sense. Like what will the key path target?
 		opts?: { name?: TIdxName },
 	): WithMultiEntryIndex<TSelf, TIdxName> {
 		const { name = `${this["~rand"]}_multientry_idx` } = opts ?? {};
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.Unique))
+		if (this["~getIdxType"](ColumnIndexTypeEnum.Unique))
 			this["~throw"](
 				"For simplicity reasons, unique array builders cannot be multientry",
 			);
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.MultiEntry))
+		if (this["~getIdxType"](ColumnIndexTypeEnum.MultiEntry))
 			this["~throw"]("Builder is already multientry");
 
 		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
@@ -229,22 +229,29 @@ class _ArrayColumnBuilder<
 	override unique<
 		TSelf extends _ArrayColumnBuilder,
 		const TIdxName extends string = `${string}_unique_idx`,
-	>(this: TSelf, opts?: { name?: TIdxName }): WithUniqueIndex<TSelf, TIdxName>;
+	>(
+		this: TSelf,
+		opts?: { name?: TIdxName; path?: "length" },
+	): WithUniqueIndex<TSelf, TIdxName>;
 
-	override unique(this: _ArrayColumnBuilder, opts?: { name?: string }) {
-		const { name = `${this["~rand"]}_unique_idx` } = opts ?? {};
+	override unique(
+		this: _ArrayColumnBuilder,
+		...idxArgs: Array<{ name?: string; path?: "length" }>
+	) {
+		const clonedConfig = _ArrayColumnBuilder["~clone"](this["~cfg"]);
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.MultiEntry))
+		if (this["~getIdxType"](ColumnIndexTypeEnum.MultiEntry))
 			this["~throw"](
 				"For simplicity reasons, multientry array builders cannot be unique",
 			);
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.Unique))
-			this["~throw"]("Builder is already unique");
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as never,
+			ColumnIndexTypeEnum.Unique,
+		);
 
-		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
-
-		clonedConfig.idxs = [{ name, type: ColumnIndexTypeEnum.Unique }];
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
 
 		return this["~fact"](clonedConfig);
 	}

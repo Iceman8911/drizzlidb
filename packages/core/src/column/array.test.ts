@@ -145,4 +145,101 @@ describe(ArrayColumnBuilder.name, () => {
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
+
+	it("should reject `index()` on a multientry builder", () => {
+		expectToThrowDrizzlidbError(
+			() => ArrayColumnBuilder().of(Number).multiEntry().index({}),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
+	describe("`length` key path", () => {
+		it("should create a regular index with `path: 'length'`", () => {
+			const builder = ArrayColumnBuilder()
+				.of(Number)
+				.index({ name: "tags_length_idx", path: "length" });
+
+			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
+				name: "tags_length_idx",
+				path: "length",
+				type: ColumnIndexTypeEnum.Index,
+			});
+		});
+
+		it("should create a unique index with `path: 'length'`", () => {
+			const builder = ArrayColumnBuilder()
+				.of(String)
+				.unique({ name: "tags_length_unique_idx", path: "length" });
+
+			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
+				name: "tags_length_unique_idx",
+				path: "length",
+				type: ColumnIndexTypeEnum.Unique,
+			});
+		});
+
+		it("should default the index name to include `length` when path is set", () => {
+			const builder = ArrayColumnBuilder().of(Number).index({ path: "length" });
+			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_regular_idx$/);
+			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
+		});
+
+		it("should default the unique index name to include `length` when path is set", () => {
+			const builder = ArrayColumnBuilder()
+				.of(String)
+				.unique({ path: "length" });
+			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_unique_idx$/);
+			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
+		});
+
+		it("should reject creating a regular and unique index on the same `length` path", () => {
+			// Same path is a global conflict regardless of index type
+			expectToThrowDrizzlidbError(
+				() =>
+					ArrayColumnBuilder()
+						.of(Number)
+						.index({ name: "len_idx", path: "length" })
+						.unique({ name: "len_unique_idx", path: "length" }),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("should allow a regular index on `length` alongside an unnamed default index", () => {
+			const builder = ArrayColumnBuilder()
+				.of(Number)
+				.index({ path: "length" })
+				.unique();
+
+			expect(builder["~cfg"].idxs).toHaveLength(2);
+			expect(builder["~cfg"].idxs?.[0]).toMatchObject({
+				path: "length",
+				type: ColumnIndexTypeEnum.Index,
+			});
+			expect(builder["~cfg"].idxs?.[1]).toMatchObject({
+				type: ColumnIndexTypeEnum.Unique,
+			});
+		});
+
+		it("should reject creating the same path-based index twice", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					ArrayColumnBuilder()
+						.of(Number)
+						.index({ path: "length" })
+						.index({ path: "length" }),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("should reject creating the same path-based unique index twice", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					ArrayColumnBuilder()
+						.of(String)
+						.unique({ path: "length" })
+						.unique({ path: "length" }),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
 });

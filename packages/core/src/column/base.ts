@@ -224,7 +224,7 @@ export abstract class BaseColumnBuilder<
 		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as ColumnProps_IndexBuilder,
+			idxArgs as never,
 			ColumnIndexTypeEnum.Index,
 		);
 
@@ -249,7 +249,7 @@ export abstract class BaseColumnBuilder<
 
 		if (isNullable) this["~throw"]("Builder is already nullable");
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+		if (this["~getIdxType"](ColumnIndexTypeEnum.Primary))
 			this["~throw"]("Primary key builders cannot be nullable");
 
 		clonedConfig.isNullable = true;
@@ -277,11 +277,11 @@ export abstract class BaseColumnBuilder<
 	): ColumnBuild_PrimaryIdx<TSelf, TIdxName> {
 		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
-		if (this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+		if (this["~getIdxType"](ColumnIndexTypeEnum.Primary))
 			this["~throw"]("Builder is already a primary key");
 
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as ColumnProps_IndexBuilder,
+			idxArgs as never,
 			ColumnIndexTypeEnum.Primary,
 		);
 
@@ -362,7 +362,7 @@ export abstract class BaseColumnBuilder<
 		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
 
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as ColumnProps_IndexBuilder,
+			idxArgs as never,
 			ColumnIndexTypeEnum.Unique,
 		);
 
@@ -421,8 +421,10 @@ export abstract class BaseColumnBuilder<
 	}
 
 	/** @internal */
-	"~hasIdxType"(idxType: NonCompositeColumnIndexTypeEnum): boolean {
-		return !!this["~cfg"].idxs?.some((idx) => idx.type === idxType);
+	"~getIdxType"(
+		idxType: NonCompositeColumnIndexTypeEnum,
+	): ColumnConfigIdxData | undefined {
+		return this["~cfg"].idxs?.find((idx) => idx.type === idxType);
 	}
 
 	/** @internal */
@@ -516,6 +518,7 @@ export abstract class BaseColumn<
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
 
+	// Todo, return an array
 	/** Returns the appropriate index data for a type
 	 *
 	 * @param path Optional path for object-based data like `File`

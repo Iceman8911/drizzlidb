@@ -24,8 +24,14 @@ export type ColumnProps_IndexBuilder<
 				 */
 				path: GetIndexablePathsFromObject<TDbType>;
 			}
-		: {
-				/** No valid paths available */
-				path?: never;
-			})
+		: // Handle array-like vals
+			TDbType extends AdapterValidKey[]
+			? {
+					/** Any the valid indexable keypaths in the array (which is just `length`) */
+					path?: GetIndexablePathsFromObject<TDbType>;
+				}
+			: {
+					/** No valid paths available */
+					path?: never;
+				})
 >;

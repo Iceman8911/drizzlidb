@@ -79,7 +79,7 @@ class _NumberColumnBuilder<
 	autoIncrement<TSelf extends _NumberColumnBuilder>(
 		this: TSelf,
 	): WithAutoIncrement<TSelf> {
-		if (!this["~hasIdxType"](ColumnIndexTypeEnum.Primary))
+		if (!this["~getIdxType"](ColumnIndexTypeEnum.Primary))
 			this["~throw"](
 				"Only primary key number builders can be set to autoincrement",
 			);
