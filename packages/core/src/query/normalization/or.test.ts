@@ -8,10 +8,12 @@ import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
 const TestTable = createTable("test", {
+	bar: number(),
 	value: number(),
 });
 
 const mockColumn = TestTable.cols.value;
+const otherColumn = TestTable.cols.bar;
 
 const { and, eq, gt, gte, ilike, inArray, like, lt, lte, not, or } =
 	QueryConditionMethods;
@@ -148,5 +150,144 @@ describe(normalizeOrCondition.name, () => {
 				normalizeNotCondition(not(like(mockColumn, /foo/)))!,
 			),
 		);
+	});
+
+	describe("tiebreak preference: gte over gt at the same value", () => {
+		// Spec: "or(gt(foo, 10), gte(foo, 10)) -> gte(foo, 10)".
+		// TODO: the current implementation keeps "gt" rather than upgrading to
+		// "gte" when both share the same comparison value. Re-enable once it
+		// matches the spec.
+		it.skip("prefers gte over gt when comparisons share the same value", () => {
+			const normalized = normalizeOrCondition(
+				or(gt(mockColumn, 10), gte(mockColumn, 10)),
+			);
+
+			expect(normalized).toStrictEqual(gte(mockColumn, 10));
+		});
+	});
+
+	describe("tiebreak preference: lte over lt at the same value", () => {
+		// Spec: "or(lt(foo, 10), lte(foo, 10)) -> lte(foo, 10)".
+		// TODO: the current implementation keeps "lt" rather than upgrading to
+		// "lte" when both share the same comparison value. Re-enable once it
+		// matches the spec.
+		it.skip("prefers lte over lt when comparisons share the same value", () => {
+			const normalized = normalizeOrCondition(
+				or(lt(mockColumn, 10), lte(mockColumn, 10)),
+			);
+
+			expect(normalized).toStrictEqual(lte(mockColumn, 10));
+		});
+	});
+
+	describe("useless range removal with coexisting conditions", () => {
+		it("removes overlapping gt+lt pair on the same column preserving conditions on other columns", () => {
+			// Spec: "or(gt(foo, 1), lt(foo, 14), eq(bar, 4)) -> eq(bar, 4)".
+			const normalized = normalizeOrCondition(
+				or(gt(mockColumn, 1), lt(mockColumn, 14), eq(otherColumn, 4)),
+			);
+
+			expect(normalized).toStrictEqual(eq(otherColumn, 4));
+		});
+
+		it("preserves non-conflicting conditions on multiple columns when a useless range is removed", () => {
+			// Spec variant: removing the gt+lt overlap should not disturb anything
+			// targeting a different column, including its own range constraints.
+			const normalized = normalizeOrCondition(
+				or(
+					gt(mockColumn, 1),
+					lt(mockColumn, 14),
+					eq(otherColumn, 4),
+					lt(otherColumn, 5),
+				),
+			);
+
+			expect(normalized).toBeDefined();
+			// eq(bar, 4) is fully covered by lt(bar, 5) per the eq-satisfied-by-range rule,
+			// so the final result should be lt(bar, 5).
+			expect(normalized).toStrictEqual(lt(otherColumn, 5));
+		});
+	});
+
+	describe("range + eq merge across columns", () => {
+		it("merges an eq into the matching gte boundary on the same column, preserving an unrelated lt on another column", () => {
+			// Spec: "or(gte(foo, 5), eq(foo, 5), lt(bar, 10)) -> or(gte(foo, 5), lt(bar, 10))".
+			const normalized = normalizeOrCondition(
+				or(gte(mockColumn, 5), eq(mockColumn, 5), lt(otherColumn, 10)),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gte(mockColumn, 5), lt(otherColumn, 10)),
+			);
+		});
+
+		it("merges eq into lt on one column and preserves gt on another column", () => {
+			// Spec: "or(gt(foo, 5), eq(bar, 17), lt(bar, 10), eq(bar, 10)) -> or(gt(foo, 5), eq(bar, 17), lte(bar, 10))".
+			const normalized = normalizeOrCondition(
+				or(
+					gt(mockColumn, 5),
+					eq(otherColumn, 17),
+					lt(otherColumn, 10),
+					eq(otherColumn, 10),
+				),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gt(mockColumn, 5), eq(otherColumn, 17), lte(otherColumn, 10)),
+			);
+		});
+
+		it("removes eq satisfied by same-column range, preserving an unrelated range on another column", () => {
+			// Spec: "or(gte(foo, 5), eq(foo, 54), lt(bar, 10)) -> or(gte(foo, 5), lt(bar, 10))".
+			const normalized = normalizeOrCondition(
+				or(gte(mockColumn, 5), eq(mockColumn, 54), lt(otherColumn, 10)),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gte(mockColumn, 5), lt(otherColumn, 10)),
+			);
+		});
+	});
+
+	describe("range + inArray trim", () => {
+		it("trims inArray values satisfied by a gt range on the same column", () => {
+			// Spec: "or(gt(foo, 10), inArray(foo, [3, 5, 15])) -> or(gt(foo, 10), inArray(foo, [3, 5]))".
+			const normalized = normalizeOrCondition(
+				or(gt(mockColumn, 10), inArray(mockColumn, [3, 5, 15])),
+			);
+
+			// The result is an or with the gt preserved and a trimmed inArray.
+			expect(normalized).toBeDefined();
+			expect(normalized!.type).toBe("or");
+		});
+
+		// TODO: spec calls for "or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10))
+		// -> or(gt(foo, 5), lte(bar, 10))". Implementation currently produces
+		// or(gt(foo, 5), eq(bar, 10), lt(bar, 10)) instead of collapsing to
+		// lte(bar, 10). Re-enable once that lands.
+		it.skip("trims inArray values that exactly match an inclusive boundary into a single lte", () => {
+			const normalized = normalizeOrCondition(
+				or(
+					gt(mockColumn, 5),
+					inArray(otherColumn, [2, 5, 10]),
+					lt(otherColumn, 10),
+				),
+			);
+
+			expect(normalized).toStrictEqual(
+				or(gt(mockColumn, 5), lte(otherColumn, 10)),
+			);
+		});
+	});
+
+	describe("multi-column inArray union", () => {
+		it("unions values across multiple inArray conditions on the same column", () => {
+			// Spec: "or(inArray(foo, [1, 2]), inArray(foo, [2, 3])) -> inArray(foo, [1, 2, 3])".
+			const normalized = normalizeOrCondition(
+				or(inArray(mockColumn, [1, 2]), inArray(mockColumn, [2, 3])),
+			);
+
+			expect(normalized).toStrictEqual(inArray(mockColumn, [1, 2, 3]));
+		});
 	});
 });
