@@ -45,9 +45,11 @@ describe("Like", () => {
 	});
 
 	it("should handle ilike with regex patterns (no change expected)", () => {
-		const iliked = ilike(mockColumn, /^lorem/i);
+		const iliked = ilike(mockColumn, /^lorem/i) as LikeCondition;
 
-		expect(iliked).toStrictEqual(iliked);
+		expect(iliked.regex).toStrictEqual(/^lorem/i);
+		expect(iliked.negated).toBeFalse();
+		expect(iliked.columnLike).toBe(mockColumn);
 	});
 
 	it("should escape regex metacharacters in the long-prefix ilike branch (>4 chars)", () => {

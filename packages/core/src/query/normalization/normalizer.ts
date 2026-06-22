@@ -1,3 +1,4 @@
+import { DrizzlidbError } from "@repo/error";
 import type { QueryCondition } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
 import { normalizeInArrayCondition } from "./inArray";
@@ -15,11 +16,14 @@ const _normalizeQuery = (query: QueryCondition): QueryCondition | undefined => {
 		case "lt":
 		case "range":
 		case "like":
+		case "isNull":
 			return query;
 		case "inArray":
 			return normalizeInArrayCondition(query);
 		case "not":
 			return normalizeNotCondition(query);
+		default:
+			throw DrizzlidbError.fromNever(query);
 	}
 };
 
