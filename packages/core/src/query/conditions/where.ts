@@ -267,6 +267,9 @@ abstract class ValueComparisonCondition
 			`value:[${getIdFromAdapterKey(this.value)}]` as ConditionValueId;
 	}
 
+	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
+	abstract eval(val: AdapterValidKey): boolean;
+
 	protected override _getId(): string {
 		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}`;
 	}
@@ -274,6 +277,10 @@ abstract class ValueComparisonCondition
 
 export class EqualityCondition extends ValueComparisonCondition {
 	override readonly type = "eq";
+
+	override eval(val: AdapterValidKey): boolean {
+		return compareAdapterKeys(val, this.value) === 0;
+	}
 }
 
 interface RangeBoundary {
@@ -303,10 +310,22 @@ abstract class PartiallyBoundedRangeCondition
 
 export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "gt";
+
+	override eval(val: AdapterValidKey): boolean {
+		const comparison = compareAdapterKeys(val, this.value);
+
+		return this.inclusive ? comparison >= 0 : comparison > 0;
+	}
 }
 
 export class LessThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "lt";
+
+	override eval(val: AdapterValidKey): boolean {
+		const comparison = compareAdapterKeys(val, this.value);
+
+		return this.inclusive ? comparison <= 0 : comparison < 0;
+	}
 }
 
 export class InArrayCondition
@@ -325,6 +344,15 @@ export class InArrayCondition
 		readonly negated = false,
 	) {
 		super(columnLike, value);
+	}
+
+	override eval(val: AdapterValidKey): boolean {
+		return (
+			this.negated !==
+			this.value.some(
+				(comparisonValue) => compareAdapterKeys(val, comparisonValue) === 0,
+			)
+		);
 	}
 }
 
@@ -348,6 +376,10 @@ export class LikeCondition
 		super(columnLike, regex.source);
 
 		this.value = regex.source;
+	}
+
+	override eval(val: string): boolean {
+		return this.negated !== this.regex.test(val);
 	}
 }
 
@@ -417,6 +449,20 @@ export class FullyBoundedRangeCondition
 				this.max.inclusive,
 			),
 		]);
+	}
+
+	eval(val: AdapterValidKey): boolean {
+		const minComparison = compareAdapterKeys(val, this.min.value);
+		const maxComparison = compareAdapterKeys(val, this.max.value);
+
+		const satisfiesMin = this.min.inclusive
+			? minComparison >= 0
+			: minComparison > 0;
+		const satisfiesMax = this.max.inclusive
+			? maxComparison <= 0
+			: maxComparison < 0;
+
+		return satisfiesMin && satisfiesMax;
 	}
 
 	static #getRangeBoundaryId({ inclusive, value }: RangeBoundary): string {
