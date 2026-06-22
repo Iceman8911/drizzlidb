@@ -169,6 +169,35 @@ describe(BaseColumnBuilder.name, () => {
 		expect(primaryBuilderConfig.isNullable).toBe(false);
 	});
 
+	it("should normalize whitespace in index paths", () => {
+		// `path` is typed as `string | never` for non-object builders, so we cast
+		const builder = new TestColumnBuilder<StringColumnState>().index({
+			path: "foo . bar . baz" as never,
+		});
+
+		expect(builder["~cfg"].idxs?.[0].path).toBe("foo.bar.baz");
+	});
+
+	it("should reject index paths with sub-paths starting with numbers", () => {
+		// Top-level numeric sub-path
+		expectToThrowDrizzlidbError(
+			() =>
+				new TestColumnBuilder<StringColumnState>().index({
+					path: "1foo" as never,
+				}),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+
+		// Numeric sub-path in a nested path
+		expectToThrowDrizzlidbError(
+			() =>
+				new TestColumnBuilder<StringColumnState>().index({
+					path: "foo.0bar" as never,
+				}),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
 	it("should apply readonly and update configuration correctly", () => {
 		const readonlyBuilder =
 			new TestColumnBuilder<StringColumnState>().readonly();

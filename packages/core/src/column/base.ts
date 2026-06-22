@@ -1,5 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <To accept any builder type> */
 
+import { normalizeKeyPath } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Promisable, Tagged, Writable } from "type-fest";
 import type { ColumnTypeEnum } from "../shared/column";
@@ -434,29 +435,27 @@ export abstract class BaseColumnBuilder<
 			? idxArgs
 			: [{ path: undefined as never }];
 
-		return resolvedArgs.map(
-			({
-				path,
-				name = `${this["~rand"]}_${path}${type === ColumnIndexTypeEnum.Primary ? "_primary" : type === ColumnIndexTypeEnum.Unique ? "_unique" : "_regular"}_idx`,
-			}) => {
-				path;
+		return resolvedArgs.map(({ path, name }) => {
+			const normalizedPath = path ? normalizeKeyPath(path) : undefined;
+			const normalizedName =
+				name ??
+				`${this["~rand"]}${normalizedPath ? `_${normalizedPath}` : ""}${type === ColumnIndexTypeEnum.Primary ? "_primary" : type === ColumnIndexTypeEnum.Unique ? "_unique" : "_regular"}_idx`;
 
-				const existingIdxData = this["~cfg"].idxs?.find(
-					(idx) => idx.path === path,
+			const existingIdxData = this["~cfg"].idxs?.find(
+				(idx) => idx.path === normalizedPath,
+			);
+
+			if (isNotUndefined(existingIdxData))
+				this["~throw"](
+					`An index named '${normalizedName}' with path '${normalizedPath}' already exists and cannot be replaced`,
 				);
 
-				if (isNotUndefined(existingIdxData))
-					this["~throw"](
-						`An index named '${name}' with path '${path}' already exists and cannot be replaced`,
-					);
-
-				return {
-					name,
-					path,
-					type: type,
-				};
-			},
-		);
+			return {
+				name: normalizedName,
+				path: normalizedPath,
+				type: type,
+			};
+		});
 	}
 }
 
