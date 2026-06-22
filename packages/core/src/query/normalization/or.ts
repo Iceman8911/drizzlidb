@@ -212,7 +212,6 @@ const mergePartiallyBoundRangeAndEqualityConditions = (
 				true,
 			);
 		},
-		ltConditions,
 	);
 
 	return [[...eqConditionMap.values()], mergedGtConditions, mergedLtConditions];
