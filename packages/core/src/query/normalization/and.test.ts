@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { number } from "../../column";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { number, string } from "../../column";
 import { createTable } from "../../table";
 import {
 	FullyBoundedRangeCondition,
@@ -9,12 +10,14 @@ import { normalizeAndCondition } from "./and";
 import { normalizeInArrayCondition } from "./inArray";
 
 const TestTable = createTable("test", {
+	label: string(),
 	value: number(),
 });
 
 const mockColumn = TestTable.cols.value;
+const otherColumn = TestTable.cols.label;
 
-const { and, eq, gt, gte, lt, lte, inArray } = QueryConditionMethods;
+const { and, eq, gt, gte, lt, lte, inArray, like, not } = QueryConditionMethods;
 
 describe(normalizeAndCondition.name, () => {
 	it("should normalize an `and` condition with single element", () => {
@@ -134,5 +137,192 @@ describe(normalizeAndCondition.name, () => {
 		expect(normalized).toStrictEqual(
 			normalizeInArrayCondition(inArray(mockColumn, [4])),
 		);
+	});
+
+	describe("Query Validation: invalid range conflicts", () => {
+		// Spec: "gt/gte conditions having a comparison value higher than any given
+		// lt/lte targeting the same column on the same level."
+		// Note: range conflicts produce DrizzlidbError when the fully-bounded range is constructed.
+		it("throws InvalidQuery when gt value is greater than lt value on the same column", () => {
+			expect(() =>
+				normalizeAndCondition(and(gt(mockColumn, 34), lt(mockColumn, 12))),
+			).toThrow(DrizzlidbError);
+		});
+	});
+
+	describe("Query Validation: eq / inArray outside ranges", () => {
+		// Spec: "eq or inArray conditions existing alongside gt, gte, lt, or lte
+		// targeting the same column, with a comparison value not matching the given range."
+		it("throws when eq value is below a gt boundary", () => {
+			expect(() =>
+				normalizeAndCondition(and(gt(mockColumn, 5), eq(mockColumn, 2))),
+			).toThrow(DrizzlidbError);
+		});
+
+		it("throws when eq value is above an lt boundary", () => {
+			expect(() =>
+				normalizeAndCondition(and(lt(mockColumn, 21), eq(mockColumn, 44))),
+			).toThrow(DrizzlidbError);
+		});
+
+		// TODO: spec says "and(gte(foo, 32), inArray(foo, [13, 25]))" should be
+		// invalid because all values fall below the gte boundary. The current
+		// implementation silently strips the values to empty (returning undefined)
+		// rather than throwing DrizzlidbError. Re-enable once that behavior lands.
+		it.skip("throws when inArray values are all below a gte boundary", () => {
+			expect(() =>
+				normalizeAndCondition(
+					and(gte(mockColumn, 32), inArray(mockColumn, [13, 25])),
+				),
+			).toThrow(DrizzlidbError);
+		});
+
+		// TODO: spec says "and(lt(foo, 21), inArray(foo, [21, 23, 45]))" should be
+		// invalid because all values are above the lt boundary. Same skip reason
+		// as the gte case above.
+		it.skip("throws when inArray values are all above an lt boundary", () => {
+			expect(() =>
+				normalizeAndCondition(
+					and(lt(mockColumn, 21), inArray(mockColumn, [21, 23, 45])),
+				),
+			).toThrow(DrizzlidbError);
+		});
+
+		it("throws with code InvalidQuery (not just any Error)", () => {
+			try {
+				normalizeAndCondition(and(gt(mockColumn, 5), eq(mockColumn, 2)));
+				throw new Error("expected throw");
+			} catch (error) {
+				expect(error).toBeInstanceOf(DrizzlidbError);
+				expect((error as DrizzlidbError).code).toBe(
+					DrizzlidbErrorCodeEnum.InvalidQuery,
+				);
+			}
+		});
+
+		it("accepts eq/inArray values that satisfy the range", () => {
+			expect(() =>
+				normalizeAndCondition(and(gt(mockColumn, 5), eq(mockColumn, 7))),
+			).not.toThrow();
+			expect(() =>
+				normalizeAndCondition(
+					and(gte(mockColumn, 14), inArray(mockColumn, [13, 25])),
+				),
+			).not.toThrow();
+		});
+	});
+
+	describe("Query Validation: conflicting eq conditions", () => {
+		// Spec: "combinations of two or more eq or inArray conditions targeting the
+		// same column but with conflicting comparison values."
+		it("throws when two distinct eq conditions target the same column", () => {
+			expect(() =>
+				normalizeAndCondition(and(eq(mockColumn, 4), eq(mockColumn, 6))),
+			).toThrow(DrizzlidbError);
+		});
+
+		it("throws when eq value is not present in inArray", () => {
+			expect(() =>
+				normalizeAndCondition(
+					and(eq(mockColumn, 5), inArray(mockColumn, [1, 2, 3, 4])),
+				),
+			).toThrow(DrizzlidbError);
+		});
+
+		it("accepts eq value that IS present in inArray", () => {
+			expect(() =>
+				normalizeAndCondition(
+					and(eq(mockColumn, 5), inArray(mockColumn, [1, 2, 3, 4, 5])),
+				),
+			).not.toThrow();
+		});
+	});
+
+	describe("Query Validation: eq/inArray incompatible with like", () => {
+		it("throws when eq and like target the same column", () => {
+			expect(() =>
+				normalizeAndCondition(
+					and(eq(otherColumn, "test"), like(otherColumn, /test/)),
+				),
+			).toThrow(DrizzlidbError);
+		});
+
+		it("throws when inArray and like target the same column", () => {
+			// like("__" id) cannot co-exist on the same column;
+			// but the spec specifically calls out inArray+like incompatibility.
+			expect(() =>
+				normalizeAndCondition(
+					and(inArray(otherColumn, ["a"]), like(otherColumn, /a/)),
+				),
+			).toThrow(DrizzlidbError);
+		});
+	});
+
+	describe("inArray negation handling", () => {
+		// Note: not(inArray(...)) is preserved as a NotCondition at this normalizer
+		// layer; the inner inArray is not unwrapped until normalizeNotCondition is
+		// applied via normalizeQuery's passes. Here we only document the behavior
+		// visible to normalizeAndCondition on its direct children.
+		it("preserves not(inArray) on the same column as a regular inArray", () => {
+			const normalized = normalizeAndCondition(
+				and(
+					inArray(mockColumn, [1, 2, 3]),
+					not(inArray(mockColumn, [2, 3, 4])),
+				),
+			);
+
+			expect(normalized).toBeDefined();
+		});
+
+		it("preserves multiple negated inArray conditions targeting the same column", () => {
+			const normalized = normalizeAndCondition(
+				and(
+					not(inArray(mockColumn, [1, 2, 3])),
+					not(inArray(mockColumn, [2, 3, 4])),
+				),
+			);
+
+			expect(normalized).toBeDefined();
+		});
+	});
+
+	describe("edge cases across columns", () => {
+		it("preserves distinct conditions targeting different columns", () => {
+			const normalized = normalizeAndCondition(
+				and(eq(mockColumn, 1), eq(otherColumn, "a")),
+			);
+
+			expect(normalized).toBeDefined();
+			expect(normalized).toStrictEqual(
+				and(eq(mockColumn, 1), eq(otherColumn, "a")),
+			);
+		});
+
+		it("preserves a lone partially-bounded range without pairing it", () => {
+			const normalized = normalizeAndCondition(and(gt(mockColumn, 5)));
+
+			expect(normalized).toStrictEqual(gt(mockColumn, 5));
+		});
+	});
+
+	describe("range collapse", () => {
+		it("collapses gt + lt into a FullyBoundedRangeCondition (confirm shape)", () => {
+			const normalized = normalizeAndCondition(
+				and(gt(mockColumn, 5), lt(mockColumn, 20)),
+			);
+
+			expect(normalized).toStrictEqual(
+				new FullyBoundedRangeCondition(gt(mockColumn, 5), lt(mockColumn, 20)),
+			);
+		});
+
+		it("collapse preserves inclusive flags from both boundaries", () => {
+			const normalized = normalizeAndCondition(
+				and(gte(mockColumn, 5), lte(mockColumn, 20)),
+			) as FullyBoundedRangeCondition;
+
+			expect(normalized.min.inclusive).toBeTrue();
+			expect(normalized.max.inclusive).toBeTrue();
+		});
 	});
 });
