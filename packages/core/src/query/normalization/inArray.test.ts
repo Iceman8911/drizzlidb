@@ -86,11 +86,5 @@ describe(normalizeInArrayCondition.name, () => {
 
 			expect(normalized).toBeUndefined();
 		});
-
-		// TODO: spec describes "or(eq(foo, 3), inArray(foo, [])) -> eq(foo, 3)"
-		// at the or-normalization layer; the inArray normalizer itself just
-		// returns undefined here. The or-level interaction is covered in
-		// or.test.ts. Skipping here to avoid a redundant cross-layer check.
-		it.skip("documented or-level use: leaves the inArray arm undefined so the or normalizer can drop it", () => {});
 	});
 });
