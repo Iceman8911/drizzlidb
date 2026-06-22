@@ -3,6 +3,7 @@ import {
 	AndCondition,
 	GreaterThanCondition,
 	InArrayCondition,
+	IsNullCondition,
 	LessThanCondition,
 	LikeCondition,
 	NotCondition,
@@ -101,6 +102,12 @@ export const normalizeNotCondition = (
 			return new LikeCondition(
 				conditionToNegate.columnLike,
 				conditionToNegate.regex,
+				!conditionToNegate.negated,
+			);
+		// `not(isNull(foo))` toggled via the internal negated flag, mirroring `like` and `inArray`
+		case "isNull":
+			return new IsNullCondition(
+				conditionToNegate.columnLike,
 				!conditionToNegate.negated,
 			);
 		default:

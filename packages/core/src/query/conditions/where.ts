@@ -28,7 +28,8 @@ type ConditionType =
 	| "eq"
 	| "range"
 	| "like"
-	| "inArray";
+	| "inArray"
+	| "isNull";
 
 const getIdFromColumnLike = (
 	columnLike: AnyQueryArgColumn,
@@ -75,6 +76,7 @@ type ValueConditionMap = Readonly<{
 	eq: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<EqualityCondition>>;
 	gt: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<GreaterThanCondition>>;
 	inArray: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<InArrayCondition>>;
+	isNull: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<IsNullCondition>>;
 	like: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<LikeCondition>>;
 	lt: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<LessThanCondition>>;
 	range: ReadonlyMap<
@@ -117,6 +119,7 @@ abstract class LogicalComparisonCondition extends BaseCondition {
 			eq: new Map<ConditionColumnLikeId, Array<EqualityCondition>>(),
 			gt: new Map<ConditionColumnLikeId, Array<GreaterThanCondition>>(),
 			inArray: new Map<ConditionColumnLikeId, Array<InArrayCondition>>(),
+			isNull: new Map<ConditionColumnLikeId, Array<IsNullCondition>>(),
 			like: new Map<ConditionColumnLikeId, Array<LikeCondition>>(),
 			lt: new Map<ConditionColumnLikeId, Array<LessThanCondition>>(),
 			range: new Map<
@@ -137,6 +140,7 @@ abstract class LogicalComparisonCondition extends BaseCondition {
 				case "eq":
 				case "like":
 				case "inArray":
+				case "isNull":
 				case "lt":
 				case "range": {
 					const { columnLikeId, type } = condition;
@@ -387,6 +391,33 @@ export class LikeCondition
 	}
 }
 
+export class IsNullCondition
+	extends BaseCondition
+	implements IsNegatableCondition, HasColumnLike
+{
+	override readonly type = "isNull";
+	readonly columnLikeId: ConditionColumnLikeId;
+
+	constructor(
+		/** Column to make the comparison with */
+		readonly columnLike: AnyQueryArgColumn,
+
+		readonly negated = false,
+	) {
+		super();
+
+		this.columnLikeId = getIdFromColumnLike(this.columnLike);
+	}
+
+	eval(val: AdapterValidKey): boolean {
+		return this.negated !== (val === null);
+	}
+
+	protected override _getId(): string {
+		return `${this._idPrefix}_${this.columnLikeId}_negated:[${this.negated}]`;
+	}
+}
+
 export class NotCondition extends BaseCondition {
 	override readonly type = "not";
 
@@ -487,6 +518,7 @@ export type QueryCondition =
 	| InArrayCondition
 	| LikeCondition
 	| FullyBoundedRangeCondition
+	| IsNullCondition
 	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
@@ -532,6 +564,10 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 		...InferColumnSelectType<TColumnLike>[],
 	],
 ): InArrayCondition => new InArrayCondition(columnLike, value);
+
+const isNull = <const TColumnLike extends AnyQueryArgColumn>(
+	columnLike: TColumnLike,
+): IsNullCondition => new IsNullCondition(columnLike);
 
 // "foo%" -> GOOD
 // "foo%%" -> GOOD (The second-to-last "%" is treated like a regular character)
@@ -630,6 +666,7 @@ export const QueryConditionMethods = {
 	gte,
 	ilike,
 	inArray,
+	isNull,
 	like,
 	lt,
 	lte,

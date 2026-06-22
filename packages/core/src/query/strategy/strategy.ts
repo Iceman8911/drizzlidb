@@ -1,9 +1,9 @@
+import type { StorageKeyRange } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { BaseColumn } from "../../column/base";
-import { getColumnFromAnyQueryArgColumn } from "../shared/utils";
 import type { QueryCondition } from "../conditions/where";
+import { getColumnFromAnyQueryArgColumn } from "../shared/utils";
 import { QueryStrategyEnum } from "./constants";
-import type { StorageKeyRange } from "@repo/adapter/base";
 
 const { FullScan, Index, PrimaryKey } = QueryStrategyEnum;
 
@@ -34,6 +34,7 @@ export const getKeyRangeFromQueryCondition = (
 			return { only: value };
 		}
 		case "inArray":
+		case "isNull":
 		case "and":
 		case "or":
 		case "not": {
