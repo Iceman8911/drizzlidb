@@ -49,4 +49,21 @@ describe("Like", () => {
 
 		expect(iliked).toStrictEqual(iliked);
 	});
+
+	it("should escape regex metacharacters in the long-prefix ilike branch (>4 chars)", () => {
+		// "a.b%" would otherwise produce /^a.b/i, matching "aXb" via the `.` wildcard.
+		const withDot = ilike(mockColumn, "a.bcd%") as LikeCondition;
+
+		expect(withDot.regex).toStrictEqual(/^a\.bcd/i);
+		expect(withDot.regex.test("a.bcd123")).toBeTrue();
+		expect(withDot.regex.test("aXbcd123")).toBeFalse();
+
+		// "[" on its own would throw SyntaxError if not escaped.
+		expect(() => ilike(mockColumn, "[abcd%")).not.toThrow();
+		const withBracket = ilike(mockColumn, "[abcd%") as LikeCondition;
+
+		expect(withBracket.regex).toStrictEqual(/^\[abcd/i);
+		expect(withBracket.regex.test("[abcd!")).toBeTrue();
+		expect(withBracket.regex.test("abcd!")).toBeFalse();
+	});
 });

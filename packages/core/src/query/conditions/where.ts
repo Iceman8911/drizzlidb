@@ -409,7 +409,7 @@ export class IsNullCondition
 		this.columnLikeId = getIdFromColumnLike(this.columnLike);
 	}
 
-	eval(val: AdapterValidKey): boolean {
+	eval(val: AdapterValidKey | null): boolean {
 		return this.negated !== (val === null);
 	}
 

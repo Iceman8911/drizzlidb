@@ -4,6 +4,7 @@ import { number } from "../../column";
 import { createTable } from "../../table";
 import {
 	type InArrayCondition,
+	type IsNullCondition,
 	type LikeCondition,
 	QueryConditionMethods,
 } from "../conditions/where";
@@ -17,7 +18,7 @@ const TestTable = createTable("test", {
 
 const mockColumn = TestTable.cols.value;
 
-const { and, eq, gt, gte, inArray, ilike, like, lt, lte, not, or } =
+const { and, eq, gt, gte, inArray, ilike, isNull, like, lt, lte, not, or } =
 	QueryConditionMethods;
 
 describe(normalizeNotCondition.name, () => {
@@ -111,5 +112,34 @@ describe(normalizeNotCondition.name, () => {
 		expect(
 			(normalizeNotCondition(not(notInArray)) as InArrayCondition).negated,
 		).toBeFalse();
+	});
+
+	it("should produce distinct ids for negated vs non-negated `like`/`inArray` conditions (id-collision regression)", () => {
+		const likeRegex = like(mockColumn, /foo/);
+		expect((likeRegex as LikeCondition).id).not.toBe(
+			normalizeNotCondition(not(likeRegex))!.id,
+		);
+
+		const arr = inArray(mockColumn, [1, 2, 3]);
+		expect(arr.id).not.toBe(normalizeNotCondition(not(arr))!.id);
+	});
+
+	it("should support `isNull` and normalize `not(isNull())` via the internal negated flag", () => {
+		const isNullCondition = isNull(mockColumn);
+
+		// Direct semantics
+		expect(isNullCondition.eval(null)).toBeTrue();
+		expect(isNullCondition.eval(5)).toBeFalse();
+
+		// isNull is itself negatable via not()
+		const isNotNull = normalizeNotCondition(not(isNull(mockColumn)))!;
+
+		expect((isNotNull as IsNullCondition).negated).toBeTrue();
+		expect((isNotNull as IsNullCondition).eval(null)).toBeFalse();
+		expect((isNotNull as IsNullCondition).eval(5)).toBeTrue();
+
+		// Double negation restores non-negated
+		const isNullAgain = normalizeNotCondition(not(isNotNull))!;
+		expect((isNullAgain as IsNullCondition).negated).toBeFalse();
 	});
 });
