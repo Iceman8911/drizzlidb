@@ -354,6 +354,10 @@ export class InArrayCondition
 			)
 		);
 	}
+
+	protected override _getId(): string {
+		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}_negated:[${this.negated}]`;
+	}
 }
 
 export class LikeCondition
@@ -376,6 +380,10 @@ export class LikeCondition
 
 	override eval(val: string): boolean {
 		return this.negated !== this.regex.test(val);
+	}
+
+	protected override _getId(): string {
+		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}_negated:[${this.negated}]`;
 	}
 }
 
