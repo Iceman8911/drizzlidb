@@ -539,6 +539,11 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 // "%" -> BAD
 // "foo%bar" -> BAD
 const PREFIX_FROM_PREFIX_STRING_REGEX = /^(.+)%$/;
+const ESCAPE_STRING_REGEX = /[.*+?^${}()|[\]\\]/g;
+
+/** Escapes regex metacharacters so a literal string can be safely embedded in a RegExp. */
+const escapeRegex = (str: string): string =>
+	str.replace(ESCAPE_STRING_REGEX, "\\$&");
 
 const extractValidPrefixFromString = (str: string): string => {
 	// The capture group should be the second element
@@ -603,7 +608,10 @@ const ilike = <const TColumnLike extends AnyQueryArgColumn>(
 	}
 
 	// Default to simple case-insensitive regex
-	return new LikeCondition(columnLike, new RegExp(`^${prefix}`, "i"));
+	return new LikeCondition(
+		columnLike,
+		new RegExp(`^${escapeRegex(prefix)}`, "i"),
+	);
 };
 
 const and = (...conditions: QueryConditions): AndCondition =>
