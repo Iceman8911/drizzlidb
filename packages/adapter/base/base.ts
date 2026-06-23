@@ -140,7 +140,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * @throws if **any** row with the same primary key exists.
 	 */
-	addMany?(
+	addMany(
 		...entries: ReadonlyArray<{ key?: StorageKey; row: T }>
 	): Promise<ReadonlyArray<StorageKey>>;
 
@@ -168,7 +168,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * May be more efficient than multiple calls of `.delete()`.
 	 */
-	deleteMany?(...keys: ReadonlyArray<StorageKey>): Promise<void>;
+	deleteMany(...keys: ReadonlyArray<StorageKey>): Promise<void>;
 
 	/**
 	 * Deletes all row matching the given range.
@@ -193,7 +193,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	/**
 	 * Retrieves all rows for the given primary keys in request order.
 	 */
-	getMany?(
+	getMany(
 		...keys: ReadonlyArray<StorageKey>
 	): Promise<ReadonlyArray<T | undefined>>;
 
@@ -219,7 +219,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * @returns the resulting primary key.
 	 */
-	put(value: T, key?: StorageKey): Promise<StorageKey>;
+	put(row: T, key?: StorageKey): Promise<StorageKey>;
 
 	/**
 	 * Stores or replaces many rows.
@@ -228,8 +228,8 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * It may be more efficient than multiple calls to `.put()`.
 	 */
-	putMany?(
-		entries: Iterable<{ key?: StorageKey; value: T }>,
+	putMany(
+		entries: ReadonlyArray<{ key?: StorageKey; row: T }>,
 	): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
@@ -275,7 +275,7 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 	 *
 	 * NOTE: Skips rows with null values in the indexed column.
 	 */
-	getMany?(
+	getMany(
 		...keys: ReadonlyArray<StorageKey>
 	): Promise<ReadonlyArray<T | undefined>>;
 

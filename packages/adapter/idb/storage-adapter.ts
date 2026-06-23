@@ -2,8 +2,6 @@
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
-import type { AdapterValidKey } from "../shared";
-import { compareAdapterKeys } from "../shared/comparison";
 import type { IdbStorageConfig } from "./shared/config";
 import { promisifyTransaction } from "./shared/promisify";
 import { openedDatabases } from "./shared/state";

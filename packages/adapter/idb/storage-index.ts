@@ -62,6 +62,12 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 		});
 	}
 
+	async getMany(
+		...keys: ReadonlyArray<AdapterValidKey>
+	): Promise<ReadonlyArray<T | undefined>> {
+		return Promise.all(keys.map((key) => this.get(key)));
+	}
+
 	async *scan(
 		options: StorageScanOptions = {},
 	): AsyncGenerator<StorageRecord<T>> {

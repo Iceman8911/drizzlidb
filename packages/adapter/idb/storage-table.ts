@@ -27,15 +27,21 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		this.#objectStore = objectStore;
 	}
 
-	async add(value: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
+	async add(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const addRequest = this.#objectStore.add(
-				value,
+				row,
 				isNotUndefined(key) ? (key as IDBValidKey) : key,
 			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(addRequest);
 		});
+	}
+
+	async addMany(
+		...entries: readonly { key?: AdapterValidKey; row: T }[]
+	): Promise<ReadonlyArray<AdapterValidKey>> {
+		return Promise.all(entries.map(({ row, key }) => this.add(row, key)));
 	}
 
 	async clear(): Promise<void> {
@@ -55,6 +61,23 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	async delete(key: AdapterValidKey): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			await promisifyIdbRequest(this.#objectStore.delete(key as IDBValidKey));
+		});
+	}
+
+	async deleteMany(...keys: ReadonlyArray<AdapterValidKey>): Promise<void> {
+		await Promise.all(keys.map((key) => this.delete(key)));
+	}
+
+	async deleteRange(range?: StorageKeyRange): Promise<void> {
+		return catchAndRethrowSynchronousErrors(async () => {
+			const query = resolveStorageKeyRangeToIdbRange(range);
+
+			if (!query) {
+				await promisifyIdbRequest(this.#objectStore.clear());
+				return;
+			}
+
+			await promisifyIdbRequest(this.#objectStore.delete(query));
 		});
 	}
 
@@ -84,17 +107,10 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		});
 	}
 
-	async deleteRange(range?: StorageKeyRange): Promise<void> {
-		return catchAndRethrowSynchronousErrors(async () => {
-			const query = resolveStorageKeyRangeToIdbRange(range);
-
-			if (!query) {
-				await promisifyIdbRequest(this.#objectStore.clear());
-				return;
-			}
-
-			await promisifyIdbRequest(this.#objectStore.delete(query));
-		});
+	async getMany(
+		...keys: ReadonlyArray<AdapterValidKey>
+	): Promise<ReadonlyArray<T | undefined>> {
+		return Promise.all(keys.map((key) => this.get(key)));
 	}
 
 	async has(key: AdapterValidKey): Promise<boolean> {
@@ -113,15 +129,21 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return new IdbStorageIndex(this.#objectStore.index(name));
 	}
 
-	async put(value: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
+	async put(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const putReq = this.#objectStore.put(
-				value,
+				row,
 				isNotUndefined(key) ? (key as IDBValidKey) : key,
 			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(putReq);
 		});
+	}
+
+	async putMany(
+		entries: ReadonlyArray<{ key?: AdapterValidKey; row: T }>,
+	): Promise<ReadonlyArray<AdapterValidKey>> {
+		return Promise.all(entries.map(({ row, key }) => this.put(row, key)));
 	}
 
 	async *scan(
