@@ -15,6 +15,7 @@ import type {
 import { ColumnComputedCallbackArgBuilder } from "./shared/computed";
 import {
 	ColumnIndexTypeEnum,
+	type CompositeColumnIndexTypeEnum,
 	type NonCompositeColumnIndexTypeEnum,
 } from "./shared/enum";
 import type {
@@ -467,22 +468,14 @@ type CompositeIdxData = Omit<TableCompositeIdxObject, "type">;
 
 type ColumnIndexType =
 	| {
-			type:
-				| typeof ColumnIndexTypeEnum.Index
-				| typeof ColumnIndexTypeEnum.Unique
-				| typeof ColumnIndexTypeEnum.Primary
-				| typeof ColumnIndexTypeEnum.MultiEntry;
+			type: NonCompositeColumnIndexTypeEnum;
 			name: string;
 			path?: string;
 	  }
 	| {
-			type:
-				| typeof ColumnIndexTypeEnum.CompositeIndex
-				| typeof ColumnIndexTypeEnum.CompositePrimary
-				| typeof ColumnIndexTypeEnum.CompositeUnique;
+			type: CompositeColumnIndexTypeEnum;
 			idxs: ReadonlyArray<CompositeIdxData>;
-	  }
-	| { type: typeof ColumnIndexTypeEnum.NA; path?: string };
+	  };
 
 /** Finalized column state
  *
@@ -518,12 +511,15 @@ export abstract class BaseColumn<
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
 
-	// Todo, return an array
-	/** Returns the appropriate index data for a type
+	/** Returns all the indexes a specific column has.
+	 *
+	 * In most cases there'd only be a single entry
 	 *
 	 * @param path Optional path for object-based data like `File`
 	 */
-	getIdxType(path?: string): ColumnIndexType {
+	getIdxType(path?: string): ReadonlyArray<ColumnIndexType> {
+		const idxTypes: ColumnIndexType[] = [];
+
 		const { idxs } = this["~cfg"];
 
 		if (idxs) {
@@ -534,7 +530,11 @@ export abstract class BaseColumn<
 				case ColumnIndexTypeEnum.Primary:
 				case ColumnIndexTypeEnum.Unique:
 				case ColumnIndexTypeEnum.MultiEntry:
-					return matchingIdxEntry;
+					idxTypes.push(matchingIdxEntry);
+					break;
+				default:
+					// biome-ignore lint/style/noNonNullAssertion: <If this part executes, I want an error thrown anyway so the assertion is not an issue>
+					throw DrizzlidbError.fromNever(matchingIdxEntry!.type);
 			}
 		}
 
@@ -563,21 +563,25 @@ export abstract class BaseColumn<
 			}
 
 			if (primaryIdxData.length)
-				return {
+				idxTypes.push({
 					idxs: primaryIdxData,
 					type: ColumnIndexTypeEnum.CompositePrimary,
-				};
+				});
 
 			if (uniqueIdxData.length)
-				return {
+				idxTypes.push({
 					idxs: uniqueIdxData,
 					type: ColumnIndexTypeEnum.CompositeUnique,
-				};
+				});
 
-			return { idxs: regularIdxData, type: ColumnIndexTypeEnum.CompositeIndex };
+			if (regularIdxData.length)
+				idxTypes.push({
+					idxs: regularIdxData,
+					type: ColumnIndexTypeEnum.CompositeIndex,
+				});
 		}
 
-		return { path, type: ColumnIndexTypeEnum.NA };
+		return idxTypes;
 	}
 
 	/** @internal */
