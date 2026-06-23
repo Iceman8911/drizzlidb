@@ -1,5 +1,4 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { compareAdapterKeys } from "./comparison";
 import { AdapterKeyTypeEnum } from "./enum";
 import type { AdapterValidKey } from "./types/adapter";
 
@@ -69,11 +68,11 @@ type AdapterKeyComparisonUtility = (
 	...keys: ReadonlyArray<ReadonlyArray<AdapterValidKey>>
 ) => AdapterValidKey[];
 
-const keysEqual = (a: AdapterValidKey, b: AdapterValidKey) =>
-	compareAdapterKeys(a, b) === 0;
-
-const hasKey = (keys: readonly AdapterValidKey[], target: AdapterValidKey) =>
-	keys.some((key) => keysEqual(key, target));
+/** Guards against the caller spreading an empty rest (`getUnionOfAdapterKeys(...[])`)  */
+const collectValidKeys = (
+	...groups: ReadonlyArray<ReadonlyArray<AdapterValidKey | undefined>>
+): AdapterValidKey[] =>
+	groups.flat().filter((k): k is AdapterValidKey => isValidAdapterKey(k));
 
 /** The first prop is what the difference will be based off
  *
@@ -85,22 +84,30 @@ export const getDifferenceOfAdapterKeys: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
-	return a.filter((key) => !others.some((group) => hasKey(group, key)));
+	const excludedIds = new Set(
+		collectValidKeys(...others).map(getIdFromAdapterKey),
+	);
+	return collectValidKeys(a).filter(
+		(key) => !excludedIds.has(getIdFromAdapterKey(key)),
+	);
 };
 
 export const getIntersectionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
+	const othersIdSets = others.map(
+		(group) => new Set(collectValidKeys(group).map(getIdFromAdapterKey)),
+	);
+	const added = new Set<string>();
 	const result: AdapterValidKey[] = [];
 
-	for (const x of a) {
-		if (
-			others.every((group) =>
-				group.some((val) => compareAdapterKeys(x, val) === 0),
-			)
-		) {
-			result.push(x);
+	for (const key of collectValidKeys(a)) {
+		const id = getIdFromAdapterKey(key);
+		if (added.has(id)) continue; // skip duplicates from `a` itself
+		if (othersIdSets.every((set) => set.has(id))) {
+			added.add(id);
+			result.push(key);
 		}
 	}
 
@@ -111,16 +118,24 @@ export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
+	const seen = new Set<string>();
 	const result: AdapterValidKey[] = [];
 
-	for (const key of [a, ...others].flat()) {
-		if (!hasKey(result, key)) result.push(key);
+	for (const key of collectValidKeys(a, ...others)) {
+		const id = getIdFromAdapterKey(key);
+		if (!seen.has(id)) {
+			seen.add(id);
+			result.push(key);
+		}
 	}
 
 	return result;
 };
 
-/** Deduplicates an array of adapter keys, preserving first-occurrence order */
+/** Deduplicates an array of adapter keys, preserving first-occurrence order.
+ *
+ * Just a wrapper for clarity.
+ */
 export const dedupeAdapterKeys = (a: ReadonlyArray<AdapterValidKey>) =>
 	getUnionOfAdapterKeys(a);
 
