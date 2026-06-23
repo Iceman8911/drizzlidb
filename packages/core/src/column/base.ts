@@ -511,13 +511,16 @@ export abstract class BaseColumn<
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
 
-	/** Returns all the indexes a specific column has.
+	/**
+	 * Returns all the indexes a specific column has.
 	 *
 	 * In most cases there'd only be a single entry
 	 *
 	 * @param path Optional path for object-based data like `File`
+	 *
+	 * @internal
 	 */
-	getIdxTypes(path?: string): ReadonlyArray<ColumnIndexType> {
+	"~getIdxTypes"(path?: string): ReadonlyArray<ColumnIndexType> {
 		const idxTypes: ColumnIndexType[] = [];
 
 		const { idxs } = this["~cfg"];
@@ -585,7 +588,8 @@ export abstract class BaseColumn<
 		return idxTypes;
 	}
 
-	/** Returns the single best index usable for directly querying this column,
+	/**
+	 * Returns the single best index usable for directly querying this column,
 	 * or `undefined` if no such index exists (the caller must fall back to a full scan).
 	 *
 	 * Selection priority:
@@ -596,10 +600,12 @@ export abstract class BaseColumn<
 	 *      The first qualifying composite wins.
 	 *
 	 * @param path Optional path for object-based data like `File`
+	 *
+	 * @internal
 	 */
-	getQueryableIdx(path?: string): ColumnIndexType | undefined {
-		// `getIdxTypes()` implicity sorts composites last
-		for (const entry of this.getIdxTypes(path)) {
+	"~getQueryableIdx"(path?: string): ColumnIndexType | undefined {
+		// `~getIdxTypes()` implicity sorts composites last
+		for (const entry of this["~getIdxTypes"](path)) {
 			switch (entry.type) {
 				case ColumnIndexTypeEnum.Index:
 				case ColumnIndexTypeEnum.Primary:

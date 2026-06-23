@@ -36,9 +36,9 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxTypes(path);
+	const idxTypes = column["~getIdxTypes"](path);
 
-	switch (idxType.type) {
+	switch (idxTypes.type) {
 		case ColumnIndexTypeEnum.Primary: {
 			const value = await table.getAll({
 				limit,
@@ -51,7 +51,7 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 		case ColumnIndexTypeEnum.Index:
 		case ColumnIndexTypeEnum.MultiEntry:
 		case ColumnIndexTypeEnum.Unique: {
-			const index = table.index(idxType.name);
+			const index = table.index(idxTypes.name);
 
 			const values = await index.getAll({
 				limit,
@@ -65,8 +65,8 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 		case ColumnIndexTypeEnum.CompositePrimary:
 		case ColumnIndexTypeEnum.CompositeUnique:
 		case ColumnIndexTypeEnum.NA: {
-			if (idxType.type !== ColumnIndexTypeEnum.NA) {
-				const { idxs } = idxType;
+			if (idxTypes.type !== ColumnIndexTypeEnum.NA) {
+				const { idxs } = idxTypes;
 
 				// Check if there exists a composite index where this column is the first / leftmost value since `foo` in `[foo, bar]` can be used without including `bar`, unlike `bar` which is useless on its own
 				const compositeIdxWhereColumnIsLeftmost = idxs.find(
@@ -74,7 +74,7 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 				);
 
 				if (compositeIdxWhereColumnIsLeftmost) {
-					if (idxType.type === ColumnIndexTypeEnum.CompositePrimary) {
+					if (idxTypes.type === ColumnIndexTypeEnum.CompositePrimary) {
 						const value = await table.getAll({
 							limit,
 							offset,
@@ -119,7 +119,7 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 		}
 
 		default:
-			throw DrizzlidbError.fromNever(idxType);
+			throw DrizzlidbError.fromNever(idxTypes);
 	}
 };
 
@@ -132,7 +132,7 @@ const getMatchesFromGt: QueryExecutor<GreaterThanCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxTypes(path);
+	const idxType = column["~getIdxTypes"](path);
 
 	switch (idxType.type) {
 		case ColumnIndexTypeEnum.Primary: {
@@ -228,7 +228,7 @@ const getMatchesFromLt: QueryExecutor<LessThanCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxTypes(path);
+	const idxType = column["~getIdxTypes"](path);
 
 	switch (idxType.type) {
 		case ColumnIndexTypeEnum.Primary: {

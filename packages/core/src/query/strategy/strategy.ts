@@ -8,7 +8,7 @@ import { QueryStrategyEnum } from "./constants";
 const { FullScan, Index, PrimaryKey } = QueryStrategyEnum;
 
 const getQueryStrategyFromColumn = (column: BaseColumn): QueryStrategyEnum => {
-	const idxType = column.getIdxTypes();
+	const idxType = column["~getIdxTypes"]();
 
 	if (idxType?.type === "primary") return PrimaryKey;
 
