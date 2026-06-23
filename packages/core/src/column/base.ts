@@ -525,16 +525,17 @@ export abstract class BaseColumn<
 		if (idxs) {
 			const matchingIdxEntry = idxs.find((idx) => idx.path === path);
 
-			switch (matchingIdxEntry?.type) {
-				case ColumnIndexTypeEnum.Index:
-				case ColumnIndexTypeEnum.Primary:
-				case ColumnIndexTypeEnum.Unique:
-				case ColumnIndexTypeEnum.MultiEntry:
-					idxTypes.push(matchingIdxEntry);
-					break;
-				default:
-					// biome-ignore lint/style/noNonNullAssertion: <If this part executes, I want an error thrown anyway so the assertion is not an issue>
-					throw DrizzlidbError.fromNever(matchingIdxEntry!.type);
+			if (matchingIdxEntry) {
+				switch (matchingIdxEntry.type) {
+					case ColumnIndexTypeEnum.Index:
+					case ColumnIndexTypeEnum.Primary:
+					case ColumnIndexTypeEnum.Unique:
+					case ColumnIndexTypeEnum.MultiEntry:
+						idxTypes.push(matchingIdxEntry);
+						break;
+					default:
+						throw DrizzlidbError.fromNever(matchingIdxEntry.type);
+				}
 			}
 		}
 
@@ -548,13 +549,13 @@ export abstract class BaseColumn<
 
 			for (const idx of compositeIdxs) {
 				switch (idx.type) {
-					case ColumnIndexTypeEnum.CompositeIndex:
+					case ColumnIndexTypeEnum.CompositePrimary:
 						primaryIdxData.push(idx);
 						break;
-					case ColumnIndexTypeEnum.CompositePrimary:
+					case ColumnIndexTypeEnum.CompositeUnique:
 						uniqueIdxData.push(idx);
 						break;
-					case ColumnIndexTypeEnum.CompositeUnique:
+					case ColumnIndexTypeEnum.CompositeIndex:
 						regularIdxData.push(idx);
 						break;
 					default:
