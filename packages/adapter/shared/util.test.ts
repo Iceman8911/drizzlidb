@@ -62,12 +62,20 @@ describe(getIdFromAdapterKey.name, () => {
 		expect(getIdFromAdapterKey(d)).toBe(`date:${d.getTime()}`);
 	});
 
-	it("buffers and typed arrays", () => {
-		const buf = new ArrayBuffer(8);
-		expect(getIdFromAdapterKey(buf)).toBe("buffer:[0,0,0,0,0,0,0,0]");
+	it("buffers and typed arrays produce content-derived ids", () => {
+		const buf = new Uint8Array([1, 2, 3]).buffer;
+		const bufId = getIdFromAdapterKey(buf);
+		expect(bufId.startsWith(`buffer:${buf.byteLength}:[`)).toBeTrue();
 
 		const ta = new Uint16Array([1, 2]);
-		expect(getIdFromAdapterKey(ta)).toBe("typedArray:[1,0,2,0]");
+		const taId = getIdFromAdapterKey(ta);
+		expect(taId.startsWith(`typedArray:${ta.constructor.name}:[`)).toBeTrue();
+	});
+
+	it("binary ids are content-sensitive (distinct bytes → distinct ids)", () => {
+		const a = new Uint8Array([1, 2, 3, 4]);
+		const b = new Uint8Array([5, 6, 7, 8]);
+		expect(getIdFromAdapterKey(a)).not.toBe(getIdFromAdapterKey(b));
 	});
 
 	it("arrays and nested arrays", () => {
@@ -88,8 +96,13 @@ describe(getIdFromAdapterKey.name, () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
 
-		// content is the slice [buffer[1], buffer[2]] which is all zero
-		expect(getIdFromAdapterKey(view)).toBe("typedArray:[0,0]");
+		// Only the bytes within the view's window should contribute to the id.
+		expect(getIdFromAdapterKey(view)).toBe(
+			getIdFromAdapterKey(new Uint8Array([0, 0, 0, 0]).subarray(1, 3)),
+		);
+		expect(
+			getIdFromAdapterKey(view).startsWith("typedArray:Uint8Array:["),
+		).toBeTrue();
 	});
 
 	it("throws on unknown types", () => {

@@ -41,21 +41,22 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	if (typeof value === "number") return `number:${value}`;
 	if (value instanceof Date) return `date:${value.getTime()}`;
 
+	if (Array.isArray(value)) {
+		return `array:[${value.map(getIdFromAdapterKey).join(",")}]`;
+	}
+
+	// Typed Arrays are implictly `.join()`'d when coerced to strings
+	if (value instanceof DataView) {
+		return `dataView:${value.byteLength}:[${new Uint8Array(value.buffer, value.byteOffset, value.byteLength)}]`;
+	}
+
 	if (ArrayBuffer.isView(value)) {
-		const bytes = new Uint8Array(
-			value.buffer,
-			value.byteOffset,
-			value.byteLength,
-		);
-		return `typedArray:[${bytes.join(",")}]`;
+		return `typedArray:${getTypeTag(value)}:[${value.join(",")}]`;
 	}
 
 	if (value instanceof ArrayBuffer) {
-		return `buffer:[${new Uint8Array(value).join(",")}]`;
-	}
-
-	if (Array.isArray(value)) {
-		return `array:[${value.map(getIdFromAdapterKey).join(",")}]`;
+		const bytes = new Uint8Array(value);
+		return `buffer:${bytes.length}:[${bytes}]`;
 	}
 
 	throw new DrizzlidbError({
