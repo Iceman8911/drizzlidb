@@ -60,7 +60,7 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 };
 
 type AdapterKeyComparisonUtility = (
-	...keys: ReadonlyArray<AdapterValidKey[]>
+	...keys: ReadonlyArray<ReadonlyArray<AdapterValidKey>>
 ) => AdapterValidKey[];
 
 const keysEqual = (a: AdapterValidKey, b: AdapterValidKey) =>
