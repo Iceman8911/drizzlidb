@@ -64,12 +64,10 @@ describe(getIdFromAdapterKey.name, () => {
 
 	it("buffers and typed arrays", () => {
 		const buf = new ArrayBuffer(8);
-		expect(getIdFromAdapterKey(buf)).toBe("buffer:8");
+		expect(getIdFromAdapterKey(buf)).toBe("buffer:[0,0,0,0,0,0,0,0]");
 
 		const ta = new Uint16Array([1, 2]);
-		expect(getIdFromAdapterKey(ta)).toBe(
-			`typedArray:${ta.byteLength}:${ta.byteOffset}`,
-		);
+		expect(getIdFromAdapterKey(ta)).toBe("typedArray:[1,0,2,0]");
 	});
 
 	it("arrays and nested arrays", () => {
@@ -90,9 +88,8 @@ describe(getIdFromAdapterKey.name, () => {
 		const buffer = new ArrayBuffer(4);
 		const view = new Uint8Array(buffer, 1, 2);
 
-		expect(getIdFromAdapterKey(view)).toBe(
-			`typedArray:${view.byteLength}:${view.byteOffset}`,
-		);
+		// content is the slice [buffer[1], buffer[2]] which is all zero
+		expect(getIdFromAdapterKey(view)).toBe("typedArray:[0,0]");
 	});
 
 	it("throws on unknown types", () => {

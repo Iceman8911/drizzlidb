@@ -42,11 +42,16 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	if (value instanceof Date) return `date:${value.getTime()}`;
 
 	if (ArrayBuffer.isView(value)) {
-		return `typedArray:${value.byteLength}:${value.byteOffset}`;
+		const bytes = new Uint8Array(
+			value.buffer,
+			value.byteOffset,
+			value.byteLength,
+		);
+		return `typedArray:[${bytes.join(",")}]`;
 	}
 
 	if (value instanceof ArrayBuffer) {
-		return `buffer:${value.byteLength}`;
+		return `buffer:[${new Uint8Array(value).join(",")}]`;
 	}
 
 	if (Array.isArray(value)) {
