@@ -585,6 +585,42 @@ export abstract class BaseColumn<
 		return idxTypes;
 	}
 
+	/** Returns the single best index usable for directly querying this column,
+	 * or `undefined` if no such index exists (the caller must fall back to a full scan).
+	 *
+	 * Selection priority:
+	 *   1. A non-composite index on the matching path (`Primary` / `Unique` / `Index` / `MultiEntry`)
+	 *   2. A composite (any type) where this column is the **leftmost** member,
+	 *      i.e. `idx.columns[0]?.column.id === this.id`
+	 *      (`CompositePrimary` / `CompositeUnique` / `CompositeIndex`).
+	 *      The first qualifying composite wins.
+	 *
+	 * @param path Optional path for object-based data like `File`
+	 */
+	getQueryableIdx(path?: string): ColumnIndexType | undefined {
+		// `getIdxTypes()` implicity sorts composites last
+		for (const entry of this.getIdxTypes(path)) {
+			switch (entry.type) {
+				case ColumnIndexTypeEnum.Index:
+				case ColumnIndexTypeEnum.Primary:
+				case ColumnIndexTypeEnum.Unique:
+				case ColumnIndexTypeEnum.MultiEntry:
+					return entry;
+				case ColumnIndexTypeEnum.CompositePrimary:
+				case ColumnIndexTypeEnum.CompositeUnique:
+				case ColumnIndexTypeEnum.CompositeIndex: {
+					const leftmost = entry.idxs.find(
+						(idx) => idx.columns[0]?.column.id === this.id,
+					);
+					if (leftmost) return { idxs: [leftmost], type: entry.type };
+					break;
+				}
+				default:
+					throw DrizzlidbError.fromNever(entry);
+			}
+		}
+	}
+
 	/** @internal */
 	"~hasIdxType"(idxType: NonCompositeColumnIndexTypeEnum): boolean {
 		return !!this["~cfg"].idxs?.some((idx) => idx.type === idxType);

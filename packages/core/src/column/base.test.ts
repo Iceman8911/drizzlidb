@@ -651,11 +651,11 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		],
 	);
 
-	/** Table where a column has BOTH a non-composite index AND participates in a composite. */
+	/** Table where column `a` has a single unique index AND participates in multiple composites. */
 	const SingleAndCompositeTable = createTable(
 		"SingleAndCompositeTable",
 		{
-			a: NumberColumnBuilder(),
+			a: NumberColumnBuilder().unique({ name: "a_unique_idx" }),
 			b: NumberColumnBuilder(),
 			c: StringColumnBuilder(),
 			d: StringColumnBuilder(),
@@ -912,19 +912,121 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	});
 
 	describe("combined single + composite", () => {
-		it("returns both the non-composite index and the composite index entries", () => {
-			// Column `a` in SingleAndCompositeTable has no non-composite index itself,
-			// but IS in both unique(a,b) and index(a,c) composites.
-			// It should return 2 composite entries but no non-composite entry.
+		it("returns both the non-composite index and the composite index entries for column `a`", () => {
+			// Column `a` has:
+			//   - a single unique index: unique(columns.a)  → Unique entry
+			//   - a composite unique:   unique(columns.a, columns.b) → CompositeUnique entry
+			//   - a composite index:    index(columns.a, columns.c)  → CompositeIndex entry
 			const result = SingleAndCompositeTable.cols.a.getIdxTypes();
 
-			expect(
-				result.some((e) => e.type === ColumnIndexTypeEnum.CompositeUnique),
-			).toBe(true);
-			expect(
-				result.some((e) => e.type === ColumnIndexTypeEnum.CompositeIndex),
-			).toBe(true);
-			expect(result).toHaveLength(2);
+			expect(result).toHaveLength(3);
+
+			// Single non-composite unique index on `a`
+			const singleUnique = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.Unique,
+			);
+			expect(singleUnique).toBeDefined();
+			if (singleUnique && singleUnique.type === ColumnIndexTypeEnum.Unique) {
+				expect(singleUnique.name).toBe("a_unique_idx");
+				expect(singleUnique.path).toBeUndefined();
+			}
+
+			// Composite unique: unique(a, b)
+			const compositeUnique = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.CompositeUnique,
+			);
+			expect(compositeUnique).toBeDefined();
+			if (compositeUnique && "idxs" in compositeUnique) {
+				expect(
+					compositeUnique.idxs.some((idx) =>
+						idx.columns.some(
+							(col) => col.column.id === SingleAndCompositeTable.cols.a.id,
+						),
+					),
+				).toBe(true);
+				expect(
+					compositeUnique.idxs.some((idx) =>
+						idx.columns.some(
+							(col) => col.column.id === SingleAndCompositeTable.cols.b.id,
+						),
+					),
+				).toBe(true);
+			}
+
+			// Composite index: index(a, c)
+			const compositeIndex = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.CompositeIndex,
+			);
+			expect(compositeIndex).toBeDefined();
+			if (compositeIndex && "idxs" in compositeIndex) {
+				expect(
+					compositeIndex.idxs.some((idx) =>
+						idx.columns.some(
+							(col) => col.column.id === SingleAndCompositeTable.cols.a.id,
+						),
+					),
+				).toBe(true);
+				expect(
+					compositeIndex.idxs.some((idx) =>
+						idx.columns.some(
+							(col) => col.column.id === SingleAndCompositeTable.cols.c.id,
+						),
+					),
+				).toBe(true);
+			}
+		});
+
+		it("returns only the single non-composite index for a column NOT in any composite", () => {
+			// Column `b` is NOT directly indexed as a single column, but participates
+			// in unique(a, b). Column `d` has no indexes at all.
+			// Let's verify `d` returns empty.
+			expect(SingleAndCompositeTable.cols.d.getIdxTypes()).toHaveLength(0);
+		});
+
+		it("returns only the composite entry for column `b` which is only in a composite", () => {
+			// Column `b` has no single index but IS in unique(a, b)
+			const result = SingleAndCompositeTable.cols.b.getIdxTypes();
+
+			expect(result).toHaveLength(1);
+			expect(result[0]!.type).toStrictEqual(
+				ColumnIndexTypeEnum.CompositeUnique,
+			);
+		});
+
+		it("returns only the composite entry for column `c` which is only in a composite", () => {
+			// Column `c` has no single index but IS in index(a, c)
+			const result = SingleAndCompositeTable.cols.c.getIdxTypes();
+
+			expect(result).toHaveLength(1);
+			expect(result[0]!.type).toStrictEqual(ColumnIndexTypeEnum.CompositeIndex);
+		});
+
+		it("correctly separates single and composite entries by type without mixing idxs", () => {
+			// Column `a` has 3 entries: Unique (single), CompositeUnique, CompositeIndex.
+			// The single Unique entry should NOT have `idxs` (it's not composite).
+			// The composite entries should have `idxs` referencing the correct columns.
+			const result = SingleAndCompositeTable.cols.a.getIdxTypes();
+
+			const singleUnique = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.Unique,
+			)!;
+			expect("idxs" in singleUnique).toBe(false);
+
+			const compositeUnique = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.CompositeUnique,
+			)!;
+			expect("idxs" in compositeUnique).toBe(true);
+			if ("idxs" in compositeUnique) {
+				expect(compositeUnique.idxs.length).toBeGreaterThanOrEqual(1);
+			}
+
+			const compositeIndex = result.find(
+				(e) => e.type === ColumnIndexTypeEnum.CompositeIndex,
+			)!;
+			expect("idxs" in compositeIndex).toBe(true);
+			if ("idxs" in compositeIndex) {
+				expect(compositeIndex.idxs.length).toBeGreaterThanOrEqual(1);
+			}
 		});
 	});
 
@@ -938,6 +1040,370 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 			expect(noPathResult).toHaveLength(withPathResult.length);
 			for (const entry of noPathResult) {
 				expect(withPathResult.some((e) => e.type === entry.type)).toBe(true);
+			}
+		});
+	});
+});
+
+describe(`${BaseColumn.name}.getQueryableIdx`, () => {
+	// --- Fixtures (reused via test-local copies, since describe blocks don't share scope) ---
+
+	/** Table with no indexes on any column. */
+	const NoIdxTable = createTable("QueryableNoIdxTable", {
+		a: NumberColumnBuilder(),
+		b: StringColumnBuilder(),
+	});
+
+	/** Table with single non-composite indexes. */
+	const SingleIdxTable = createTable("QueryableSingleIdxTable", {
+		email: StringColumnBuilder().unique({ name: "q_email_unique_idx" }),
+		id: NumberColumnBuilder().primary(),
+		score: NumberColumnBuilder().index({ name: "q_score_regular_idx" }),
+		tags: ArrayColumnBuilder()
+			.of(String)
+			.multiEntry({ name: "q_tags_multientry_idx" }),
+	});
+
+	/** Table with path-based indexes on array columns. */
+	const PathIdxTable = createTable("QueryablePathIdxTable", {
+		items: ArrayColumnBuilder().of(Number).index({ name: "q_items_idx" }),
+		labels: ArrayColumnBuilder()
+			.of(String)
+			.unique({ name: "q_labels_length_unique_idx", path: "length" }),
+		scores: ArrayColumnBuilder()
+			.of(Number)
+			.index({ name: "q_scores_length_idx", path: "length" }),
+	});
+
+	/** Table with composite indexes only. */
+	const CompositeTable = createTable(
+		"QueryableCompositeTable",
+		{
+			a: NumberColumnBuilder(),
+			b: NumberColumnBuilder(),
+			c: StringColumnBuilder(),
+			d: StringColumnBuilder(),
+			e: NumberColumnBuilder(),
+			f: NumberColumnBuilder(),
+		},
+		(columns, { index, primary, unique }) => [
+			primary(columns.a, columns.b),
+			unique(columns.c, columns.d),
+			index("q_named_composite_idx", columns.e, columns.f),
+		],
+	);
+
+	/** Table where one column participates in ALL three composite types. */
+	const MultiCompositeTable = createTable(
+		"QueryableMultiCompositeTable",
+		{
+			a: NumberColumnBuilder(),
+			b: NumberColumnBuilder(),
+			c: StringColumnBuilder(),
+			d: StringColumnBuilder(),
+			e: StringColumnBuilder(),
+			f: NumberColumnBuilder(),
+			g: NumberColumnBuilder(),
+		},
+		(columns, { index, primary, unique }) => [
+			primary(columns.a, columns.b),
+			unique(columns.a, columns.c),
+			index(columns.a, columns.d),
+		],
+	);
+
+	/** Table where column `a` has a single unique index AND participates in multiple composites. */
+	const SingleAndCompositeTable = createTable(
+		"QueryableSingleAndCompositeTable",
+		{
+			a: NumberColumnBuilder().unique({ name: "q_a_unique_idx" }),
+			b: NumberColumnBuilder(),
+			c: StringColumnBuilder(),
+			d: StringColumnBuilder(),
+		},
+		(columns, { index, unique }) => [
+			unique(columns.a, columns.b),
+			index(columns.a, columns.c),
+		],
+	);
+
+	/**
+	 * Table where column `a` is leftmost in TWO CompositeIndex entries of different widths.
+	 * The tie-breaker should pick the narrower (2-col) composite.
+	 */
+	const TwoLeftmostCompositesTable = createTable(
+		"QueryableTwoLeftmostCompositesTable",
+		{
+			a: NumberColumnBuilder(),
+			b: NumberColumnBuilder(),
+			c: StringColumnBuilder(),
+			d: StringColumnBuilder(),
+		},
+		(columns, { index }) => [
+			// Narrow 2-col composite where `a` is leftmost
+			index("q_narrow_a_b_idx", columns.a, columns.b),
+			// Wider 3-col composite where `a` is also leftmost
+			index("q_wide_a_b_c_idx", columns.a, columns.b, columns.c),
+		],
+	);
+
+	describe("returns undefined when no usable index exists", () => {
+		it("returns undefined for a column with no indexes at all", () => {
+			expect(NoIdxTable.cols.a.getQueryableIdx()).toBeUndefined();
+			expect(NoIdxTable.cols.b.getQueryableIdx()).toBeUndefined();
+		});
+
+		it("returns undefined for a column in a composite where it is NOT the leftmost member", () => {
+			// Column `b` is the SECOND member of primary(a, b) and unique(a, b).
+			// It is not leftmost, so it cannot be queried directly.
+			expect(CompositeTable.cols.b.getQueryableIdx()).toBeUndefined();
+			expect(CompositeTable.cols.d.getQueryableIdx()).toBeUndefined();
+			expect(CompositeTable.cols.f.getQueryableIdx()).toBeUndefined();
+		});
+
+		it("returns undefined when path is requested but only a non-matching path index exists", () => {
+			// `scores` only has a `length` path index; asking for default path returns nothing.
+			expect(PathIdxTable.cols.scores.getQueryableIdx()).toBeUndefined();
+		});
+	});
+
+	describe("priority 1 — non-composite Primary wins", () => {
+		it("returns the Primary entry for a primary key column", () => {
+			const result = SingleIdxTable.cols.id.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Primary);
+			if (result && result.type === ColumnIndexTypeEnum.Primary) {
+				expect(result.name).toMatch(/_primary_idx$/);
+				expect(result.path).toBeUndefined();
+			}
+		});
+	});
+
+	describe("priority 2 — non-composite Unique / Index / MultiEntry", () => {
+		it("returns the Unique entry when only a unique index is present", () => {
+			const result = SingleIdxTable.cols.email.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Unique);
+			if (result && result.type === ColumnIndexTypeEnum.Unique) {
+				expect(result.name).toBe("q_email_unique_idx");
+			}
+		});
+
+		it("returns the Index entry for a regular indexed column", () => {
+			const result = SingleIdxTable.cols.score.getQueryableIdx();
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Index);
+			if (result && result.type === ColumnIndexTypeEnum.Index) {
+				expect(result.name).toBe("q_score_regular_idx");
+			}
+		});
+
+		it("returns the MultiEntry entry for a multiEntry column", () => {
+			const result = SingleIdxTable.cols.tags.getQueryableIdx();
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.MultiEntry);
+			if (result && result.type === ColumnIndexTypeEnum.MultiEntry) {
+				expect(result.name).toBe("q_tags_multientry_idx");
+			}
+		});
+	});
+
+	describe("priority 1+2 — non-composite beats composite", () => {
+		it("prefers the non-composite Unique over a CompositeUnique/CompositeIndex the column is also leftmost in", () => {
+			// Column `a` is in unique(a, b) and index(a, c) AND has a single unique index.
+			// The single unique index should win.
+			const result = SingleAndCompositeTable.cols.a.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Unique);
+			if (result && result.type === ColumnIndexTypeEnum.Unique) {
+				expect(result.name).toBe("q_a_unique_idx");
+				// Critically: must NOT be a composite entry
+				expect("idxs" in result).toBe(false);
+			}
+		});
+	});
+
+	describe("priority 3 — composite where column is leftmost", () => {
+		it("returns CompositePrimary with the leading composite for column `a` in CompositeTable", () => {
+			const result = CompositeTable.cols.a.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositePrimary);
+			if (result && "idxs" in result) {
+				expect(result.idxs).toHaveLength(1);
+				const idx = result.idxs[0]!;
+				const columnIds = idx.columns.map((c) => c.column.id);
+				expect(columnIds[0]).toBe(CompositeTable.cols.a.id);
+				expect(columnIds).toContain(CompositeTable.cols.b.id);
+			}
+		});
+
+		it("returns CompositeUnique with the leading composite for column `c`", () => {
+			const result = CompositeTable.cols.c.getQueryableIdx();
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositeUnique);
+			if (result && "idxs" in result) {
+				expect(result.idxs).toHaveLength(1);
+				const columnIds = result.idxs[0]!.columns.map((c) => c.column.id);
+				expect(columnIds[0]).toBe(CompositeTable.cols.c.id);
+				expect(columnIds).toContain(CompositeTable.cols.d.id);
+			}
+		});
+
+		it("returns CompositeIndex with the leading composite for column `e`", () => {
+			const result = CompositeTable.cols.e.getQueryableIdx();
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositeIndex);
+			if (result && "idxs" in result) {
+				expect(result.idxs).toHaveLength(1);
+				const columnIds = result.idxs[0]!.columns.map((c) => c.column.id);
+				expect(columnIds[0]).toBe(CompositeTable.cols.e.id);
+				expect(columnIds).toContain(CompositeTable.cols.f.id);
+			}
+		});
+	});
+
+	describe("priority 3 — composite type preference order", () => {
+		it("prefers CompositePrimary over CompositeUnique and CompositeIndex when no non-composite exists", () => {
+			// Column `a` is leftmost in primary(a,b), unique(a,c), index(a,d).
+			// None are non-composite, so we should pick the primary.
+			const result = MultiCompositeTable.cols.a.getQueryableIdx();
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositePrimary);
+			if (result && "idxs" in result) {
+				expect(result.idxs).toHaveLength(1);
+				// The primary composite involved `a` and `b`
+				const columnIds = result.idxs[0]!.columns.map((c) => c.column.id);
+				expect(columnIds).toContain(MultiCompositeTable.cols.a.id);
+				expect(columnIds).toContain(MultiCompositeTable.cols.b.id);
+			}
+		});
+
+		it("returns CompositeUnique when only a unique composite exists (no primary composite)", () => {
+			// Column `a` in SingleAndCompositeTable has NO composite primary, but has
+			// composite unique(a,b) and composite index(a,c), AND a single unique index.
+			// The single unique index wins (priority 2) over the composite unique (priority 3).
+			// To isolate the type-priority logic, use MultiCompositeTable but pretend
+			// there is no primary. Since `a` IS in a primary there, use a different table.
+			// Instead, verify type preference by stripping the primary would yield the
+			// unique — but since we can't mutate, we verify the type preference via
+			// the "returns CompositePrimary" test above and the "composite type only" test below.
+			//
+			// Construct: a table where `a` is only in CompositeUnique and CompositeIndex.
+			const UniqueOnlyTable = createTable(
+				"QueryableUniqueOnlyTable",
+				{
+					a: NumberColumnBuilder(),
+					b: NumberColumnBuilder(),
+					c: StringColumnBuilder(),
+				},
+				(columns, { index, unique }) => [
+					unique(columns.a, columns.b),
+					index(columns.a, columns.c),
+				],
+			);
+
+			const result = UniqueOnlyTable.cols.a.getQueryableIdx();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositeUnique);
+		});
+
+		it("returns CompositeIndex when only a regular composite exists (no primary, no unique)", () => {
+			const IndexOnlyTable = createTable(
+				"QueryableIndexOnlyTable",
+				{
+					a: NumberColumnBuilder(),
+					b: NumberColumnBuilder(),
+				},
+				(columns, { index }) => [index(columns.a, columns.b)],
+			);
+
+			const result = IndexOnlyTable.cols.a.getQueryableIdx();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositeIndex);
+		});
+	});
+
+	describe("composite with multiple leftmost matches", () => {
+		it("returns the first composite where this column is leftmost", () => {
+			// Column `a` is leftmost in BOTH:
+			//   - index("q_narrow_a_b_idx", a, b)  → 2 columns
+			//   - index("q_wide_a_b_c_idx", a, b, c) → 3 columns
+			// `getQueryableIdx` does NOT sort by width — it returns the first
+			// qualifying composite. Insertion order is determined by the
+			// composite index map (which mirrors the order the composites were
+			// declared in the table callback).
+			const result = TwoLeftmostCompositesTable.cols.a.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.CompositeIndex);
+			if (result && "idxs" in result) {
+				expect(result.idxs).toHaveLength(1);
+				// The first-declared composite wins (the 2-col one in this fixture).
+				expect(result.idxs[0]!.name).toBe("q_narrow_a_b_idx");
+			}
+		});
+	});
+
+	describe("path argument", () => {
+		it("returns the path-matching non-composite index", () => {
+			const result = PathIdxTable.cols.scores.getQueryableIdx("length");
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Index);
+			if (result && "name" in result) {
+				expect(result.name).toBe("q_scores_length_idx");
+				expect(result.path).toBe("length");
+			}
+		});
+
+		it("returns undefined when path is provided but no index matches that path", () => {
+			expect(
+				PathIdxTable.cols.scores.getQueryableIdx("nonexistent"),
+			).toBeUndefined();
+		});
+
+		it("returns the path-matching unique index", () => {
+			const result = PathIdxTable.cols.labels.getQueryableIdx("length");
+
+			expect(result?.type).toStrictEqual(ColumnIndexTypeEnum.Unique);
+			if (result && result.type === ColumnIndexTypeEnum.Unique) {
+				expect(result.name).toBe("q_labels_length_unique_idx");
+			}
+		});
+
+		it("returns a composite even when a path is provided (composites ignore path)", () => {
+			// Column `a` in CompositeTable has no path-based single index, so path
+			// argument should not change the composite selection.
+			const noPath = CompositeTable.cols.a.getQueryableIdx();
+			const withPath = CompositeTable.cols.a.getQueryableIdx("any.random.path");
+
+			expect(noPath?.type).toBe(withPath?.type);
+		});
+	});
+
+	describe("returned shape", () => {
+		it("returned non-composite entry has `name` and `path` and no `idxs`", () => {
+			const result = SingleIdxTable.cols.email.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			if (result) {
+				expect("name" in result).toBe(true);
+				expect("idxs" in result).toBe(false);
+			}
+		});
+
+		it("returned composite entry has `idxs` (array, length 1) and no `name`", () => {
+			const result = CompositeTable.cols.a.getQueryableIdx();
+
+			expect(result).toBeDefined();
+			if (result) {
+				expect("idxs" in result).toBe(true);
+				expect("name" in result).toBe(false);
+				if ("idxs" in result) {
+					expect(Array.isArray(result.idxs)).toBe(true);
+					expect(result.idxs).toHaveLength(1);
+				}
 			}
 		});
 	});
