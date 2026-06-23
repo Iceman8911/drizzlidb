@@ -517,7 +517,7 @@ export abstract class BaseColumn<
 	 *
 	 * @param path Optional path for object-based data like `File`
 	 */
-	getIdxType(path?: string): ReadonlyArray<ColumnIndexType> {
+	getIdxTypes(path?: string): ReadonlyArray<ColumnIndexType> {
 		const idxTypes: ColumnIndexType[] = [];
 
 		const { idxs } = this["~cfg"];

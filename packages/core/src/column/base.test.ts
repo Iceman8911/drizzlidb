@@ -668,14 +668,14 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 
 	describe("no indexes", () => {
 		it("returns an empty array when the column has no single or composite indexes", () => {
-			expect(NoIdxTable.cols.a.getIdxType()).toHaveLength(0);
-			expect(NoIdxTable.cols.b.getIdxType()).toHaveLength(0);
+			expect(NoIdxTable.cols.a.getIdxTypes()).toHaveLength(0);
+			expect(NoIdxTable.cols.b.getIdxTypes()).toHaveLength(0);
 		});
 	});
 
 	describe("non-composite single index per column", () => {
 		it("returns a single Primary entry for a primary key column", () => {
-			const result = SingleIdxTable.cols.id.getIdxType();
+			const result = SingleIdxTable.cols.id.getIdxTypes();
 			expect(result).toHaveLength(1);
 
 			const entry = result[0]!;
@@ -687,7 +687,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns a single Unique entry for a unique column", () => {
-			const result = SingleIdxTable.cols.email.getIdxType();
+			const result = SingleIdxTable.cols.email.getIdxTypes();
 			expect(result).toHaveLength(1);
 
 			const entry = result[0]!;
@@ -699,7 +699,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns a single Index entry for a regular indexed column", () => {
-			const result = SingleIdxTable.cols.score.getIdxType();
+			const result = SingleIdxTable.cols.score.getIdxTypes();
 			expect(result).toHaveLength(1);
 
 			const entry = result[0]!;
@@ -711,7 +711,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns a single MultiEntry entry for a multiEntry column", () => {
-			const result = SingleIdxTable.cols.tags.getIdxType();
+			const result = SingleIdxTable.cols.tags.getIdxTypes();
 			expect(result).toHaveLength(1);
 
 			const entry = result[0]!;
@@ -725,7 +725,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 
 	describe("path-based non-composite indexes", () => {
 		it("returns the path-matching entry when path is provided", () => {
-			const result = PathIdxTable.cols.scores.getIdxType("length");
+			const result = PathIdxTable.cols.scores.getIdxTypes("length");
 
 			expect(result).toHaveLength(1);
 			const entry = result[0]!;
@@ -737,17 +737,17 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns an empty array when querying a different path", () => {
-			expect(PathIdxTable.cols.scores.getIdxType("nonexistent")).toHaveLength(
+			expect(PathIdxTable.cols.scores.getIdxTypes("nonexistent")).toHaveLength(
 				0,
 			);
 		});
 
 		it("returns an empty array when no path arg is given but the only index has a path", () => {
-			expect(PathIdxTable.cols.scores.getIdxType()).toHaveLength(0);
+			expect(PathIdxTable.cols.scores.getIdxTypes()).toHaveLength(0);
 		});
 
 		it("returns the default (no-path) unique index when no path arg is given", () => {
-			const result = PathIdxTable.cols.items.getIdxType();
+			const result = PathIdxTable.cols.items.getIdxTypes();
 			expect(result).toHaveLength(1);
 
 			const entry = result[0]!;
@@ -763,15 +763,15 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 			// labels has: unique({path:"length"}) — but no default index
 			// items has: index() — no path
 			// Verify cross-column path isolation doesn't exist (each column is independent)
-			expect(PathIdxTable.cols.scores.getIdxType("length")).toHaveLength(1);
-			expect(PathIdxTable.cols.labels.getIdxType("length")).toHaveLength(1);
-			expect(PathIdxTable.cols.items.getIdxType()).toHaveLength(1);
+			expect(PathIdxTable.cols.scores.getIdxTypes("length")).toHaveLength(1);
+			expect(PathIdxTable.cols.labels.getIdxTypes("length")).toHaveLength(1);
+			expect(PathIdxTable.cols.items.getIdxTypes()).toHaveLength(1);
 		});
 	});
 
 	describe("composite single participation", () => {
 		it("returns CompositePrimary with correct idxs for a column in a composite primary", () => {
-			const result = CompositeTable.cols.a.getIdxType();
+			const result = CompositeTable.cols.a.getIdxTypes();
 
 			expect(
 				result.some((e) => e.type === ColumnIndexTypeEnum.CompositePrimary),
@@ -797,7 +797,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns CompositeUnique with correct idxs for a column in a composite unique", () => {
-			const result = CompositeTable.cols.c.getIdxType();
+			const result = CompositeTable.cols.c.getIdxTypes();
 
 			expect(
 				result.some((e) => e.type === ColumnIndexTypeEnum.CompositeUnique),
@@ -818,7 +818,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("returns CompositeIndex with correct idxs for a column in a composite regular index", () => {
-			const result = CompositeTable.cols.e.getIdxType();
+			const result = CompositeTable.cols.e.getIdxTypes();
 
 			expect(
 				result.some((e) => e.type === ColumnIndexTypeEnum.CompositeIndex),
@@ -845,14 +845,14 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 			// Actually all columns a-f are in composites. Let's verify a column
 			// not referenced in the composite callback doesn't exist — all are referenced.
 			// Instead, verify that table NoIdxTable (which has no composites) returns [].
-			expect(NoIdxTable.cols.a.getIdxType()).toHaveLength(0);
+			expect(NoIdxTable.cols.a.getIdxTypes()).toHaveLength(0);
 		});
 	});
 
 	describe("multi-composite column", () => {
 		it("returns entries for ALL composite types a column participates in", () => {
 			// Column `a` is in: primary(a,b), unique(a,c), index(a,d)
-			const result = MultiCompositeTable.cols.a.getIdxType();
+			const result = MultiCompositeTable.cols.a.getIdxTypes();
 
 			expect(
 				result.some((e) => e.type === ColumnIndexTypeEnum.CompositePrimary),
@@ -869,7 +869,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 		});
 
 		it("correctly groups composite data by type (CompositePrimary entry only contains data from primary composites)", () => {
-			const result = MultiCompositeTable.cols.a.getIdxType();
+			const result = MultiCompositeTable.cols.a.getIdxTypes();
 
 			const primaryEntry = result.find(
 				(e) => e.type === ColumnIndexTypeEnum.CompositePrimary,
@@ -916,7 +916,7 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 			// Column `a` in SingleAndCompositeTable has no non-composite index itself,
 			// but IS in both unique(a,b) and index(a,c) composites.
 			// It should return 2 composite entries but no non-composite entry.
-			const result = SingleAndCompositeTable.cols.a.getIdxType();
+			const result = SingleAndCompositeTable.cols.a.getIdxTypes();
 
 			expect(
 				result.some((e) => e.type === ColumnIndexTypeEnum.CompositeUnique),
@@ -930,9 +930,9 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 
 	describe("path argument ignored for composites", () => {
 		it("still returns composite entries even when a path argument is provided", () => {
-			const noPathResult = CompositeTable.cols.a.getIdxType();
+			const noPathResult = CompositeTable.cols.a.getIdxTypes();
 			const withPathResult =
-				CompositeTable.cols.a.getIdxType("some.random.path");
+				CompositeTable.cols.a.getIdxTypes("some.random.path");
 
 			// Same composite entries returned regardless of path argument
 			expect(noPathResult).toHaveLength(withPathResult.length);

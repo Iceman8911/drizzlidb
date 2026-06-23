@@ -36,7 +36,7 @@ const getMatchesFromEq: QueryExecutor<EqualityCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxType(path);
+	const idxType = column.getIdxTypes(path);
 
 	switch (idxType.type) {
 		case ColumnIndexTypeEnum.Primary: {
@@ -132,7 +132,7 @@ const getMatchesFromGt: QueryExecutor<GreaterThanCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxType(path);
+	const idxType = column.getIdxTypes(path);
 
 	switch (idxType.type) {
 		case ColumnIndexTypeEnum.Primary: {
@@ -228,7 +228,7 @@ const getMatchesFromLt: QueryExecutor<LessThanCondition> = async ({
 	const column = getColumnFromAnyQueryArgColumn(query.columnLike);
 	const path = getPathFromAnyQueryArgColumn(query.columnLike);
 	const table = trx.table(column.table.name);
-	const idxType = column.getIdxType(path);
+	const idxType = column.getIdxTypes(path);
 
 	switch (idxType.type) {
 		case ColumnIndexTypeEnum.Primary: {
