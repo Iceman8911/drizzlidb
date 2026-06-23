@@ -64,11 +64,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 	const createDbName = () => `-adapter-test-${getRandomUuid()}`;
 
 	const resetDatabases = async () => {
-		const deletionPromises = await driver
-			.list()
-			.then((list) => list.map((name) => driver.destroy(name)));
-
-		await Promise.all(deletionPromises);
+		const list = await driver.list();
+		await Promise.all(list.map((name) => driver.destroy(name)));
 
 		if ((await driver.list()).length)
 			throw new Error("Database deletion failed");
@@ -106,7 +103,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			},
 		});
 
-		return { adapter, dbName, driver };
+		return { adapter, dbName };
 	};
 
 	type TableOptions = {
@@ -438,18 +435,24 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
-		it("should remain stable under concurrent mixed operations", async () => {
-			await Promise.all([driver.open("a"), driver.open("b"), driver.open("c")]);
+		describe("concurrency", () => {
+			it("should remain stable under concurrent mixed operations", async () => {
+				await Promise.all([
+					driver.open("a"),
+					driver.open("b"),
+					driver.open("c"),
+				]);
 
-			await Promise.all([
-				driver.destroy("a"),
-				driver.destroy("b"),
-				driver.open("d"),
-			]);
+				await Promise.all([
+					driver.destroy("a"),
+					driver.destroy("b"),
+					driver.open("d"),
+				]);
 
-			const list = await driver.list();
+				const list = await driver.list();
 
-			expect(list).toEqual(expect.arrayContaining(["c", "d"]));
+				expect(list).toEqual(expect.arrayContaining(["c", "d"]));
+			});
 		});
 	});
 
@@ -1697,8 +1700,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should expose the table name", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const table = tx.table("users");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table("users");
 					expect(table?.name).toBe("users");
 				});
 			});
@@ -1708,8 +1711,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should insert a new record and return key", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					const key = await table.add({
 						age: 20,
@@ -1724,8 +1727,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should fail on duplicate key", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.add({ age: 20, email: "a@test.com", id: 1 });
 
@@ -1734,7 +1737,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
-					expect(table.get(1)).resolves.toStrictEqual({
+					expect(await table.get(1)).toStrictEqual({
 						age: 20,
 						email: "a@test.com",
 						id: 1,
@@ -1747,8 +1750,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should insert or overwrite record", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 					await table.put({ age: 30, email: "b@test.com", id: 1 });
@@ -1766,8 +1769,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should retrieve stored record", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 
@@ -1782,8 +1785,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return undefined for missing key", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table<UserRow>("users");
 					expect(await table.get(999)).toBeUndefined();
 				});
 			});
@@ -1793,8 +1796,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should delete existing record", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 
@@ -1807,8 +1810,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should not throw if record does not exist", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					let didThrow = false;
 
@@ -1827,8 +1830,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should delete multiple keys", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 					await table.put({ age: 21, email: "b@test.com", id: 2 });
@@ -1843,8 +1846,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should delete by range", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
@@ -1861,8 +1864,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should preserve order of keys", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
@@ -1881,8 +1884,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should detect existence", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 
@@ -1896,8 +1899,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should count records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
@@ -1911,8 +1914,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should remove all records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.clear();
@@ -1926,8 +1929,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return all values", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
@@ -1943,8 +1946,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return all keys", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 
@@ -1959,8 +1962,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should stream records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({ age: 20, email: "a", id: 1 });
 					await table.put({ age: 21, email: "b", id: 2 });
@@ -1980,8 +1983,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return index wrapper", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table<UserRow>("users");
 					const idx = table.index("users_email_idx");
 
 					expect(idx.count).toBeFunction();
@@ -1996,18 +1999,18 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
+		const setupRangeTable = async () => {
+			const { adapter } = await initializeTableWithComplexIndexes({
+				tableName: RANGE_TABLE_NAME,
+				tableOptions: { keyPath: "id" },
+			});
+
+			await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
+
+			return adapter;
+		};
+
 		describe("range semantics", () => {
-			const setupRangeTable = async () => {
-				const { adapter } = await initializeTableWithComplexIndexes({
-					tableName: RANGE_TABLE_NAME,
-					tableOptions: { keyPath: "id" },
-				});
-
-				await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
-
-				return adapter;
-			};
-
 			it("count() should respect range bounds", async () => {
 				const adapter = await setupRangeTable();
 
@@ -2142,17 +2145,6 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 
 		describe("ordering semantics", () => {
-			const setupRangeTable = async () => {
-				const { adapter } = await initializeTableWithComplexIndexes({
-					tableName: RANGE_TABLE_NAME,
-					tableOptions: { keyPath: "id" },
-				});
-
-				await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
-
-				return adapter;
-			};
-
 			it("scan() should iterate ascending by default and descending with prev", async () => {
 				const adapter = await setupRangeTable();
 
@@ -2196,17 +2188,6 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 
 		describe("limit and offset semantics", () => {
-			const setupRangeTable = async () => {
-				const { adapter } = await initializeTableWithComplexIndexes({
-					tableName: RANGE_TABLE_NAME,
-					tableOptions: { keyPath: "id" },
-				});
-
-				await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
-
-				return adapter;
-			};
-
 			it("scan() should apply offset before limit and handle edge cases", async () => {
 				const adapter = await setupRangeTable();
 
@@ -2470,8 +2451,6 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				});
 
 				await adapter.trx(["users"], "readwrite", async (trx) => {
-					const table = trx.table<UserRow>("users");
-
 					await expectToThrowDrizzlidbErrorAsync(
 						() =>
 							adapter.trx(["users"], "readwrite", async (trx2) => {
@@ -2774,8 +2753,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should expose the index name", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_email_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
 
 					expect(idx.name).toBe("users_email_idx");
 				});
@@ -2786,8 +2765,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should expose the configured keyPath", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_email_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
 
 					expect(idx.keyPath).toBe("email");
 				});
@@ -2811,16 +2790,16 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should retrieve first matching record by index key", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					await tx.table<UserRow>("users").put({
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.table<UserRow>("users").put({
 						age: 20,
 						email: "a@test.com",
 						id: 1,
 					});
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_email_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
 
 					expect(await idx.get("a@test.com")).toEqual({
 						age: 20,
@@ -2833,8 +2812,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return undefined for missing index key", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_email_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
 
 					expect(await idx.get("ghost@test.com")).toBeUndefined();
 				});
@@ -2845,8 +2824,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should count matching indexed records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({
 						age: 20,
@@ -2870,8 +2849,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					});
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					expect(await idx.count({ only: "admin" })).toBe(2);
 					expect(await idx.count({ only: "user" })).toBe(1);
@@ -2881,8 +2860,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return 0 for unmatched ranges", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					expect(await idx.count({ only: "ghost" })).toBe(0);
 				});
@@ -2893,8 +2872,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should retrieve all matching indexed records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({
 						age: 20,
@@ -2918,8 +2897,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					});
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const results = await idx.getAll({
 						range: {
@@ -2935,8 +2914,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should support limit and offset", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					for (let i = 1; i <= 5; i++) {
 						await table.put({
@@ -2948,8 +2927,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					}
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const results = await idx.getAll({
 						limit: 2,
@@ -2968,8 +2947,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should retrieve matching primary keys", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({
 						age: 20,
@@ -2986,8 +2965,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					});
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const keys = await idx.getAllKeys({
 						range: {
@@ -3002,8 +2981,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return empty array for no matches", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					expect(
 						await idx.getAllKeys({
@@ -3020,8 +2999,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should stream indexed records", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					await table.put({
 						age: 20,
@@ -3038,8 +3017,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					});
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const results: Array<{
 						key: AdapterValidKey;
@@ -3070,8 +3049,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should support reverse scans", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					for (let i = 1; i <= 3; i++) {
 						await table.put({
@@ -3083,8 +3062,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					}
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const keys: string[] = [];
 
@@ -3101,8 +3080,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should support limit and offset during scans", async () => {
 				const { adapter } = await initializeUsersTable();
 
-				await adapter.trx(["users"], "readwrite", async (tx) => {
-					const table = tx.table<UserRow>("users");
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
 
 					for (let i = 1; i <= 5; i++) {
 						await table.put({
@@ -3114,8 +3093,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					}
 				});
 
-				await adapter.trx(["users"], "readonly", async (tx) => {
-					const idx = tx.table<UserRow>("users").index("users_tag_idx");
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					const primaryKeys: number[] = [];
 
