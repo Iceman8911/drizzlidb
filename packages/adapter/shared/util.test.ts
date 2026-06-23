@@ -4,6 +4,7 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import {
+	dedupeAdapterKeys,
 	getDifferenceOfAdapterKeys,
 	getIdFromAdapterKey,
 	getIntersectionOfAdapterKeys,
@@ -427,5 +428,79 @@ describe(getUnionOfAdapterKeys.name, () => {
 	it("returns empty when all inputs are empty", () => {
 		expect(getUnionOfAdapterKeys([])).toEqual([]);
 		expect(getUnionOfAdapterKeys([], [])).toEqual([]);
+	});
+});
+
+describe(dedupeAdapterKeys.name, () => {
+	it("returns the array unchanged when there are no duplicates", () => {
+		expect(dedupeAdapterKeys([1, 2, 3])).toEqual([1, 2, 3]);
+	});
+
+	it("removes duplicate numeric keys", () => {
+		expect(dedupeAdapterKeys([1, 2, 1, 3, 2])).toEqual([1, 2, 3]);
+	});
+
+	it("removes duplicate string keys", () => {
+		expect(dedupeAdapterKeys(["a", "b", "a", "c", "b"])).toEqual([
+			"a",
+			"b",
+			"c",
+		]);
+	});
+
+	it("preserves the order of first occurrences", () => {
+		expect(dedupeAdapterKeys([3, 1, 2, 1, 3])).toEqual([3, 1, 2]);
+	});
+
+	it("returns an empty array when given an empty array", () => {
+		expect(dedupeAdapterKeys([])).toEqual([]);
+	});
+
+	it("returns a single element when all entries are duplicates", () => {
+		expect(dedupeAdapterKeys([1, 1, 1])).toEqual([1]);
+	});
+
+	it("dedupes date keys by value", () => {
+		const d1 = new Date(1);
+		const d2 = new Date(2);
+		expect(dedupeAdapterKeys([d1, d2, d1, new Date(2)])).toEqual([d1, d2]);
+	});
+
+	it("dedupes array keys structurally", () => {
+		expect(dedupeAdapterKeys([[1, 2], [1, 2], [3]])).toEqual([[1, 2], [3]]);
+	});
+
+	it("dedupes nested array keys structurally", () => {
+		expect(
+			dedupeAdapterKeys([
+				[1, [2]],
+				[1, [2]],
+				[1, [3]],
+			]),
+		).toEqual([
+			[1, [2]],
+			[1, [3]],
+		]);
+	});
+
+	it("dedupes buffer keys by content", () => {
+		const buf1 = new Uint8Array([1, 2]).buffer;
+		const buf2 = new Uint8Array([3, 4]).buffer;
+		const buf1Copy = new Uint8Array([1, 2]).buffer;
+		expect(dedupeAdapterKeys([buf1, buf2, buf1Copy])).toEqual([buf1, buf2]);
+	});
+
+	it("dedupes typed array keys by content", () => {
+		const ta1 = new Uint8Array([1, 2, 3]);
+		const ta1Copy = new Uint8Array([1, 2, 3]);
+		const ta2 = new Uint8Array([4, 5]);
+		expect(dedupeAdapterKeys([ta1, ta1Copy, ta2])).toEqual([ta1, ta2]);
+	});
+
+	it("dedupes mixed key types", () => {
+		const buf = new Uint8Array([1]).buffer;
+		const date = new Date(1);
+		const input = [1, "1", 1, "1", date, date, buf, buf];
+		expect(dedupeAdapterKeys(input)).toEqual([1, "1", date, buf]);
 	});
 });
