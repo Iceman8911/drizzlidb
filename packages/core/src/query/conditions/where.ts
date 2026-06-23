@@ -95,7 +95,7 @@ type NonValueConditionMap = Readonly<{
 
 type PartialNonValueConditionMap = Partial<NonValueConditionMap>;
 
-abstract class LogicalComparisonCondition extends BaseCondition {
+abstract class _LogicalComparisonCondition extends BaseCondition {
 	/** Map of all the conditions for comparison. */
 	readonly conditions: ConditionMap;
 
@@ -173,17 +173,17 @@ abstract class LogicalComparisonCondition extends BaseCondition {
 		this.nonValueConditions = nonValueConditions;
 	}
 
-	protected static _from<TCtor extends typeof LogicalComparisonCondition>(
+	protected static _from<TCtor extends typeof _LogicalComparisonCondition>(
 		valueConditions: PartialValueConditionMap,
 		nonValueConditions: PartialNonValueConditionMap,
 		ctor: TCtor,
 	): InstanceType<TCtor> {
 		//@ts-expect-error Should be allowed to construct abstract classes in static methods
 		return new ctor([
-			...LogicalComparisonCondition.#turnNonValueConditionsToIterable(
+			..._LogicalComparisonCondition.#turnNonValueConditionsToIterable(
 				nonValueConditions,
 			),
-			...LogicalComparisonCondition.#turnValueConditionsToIterable(
+			..._LogicalComparisonCondition.#turnValueConditionsToIterable(
 				valueConditions,
 			),
 		]);
@@ -220,7 +220,7 @@ abstract class LogicalComparisonCondition extends BaseCondition {
 	}
 }
 
-export class AndCondition extends LogicalComparisonCondition {
+export class AndCondition extends _LogicalComparisonCondition {
 	override readonly type = "and";
 
 	static from(
@@ -235,7 +235,7 @@ export class AndCondition extends LogicalComparisonCondition {
 	}
 }
 
-export class OrCondition extends LogicalComparisonCondition {
+export class OrCondition extends _LogicalComparisonCondition {
 	override readonly type = "or";
 
 	static from(
@@ -250,7 +250,7 @@ interface HasColumnLike {
 	readonly columnLikeId: ConditionColumnLikeId;
 }
 
-abstract class ValueComparisonCondition
+abstract class _ValueComparisonCondition
 	extends BaseCondition
 	implements HasColumnLike
 {
@@ -279,7 +279,7 @@ abstract class ValueComparisonCondition
 	}
 }
 
-export class EqualityCondition extends ValueComparisonCondition {
+export class EqualityCondition extends _ValueComparisonCondition {
 	override readonly type = "eq";
 
 	override eval(val: AdapterValidKey): boolean {
@@ -294,7 +294,7 @@ interface RangeBoundary {
 }
 
 abstract class PartiallyBoundedRangeCondition
-	extends ValueComparisonCondition
+	extends _ValueComparisonCondition
 	implements RangeBoundary
 {
 	constructor(
@@ -333,7 +333,7 @@ export class LessThanCondition extends PartiallyBoundedRangeCondition {
 }
 
 export class InArrayCondition
-	extends ValueComparisonCondition
+	extends _ValueComparisonCondition
 	implements IsNegatableCondition
 {
 	override readonly type = "inArray";
@@ -365,7 +365,7 @@ export class InArrayCondition
 }
 
 export class LikeCondition
-	extends ValueComparisonCondition
+	extends _ValueComparisonCondition
 	implements IsNegatableCondition, HasColumnLike
 {
 	override readonly type = "like";
@@ -382,7 +382,9 @@ export class LikeCondition
 		super(columnLike, regex.source);
 	}
 
-	override eval(val: string): boolean {
+	override eval(val: AdapterValidKey): boolean {
+		if (typeof val !== "string") return false;
+
 		return this.negated !== this.regex.test(val);
 	}
 
@@ -508,17 +510,22 @@ export class FullyBoundedRangeCondition
 		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_max:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.max)}]_min:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.min)}]`;
 	}
 }
-/** Any condition class used in query building */
-export type QueryCondition =
-	| AndCondition
-	| OrCondition
+
+export type ValueComparisonCondition =
 	| EqualityCondition
 	| GreaterThanCondition
 	| LessThanCondition
 	| InArrayCondition
 	| LikeCondition
 	| FullyBoundedRangeCondition
-	| IsNullCondition
+	| IsNullCondition;
+
+export type LogicalComparisonCondition = AndCondition | OrCondition;
+
+/** Any condition class used in query building */
+export type QueryCondition =
+	| LogicalComparisonCondition
+	| ValueComparisonCondition
 	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
