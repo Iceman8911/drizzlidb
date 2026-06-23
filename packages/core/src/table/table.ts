@@ -346,9 +346,13 @@ export class Table<
 			}
 		}
 
-		const primaryIdx = this.#intialCompositeIdxs.find(
-			(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
-		);
+		let primaryIdx: TableCompositeIdxObject | undefined;
+
+		for (const idxs of this["~compositeIdxMap"].values()) {
+			primaryIdx = idxs.find(
+				(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
+			);
+		}
 
 		if (primaryIdx) {
 			return primaryIdx.columns.map((resolvedCol) => ({
