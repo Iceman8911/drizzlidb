@@ -114,6 +114,10 @@ export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	return result;
 };
 
+/** Deduplicates an array of adapter keys, preserving first-occurrence order */
+export const dedupeAdapterKeys = (a: ReadonlyArray<AdapterValidKey>) =>
+	getUnionOfAdapterKeys(a);
+
 const splitKeyPath = (keyPath: string): ReadonlyArray<string> =>
 	keyPath.split(".").map((str) => str.trim());
 
