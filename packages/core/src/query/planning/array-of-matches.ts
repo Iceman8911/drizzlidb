@@ -9,26 +9,52 @@ import {
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ColumnIndexTypeEnum } from "../../column/shared/enum";
 import type { GenericObject } from "../../shared/types/util";
+import { isNotUndefined } from "../../shared/util";
 import type {
+	AndCondition,
 	EqualityCondition,
 	FullyBoundedRangeCondition,
 	GreaterThanCondition,
 	InArrayCondition,
+	IsNullCondition,
 	LessThanCondition,
+	LikeCondition,
+	LogicalComparisonCondition,
+	NotCondition,
+	QueryCondition,
 	ValueComparisonCondition,
 } from "../conditions/where";
 import {
 	getColumnFromAnyQueryArgColumn,
 	getPathFromAnyQueryArgColumn,
 } from "../shared/utils";
+import { resolveComputedTableColumns } from "./shared/computed";
+import { getNarrowestCondition } from "./shared/narrow-condition-scoring";
 import type {
 	CreateValueComparisonConditionExecutorCtx,
 	QueryExecutor,
-} from "./shared/util";
+} from "./shared/types";
 
 // todo: add a scoring method for using `getAllKeys` depending on if most of the columsn to query are indexed
 
 type GenericObjectArray = ReadonlyArray<GenericObject>;
+
+const getInvalidComparableValueError = (
+	obj: unknown,
+	path: string | undefined,
+) =>
+	new DrizzlidbError({
+		code: DrizzlidbErrorCodeEnum.InternalError,
+		message: `Did not find a valid comparable value at path '${path ?? ""}' in data '${obj}'`,
+	});
+
+const getShouldHaveNormalizedAwayError = (
+	condition: LogicalComparisonCondition | NotCondition,
+) =>
+	new DrizzlidbError({
+		code: DrizzlidbErrorCodeEnum.InternalError,
+		message: `"${condition.type}" should've been normalized away. Got '${condition.id}'`,
+	});
 
 /** Since the algo is pretty much the same (the only notable difference being in `query.eval()` but that's abstracted away), why not share it? */
 const valueComparisonConditionFullScanHandler: CreateValueComparisonConditionExecutorCtx<
@@ -38,7 +64,8 @@ const valueComparisonConditionFullScanHandler: CreateValueComparisonConditionExe
 	const matches: GenericObject[] = [];
 
 	for await (const { value: rowValue } of table.scan({ limit, offset })) {
-		const relevantObjPropVal = rowValue[column.name];
+		const resolvedObj = resolveComputedTableColumns(rowValue, column.table);
+		const relevantObjPropVal = resolvedObj[column.name];
 		const comparableValInObj = path
 			? getValueAtKeyPathInObject(relevantObjPropVal, path)
 			: relevantObjPropVal;
@@ -46,10 +73,7 @@ const valueComparisonConditionFullScanHandler: CreateValueComparisonConditionExe
 		if (isValidAdapterKey(comparableValInObj)) {
 			if (query.eval(comparableValInObj)) matches.push(rowValue);
 		} else {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Did not find a valid comparable value at path '${path ?? ""}' in data '${relevantObjPropVal}'`,
-			});
+			throw getInvalidComparableValueError(relevantObjPropVal, path);
 		}
 	}
 
@@ -300,15 +324,18 @@ interface ApplyLimitAndOffsetToResultCtx {
 }
 const applyLimitAndOffsetToResult = ({
 	arr,
-	limit = Infinity,
-	offset = 0,
+	limit,
+	offset,
 }: ApplyLimitAndOffsetToResultCtx): GenericObjectArray => {
+	if (!isNotUndefined(offset) && !isNotUndefined(limit))
+		return arr as GenericObjectArray;
+
 	const newArr: GenericObject[] = [];
 
 	for (let i = 0; i < arr.length; i++) {
-		if (i < offset) continue;
+		if (i < (offset ?? 0)) continue;
 
-		if (newArr.length === limit) break;
+		if (newArr.length === (limit ?? Infinity)) break;
 
 		const val = arr[i];
 
@@ -451,12 +478,140 @@ const getMatchesFromInArray =
 		},
 	});
 
-export const getArrayOfMatchesFromQuery: QueryExecutor = async ({
-	query,
-	trx,
-	limit,
-	offset,
-}) => {
+// Regex means full scan :p
+const getMatchesFromLike =
+	createValueComparisonConditionExecutor<LikeCondition>({
+		onCompositeIdx: valueComparisonConditionFullScanHandler,
+		onCompositePrimary: valueComparisonConditionFullScanHandler,
+		onFullScan: valueComparisonConditionFullScanHandler,
+		onIdx: valueComparisonConditionFullScanHandler,
+		onPrimary: valueComparisonConditionFullScanHandler,
+	});
+
+// Null means full scan :p. At least until I add queryable metadata
+const getMatchesFromIsNull =
+	createValueComparisonConditionExecutor<IsNullCondition>({
+		onCompositeIdx: valueComparisonConditionFullScanHandler,
+		onCompositePrimary: valueComparisonConditionFullScanHandler,
+		onFullScan: valueComparisonConditionFullScanHandler,
+		onIdx: valueComparisonConditionFullScanHandler,
+		onPrimary: valueComparisonConditionFullScanHandler,
+	});
+
+const filterValueComparisonConditionAgainstObject = (
+	obj: GenericObject,
+	condition: ValueComparisonCondition,
+): boolean => {
+	const { columnLike } = condition;
+
+	const column = getColumnFromAnyQueryArgColumn(columnLike);
+	const path = getPathFromAnyQueryArgColumn(columnLike);
+
+	const relevantObjPropVal = obj[column.name];
+
+	const valueInObjToCompare = path
+		? getValueAtKeyPathInObject(relevantObjPropVal, path)
+		: relevantObjPropVal;
+
+	if (isValidAdapterKey(valueInObjToCompare))
+		return condition.eval(valueInObjToCompare);
+	else throw getInvalidComparableValueError(relevantObjPropVal, path);
+};
+
+/** Assumes the parent caller is `and` */
+const filterConditionsAgainstObject = (
+	obj: GenericObject,
+	conditions: Iterable<QueryCondition>,
+): boolean => {
+	for (const condition of conditions) {
+		switch (condition.type) {
+			case "eq":
+			case "gt":
+			case "lt":
+			case "inArray":
+			case "like":
+			case "range":
+			case "isNull": {
+				const didSucceed = filterValueComparisonConditionAgainstObject(
+					obj,
+					condition,
+				);
+
+				if (!didSucceed) return false;
+
+				break;
+			}
+			case "and":
+			case "not":
+				throw getShouldHaveNormalizedAwayError(condition);
+			case "or": {
+				for (const subConditionInOr of condition.conditions.values()) {
+					switch (subConditionInOr.type) {
+						case "eq":
+						case "gt":
+						case "lt":
+						case "inArray":
+						case "like":
+						case "range":
+						case "isNull": {
+							const didSucceed = filterValueComparisonConditionAgainstObject(
+								obj,
+								subConditionInOr,
+							);
+
+							if (didSucceed) return true;
+							break;
+						}
+						case "and": {
+							const didSucceed = filterConditionsAgainstObject(
+								obj,
+								subConditionInOr.conditions.values(),
+							);
+
+							if (didSucceed) return true;
+							break;
+						}
+						case "or":
+						case "not":
+							throw getShouldHaveNormalizedAwayError(subConditionInOr);
+					}
+				}
+
+				return false;
+			}
+		}
+	}
+
+	return true;
+};
+
+const getMatchesFromAnd: QueryExecutor<
+	AndCondition,
+	GenericObjectArray
+> = async ({ limit, offset, query: andCondition, trx }) => {
+	const narrowestCondition = getNarrowestCondition(andCondition);
+	const otherConditions: QueryCondition[] = [];
+
+	for (const [id, condition] of andCondition.conditions) {
+		if (id !== narrowestCondition.id) otherConditions.push(condition);
+	}
+
+	const narrowestConditionResult = await getArrayOfMatchesFromQuery({
+		query: narrowestCondition,
+		trx,
+	});
+
+	const filteredResult = narrowestConditionResult.filter((obj) =>
+		filterConditionsAgainstObject(obj, otherConditions),
+	);
+
+	return applyLimitAndOffsetToResult({ arr: filteredResult, limit, offset });
+};
+
+export const getArrayOfMatchesFromQuery: QueryExecutor<
+	QueryCondition,
+	GenericObjectArray
+> = async ({ query, trx, limit, offset }) => {
 	switch (query.type) {
 		case "eq":
 			return getMatchesFromEq({ limit, offset, query, trx });
@@ -469,11 +624,18 @@ export const getArrayOfMatchesFromQuery: QueryExecutor = async ({
 		case "inArray":
 			return getMatchesFromInArray({ limit, offset, query, trx });
 		case "like":
+			return getMatchesFromLike({ limit, offset, query, trx });
 		case "isNull":
+			return getMatchesFromIsNull({ limit, offset, query, trx });
 		case "and":
+			return getMatchesFromAnd({ limit, offset, query, trx });
 		case "or":
-		case "not":
 			return [];
+		case "not":
+			throw new DrizzlidbError({
+				code: DrizzlidbErrorCodeEnum.InternalError,
+				message: `"not" conditions should've been normalized away beforehand. Got "${query.id}"`,
+			});
 		default:
 			throw DrizzlidbError.fromNever(query);
 	}

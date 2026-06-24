@@ -6,8 +6,8 @@ import type {
 } from "../../conditions/where";
 
 interface BaseQueryConfig {
-	limit: number | undefined;
-	offset: number | undefined;
+	limit?: number;
+	offset?: number;
 }
 
 export interface QueryConditionExecutorCtx<TCondition extends QueryCondition>

@@ -135,13 +135,15 @@ export abstract class BaseColumnBuilder<
 		return this as never;
 	}
 
-	/** Creates a "fake" column computed from columns of a table.
+	/** Creates a "fake" column computed from columns of the same table.
 	 *
 	 * The column will be removed from it's `insert` and `update` types entirely, and cannot be nullable.
 	 *
 	 * Implictly makes the column readonly.
 	 *
 	 * NOTE: Overrides `.nullable()`, `.default({ value })`, `.update({ value })`, `.readonly({})`. Only use the reference to the table that owns this.
+	 *
+	 * NOTE: DO NOT USE COLUMNS FROM OTHER TABLES, LEST UNDEFINED BEHAVIOUR OCCUR
 	 *
 	 */
 	computed<TSelf extends BaseColumnBuilder>(
