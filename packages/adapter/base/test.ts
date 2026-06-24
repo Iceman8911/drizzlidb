@@ -2258,6 +2258,111 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
+		describe("keysOnly semantics", () => {
+			it("should omit the value field while yielding key and primaryKey", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					for await (const record of table.scan({ keysOnly: true })) {
+						expect("value" in record).toBe(false);
+						expect(record).toHaveProperty("key");
+						expect(record).toHaveProperty("primaryKey");
+					}
+				});
+			});
+
+			it("should visit the same keys as a full scan", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+					const keysOnlyKeys: number[] = [];
+					const fullKeys: number[] = [];
+
+					for await (const record of table.scan({ keysOnly: true })) {
+						keysOnlyKeys.push(record.key as number);
+					}
+
+					for await (const record of table.scan()) {
+						fullKeys.push(record.key as number);
+						expect("value" in record).toBe(true);
+					}
+
+					expect(keysOnlyKeys).toEqual([1, 2, 3, 4, 5]);
+					expect(keysOnlyKeys).toEqual(fullKeys);
+				});
+			});
+
+			it("should honor direction: prev", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+					const keys: number[] = [];
+
+					for await (const record of table.scan({
+						direction: "prev",
+						keysOnly: true,
+					})) {
+						keys.push(record.key as number);
+					}
+
+					expect(keys).toEqual([5, 4, 3, 2, 1]);
+				});
+			});
+
+			it("should honor range bounds", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+					const keys: number[] = [];
+
+					for await (const record of table.scan({
+						keysOnly: true,
+						range: {
+							gt: { key: 2, open: false },
+							lt: { key: 4, open: false },
+						},
+					})) {
+						keys.push(record.key as number);
+					}
+
+					expect(keys).toEqual([2, 3, 4]);
+				});
+			});
+
+			it("should honor limit and offset", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+					const limited: number[] = [];
+					const offsetOnly: number[] = [];
+
+					for await (const record of table.scan({
+						keysOnly: true,
+						limit: 2,
+						offset: 1,
+					})) {
+						limited.push(record.key as number);
+					}
+
+					for await (const record of table.scan({
+						keysOnly: true,
+						offset: 3,
+					})) {
+						offsetOnly.push(record.key as number);
+					}
+
+					expect(limited).toEqual([2, 3]);
+					expect(offsetOnly).toEqual([4, 5]);
+				});
+			});
+		});
+
 		describe("autoIncrement behavior", () => {
 			it("should auto-generate keys and continue incrementing", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
@@ -3585,6 +3690,88 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
+		describe("keysOnly semantics", () => {
+			const setupTagged = async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+					for (let i = 1; i <= 5; i++) {
+						await table.put({
+							age: i,
+							email: `${i}@test.com`,
+							id: i,
+							tag: "admin",
+						});
+					}
+				});
+
+				return adapter;
+			};
+
+			it("should omit the value field while yielding key and primaryKey", async () => {
+				const adapter = await setupTagged();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+
+					for await (const record of idx.scan({
+						keysOnly: true,
+						range: { only: "admin" },
+					})) {
+						expect("value" in record).toBe(false);
+						expect(record).toHaveProperty("key");
+						expect(record).toHaveProperty("primaryKey");
+						expect(record.key).toBe("admin");
+					}
+				});
+			});
+
+			it("should visit the same primaryKeys as a full index scan", async () => {
+				const adapter = await setupTagged();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+					const keysOnlyPks: number[] = [];
+					const fullPks: number[] = [];
+
+					for await (const record of idx.scan({
+						keysOnly: true,
+						range: { only: "admin" },
+					})) {
+						keysOnlyPks.push(record.primaryKey as number);
+					}
+
+					for await (const record of idx.scan({ range: { only: "admin" } })) {
+						fullPks.push(record.primaryKey as number);
+						expect("value" in record).toBe(true);
+					}
+
+					expect(keysOnlyPks).toEqual([1, 2, 3, 4, 5]);
+					expect(keysOnlyPks).toEqual(fullPks);
+				});
+			});
+
+			it("should honor direction: prev", async () => {
+				const adapter = await setupTagged();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+					const pks: number[] = [];
+
+					for await (const record of idx.scan({
+						direction: "prev",
+						keysOnly: true,
+						range: { only: "admin" },
+					})) {
+						pks.push(record.primaryKey as number);
+					}
+
+					expect(pks).toEqual([5, 4, 3, 2, 1]);
+				});
+			});
+		});
+
 		describe("sparse indexes", () => {
 			it("should not index missing or undefined fields", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
@@ -3648,10 +3835,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					UserRow | undefined
 				>();
 				expectTypeOf(table.scan()).toExtend<
-					AsyncIterable<StorageRecord<UserRow>>
+					AsyncIterable<StorageRecord<UserRow, false>>
 				>();
 				expectTypeOf(idx.scan()).toExtend<
-					AsyncIterable<StorageRecord<UserRow>>
+					AsyncIterable<StorageRecord<UserRow, false>>
 				>();
 			});
 		});

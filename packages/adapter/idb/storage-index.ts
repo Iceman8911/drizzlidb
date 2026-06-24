@@ -68,10 +68,13 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 		return Promise.all(keys.map((key) => this.get(key)));
 	}
 
-	async *scan(
-		options: StorageScanOptions = {},
-	): AsyncGenerator<StorageRecord<T>> {
-		for await (const record of scanUsingCursor<T>(this.#idx, options)) {
+	async *scan<TKeysOnly extends boolean = false>(
+		options: StorageScanOptions<TKeysOnly> = {},
+	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
+		for await (const record of scanUsingCursor<T, TKeysOnly>(
+			this.#idx,
+			options,
+		)) {
 			yield record;
 		}
 	}

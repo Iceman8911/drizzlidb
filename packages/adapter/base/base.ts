@@ -55,7 +55,7 @@ export type StorageKeyRange = {
  * Scan configuration for streaming queries.
  *
  */
-export interface StorageScanOptions {
+export interface StorageScanOptions<TKeysOnly extends boolean = false> {
 	/**
 	 * Scan direction.
 	 *
@@ -63,12 +63,12 @@ export interface StorageScanOptions {
 	 */
 	readonly direction?: StorageScanDirection;
 
-	// /**
-	//  * When true, the implementation may omit values from emitted records.
-	//  *
-	//  * NOTE: Only useful in `.scan()`
-	//  */
-	// readonly keysOnly?: boolean;
+	/**
+	 * When true, the implementation may omit values from emitted records.
+	 *
+	 * NOTE: Only useful in `.scan()`
+	 */
+	readonly keysOnly?: TKeysOnly;
 
 	/**
 	 * Maximum number of matching records to emit.
@@ -104,16 +104,24 @@ export interface StorageScanOptions {
  * The `key` field is always present. `primaryKey` is useful for index scans.
  * `value` may be omitted for key-only scans.
  */
-export interface StorageRecord<T extends GenericObject = GenericObject> {
+export type StorageRecord<
+	T extends GenericObject,
+	TKeysOnly extends boolean,
+> = {
 	/** The scanned key, or the index key when iterating an index. */
 	readonly key: StorageKey;
 
-	/** The primary key for the underlying record, when applicable. */
+	/** The primary key for the underlying record */
 	readonly primaryKey: StorageKey;
-
-	/** The stored value, when values are included in the scan. */
-	readonly value: T;
-}
+} & (TKeysOnly extends false
+	? {
+			/** The stored value, when values are included in the scan. */
+			readonly value: T;
+		}
+	: {
+			/** `undefined` */
+			readonly value?: unknown;
+		});
 
 /** For the `...many` variant args  */
 export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
@@ -235,7 +243,9 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	/**
 	 * Streams rows matching the given options.
 	 */
-	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
+	scan<TKeysOnly extends boolean = false>(
+		options?: StorageScanOptions<TKeysOnly>,
+	): AsyncIterable<StorageRecord<T, TKeysOnly>>;
 }
 
 /**
@@ -292,7 +302,9 @@ export interface StorageIndex<T extends GenericObject = GenericObject> {
 	 *
 	 * Each emitted record includes the primary key alongside the index key.
 	 */
-	scan(options?: StorageScanOptions): AsyncIterable<StorageRecord<T>>;
+	scan<TKeysOnly extends boolean = false>(
+		options?: StorageScanOptions<TKeysOnly>,
+	): AsyncIterable<StorageRecord<T, TKeysOnly>>;
 }
 
 /**

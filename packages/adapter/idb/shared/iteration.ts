@@ -15,24 +15,32 @@ export interface IdbQueryObjectParam {
 	query?: IDBValidKey | IDBKeyRange;
 }
 
-export const scanUsingCursor = async function* <T extends GenericObject>(
+export const scanUsingCursor = async function* <
+	T extends GenericObject,
+	TKeysOnly extends boolean = false,
+>(
 	storeOrIndex: IDBObjectStore | IDBIndex,
 	{
 		direction = "next",
+		keysOnly = false as TKeysOnly,
 		limit = Infinity,
 		offset = 0,
 		range,
 		unique,
-	}: StorageScanOptions,
-): AsyncGenerator<StorageRecord<T>> {
+	}: StorageScanOptions<TKeysOnly>,
+): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
 	try {
 		const query = resolveStorageKeyRangeToIdbRange(range);
 
 		const cursorDirection: IDBCursorDirection = `${direction}${unique ? "unique" : ""}`;
 
-		let cursor = await promisifyIdbRequest(
-			storeOrIndex.openCursor(query, cursorDirection),
-		);
+		const cursorRequest = (
+			keysOnly
+				? storeOrIndex.openKeyCursor(query, cursorDirection)
+				: storeOrIndex.openCursor(query, cursorDirection)
+		) as IDBRequest<IDBCursor | null>;
+
+		let cursor = await promisifyIdbRequest(cursorRequest);
 
 		if (cursor && offset > 0) {
 			cursor.advance(offset);
@@ -51,16 +59,14 @@ export const scanUsingCursor = async function* <T extends GenericObject>(
 			yield {
 				key: cursor.key as AdapterValidKey,
 				primaryKey: cursor.primaryKey as AdapterValidKey,
-				value: cursor.value,
-			};
+				...(keysOnly ? {} : { value: (cursor as IDBCursorWithValue).value }),
+			} as StorageRecord<T, TKeysOnly>;
 
 			yielded++;
 
 			cursor.continue();
 
-			cursor = await promisifyIdbRequest<IDBCursorWithValue | null>(
-				cursor.request,
-			);
+			cursor = await promisifyIdbRequest<IDBCursor | null>(cursor.request);
 		}
 	} catch (e) {
 		throw toAdapterError(e);
@@ -74,7 +80,9 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 	storeLike,
 }: {
 	storeLike: IDBObjectStore | IDBIndex;
-	scanner: (options: StorageScanOptions) => AsyncIterable<StorageRecord<any>>;
+	scanner: (
+		options: StorageScanOptions<boolean>,
+	) => AsyncIterable<StorageRecord<any, boolean>>;
 	mode: T;
 	options: StorageScanOptions;
 }): Promise<T extends "key" ? AdapterValidKey[] : any[]> => {
@@ -125,6 +133,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 
 				for await (const scannedResult of scanner({
 					direction,
+					keysOnly: isKeyMode,
 					limit,
 					offset,
 					range,

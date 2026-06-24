@@ -146,10 +146,13 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return Promise.all(entries.map(({ row, key }) => this.put(row, key)));
 	}
 
-	async *scan(
-		options: StorageScanOptions = {},
-	): AsyncGenerator<StorageRecord<T>> {
-		for await (const record of scanUsingCursor<T>(this.#objectStore, options)) {
+	async *scan<TKeysOnly extends boolean = false>(
+		options: StorageScanOptions<TKeysOnly> = {},
+	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
+		for await (const record of scanUsingCursor<T, TKeysOnly>(
+			this.#objectStore,
+			options,
+		)) {
 			yield record;
 		}
 	}
