@@ -445,6 +445,21 @@ export class Table<
 
 		return this.#initPromise;
 	}
+
+	/** The key-path(s) of the table's primary key, as resolved at table creation.
+	 *  - length 1 ⇒ single PK
+	 *  - length N ⇒ composite PK; row's PK is the array of each path's value
+	 *
+	 * NOTE: each key path starts with the column name
+	 */
+	"~getPkKeyPaths"(): readonly [string, ...string[]] {
+		const c = this.#getPkConstraint();
+		return Array.isArray(c)
+			? (c.map(({ column: { name }, path }) =>
+					path ? `${name}.${path}` : name,
+				) as [string, ...string[]])
+			: [c.path ? `${c.column.name}.${c.path}` : c.column.name];
+	}
 }
 
 export const createTable = <
