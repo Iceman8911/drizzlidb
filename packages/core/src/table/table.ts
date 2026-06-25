@@ -301,7 +301,7 @@ export class Table<
 			return;
 		}
 
-		const primaryKeyConstraint = this.#getPrimaryKeyConstraint();
+		const primaryKeyConstraint = this.#getPkConstraint();
 
 		const isConstraintArray = Array.isArray(primaryKeyConstraint);
 
@@ -333,7 +333,7 @@ export class Table<
 	/**
 	 * @returns the primary key column(s) of the table
 	 */
-	#getPrimaryKeyConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
+	#getPkConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
 		for (const column of this.#iterableCols()) {
 			const columnConfig = column["~cfg"];
 
@@ -349,9 +349,13 @@ export class Table<
 		let primaryIdx: TableCompositeIdxObject | undefined;
 
 		for (const idxs of this["~compositeIdxMap"].values()) {
-			primaryIdx = idxs.find(
+			const found = idxs.find(
 				(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
 			);
+			if (found) {
+				primaryIdx = found;
+				break;
+			}
 		}
 
 		if (primaryIdx) {
