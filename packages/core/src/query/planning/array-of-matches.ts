@@ -3,6 +3,7 @@ import {
 	type AdapterValidKey,
 	dedupeAdapterKeys,
 	getDifferenceOfAdapterKeys,
+	getIdFromAdapterKey,
 	getValueAtKeyPathInObject,
 	isValidAdapterKey,
 } from "@repo/adapter/shared";
@@ -10,6 +11,7 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ColumnIndexTypeEnum } from "../../column/shared/enum";
 import type { GenericObject } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
+import type { Table } from "../../table";
 import type {
 	AndCondition,
 	EqualityCondition,
@@ -21,6 +23,7 @@ import type {
 	LikeCondition,
 	LogicalComparisonCondition,
 	NotCondition,
+	OrCondition,
 	QueryCondition,
 	ValueComparisonCondition,
 } from "../conditions/where";
@@ -322,7 +325,7 @@ interface ApplyLimitAndOffsetToResultCtx {
 	limit: number | undefined;
 	offset: number | undefined;
 }
-const applyLimitAndOffsetToResult = ({
+const applyLimitAndOffset = ({
 	arr,
 	limit,
 	offset,
@@ -373,13 +376,13 @@ const inArrayConditionHandler = async ({
 		const allOtherKeys = getDifferenceOfAdapterKeys(allKeys, flattenedMatches);
 
 		return getMany(allOtherKeys).then((arr) =>
-			applyLimitAndOffsetToResult({ arr, limit, offset }),
+			applyLimitAndOffset({ arr, limit, offset }),
 		);
 	} else {
 		return matchedKeysPromise
 			.then(dedupeAdapterKeys)
 			.then((arr) => getMany(...arr))
-			.then((arr) => applyLimitAndOffsetToResult({ arr, limit, offset }));
+			.then((arr) => applyLimitAndOffset({ arr, limit, offset }));
 	}
 };
 
@@ -498,7 +501,7 @@ const getMatchesFromIsNull =
 		onPrimary: valueComparisonConditionFullScanHandler,
 	});
 
-const filterValueComparisonConditionAgainstObject = (
+const doesObjectFulfillValueComparisonCondition = (
 	obj: GenericObject,
 	condition: ValueComparisonCondition,
 ): boolean => {
@@ -519,7 +522,7 @@ const filterValueComparisonConditionAgainstObject = (
 };
 
 /** Assumes the parent caller is `and` */
-const filterConditionsAgainstObject = (
+const doesObjectFulfillConditions = (
 	obj: GenericObject,
 	conditions: Iterable<QueryCondition>,
 ): boolean => {
@@ -532,7 +535,7 @@ const filterConditionsAgainstObject = (
 			case "like":
 			case "range":
 			case "isNull": {
-				const didSucceed = filterValueComparisonConditionAgainstObject(
+				const didSucceed = doesObjectFulfillValueComparisonCondition(
 					obj,
 					condition,
 				);
@@ -554,7 +557,7 @@ const filterConditionsAgainstObject = (
 						case "like":
 						case "range":
 						case "isNull": {
-							const didSucceed = filterValueComparisonConditionAgainstObject(
+							const didSucceed = doesObjectFulfillValueComparisonCondition(
 								obj,
 								subConditionInOr,
 							);
@@ -563,7 +566,7 @@ const filterConditionsAgainstObject = (
 							break;
 						}
 						case "and": {
-							const didSucceed = filterConditionsAgainstObject(
+							const didSucceed = doesObjectFulfillConditions(
 								obj,
 								subConditionInOr.conditions.values(),
 							);
@@ -602,10 +605,87 @@ const getMatchesFromAnd: QueryExecutor<
 	});
 
 	const filteredResult = narrowestConditionResult.filter((obj) =>
-		filterConditionsAgainstObject(obj, otherConditions),
+		doesObjectFulfillConditions(obj, otherConditions),
 	);
 
-	return applyLimitAndOffsetToResult({ arr: filteredResult, limit, offset });
+	return applyLimitAndOffset({ arr: filteredResult, limit, offset });
+};
+
+const dedupeRowsByPk = (
+	rows: GenericObjectArray,
+	pkKeyPaths: readonly [string, ...string[]],
+): GenericObjectArray => {
+	const seen = new Set<string>();
+	const out: GenericObject[] = [];
+
+	for (const row of rows) {
+		const pkData =
+			pkKeyPaths.length === 1
+				? getValueAtKeyPathInObject(row, pkKeyPaths[0])
+				: pkKeyPaths.map((p) => getValueAtKeyPathInObject(row, p));
+
+		if (!isValidAdapterKey(pkData))
+			throw getInvalidComparableValueError(pkData, pkKeyPaths.join(", "));
+
+		const id = getIdFromAdapterKey(pkData);
+
+		if (!seen.has(id)) {
+			seen.add(id);
+			out.push(row);
+		}
+	}
+
+	return out;
+};
+
+const resolveTableFromConditions = (conds: Iterable<QueryCondition>): Table => {
+	for (const c of conds) {
+		switch (c.type) {
+			case "eq":
+			case "gt":
+			case "lt":
+			case "inArray":
+			case "like":
+			case "range":
+			case "isNull":
+				return getColumnFromAnyQueryArgColumn(c.columnLike).table;
+			case "and":
+			case "or":
+				return resolveTableFromConditions(c.conditions.values());
+			case "not":
+				// `or` is flattened by the normalizer; `not` shouldn't exist
+				break;
+			default:
+				throw DrizzlidbError.fromNever(c);
+		}
+	}
+
+	throw new DrizzlidbError({
+		code: DrizzlidbErrorCodeEnum.InternalError,
+		message: `Could not find a value comparison condition in '${[...conds].map((cond) => cond.id).join(", ")}'`,
+	});
+};
+
+const getMatchesFromOr: QueryExecutor<
+	OrCondition,
+	GenericObjectArray
+> = async ({ query, trx, limit, offset }) => {
+	const allMatchesPromises: Promise<GenericObjectArray>[] = [];
+	const pkKeyPaths = resolveTableFromConditions(query.conditions.values())[
+		"~getPkKeyPaths"
+	]();
+
+	for (const condition of query.conditions.values()) {
+		allMatchesPromises.push(
+			getArrayOfMatchesFromQuery({ query: condition, trx }),
+		);
+	}
+
+	const allMatches = await Promise.all(allMatchesPromises)
+		.then((arr) => arr.flat())
+		.then((arr) => dedupeRowsByPk(arr, pkKeyPaths));
+
+	return applyLimitAndOffset({ arr: allMatches, limit, offset });
 };
 
 export const getArrayOfMatchesFromQuery: QueryExecutor<
@@ -630,12 +710,9 @@ export const getArrayOfMatchesFromQuery: QueryExecutor<
 		case "and":
 			return getMatchesFromAnd({ limit, offset, query, trx });
 		case "or":
-			return [];
+			return getMatchesFromOr({ limit, offset, query, trx });
 		case "not":
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `"not" conditions should've been normalized away beforehand. Got "${query.id}"`,
-			});
+			throw getShouldHaveNormalizedAwayError(query);
 		default:
 			throw DrizzlidbError.fromNever(query);
 	}
