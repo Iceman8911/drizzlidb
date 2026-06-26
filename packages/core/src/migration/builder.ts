@@ -13,6 +13,8 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "../table/shared/column";
+import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
+import { createReservedIdentifierError } from "../shared/error";
 
 type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
 
@@ -254,6 +256,9 @@ class MigrationAddColumnBuilder<
 			used: { add: true; from: false; map: false };
 		}
 	> {
+		if (RESERVED_ROW_METADATA_IDENTIFIER === name)
+			throw createReservedIdentifierError(RESERVED_ROW_METADATA_IDENTIFIER);
+
 		this.#name = name;
 		this.#builder = builder;
 
@@ -320,7 +325,7 @@ class MigrationAddColumnBuilder<
 	): MigrationAddColumnReturnObject<TState["name"], TState["builder"]> {
 		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
 			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
+				code: DrizzlidbErrorCodeEnum.InvalidSchema,
 				message:
 					"Missing name or builder when trying to add a column. Try calling `.add(name, builder)` first.",
 			});

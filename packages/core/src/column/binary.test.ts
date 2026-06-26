@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import { BinaryColumnBuilder } from "./binary";
 import { createTableMock } from "./shared/test";
 
@@ -50,7 +51,10 @@ describe(BinaryColumnBuilder.name, () => {
 	it("should require key paths for blobs and files", () => {
 		const blobBuilder = BinaryColumnBuilder()
 			.type(Blob)
-			.index({ path: "size" }, { path: "type" });
+			.index(
+				{ path: "size", type: ColumnTypeEnum.Number },
+				{ path: "type", type: ColumnTypeEnum.String },
+			);
 		expect(blobBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"size",
 			"type",
@@ -59,10 +63,10 @@ describe(BinaryColumnBuilder.name, () => {
 		const fileBuilder = BinaryColumnBuilder()
 			.type(File)
 			.index(
-				{ path: "size" },
-				{ path: "type" },
-				{ path: "lastModified" },
-				{ path: "name" },
+				{ path: "size", type: ColumnTypeEnum.Number },
+				{ path: "type", type: ColumnTypeEnum.String },
+				{ path: "lastModified", type: ColumnTypeEnum.Date },
+				{ path: "name", type: ColumnTypeEnum.String },
 			);
 		expect(fileBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"size",

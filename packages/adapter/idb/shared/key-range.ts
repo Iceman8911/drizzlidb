@@ -1,6 +1,7 @@
 import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageKeyRange } from "../../base";
 import type { AdapterValidKey } from "../../shared";
+import { getIndexableFromAdapterKey } from "../normalization";
 
 export const coerceToValidKey = <T extends AdapterValidKey | IDBValidKey>(
 	key: T,
@@ -13,11 +14,19 @@ export const resolveStorageKeyRangeToIdbRange = (
 
 	const { gt, lt, only } = range;
 
-	if (isNotUndefined(only)) return coerceToValidKey(only);
+	if (isNotUndefined(only)) return getIndexableFromAdapterKey(only);
 
-	if (gt && lt) return IDBKeyRange.bound(gt.key, lt.key, gt.open, lt.open);
+	if (gt && lt)
+		return IDBKeyRange.bound(
+			getIndexableFromAdapterKey(gt.key),
+			getIndexableFromAdapterKey(lt.key),
+			gt.open,
+			lt.open,
+		);
 
-	if (gt) return IDBKeyRange.lowerBound(gt.key, gt.open);
+	if (gt)
+		return IDBKeyRange.lowerBound(getIndexableFromAdapterKey(gt.key), gt.open);
 
-	if (lt) return IDBKeyRange.upperBound(lt.key, lt.open);
+	if (lt)
+		return IDBKeyRange.upperBound(getIndexableFromAdapterKey(lt.key), lt.open);
 };

@@ -9,6 +9,7 @@ import type {
 } from "../base/base";
 import type { AdapterValidKey } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
+import { getIndexableFromAdapterKey } from "./normalization";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
@@ -38,7 +39,7 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
-			promisifyIdbRequest(this.#idx.get(key as IDBValidKey)),
+			promisifyIdbRequest(this.#idx.get(getIndexableFromAdapterKey(key))),
 		);
 	}
 

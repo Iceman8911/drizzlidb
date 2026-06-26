@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -10,7 +10,6 @@ import {
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
 import type { CodecColumnBuilderConfig } from "./shared/codec";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
 
 type BooleanColumnState = ColumnShape_BaseColumnState;
@@ -52,6 +51,7 @@ type BooleanColumnBuilderConfig<
 
 const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.Boolean },
 } as const satisfies BooleanColumnBuilderConfig;
 
 class _BooleanColumnBuilder<
@@ -59,8 +59,6 @@ class _BooleanColumnBuilder<
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly "~state": TGenerics;
 	override readonly "~cfg": BooleanColumnBuilderConfig;
-
-	"~type" = ColumnTypeEnum.Boolean;
 
 	constructor(
 		config: BooleanColumnBuilderConfig = clone(
@@ -70,23 +68,6 @@ class _BooleanColumnBuilder<
 		super(config);
 
 		this["~cfg"] = config;
-	}
-
-	override "~fact"(newConfig: ColumnConfig_BaseColumnBuilder) {
-		// If an index is set to be created, store it in an indexable form
-		if (newConfig.idxs) {
-			const modifiedConfig: BooleanColumnBuilderConfig = {
-				...newConfig,
-				codec: {
-					fromDb: Boolean,
-					toDb: (val: boolean) => (val ? 1 : 0),
-				},
-			};
-
-			return super["~fact"](modifiedConfig);
-		}
-
-		return super["~fact"](newConfig);
 	}
 
 	"~build"<TSelf extends _BooleanColumnBuilder, TKey extends string>(
@@ -106,8 +87,6 @@ export class BooleanColumn<
 	TGenerics extends BooleanColumnState = BooleanColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	override "~cfg": BooleanColumnBuilderConfig<TGenerics>;
-
-	"~type" = ColumnTypeEnum.Boolean;
 
 	constructor(
 		table: Table,

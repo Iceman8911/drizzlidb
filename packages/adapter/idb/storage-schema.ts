@@ -28,24 +28,22 @@ export class IdbStorageSchema implements StorageSchema {
 
 	async createIndex({
 		name,
-		keyPath,
 		table,
-		options,
+		options: { keyPath, type, multiEntry, unique },
 		trx,
 	}: StorageSchemaCreateIndexArg<StorageTransaction>): Promise<void> {
 		// NOTE: As of May 2026, composite + multientry index combos are disallowed (this has been an issue since 2015 :D) and will throw
 		return catchAndRethrowSynchronousErrors(async () => {
-			(await this.#getObjectStore(table, trx)).createIndex(
-				name,
-				keyPath,
-				options,
-			);
+			(await this.#getObjectStore(table, trx)).createIndex(name, keyPath, {
+				multiEntry,
+				unique,
+			});
 		});
 	}
 
 	async createTable({
 		name,
-		options: { autoIncrement, keyPath } = {},
+		options: { autoIncrement, keyPath, type },
 		trx,
 	}: StorageSchemaCreateTableArg<StorageTransaction>): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {

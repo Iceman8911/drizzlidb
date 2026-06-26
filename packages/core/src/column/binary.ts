@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
 import type { AdapterBinaryValue } from "@repo/adapter/shared";
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -72,6 +72,7 @@ type BinaryColumnBuilderConfig<
 
 const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.Binary },
 } as const satisfies BinaryColumnBuilderConfig;
 
 class _BinaryColumnBuilder<
@@ -79,8 +80,6 @@ class _BinaryColumnBuilder<
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly "~state": TGenerics;
 	override readonly "~cfg": BinaryColumnBuilderConfig;
-
-	"~type" = ColumnTypeEnum.Binary;
 
 	constructor(
 		config: BinaryColumnBuilderConfig = clone(
@@ -120,8 +119,6 @@ export class BinaryColumn<
 	TGenerics extends BinaryColumnState = BinaryColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	override "~cfg": BinaryColumnBuilderConfig<TGenerics>;
-
-	"~type" = ColumnTypeEnum.Binary;
 
 	constructor(
 		table: Table,

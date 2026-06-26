@@ -8,7 +8,7 @@ import {
 
 import type { Tagged } from "type-fest";
 import { createTable } from "..";
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
 import { ArrayColumnBuilder } from "./array";
@@ -139,10 +139,12 @@ describe(BaseColumnBuilder.name, () => {
 	it("should create indexed and unique index configuration", () => {
 		const indexBuilder = new TestColumnBuilder<StringColumnState>().index({
 			name: "name_idx",
+			type: ColumnTypeEnum.String,
 		});
 
 		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
 			name: "email_unique_idx",
+			type: ColumnTypeEnum.String,
 		});
 
 		expect(indexBuilder["~cfg"].idxs?.[0].name).toBe("name_idx");
@@ -160,6 +162,7 @@ describe(BaseColumnBuilder.name, () => {
 	it("should configure primary key columns correctly", () => {
 		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
 			name: "id_primary_idx",
+			type: ColumnTypeEnum.String,
 		});
 
 		const primaryBuilderConfig = primaryBuilder["~cfg"];
@@ -175,6 +178,7 @@ describe(BaseColumnBuilder.name, () => {
 		// `path` is typed as `string | never` for non-object builders, so we cast
 		const builder = new TestColumnBuilder<StringColumnState>().index({
 			path: "foo . bar . baz" as never,
+			type: ColumnTypeEnum.String,
 		});
 
 		expect(builder["~cfg"].idxs?.[0].path).toBe("foo.bar.baz");
@@ -186,6 +190,7 @@ describe(BaseColumnBuilder.name, () => {
 			() =>
 				new TestColumnBuilder<StringColumnState>().index({
 					path: "1foo" as never,
+					type: ColumnTypeEnum.String,
 				}),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
@@ -195,6 +200,7 @@ describe(BaseColumnBuilder.name, () => {
 			() =>
 				new TestColumnBuilder<StringColumnState>().index({
 					path: "foo.0bar" as never,
+					type: ColumnTypeEnum.String,
 				}),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
@@ -260,6 +266,7 @@ describe(BaseColumnBuilder.name, () => {
 
 		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
 			name: "id_primary_idx",
+			type: ColumnTypeEnum.String,
 		});
 
 		expectToThrowDrizzlidbError(
@@ -286,12 +293,17 @@ describe(BaseColumnBuilder.name, () => {
 
 		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
 			name: "email_unique_idx",
+			type: ColumnTypeEnum.String,
 		});
 
 		expectToThrowDrizzlidbError(
 			() =>
-				expectTypeOf(uniqueBuilder.unique({ name: "email_unique_idx" }))
-					.toBeString,
+				expectTypeOf(
+					uniqueBuilder.unique({
+						name: "email_unique_idx",
+						type: ColumnTypeEnum.String,
+					}),
+				).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
@@ -606,12 +618,16 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	/** Table with path-based indexes on array columns. */
 	const PathIdxTable = createTable("PathIdxTable", {
 		items: ArrayColumnBuilder().of(Number).index({ name: "items_regular_idx" }),
-		labels: ArrayColumnBuilder()
-			.of(String)
-			.unique({ name: "labels_length_unique_idx", path: "length" }),
-		scores: ArrayColumnBuilder()
-			.of(Number)
-			.index({ name: "scores_length_idx", path: "length" }),
+		labels: ArrayColumnBuilder().of(String).unique({
+			name: "labels_length_unique_idx",
+			path: "length",
+			type: ColumnTypeEnum.Number,
+		}),
+		scores: ArrayColumnBuilder().of(Number).index({
+			name: "scores_length_idx",
+			path: "length",
+			type: ColumnTypeEnum.Number,
+		}),
 	});
 
 	/** Table with composite indexes only. */
@@ -1071,12 +1087,18 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 	/** Table with path-based indexes on array columns. */
 	const PathIdxTable = createTable("QueryablePathIdxTable", {
 		items: ArrayColumnBuilder().of(Number).index({ name: "q_items_idx" }),
-		labels: ArrayColumnBuilder()
-			.of(String)
-			.unique({ name: "q_labels_length_unique_idx", path: "length" }),
+		labels: ArrayColumnBuilder().of(String).unique({
+			name: "q_labels_length_unique_idx",
+			path: "length",
+			type: ColumnTypeEnum.Number,
+		}),
 		scores: ArrayColumnBuilder()
 			.of(Number)
-			.index({ name: "q_scores_length_idx", path: "length" }),
+			.index({
+				name: "q_scores_length_idx",
+				path: "length",
+				type: ColumnTypeEnum.Number,
+			}),
 	});
 
 	/** Table with composite indexes only. */

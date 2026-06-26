@@ -36,8 +36,17 @@ export const isValidAdapterKey = (val: unknown): val is AdapterValidKey =>
 	AdapterKeyTypeEnum.$.isValue(getAdapterKeyType(val));
 
 export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
-	if (typeof value === "string") return `string:${value}`;
-	if (typeof value === "number") return `number:${value}`;
+	switch (typeof value) {
+		case "string":
+			return `string:${value}`;
+		case "number":
+			return `number:${value}`;
+		case "bigint":
+			return `bigint:${value}`;
+		case "boolean":
+			return `boolean:${value}`;
+	}
+
 	if (value instanceof Date) return `date:${value.getTime()}`;
 
 	if (Array.isArray(value)) {

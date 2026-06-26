@@ -5,6 +5,7 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import { CustomColumnBuilder } from "./custom";
 import { createTableMock } from "./shared/test";
 
@@ -120,7 +121,10 @@ describe(CustomColumnBuilder.name, () => {
 				fromDb: (val) => new CustomClass(val.name, val.age),
 				toDb: (val) => ({ age: val.age, name: val.name }),
 			})
-			.index({ path: "name" }, { path: "age" });
+			.index(
+				{ path: "name", type: ColumnTypeEnum.String },
+				{ path: "age", type: ColumnTypeEnum.Number },
+			);
 
 		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"name",

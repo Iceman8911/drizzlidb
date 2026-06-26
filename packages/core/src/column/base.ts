@@ -3,7 +3,6 @@
 import { normalizeKeyPath } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Promisable, Tagged, Writable } from "type-fest";
-import type { ColumnTypeEnum } from "../shared/column";
 import { getRandomUuid, isNotUndefined } from "../shared/util";
 import type { TableCompositeIdxObject } from "../table/composite-index-callback";
 import type { Table } from "../table/table";
@@ -75,8 +74,6 @@ export abstract class BaseColumnBuilder<
 	 * @internal
 	 */
 	declare readonly "~state": TGenerics;
-
-	abstract readonly "~type": ColumnTypeEnum;
 
 	constructor(
 		config: ColumnConfig_BaseColumnBuilder = BaseColumnBuilder["~clone"](
@@ -436,9 +433,8 @@ export abstract class BaseColumnBuilder<
 		type: NonCompositeColumnIndexTypeEnum,
 	): ColumnConfigIdxData[] {
 		// `idxArgs` can be empty since it comes from rest params. In such case, default to a single regular/primary/unique index
-		const resolvedArgs: ColumnProps_IndexBuilder = idxArgs.length
-			? idxArgs
-			: [{ path: undefined as never }];
+		const resolvedArgs: Omit<ColumnProps_IndexBuilder[number], "type">[] =
+			idxArgs.length ? idxArgs : [{ path: undefined as never }];
 
 		return resolvedArgs.map(({ path, name }) => {
 			const normalizedPath = path ? normalizeKeyPath(path) : undefined;
@@ -488,9 +484,6 @@ export abstract class BaseColumn<
 	TGenerics extends ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
 > {
 	readonly id: ColumnId;
-
-	/** @internal */
-	abstract "~type": ColumnTypeEnum;
 
 	declare $infer: {
 		insert: ColumnHelper_InferInsertObjectType<BaseColumn<TName, TGenerics>>;

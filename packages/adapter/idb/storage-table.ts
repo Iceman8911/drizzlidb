@@ -8,12 +8,28 @@ import type {
 	StorageScanOptions,
 	StorageTable,
 } from "../base/base";
+import { RESERVED_ROW_METADATA_IDENTIFIER } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import type { AdapterValidKey } from "../shared/types/adapter";
+import { getIndexableFromAdapterKey } from "./normalization";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
 import { IdbStorageIndex } from "./storage-index";
+
+interface RowMetadata {
+	/** Normalized copies of data types not directly supported by idb.  */
+	idx: GenericObject;
+}
+
+/** e.g `{ foo: boolean }` -> `{ foo: true, __meta__: { foo: 1 } }` */
+const attachMetadataToRow = <T extends GenericObject>(row: T): T => {
+	const metadata: RowMetadata = { idx: {} };
+
+	// todo, pass a secondary arg listing the keypaths so we can knwo what props and values to transform
+
+	return { ...row, [RESERVED_ROW_METADATA_IDENTIFIER]: metadata };
+};
 
 export class IdbStorageTable<T extends GenericObject = GenericObject>
 	implements StorageTable<T>
@@ -30,8 +46,8 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	async add(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const addRequest = this.#objectStore.add(
-				row,
-				isNotUndefined(key) ? (key as IDBValidKey) : key,
+				attachMetadataToRow(row),
+				isNotUndefined(key) ? getIndexableFromAdapterKey(key) : key,
 			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(addRequest);
@@ -60,7 +76,9 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 
 	async delete(key: AdapterValidKey): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			await promisifyIdbRequest(this.#objectStore.delete(key as IDBValidKey));
+			await promisifyIdbRequest(
+				this.#objectStore.delete(getIndexableFromAdapterKey(key)),
+			);
 		});
 	}
 
@@ -83,7 +101,9 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
-			promisifyIdbRequest(this.#objectStore.get(key as IDBValidKey)),
+			promisifyIdbRequest(
+				this.#objectStore.get(getIndexableFromAdapterKey(key)),
+			),
 		);
 	}
 
@@ -132,8 +152,8 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	async put(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const putReq = this.#objectStore.put(
-				row,
-				isNotUndefined(key) ? (key as IDBValidKey) : key,
+				attachMetadataToRow(row),
+				isNotUndefined(key) ? getIndexableFromAdapterKey(key) : key,
 			) as IDBRequest<AdapterValidKey>;
 
 			return promisifyIdbRequest(putReq);

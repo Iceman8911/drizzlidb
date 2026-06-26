@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone, getRandomUuid } from "../shared/util";
 import type { Table } from "../table/table";
@@ -60,6 +60,7 @@ type StringColumnBuilderConfig<
 
 const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.String },
 } as const satisfies StringColumnBuilderConfig;
 
 type WithEnum<
@@ -82,8 +83,6 @@ class _StringColumnBuilder<
 {
 	override readonly "~cfg": StringColumnBuilderConfig;
 	declare readonly "~state": TGenerics;
-
-	"~type" = ColumnTypeEnum.String;
 
 	constructor(
 		config: StringColumnBuilderConfig = clone(
@@ -144,8 +143,6 @@ export class StringColumn<
 	TState extends StringColumnState,
 > extends BaseColumn<TName, TState> {
 	override "~cfg": StringColumnBuilderConfig<TState>;
-
-	"~type" = ColumnTypeEnum.String;
 
 	constructor(
 		table: Table,

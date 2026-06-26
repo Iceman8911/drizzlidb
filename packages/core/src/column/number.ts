@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { DeepPartial, Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -35,6 +35,7 @@ type NumberColumnBuilderConfig<
 
 const DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.Number },
 } as const satisfies NumberColumnBuilderConfig;
 
 type WithNumberColumnBuilderState<
@@ -59,8 +60,6 @@ class _NumberColumnBuilder<
 {
 	override readonly "~cfg": NumberColumnBuilderConfig;
 	declare readonly "~state": TGenerics;
-
-	"~type" = ColumnTypeEnum.Number;
 
 	constructor(
 		config: NumberColumnBuilderConfig = clone(
@@ -171,8 +170,6 @@ export class NumberColumn<
 	TState extends NumberColumnState = NumberColumnState,
 > extends BaseColumn<TName, TState> {
 	override readonly "~cfg": NumberColumnBuilderConfig<TState>;
-
-	readonly "~type" = ColumnTypeEnum.Number;
 
 	constructor(
 		table: Table,

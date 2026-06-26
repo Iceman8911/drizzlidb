@@ -6,6 +6,7 @@ import type {
 	AdapterValidKey,
 	GetIndexablePathsFromObject,
 } from "@repo/adapter/shared";
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { And } from "type-fest";
 /** Shared prop types for builder methods */
 export type ColumnProps_IndexBuilder<
@@ -23,15 +24,24 @@ export type ColumnProps_IndexBuilder<
 				/** Any the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
 				 */
 				path: GetIndexablePathsFromObject<TDbType>;
+
+				/** Data type at path */
+				type: ColumnTypeEnum;
 			}
 		: // Handle array-like vals
 			TDbType extends AdapterValidKey[]
 			? {
 					/** Any the valid indexable keypaths in the array (which is just `length`) */
 					path?: GetIndexablePathsFromObject<TDbType>;
+
+					/** Data type at path */
+					type: [ColumnTypeEnum, ...ColumnTypeEnum[]];
 				}
 			: {
 					/** No valid paths available */
 					path?: never;
+
+					/** Data type */
+					type?: ColumnTypeEnum;
 				})
 >;

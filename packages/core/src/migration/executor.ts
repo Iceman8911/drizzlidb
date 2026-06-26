@@ -135,9 +135,11 @@ const addRegularIndex = async ({
 
 	for (const idx of idxs) {
 		await adapter.schema.createIndex({
-			keyPath: idx.path ? `${columnToAdd.name}.${idx.path}` : columnToAdd.name,
 			name: idx.name,
 			options: {
+				keyPath: idx.path
+					? `${columnToAdd.name}.${idx.path}`
+					: columnToAdd.name,
 				multiEntry: idx.type === ColumnIndexTypeEnum.MultiEntry,
 				unique: idx.type === ColumnIndexTypeEnum.Unique,
 			},
@@ -174,9 +176,11 @@ const addCompositeIndexes = async ({
 				const isUnique = idxType === ColumnIndexTypeEnum.CompositeUnique;
 
 				await adapter.schema.createIndex({
-					keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
 					name: idxName,
-					options: { unique: isUnique },
+					options: {
+						keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
+						unique: isUnique,
+					},
 					table: tableName,
 					trx,
 				});

@@ -21,10 +21,15 @@ export type AdapterCompatibleValue =
 	| Map<AdapterCompatibleValue, AdapterCompatibleValue>
 	| Set<AdapterCompatibleValue>;
 
-/** Anything directly indexable / a valid key by the storage layer */
+/** Any data types that should be indexable.
+ *
+ * The adapter layer may directly support these types or internally convert them to supported types
+ */
 export type AdapterValidKey =
 	| string
 	| number
+	| boolean
+	| bigint
 	| Date
 	| ArrayBuffer
 	| TypedArray

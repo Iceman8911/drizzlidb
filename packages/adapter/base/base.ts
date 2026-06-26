@@ -3,6 +3,7 @@
 import type { Promisable } from "type-fest";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import type { GenericObject } from "../shared/types/util";
+import type { ColumnTypeEnum } from "@repo/shared/column";
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
@@ -345,7 +346,30 @@ export interface StorageTransaction {
 	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
 
-export interface StorageSchemaIndexOptions {
+/** Shared option config between index and primary keys */
+export interface StorageSchemaIndexLikeOptions {
+	/** Can either be an idb-compliant keypath for a single primary key / index, or an array of idb-compliant keypaths for a composite primary key / index. */
+	keyPath: string | ReadonlyArray<string>;
+
+	/** The data type(s) the column will handle.
+	 *
+	 * Needed for specific optimizations.
+	 */
+	type: {
+		column: ColumnTypeEnum;
+
+		/** Only valid on array, custom, and json columns. */
+		nested?: ReadonlyArray<
+			Omit<
+				ColumnTypeEnum,
+				typeof ColumnTypeEnum.Custom | typeof ColumnTypeEnum.Json
+			>
+		>;
+	};
+}
+
+export interface StorageSchemaIndexOptions
+	extends StorageSchemaIndexLikeOptions {
 	/**
 	 * Whether array values should expand into multiple index entries.
 	 *
@@ -357,15 +381,10 @@ export interface StorageSchemaIndexOptions {
 	unique?: boolean;
 }
 
-export interface StorageSchemaPrimaryKeyOptions {
+export interface StorageSchemaPrimaryKeyOptions
+	extends StorageSchemaIndexLikeOptions {
 	/** Whether keys should auto-increment. */
 	autoIncrement?: boolean;
-
-	/** Primary key path.
-	 *
-	 * Can either be an idb-compliant keypath for a single primary index, or an array of idb-compliant keypaths for a composite primary index.
-	 */
-	keyPath?: string | ReadonlyArray<string>;
 }
 
 /**
@@ -378,9 +397,8 @@ export interface StorageSchemaPrimaryKeyOptions {
 export interface StorageSchemaCreateIndexArg<
 	T extends StorageTransaction = StorageTransaction,
 > {
-	keyPath: string | ReadonlyArray<string>;
 	name: string;
-	options?: StorageSchemaIndexOptions;
+	options: StorageSchemaIndexOptions;
 	table: string;
 	trx?: T;
 }
@@ -389,7 +407,7 @@ export interface StorageSchemaCreateTableArg<
 	T extends StorageTransaction = StorageTransaction,
 > {
 	name: string;
-	options?: StorageSchemaPrimaryKeyOptions;
+	options: StorageSchemaPrimaryKeyOptions;
 	trx?: T;
 }
 

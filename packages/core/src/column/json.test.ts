@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import * as v from "valibot";
 import z from "zod";
 import { JsonColumnBuilder } from "./json";
@@ -96,10 +97,10 @@ describe(JsonColumnBuilder.name, () => {
 		>();
 
 		const indexBuilder = JsonColumnBuilder<JsonIndexable>().index(
-			{ path: "user.id" },
-			{ path: "user.age" },
-			{ path: "flags" },
-			{ path: "meta.region" },
+			{ path: "user.id", type: ColumnTypeEnum.String },
+			{ path: "user.age", type: ColumnTypeEnum.Number },
+			{ path: "flags", type: ColumnTypeEnum.String },
+			{ path: "meta.region", type: ColumnTypeEnum.String },
 		);
 
 		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([

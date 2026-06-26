@@ -12,6 +12,7 @@ import type {
 	ColumnShape_ColumnSurface,
 	ColumnShape_SurfacePresence,
 } from "./column-shape";
+import type { StorageSchemaIndexLikeOptions } from "@repo/adapter/base";
 
 /**
  * ColumnConfig: computed or convenience types derived from ColumnShape
@@ -52,6 +53,9 @@ export type ColumnConfig_BaseColumnBuilder<
 		 * For columns that store primitives, at most one value will exist. Multiple values are for cases where the user intends to index multiple nested properties of object-like values, like arbitrary json.
 		 */
 		idxs: [ColumnConfigIdxData, ...ColumnConfigIdxData[]];
+
+		/** Column data type */
+		type: StorageSchemaIndexLikeOptions["type"];
 
 		defaultVal:
 			| ColumnConfig_MaybeNull<

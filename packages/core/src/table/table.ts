@@ -15,7 +15,7 @@ import {
 	MigrationBuilder,
 } from "./../migration/builder";
 import type { executeMigrations } from "./../migration/executor";
-import type { ColumnTypeEnum } from "./../shared/column";
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxCallback,
@@ -27,6 +27,8 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./../table/shared/column";
+import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
+import { createReservedIdentifierError } from "../shared/error";
 
 /** Normalized primary column and path for indexing */
 interface PrimaryColumnAndPath {
@@ -84,6 +86,9 @@ export class Table<
 		columnBuilders: TColumnBuilders,
 		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.cols>,
 	) {
+		if (RESERVED_ROW_METADATA_IDENTIFIER in columnBuilders)
+			throw createReservedIdentifierError(RESERVED_ROW_METADATA_IDENTIFIER);
+
 		let existingPrimaryIdx:
 			| {
 					name: string;
@@ -234,9 +239,9 @@ export class Table<
 				if (hasIndex) continue;
 
 				await adapter.schema.createIndex({
-					keyPath: idxPath ? `${column.name}.${idxPath}` : column.name,
 					name,
 					options: {
+						keyPath: idxPath ? `${column.name}.${idxPath}` : column.name,
 						multiEntry: type === ColumnIndexTypeEnum.MultiEntry,
 						unique:
 							type === ColumnIndexTypeEnum.Unique ||
@@ -262,13 +267,13 @@ export class Table<
 					if (hasCompositeIndex) continue;
 
 					await adapter.schema.createIndex({
-						keyPath: idx.columns.map((col) =>
-							col.type === "path"
-								? `${col.column.name}.${col.path}`
-								: col.column.name,
-						),
 						name: idx.name,
 						options: {
+							keyPath: idx.columns.map((col) =>
+								col.type === "path"
+									? `${col.column.name}.${col.path}`
+									: col.column.name,
+							),
 							unique: idx.type === ColumnIndexTypeEnum.CompositeUnique,
 						},
 						table: this.name,
@@ -323,9 +328,7 @@ export class Table<
 
 		await adapter.schema.createTable({
 			name: this.name,
-			options: primaryKeyConstraint
-				? { autoIncrement: isAutoIncrement, keyPath }
-				: undefined,
+			options: { autoIncrement: isAutoIncrement, keyPath },
 			trx,
 		});
 	}

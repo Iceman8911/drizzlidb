@@ -1,7 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-import type { AdapterJsonValue } from "@repo/adapter/shared";
+import type {
+	AdapterCompatibleValue,
+	AdapterJsonValue,
+	GetIndexablePathsFromObject,
+} from "@repo/adapter/shared";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { ColumnTypeEnum } from "../shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -10,6 +14,7 @@ import {
 	BaseColumnBuilder,
 	DEFAULT_COLUMN_BUILDER_CONFIG,
 } from "./base";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
 import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
 import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
@@ -56,6 +61,7 @@ type JsonColumnBuilderConfig<
 
 const DEFAULT_JSON_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.Bigint },
 } as const satisfies JsonColumnBuilderConfig;
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
@@ -83,13 +89,65 @@ type WithStandardSchema<
 	}
 >;
 
+type WithRegularIndex<
+	TBuilder extends BaseColumnBuilder,
+	TIdxName extends string,
+> = ColumnMutate_WithPatch<
+	TBuilder,
+	{
+		indexMeta: {
+			isEnabled: true;
+			isUnique: false;
+			isPrimaryKey: false;
+			name: TIdxName;
+		};
+	}
+>;
+
+type WithUniqueIndex<
+	TBuilder extends BaseColumnBuilder,
+	TIdxName extends string,
+> = ColumnMutate_WithPatch<
+	TBuilder,
+	{
+		indexMeta: {
+			isEnabled: true;
+			isUnique: true;
+			isPrimaryKey: false;
+			name: TIdxName;
+		};
+	}
+>;
+
+type WithPrimaryIndex<
+	TBuilder extends BaseColumnBuilder,
+	TIdxName extends string,
+> = ColumnMutate_WithPatch<
+	TBuilder,
+	{
+		indexMeta: {
+			isEnabled: true;
+			isUnique: true;
+			isPrimaryKey: true;
+			name: TIdxName;
+		};
+	}
+>;
+
+type JsonIndexArg<
+	TName extends string = string,
+	TDbType extends AdapterCompatibleValue = AdapterCompatibleValue,
+> = {
+	name?: TName;
+	path: GetIndexablePathsFromObject<TDbType>;
+	type: ColumnTypeEnum;
+};
+
 class _JsonColumnBuilder<
 	const TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly "~state": TGenerics;
 	override readonly "~cfg": JsonColumnBuilderConfig;
-
-	"~type" = ColumnTypeEnum.Json;
 
 	constructor(
 		config: JsonColumnBuilderConfig = clone(DEFAULT_JSON_COLUMN_BUILDER_CONFIG),
@@ -123,6 +181,121 @@ class _JsonColumnBuilder<
 		return this["~fact"](clonedConfig);
 	}
 
+	override index<
+		TSelf extends _JsonColumnBuilder,
+		const TIdxName extends string = string,
+	>(
+		this: TSelf,
+		...idxArgs: readonly [
+			JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
+			...JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
+		]
+	): WithRegularIndex<TSelf, TIdxName>;
+
+	override index<
+		TSelf extends BaseColumnBuilder,
+		const TIdxName extends string = string,
+	>(this: TSelf, opts?: { name?: TIdxName }): WithRegularIndex<TSelf, TIdxName>;
+
+	override index(
+		this: _JsonColumnBuilder,
+		...idxArgs: readonly [JsonIndexArg, ...JsonIndexArg[]]
+	) {
+		const clonedConfig = _JsonColumnBuilder["~clone"](this["~cfg"]);
+
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as never,
+			ColumnIndexTypeEnum.Index,
+		);
+
+		clonedConfig.type = {
+			column: ColumnTypeEnum.Json,
+			nested: idxArgs.map((arg) => arg.type),
+		};
+
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+
+		return this["~fact"](clonedConfig);
+	}
+
+	override primary<
+		TSelf extends _JsonColumnBuilder,
+		const TIdxName extends string = string,
+	>(
+		this: TSelf,
+		...idxArgs: readonly [
+			JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
+			...JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
+		]
+	): WithPrimaryIndex<TSelf, TIdxName>;
+
+	override primary<
+		TSelf extends BaseColumnBuilder,
+		const TIdxName extends string = string,
+	>(this: TSelf, opts?: { name?: TIdxName }): WithPrimaryIndex<TSelf, TIdxName>;
+
+	override primary(
+		this: _JsonColumnBuilder,
+		...idxArgs: readonly [JsonIndexArg, ...JsonIndexArg[]]
+	) {
+		const clonedConfig = _JsonColumnBuilder["~clone"](this["~cfg"]);
+
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as never,
+			ColumnIndexTypeEnum.Primary,
+		);
+
+		clonedConfig.type = {
+			column: ColumnTypeEnum.Json,
+			nested: idxArgs.map((arg) => arg.type),
+		};
+
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+		clonedConfig.isNullable = false;
+
+		return this["~fact"](clonedConfig);
+	}
+
+	override unique<
+		TSelf extends _JsonColumnBuilder,
+		const TIdxName extends string = string,
+	>(
+		this: TSelf,
+		...idxArgs: readonly [
+			JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
+			...JsonIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
+		]
+	): WithUniqueIndex<TSelf, TIdxName>;
+
+	override unique<
+		TSelf extends BaseColumnBuilder,
+		const TIdxName extends string = string,
+	>(this: TSelf, opts?: { name?: TIdxName }): WithUniqueIndex<TSelf, TIdxName>;
+
+	override unique(
+		this: _JsonColumnBuilder,
+		...idxArgs: readonly [JsonIndexArg, ...JsonIndexArg[]]
+	) {
+		const clonedConfig = _JsonColumnBuilder["~clone"](this["~cfg"]);
+
+		const idxsToAdd = this["~normalizeIdxArgs"](
+			idxArgs as never,
+			ColumnIndexTypeEnum.Unique,
+		);
+
+		clonedConfig.type = {
+			column: ColumnTypeEnum.Json,
+			nested: idxArgs.map((arg) => arg.type),
+		};
+
+		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
+			idxsToAdd) as typeof clonedConfig.idxs;
+
+		return this["~fact"](clonedConfig);
+	}
+
 	"~build"<TSelf extends _JsonColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
@@ -145,8 +318,6 @@ export class JsonColumn<
 	TGenerics extends JsonColumnState = JsonColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	override "~cfg": JsonColumnBuilderConfig<TGenerics>;
-
-	"~type" = ColumnTypeEnum.Json;
 
 	constructor(
 		table: Table,

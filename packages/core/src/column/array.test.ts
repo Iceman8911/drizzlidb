@@ -6,6 +6,7 @@ import {
 import { ArrayColumnBuilder } from "./array";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
+import { ColumnTypeEnum } from "@repo/shared/column";
 
 describe(ArrayColumnBuilder.name, () => {
 	it("should update types upon init with generics", () => {
@@ -122,12 +123,18 @@ describe(ArrayColumnBuilder.name, () => {
 
 	it("should be incompatible with the combination of `.unique()` and `.multiEntry()`", () => {
 		expectToThrowDrizzlidbError(
-			() => ArrayColumnBuilder().unique().multiEntry(),
+			() =>
+				ArrayColumnBuilder()
+					.unique({ type: ColumnTypeEnum.Number })
+					.multiEntry(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		expectToThrowDrizzlidbError(
-			() => ArrayColumnBuilder().multiEntry().unique(),
+			() =>
+				ArrayColumnBuilder()
+					.multiEntry()
+					.unique({ type: ColumnTypeEnum.Number }),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
@@ -141,7 +148,10 @@ describe(ArrayColumnBuilder.name, () => {
 
 	it("should not allow `.unique()` to be called twice", () => {
 		expectToThrowDrizzlidbError(
-			() => ArrayColumnBuilder().unique().unique(),
+			() =>
+				ArrayColumnBuilder()
+					.unique({ type: ColumnTypeEnum.Number })
+					.unique({ type: ColumnTypeEnum.Number }),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
@@ -157,7 +167,11 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should create a regular index with `path: 'length'`", () => {
 			const builder = ArrayColumnBuilder()
 				.of(Number)
-				.index({ name: "tags_length_idx", path: "length" });
+				.index({
+					name: "tags_length_idx",
+					path: "length",
+					type: [ColumnTypeEnum.Number],
+				});
 
 			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
 				name: "tags_length_idx",
@@ -169,7 +183,11 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should create a unique index with `path: 'length'`", () => {
 			const builder = ArrayColumnBuilder()
 				.of(String)
-				.unique({ name: "tags_length_unique_idx", path: "length" });
+				.unique({
+					name: "tags_length_unique_idx",
+					path: "length",
+					type: [ColumnTypeEnum.Number],
+				});
 
 			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
 				name: "tags_length_unique_idx",
@@ -179,7 +197,9 @@ describe(ArrayColumnBuilder.name, () => {
 		});
 
 		it("should default the index name to include `length` when path is set", () => {
-			const builder = ArrayColumnBuilder().of(Number).index({ path: "length" });
+			const builder = ArrayColumnBuilder()
+				.of(Number)
+				.index({ path: "length", type: [ColumnTypeEnum.Number] });
 			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_regular_idx$/);
 			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
 		});
@@ -187,7 +207,7 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should default the unique index name to include `length` when path is set", () => {
 			const builder = ArrayColumnBuilder()
 				.of(String)
-				.unique({ path: "length" });
+				.unique({ path: "length", type: [ColumnTypeEnum.Number] });
 			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_unique_idx$/);
 			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
 		});
@@ -198,8 +218,16 @@ describe(ArrayColumnBuilder.name, () => {
 				() =>
 					ArrayColumnBuilder()
 						.of(Number)
-						.index({ name: "len_idx", path: "length" })
-						.unique({ name: "len_unique_idx", path: "length" }),
+						.index({
+							name: "len_idx",
+							path: "length",
+							type: ColumnTypeEnum.Number,
+						})
+						.unique({
+							name: "len_unique_idx",
+							path: "length",
+							type: ColumnTypeEnum.Number,
+						}),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
@@ -207,8 +235,8 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should allow a regular index on `length` alongside an unnamed default index", () => {
 			const builder = ArrayColumnBuilder()
 				.of(Number)
-				.index({ path: "length" })
-				.unique();
+				.index({ path: "length", type: [ColumnTypeEnum.Number] })
+				.unique({ type: ColumnTypeEnum.Number });
 
 			expect(builder["~cfg"].idxs).toHaveLength(2);
 			expect(builder["~cfg"].idxs?.[0]).toMatchObject({
@@ -225,8 +253,8 @@ describe(ArrayColumnBuilder.name, () => {
 				() =>
 					ArrayColumnBuilder()
 						.of(Number)
-						.index({ path: "length" })
-						.index({ path: "length" }),
+						.index({ path: "length", type: [ColumnTypeEnum.Number] })
+						.index({ path: "length", type: [ColumnTypeEnum.Number] }),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
@@ -236,8 +264,8 @@ describe(ArrayColumnBuilder.name, () => {
 				() =>
 					ArrayColumnBuilder()
 						.of(String)
-						.unique({ path: "length" })
-						.unique({ path: "length" }),
+						.unique({ path: "length", type: [ColumnTypeEnum.Number] })
+						.unique({ path: "length", type: [ColumnTypeEnum.Number] }),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});

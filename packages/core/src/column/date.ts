@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
 
-import { ColumnTypeEnum } from "../shared/column";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table/table";
@@ -55,6 +55,7 @@ type DateColumnBuilderConfig<
 
 const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
 	...DEFAULT_COLUMN_BUILDER_CONFIG,
+	type: { column: ColumnTypeEnum.Date },
 } as const satisfies DateColumnBuilderConfig;
 
 class _DateColumnBuilder<
@@ -62,8 +63,6 @@ class _DateColumnBuilder<
 > extends BaseColumnBuilder<TGenerics> {
 	declare readonly "~state": TGenerics;
 	override readonly "~cfg": DateColumnBuilderConfig;
-
-	"~type" = ColumnTypeEnum.Date;
 
 	constructor(
 		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
@@ -112,8 +111,6 @@ export class DateColumn<
 	TGenerics extends DateColumnState = DateColumnState,
 > extends BaseColumn<TName, TGenerics> {
 	override "~cfg": DateColumnBuilderConfig<TGenerics>;
-
-	"~type" = ColumnTypeEnum.Date;
 
 	constructor(
 		table: Table,
