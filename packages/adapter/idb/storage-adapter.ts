@@ -69,7 +69,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 			try {
 				const trx = this.#db.transaction(tables, mode, this.#config);
 
-				const wrappedTrx = new IdbStorageTransaction(trx);
+				const wrappedTrx = new IdbStorageTransaction(trx, this, this.#config);
 
 				const promisifiedRawTrx = promisifyTransaction({ trx });
 

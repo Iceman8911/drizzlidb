@@ -5,6 +5,8 @@ import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageRecord, StorageScanOptions } from "../../base/base";
 import { toAdapterError } from "../../shared/error";
 import type { AdapterValidKey } from "../../shared/types/adapter";
+import { detachMetadataFromRow } from "../normalization/metadata";
+import type { IdbStorageConfig } from "./config";
 import { IdbDomExceptionEnum } from "./dom-exception";
 import { resolveStorageKeyRangeToIdbRange } from "./key-range";
 import { promisifyIdbRequest } from "./promisify";
@@ -27,7 +29,8 @@ export const scanUsingCursor = async function* <
 		offset = 0,
 		range,
 		unique,
-	}: StorageScanOptions<TKeysOnly>,
+		stripMeta,
+	}: StorageScanOptions<TKeysOnly> & IdbStorageConfig,
 ): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
 	try {
 		const query = resolveStorageKeyRangeToIdbRange(range);
@@ -59,7 +62,13 @@ export const scanUsingCursor = async function* <
 			yield {
 				key: cursor.key as AdapterValidKey,
 				primaryKey: cursor.primaryKey as AdapterValidKey,
-				...(keysOnly ? {} : { value: (cursor as IDBCursorWithValue).value }),
+				...(keysOnly
+					? {}
+					: {
+							value: stripMeta
+								? detachMetadataFromRow((cursor as IDBCursorWithValue).value)
+								: (cursor as IDBCursorWithValue).value,
+						}),
 			} as StorageRecord<T, TKeysOnly>;
 
 			yielded++;
@@ -75,7 +84,7 @@ export const scanUsingCursor = async function* <
 
 export const getAllKeysOrValues = async <T extends "key" | "value">({
 	mode,
-	options: { direction = "next", limit, offset = 0, range, unique },
+	options: { direction = "next", limit, offset = 0, range, unique, stripMeta },
 	scanner,
 	storeLike,
 }: {
@@ -84,7 +93,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 		options: StorageScanOptions<boolean>,
 	) => AsyncIterable<StorageRecord<any, boolean>>;
 	mode: T;
-	options: StorageScanOptions;
+	options: StorageScanOptions & IdbStorageConfig;
 }): Promise<T extends "key" ? AdapterValidKey[] : any[]> => {
 	if (limit === 0) return [];
 
@@ -106,6 +115,8 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 			 */
 			// @ts-expect-error
 			isKeyMode ? storeLike.getAllKeys(options) : storeLike.getAll(options),
+		).then((res) =>
+			!isKeyMode && stripMeta ? res.map(detachMetadataFromRow) : res,
 		);
 
 		return offset ? result.slice(offset) : result;
@@ -124,6 +135,8 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 					isKeyMode
 						? storeLike.getAllKeys(query, count)
 						: storeLike.getAll(query, count),
+				).then((res) =>
+					!isKeyMode && stripMeta ? res.map(detachMetadataFromRow) : res,
 				);
 
 				return offset ? result.slice(offset) : result;
@@ -139,7 +152,13 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 					range,
 					unique,
 				})) {
-					res.push(isKeyMode ? scannedResult.key : scannedResult.value);
+					res.push(
+						isKeyMode
+							? scannedResult.key
+							: stripMeta
+								? detachMetadataFromRow(scannedResult.value)
+								: scannedResult.value,
+					);
 				}
 
 				return res;

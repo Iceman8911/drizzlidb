@@ -13,7 +13,7 @@ export const getIndexableFromAdapterKey = (
 	}
 
 	if (Array.isArray(key)) {
-		return getIndexableFromAdapterKey(key);
+		return key.map(getIndexableFromAdapterKey);
 	}
 
 	return key as IDBValidKey;

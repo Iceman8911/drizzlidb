@@ -8,45 +8,48 @@ import type {
 	StorageScanOptions,
 	StorageTable,
 } from "../base/base";
-import { RESERVED_ROW_METADATA_IDENTIFIER } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import { getIndexableFromAdapterKey } from "./normalization";
+import {
+	attachMetadataToRow,
+	detachMetadataFromRow,
+} from "./normalization/metadata";
+import type { IdbStorageConfig } from "./shared/config";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
 import { IdbStorageIndex } from "./storage-index";
-
-interface RowMetadata {
-	/** Normalized copies of data types not directly supported by idb.  */
-	idx: GenericObject;
-}
-
-/** e.g `{ foo: boolean }` -> `{ foo: true, __meta__: { foo: 1 } }` */
-const attachMetadataToRow = <T extends GenericObject>(row: T): T => {
-	const metadata: RowMetadata = { idx: {} };
-
-	// todo, pass a secondary arg listing the keypaths so we can knwo what props and values to transform
-
-	return { ...row, [RESERVED_ROW_METADATA_IDENTIFIER]: metadata };
-};
+import type { IdbStorageSchema } from "./storage-schema";
 
 export class IdbStorageTable<T extends GenericObject = GenericObject>
 	implements StorageTable<T>
 {
 	readonly name: string;
 
+	readonly #config: IdbStorageConfig;
+	readonly #schema: IdbStorageSchema;
+
 	#objectStore: IDBObjectStore;
 
-	constructor(objectStore: IDBObjectStore) {
+	constructor(
+		objectStore: IDBObjectStore,
+		schema: IdbStorageSchema,
+		config: IdbStorageConfig,
+	) {
 		this.name = objectStore.name;
+		this.#config = config;
 		this.#objectStore = objectStore;
+		this.#schema = schema;
 	}
 
 	async add(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const addRequest = this.#objectStore.add(
-				attachMetadataToRow(row),
+				attachMetadataToRow(
+					row,
+					this.#schema.redirectableColumnPaths.get(this.name) ?? [],
+				),
 				isNotUndefined(key) ? getIndexableFromAdapterKey(key) : key,
 			) as IDBRequest<AdapterValidKey>;
 
@@ -103,6 +106,8 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return catchAndRethrowSynchronousErrors(() =>
 			promisifyIdbRequest(
 				this.#objectStore.get(getIndexableFromAdapterKey(key)),
+			).then((data) =>
+				this.#config.stripMeta ? detachMetadataFromRow(data) : data,
 			),
 		);
 	}
@@ -110,7 +115,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	async getAll(options: StorageScanOptions = {}): Promise<ReadonlyArray<T>> {
 		return getAllKeysOrValues({
 			mode: "value",
-			options,
+			options: { ...options, ...this.#config },
 			scanner: (opts) => this.scan(opts),
 			storeLike: this.#objectStore,
 		});
@@ -121,7 +126,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	): Promise<ReadonlyArray<AdapterValidKey>> {
 		return getAllKeysOrValues({
 			mode: "key",
-			options,
+			options: { ...options, ...this.#config },
 			scanner: (opts) => this.scan(opts),
 			storeLike: this.#objectStore,
 		});
@@ -134,25 +139,22 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	}
 
 	async has(key: AdapterValidKey): Promise<boolean> {
-		return catchAndRethrowSynchronousErrors(async () => {
-			const count = await promisifyIdbRequest(
-				this.#objectStore.count(key as IDBValidKey),
-			);
-
-			return !!count;
-		});
+		return !!(await this.count({ only: key }));
 	}
 
 	index<TIndex extends GenericObject = T>(
 		name: string,
 	): IdbStorageIndex<TIndex> {
-		return new IdbStorageIndex(this.#objectStore.index(name));
+		return new IdbStorageIndex(this.#objectStore.index(name), this.#config);
 	}
 
 	async put(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			const putReq = this.#objectStore.put(
-				attachMetadataToRow(row),
+				attachMetadataToRow(
+					row,
+					this.#schema.redirectableColumnPaths.get(this.name) ?? [],
+				),
 				isNotUndefined(key) ? getIndexableFromAdapterKey(key) : key,
 			) as IDBRequest<AdapterValidKey>;
 
@@ -171,7 +173,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
 		for await (const record of scanUsingCursor<T, TKeysOnly>(
 			this.#objectStore,
-			options,
+			{ ...options, ...this.#config },
 		)) {
 			yield record;
 		}

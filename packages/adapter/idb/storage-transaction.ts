@@ -3,17 +3,27 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { GenericObject } from "../../core/src/shared/types/util";
 import type { StorageTransaction, StorageTransactionMode } from "../base";
+import type { IdbStorageConfig } from "./shared/config";
+import type { IdbStorageAdapter } from "./storage-adapter";
 import { IdbStorageTable } from "./storage-table";
 
 export class IdbStorageTransaction implements StorageTransaction {
 	readonly mode: StorageTransactionMode;
+	readonly #adapter: IdbStorageAdapter;
+	readonly #config: IdbStorageConfig;
 	readonly #trx: IDBTransaction;
 
 	#isAborted = false;
 	#isCommitted = false;
 
-	constructor(transaction: IDBTransaction) {
+	constructor(
+		transaction: IDBTransaction,
+		adapter: IdbStorageAdapter,
+		config: IdbStorageConfig,
+	) {
 		this.#trx = transaction;
+		this.#adapter = adapter;
+		this.#config = config;
 		this.mode = transaction.mode as StorageTransactionMode;
 	}
 
@@ -64,7 +74,11 @@ export class IdbStorageTransaction implements StorageTransaction {
 	table<T extends GenericObject = GenericObject>(
 		name: string,
 	): IdbStorageTable<T> {
-		return new IdbStorageTable<T>(this.#trx.objectStore(name));
+		return new IdbStorageTable<T>(
+			this.#trx.objectStore(name),
+			this.#adapter.schema,
+			this.#config,
+		);
 	}
 
 	async waitFor<TReturnVal>(work: Promise<TReturnVal>): Promise<TReturnVal> {

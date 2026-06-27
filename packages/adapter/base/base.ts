@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { Promisable } from "type-fest";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import type { GenericObject } from "../shared/types/util";
-import type { ColumnTypeEnum } from "@repo/shared/column";
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
@@ -27,6 +27,8 @@ export type StorageTransactionMode = "readonly" | "readwrite";
  * `prev` iterates from high to low.
  */
 export type StorageScanDirection = "next" | "prev";
+
+export type StorageKeyPath = string | string[];
 
 interface StorageKeyRangeVal {
 	key: StorageKey;
@@ -346,30 +348,62 @@ export interface StorageTransaction {
 	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
 
-/** Shared option config between index and primary keys */
-export interface StorageSchemaIndexLikeOptions {
-	/** Can either be an idb-compliant keypath for a single primary key / index, or an array of idb-compliant keypaths for a composite primary key / index. */
-	keyPath: string | ReadonlyArray<string>;
+type NonObjectColumnType = Exclude<
+	ColumnTypeEnum,
+	typeof ColumnTypeEnum.Custom | typeof ColumnTypeEnum.Json
+>;
 
-	/** The data type(s) the column will handle.
-	 *
-	 * Needed for specific optimizations.
-	 */
-	type: {
-		column: ColumnTypeEnum;
+export type StorageSchemaColumnType =
+	| {
+			readonly column: typeof ColumnTypeEnum.Array;
+			readonly nested: ReadonlyArray<NonObjectColumnType>;
+	  }
+	| {
+			readonly column:
+				| typeof ColumnTypeEnum.Json
+				| typeof ColumnTypeEnum.Custom;
 
-		/** Only valid on array, custom, and json columns. */
-		nested?: ReadonlyArray<
-			Omit<
+			readonly nested: readonly [NonObjectColumnType];
+	  }
+	| {
+			readonly column: Exclude<
 				ColumnTypeEnum,
-				typeof ColumnTypeEnum.Custom | typeof ColumnTypeEnum.Json
-			>
-		>;
-	};
-}
+				| typeof ColumnTypeEnum.Array
+				| typeof ColumnTypeEnum.Json
+				| typeof ColumnTypeEnum.Custom
+			>;
 
-export interface StorageSchemaIndexOptions
-	extends StorageSchemaIndexLikeOptions {
+			readonly nested?: unknown;
+	  };
+
+/** Shared option config between index and primary keys */
+export type StorageSchemaIndexLikeOptions =
+	| {
+			readonly kind: "single";
+
+			/** A single idb-compliant keypath for non-composite indexes or primary keys */
+			readonly keyPath: string;
+
+			/** The data type(s) the column will handle.
+			 *
+			 * Needed for specific optimizations.
+			 */
+			readonly type: StorageSchemaColumnType;
+	  }
+	| {
+			readonly kind: "composite";
+
+			/** An array idb-compliant keypath for composite indexes or primary keys */
+			readonly keyPath: ReadonlyArray<string>;
+
+			/** The data types the column will handle.
+			 *
+			 * Needed for specific optimizations.
+			 */
+			readonly type: ReadonlyArray<StorageSchemaColumnType>;
+	  };
+
+export type StorageSchemaIndexOptions = StorageSchemaIndexLikeOptions & {
 	/**
 	 * Whether array values should expand into multiple index entries.
 	 *
@@ -379,13 +413,12 @@ export interface StorageSchemaIndexOptions
 
 	/** Whether duplicate index keys are forbidden. */
 	unique?: boolean;
-}
+};
 
-export interface StorageSchemaPrimaryKeyOptions
-	extends StorageSchemaIndexLikeOptions {
+export type StorageSchemaPrimaryKeyOptions = StorageSchemaIndexLikeOptions & {
 	/** Whether keys should auto-increment. */
 	autoIncrement?: boolean;
-}
+};
 
 /**
  * Schema management layer.
@@ -457,11 +490,17 @@ export interface StorageSchemaListTablesArg<
 export interface StorageSchema {
 	/**
 	 * Creates a secondary index on an existing table.
+	 *
+	 * If an index already exists, this does nothing.
+	 *
+	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
 	 */
 	createIndex(arg: StorageSchemaCreateIndexArg): Promise<void>;
 
 	/**
 	 * Creates a new table.
+	 *
+	 * If a table already exists, this does nothing.
 	 *
 	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
 	 */
@@ -469,11 +508,15 @@ export interface StorageSchema {
 
 	/**
 	 * Deletes a secondary index.
+	 *
+	 * If an index deos not exist, this does nothing.
 	 */
 	deleteIndex(arg: StorageSchemaDeleteIndexArg): Promise<void>;
 
 	/**
 	 * Deletes an existing table.
+	 *
+	 * If a table does not exist, this does nothing.
 	 */
 	deleteTable(arg: StorageSchemaDeleteTableArg): Promise<void>;
 

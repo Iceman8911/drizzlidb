@@ -106,97 +106,98 @@ export const getIndexableFromBigint = (value: bigint): Uint8Array => {
 	return out;
 };
 
-export const getBigintFromIndexable = (bytes: Uint8Array): bigint => {
-	if (bytes.length === 0) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.CodecError,
-			details: { operation: "decode" },
-			message: "Invalid bigint byte sequence.",
-		});
-	}
+// UNUSED
+// export const getBigintFromIndexable = (bytes: Uint8Array): bigint => {
+// 	if (bytes.length === 0) {
+// 		throw new DrizzlidbError({
+// 			code: DrizzlidbErrorCodeEnum.CodecError,
+// 			details: { operation: "decode" },
+// 			message: "Invalid bigint byte sequence.",
+// 		});
+// 	}
 
-	const prefix = bytes[0]!;
+// 	const prefix = bytes[0]!;
 
-	/**
-	 * ZERO
-	 */
-	if (prefix === ZERO_PREFIX) {
-		if (bytes.length !== 1) {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.CodecError,
-				details: { operation: "decode" },
-				message: "Invalid zero encoding.",
-			});
-		}
+// 	/**
+// 	 * ZERO
+// 	 */
+// 	if (prefix === ZERO_PREFIX) {
+// 		if (bytes.length !== 1) {
+// 			throw new DrizzlidbError({
+// 				code: DrizzlidbErrorCodeEnum.CodecError,
+// 				details: { operation: "decode" },
+// 				message: "Invalid zero encoding.",
+// 			});
+// 		}
 
-		return 0n;
-	}
+// 		return 0n;
+// 	}
 
-	const negative = prefix < POS_MIN_PREFIX;
+// 	const negative = prefix < POS_MIN_PREFIX;
 
-	const lengthByteCount = negative
-		? NEG_MAX_PREFIX - prefix
-		: prefix - POS_MIN_PREFIX;
+// 	const lengthByteCount = negative
+// 		? NEG_MAX_PREFIX - prefix
+// 		: prefix - POS_MIN_PREFIX;
 
-	if (lengthByteCount <= 0) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.CodecError,
-			details: { operation: "decode" },
-			message: "Invalid bigint length prefix.",
-		});
-	}
+// 	if (lengthByteCount <= 0) {
+// 		throw new DrizzlidbError({
+// 			code: DrizzlidbErrorCodeEnum.CodecError,
+// 			details: { operation: "decode" },
+// 			message: "Invalid bigint length prefix.",
+// 		});
+// 	}
 
-	if (bytes.length < 1 + lengthByteCount + 1) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.CodecError,
-			details: { operation: "decode" },
-			message: "Invalid bigint byte sequence.",
-		});
-	}
+// 	if (bytes.length < 1 + lengthByteCount + 1) {
+// 		throw new DrizzlidbError({
+// 			code: DrizzlidbErrorCodeEnum.CodecError,
+// 			details: { operation: "decode" },
+// 			message: "Invalid bigint byte sequence.",
+// 		});
+// 	}
 
-	/**
-	 * READ MAGNITUDE LENGTH
-	 */
-	let magnitudeLength = 0;
+// 	/**
+// 	 * READ MAGNITUDE LENGTH
+// 	 */
+// 	let magnitudeLength = 0;
 
-	for (let i = 1; i <= lengthByteCount; i += 1) {
-		const raw = bytes[i]!;
+// 	for (let i = 1; i <= lengthByteCount; i += 1) {
+// 		const raw = bytes[i]!;
 
-		const byte = negative ? 0xff ^ raw : raw;
+// 		const byte = negative ? 0xff ^ raw : raw;
 
-		magnitudeLength = magnitudeLength * 256 + byte;
+// 		magnitudeLength = magnitudeLength * 256 + byte;
 
-		if (magnitudeLength > Number.MAX_SAFE_INTEGER) {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.CodecError,
-				details: { operation: "decode" },
-				message: "Bigint byte length too large.",
-			});
-		}
-	}
+// 		if (magnitudeLength > Number.MAX_SAFE_INTEGER) {
+// 			throw new DrizzlidbError({
+// 				code: DrizzlidbErrorCodeEnum.CodecError,
+// 				details: { operation: "decode" },
+// 				message: "Bigint byte length too large.",
+// 			});
+// 		}
+// 	}
 
-	const expectedLength = 1 + lengthByteCount + magnitudeLength;
+// 	const expectedLength = 1 + lengthByteCount + magnitudeLength;
 
-	if (bytes.length !== expectedLength) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.CodecError,
-			details: { operation: "decode" },
-			message: "Invalid bigint byte length.",
-		});
-	}
+// 	if (bytes.length !== expectedLength) {
+// 		throw new DrizzlidbError({
+// 			code: DrizzlidbErrorCodeEnum.CodecError,
+// 			details: { operation: "decode" },
+// 			message: "Invalid bigint byte length.",
+// 		});
+// 	}
 
-	/**
-	 * READ MAGNITUDE
-	 */
-	let magnitude = 0n;
+// 	/**
+// 	 * READ MAGNITUDE
+// 	 */
+// 	let magnitude = 0n;
 
-	for (let i = 1 + lengthByteCount; i < bytes.length; i += 1) {
-		const raw = bytes[i]!;
+// 	for (let i = 1 + lengthByteCount; i < bytes.length; i += 1) {
+// 		const raw = bytes[i]!;
 
-		const byte = negative ? 0xff ^ raw : raw;
+// 		const byte = negative ? 0xff ^ raw : raw;
 
-		magnitude = (magnitude << 8n) | BigInt(byte);
-	}
+// 		magnitude = (magnitude << 8n) | BigInt(byte);
+// 	}
 
-	return negative ? -magnitude : magnitude;
-};
+// 	return negative ? -magnitude : magnitude;
+// };

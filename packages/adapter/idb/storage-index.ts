@@ -10,6 +10,8 @@ import type {
 import type { AdapterValidKey } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import { getIndexableFromAdapterKey } from "./normalization";
+import { detachMetadataFromRow } from "./normalization/metadata";
+import type { IdbStorageConfig } from "./shared/config";
 import { getAllKeysOrValues, scanUsingCursor } from "./shared/iteration";
 import { resolveStorageKeyRangeToIdbRange } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
@@ -20,12 +22,14 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 	readonly keyPath: string | readonly string[];
 	readonly name: string;
 
+	readonly #config: IdbStorageConfig;
 	readonly #idx: IDBIndex;
 
-	constructor(idx: IDBIndex) {
+	constructor(idx: IDBIndex, config: IdbStorageConfig) {
 		this.keyPath = idx.keyPath;
 		this.name = idx.name;
 
+		this.#config = config;
 		this.#idx = idx;
 	}
 
@@ -39,14 +43,16 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
-			promisifyIdbRequest(this.#idx.get(getIndexableFromAdapterKey(key))),
+			promisifyIdbRequest(this.#idx.get(getIndexableFromAdapterKey(key))).then(
+				(data) => (this.#config.stripMeta ? detachMetadataFromRow(data) : data),
+			),
 		);
 	}
 
 	async getAll(options: StorageScanOptions = {}): Promise<T[]> {
 		return getAllKeysOrValues({
 			mode: "value",
-			options,
+			options: { ...options, ...this.#config },
 			scanner: (opts) => this.scan(opts),
 			storeLike: this.#idx,
 		});
@@ -57,7 +63,7 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 	): Promise<AdapterValidKey[]> {
 		return getAllKeysOrValues({
 			mode: "key",
-			options,
+			options: { ...options, ...this.#config },
 			scanner: (opts) => this.scan(opts),
 			storeLike: this.#idx,
 		});
@@ -72,10 +78,10 @@ export class IdbStorageIndex<T extends GenericObject = GenericObject>
 	async *scan<TKeysOnly extends boolean = false>(
 		options: StorageScanOptions<TKeysOnly> = {},
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
-		for await (const record of scanUsingCursor<T, TKeysOnly>(
-			this.#idx,
-			options,
-		)) {
+		for await (const record of scanUsingCursor<T, TKeysOnly>(this.#idx, {
+			...options,
+			...this.#config,
+		})) {
 			yield record;
 		}
 	}

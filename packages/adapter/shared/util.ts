@@ -1,6 +1,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { AdapterKeyTypeEnum } from "./enum";
 import type { AdapterValidKey } from "./types/adapter";
+import type { GenericObject } from "./types/util";
 
 const getTypeTag = (value: unknown) =>
 	Object.prototype.toString.call(value).slice(8, -1);
@@ -10,8 +11,17 @@ export function getAdapterKeyType(value: AdapterValidKey): AdapterKeyTypeEnum;
 /** @returns the name of the key's type if the value is a valid adapter key, else null */
 export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null;
 export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null {
-	if (typeof value === "string") return AdapterKeyTypeEnum.String;
-	if (typeof value === "number") return AdapterKeyTypeEnum.Number;
+	switch (typeof value) {
+		case "string":
+			return AdapterKeyTypeEnum.String;
+		case "number":
+			return AdapterKeyTypeEnum.Number;
+		case "bigint":
+			return AdapterKeyTypeEnum.Bigint;
+		case "boolean":
+			return AdapterKeyTypeEnum.Boolean;
+	}
+
 	if (Array.isArray(value)) {
 		for (const ele of value) {
 			if (!getAdapterKeyType(ele)) return null;
@@ -196,4 +206,24 @@ export const getValueAtKeyPathInObject = (
 	}
 
 	return val;
+};
+
+export const constructObjectWithKeyPathAndValue = (
+	keyPath: string,
+	value: unknown,
+): GenericObject => {
+	const obj: GenericObject = {};
+	let level = obj;
+
+	getKeyPathFragments(keyPath).forEach((path, i, arr) => {
+		// At the last path fragment, so just set the value
+		if (arr.length - 1 === i) {
+			level[path] = value;
+		} else {
+			// Nest further
+			level = level[path] = {};
+		}
+	});
+
+	return obj;
 };

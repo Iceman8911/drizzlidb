@@ -6,7 +6,9 @@ import type {
 	StorageTable,
 	StorageTransaction,
 } from "@repo/adapter/base";
+import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { BaseColumn, BaseColumnBuilder, ColumnId } from "./../column/base";
 import { NumberColumn } from "./../column/number";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
@@ -15,7 +17,7 @@ import {
 	MigrationBuilder,
 } from "./../migration/builder";
 import type { executeMigrations } from "./../migration/executor";
-import type { ColumnTypeEnum } from "@repo/shared/column";
+import { createReservedIdentifierError } from "../shared/error";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxCallback,
@@ -27,8 +29,6 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./../table/shared/column";
-import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
-import { createReservedIdentifierError } from "../shared/error";
 
 /** Normalized primary column and path for indexing */
 interface PrimaryColumnAndPath {
@@ -230,14 +230,6 @@ export class Table<
 			for (const idx of idxs ?? []) {
 				const { name, path: idxPath, type } = idx;
 
-				const hasIndex = await adapter.schema.hasIndex({
-					name,
-					table: this.name,
-					trx,
-				});
-
-				if (hasIndex) continue;
-
 				await adapter.schema.createIndex({
 					name,
 					options: {
@@ -258,14 +250,6 @@ export class Table<
 			switch (idx.type) {
 				case ColumnIndexTypeEnum.CompositeUnique:
 				case ColumnIndexTypeEnum.CompositeIndex: {
-					const hasCompositeIndex = await adapter.schema.hasIndex({
-						name: idx.name,
-						table: this.name,
-						trx,
-					});
-
-					if (hasCompositeIndex) continue;
-
 					await adapter.schema.createIndex({
 						name: idx.name,
 						options: {
