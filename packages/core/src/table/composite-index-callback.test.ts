@@ -36,22 +36,26 @@ describe("Table-level composite indexes", () => {
 
 		// Can't redeclare a new primary key constraint when one exists
 		expectToThrowDrizzlidbError(
-			() => testMethods.primary(Users.cols.name, Users.cols.id),
+			() => testMethods.primary(Users.columns.name, Users.columns.id),
 			DrizzlidbErrorCodeEnum.ConstraintViolation,
 		);
 
 		// Can't use nullable columns with unique composites
 		expectToThrowDrizzlidbError(
-			() => testMethods.unique(Users.cols.meta, Users.cols.seed),
+			() => testMethods.unique(Users.columns.meta, Users.columns.seed),
 			DrizzlidbErrorCodeEnum.ConstraintViolation,
 		);
 
 		expect(
-			testMethods.index("custom_name_age_idx", Users.cols.name, Users.cols.age),
+			testMethods.index(
+				"custom_name_age_idx",
+				Users.columns.name,
+				Users.columns.age,
+			),
 		).toStrictEqual({
 			columns: [
-				{ column: Users.cols.name, type: "col" },
-				{ column: Users.cols.age, type: "col" },
+				{ column: Users.columns.name, type: "col" },
+				{ column: Users.columns.age, type: "col" },
 			],
 			name: "custom_name_age_idx",
 			type: ColumnIndexTypeEnum.CompositeIndex,
@@ -60,26 +64,28 @@ describe("Table-level composite indexes", () => {
 		expect(
 			testMethods.index(
 				"custom_name_age_idx",
-				Users.cols.name,
-				testMethods.path(Users.cols.meta, "foo"),
-				testMethods.path(Users.cols.meta, "bar.baz"),
+				Users.columns.name,
+				testMethods.path(Users.columns.meta, "foo"),
+				testMethods.path(Users.columns.meta, "bar.baz"),
 			),
 		).toStrictEqual({
 			columns: [
-				{ column: Users.cols.name, type: "col" },
-				{ column: Users.cols.meta, path: "foo", type: "path" },
-				{ column: Users.cols.meta, path: "bar.baz", type: "path" },
+				{ column: Users.columns.name, type: "col" },
+				{ column: Users.columns.meta, path: "foo", type: "path" },
+				{ column: Users.columns.meta, path: "bar.baz", type: "path" },
 			],
 			name: "custom_name_age_idx",
 			type: ColumnIndexTypeEnum.CompositeIndex,
 		});
 
-		expect(testMethods.unique(Users.cols.name, Users.cols.seed)).toStrictEqual({
+		expect(
+			testMethods.unique(Users.columns.name, Users.columns.seed),
+		).toStrictEqual({
 			columns: [
-				{ column: Users.cols.name, type: "col" },
-				{ column: Users.cols.seed, type: "col" },
+				{ column: Users.columns.name, type: "col" },
+				{ column: Users.columns.seed, type: "col" },
 			],
-			name: `${Users.cols.name.name}_${Users.cols.seed.name}_unique_idx`,
+			name: `${Users.columns.name.name}_${Users.columns.seed.name}_unique_idx`,
 			type: ColumnIndexTypeEnum.CompositeUnique,
 		});
 

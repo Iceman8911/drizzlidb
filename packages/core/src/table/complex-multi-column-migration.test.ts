@@ -20,7 +20,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		active: boolean().default(true),
 		combinedName: string().computed((computer) =>
 			computer
-				.from(Accounts.cols.username, Accounts.cols.profile)
+				.from(Accounts.columns.username, Accounts.columns.profile)
 				.map((username, profile) =>
 					profile
 						? `Display: ${profile}. User: ${username}`
@@ -141,7 +141,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 					adder.column("mustHave", string()).build(),
 				)
 				// @ts-expect-error can't drop non-existing column
-				.drop((_cols) => AccountsV1.cols.nonExistent),
+				.drop((_cols) => AccountsV1.columns.nonExistent),
 		);
 
 		// V3: add meta, tagCounts, epoch; drop flags
@@ -278,7 +278,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 						.build(),
 				)
 				// @ts-expect-error can't drop non-existing column
-				.drop((_cols) => AccountsV4.cols.nonExistent as unknown as never),
+				.drop((_cols) => AccountsV4.columns.nonExistent as unknown as never),
 		);
 	});
 });

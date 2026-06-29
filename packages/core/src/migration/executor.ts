@@ -364,7 +364,7 @@ const performPreliminaryWork = async ({
 	table,
 	trx,
 }: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
-	let modifiedColumnRecord: ReadonlyTableColumnRecord = table.cols;
+	let modifiedColumnRecord: ReadonlyTableColumnRecord = table.columns;
 
 	const operationPairs: OperationPair[] = [];
 

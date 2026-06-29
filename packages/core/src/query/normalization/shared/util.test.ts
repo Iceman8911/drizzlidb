@@ -17,7 +17,7 @@ const TestTable = createTable("test", {
 	value: number(),
 });
 
-const mockColumn = TestTable.cols.value;
+const mockColumn = TestTable.columns.value;
 
 // Helper: build a Map whose key is treated as ConditionColumnLikeId.
 const mk = (entries: ReadonlyArray<[string, unknown]>) =>

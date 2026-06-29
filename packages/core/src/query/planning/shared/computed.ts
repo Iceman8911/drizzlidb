@@ -64,9 +64,9 @@ export const resolveComputedTableColumns = (
 ): GenericObject => {
 	// Filter out computed columns if they exist. Also use the opportunity to ensure the rest of the object's props are present.
 	const computedColumns: Column[] = [];
-	for (const key in table.cols) {
+	for (const key in table.columns) {
 		// biome-ignore lint/style/noNonNullAssertion: <for loop>
-		const column = table.cols[key]!;
+		const column = table.columns[key]!;
 
 		if (column["~cfg"].computation) {
 			// If the key is in the object, it should have alreaby been resolved so we can cut down work

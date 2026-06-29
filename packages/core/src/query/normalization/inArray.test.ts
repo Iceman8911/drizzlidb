@@ -13,7 +13,7 @@ const TestTable = createTable("test", {
 	value: number(),
 });
 
-const mockColumn = TestTable.cols.value;
+const mockColumn = TestTable.columns.value;
 
 const { inArray } = QueryConditionMethods;
 

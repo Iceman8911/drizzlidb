@@ -462,7 +462,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// PK lookup
 	it("eq on PK id matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(eq(UsersTable.cols.id, value));
+		const q = safeNormalize(eq(UsersTable.columns.id, value));
 
 		if (!q) return;
 
@@ -475,7 +475,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// Unique index path
 	it("eq on email (unique) matches JS baseline", async () => {
 		const value = getRandomString();
-		const q = safeNormalize(eq(UsersTable.cols.email, value));
+		const q = safeNormalize(eq(UsersTable.columns.email, value));
 
 		if (!q) return;
 
@@ -492,7 +492,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// Non-indexed eq → full scan
 	it("eq on role (no index) matches JS baseline", async () => {
 		const value = getRandomEnum("user", "moderator", "admin");
-		const q = safeNormalize(eq(UsersTable.cols.role, value));
+		const q = safeNormalize(eq(UsersTable.columns.role, value));
 
 		if (!q) return;
 
@@ -512,7 +512,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// Nullable column full-scan
 	it("eq on nullable avatarUrl matches JS baseline", async () => {
 		const value = getRandomString();
-		const q = safeNormalize(eq(UsersTable.cols.avatarUrl, value));
+		const q = safeNormalize(eq(UsersTable.columns.avatarUrl, value));
 
 		if (!q) return;
 
@@ -529,7 +529,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// gt (full-scan, non-indexed number)
 	it("gt on reputation matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(gt(UsersTable.cols.reputation, value));
+		const q = safeNormalize(gt(UsersTable.columns.reputation, value));
 
 		if (!q) return;
 
@@ -546,7 +546,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// gte (inclusive)
 	it("gte on reputation matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(gte(UsersTable.cols.reputation, value));
+		const q = safeNormalize(gte(UsersTable.columns.reputation, value));
 
 		if (!q) return;
 
@@ -563,7 +563,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// lt on nullable number
 	it("lt on nullable age matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(lt(UsersTable.cols.age, value));
+		const q = safeNormalize(lt(UsersTable.columns.age, value));
 
 		if (!q) return;
 
@@ -580,7 +580,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// lte on nullable number
 	it("lte on nullable age matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(lte(UsersTable.cols.age, value));
+		const q = safeNormalize(lte(UsersTable.columns.age, value));
 
 		if (!q) return;
 
@@ -597,7 +597,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// inArray on non-indexed enum string
 	it("inArray on role matches JS baseline", async () => {
 		const values = getRandomEnum("user", "moderator", "admin");
-		const q = safeNormalize(inArray(UsersTable.cols.role, [values]));
+		const q = safeNormalize(inArray(UsersTable.columns.role, [values]));
 
 		if (!q) return;
 
@@ -614,7 +614,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 	// inArray with duplicates in the input array
 	it("inArray on role with duplicate values matches JS baseline", async () => {
 		const values: ["user", "user", "user"] = ["user", "user", "user"];
-		const q = safeNormalize(inArray(UsersTable.cols.role, values));
+		const q = safeNormalize(inArray(UsersTable.columns.role, values));
 
 		if (!q) return;
 
@@ -630,7 +630,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 
 	// isNull on nullable string
 	it("isNull on bio matches JS baseline", async () => {
-		const q = safeNormalize(isNull(UsersTable.cols.bio));
+		const q = safeNormalize(isNull(UsersTable.columns.bio));
 
 		if (!q) return;
 
@@ -642,7 +642,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 
 	// like with anchored regex
 	it("like on username (anchored prefix) matches JS baseline", async () => {
-		const q = safeNormalize(like(UsersTable.cols.username, /^alpha-/));
+		const q = safeNormalize(like(UsersTable.columns.username, /^alpha-/));
 
 		if (!q) return;
 
@@ -656,7 +656,7 @@ describe("getArrayOfMatchesFromQuery — Users", () => {
 
 	// like with alternation
 	it("like on username (alternation) matches JS baseline", async () => {
-		const q = safeNormalize(like(UsersTable.cols.username, /bravo|charlie/));
+		const q = safeNormalize(like(UsersTable.columns.username, /bravo|charlie/));
 
 		if (!q) return;
 
@@ -673,7 +673,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 	// eq on composite PK first column — should hit onCompositePrimary
 	it("eq on composite PK first column matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(eq(PostsTable.cols.authorId, value));
+		const q = safeNormalize(eq(PostsTable.columns.authorId, value));
 
 		if (!q) return;
 
@@ -690,7 +690,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 	// eq on composite PK second column only — no usable index, full-scan
 	it("eq on composite PK second column falls back to full scan and matches JS baseline", async () => {
 		const value = getRandomString();
-		const q = safeNormalize(eq(PostsTable.cols.slug, value));
+		const q = safeNormalize(eq(PostsTable.columns.slug, value));
 
 		if (!q) return;
 
@@ -703,7 +703,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 	// eq on non-indexed enum
 	it("eq on non-indexed status matches JS baseline", async () => {
 		const value = getRandomEnum("draft", "published", "archived");
-		const q = safeNormalize(eq(PostsTable.cols.status, value));
+		const q = safeNormalize(eq(PostsTable.columns.status, value));
 
 		if (!q) return;
 
@@ -720,7 +720,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 	// gt on non-indexed number
 	it("gt on viewCount matches JS baseline", async () => {
 		const value = getRandomNumber();
-		const q = safeNormalize(gt(PostsTable.cols.viewCount, value));
+		const q = safeNormalize(gt(PostsTable.columns.viewCount, value));
 
 		if (!q) return;
 
@@ -736,7 +736,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 
 	// isNull on nullable json
 	it("isNull on seoMetadata matches JS baseline", async () => {
-		const q = safeNormalize(isNull(PostsTable.cols.seoMetadata));
+		const q = safeNormalize(isNull(PostsTable.columns.seoMetadata));
 
 		if (!q) return;
 
@@ -752,7 +752,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 
 	// isNull on nullable date
 	it("isNull on publishedAt matches JS baseline", async () => {
-		const q = safeNormalize(isNull(PostsTable.cols.publishedAt));
+		const q = safeNormalize(isNull(PostsTable.columns.publishedAt));
 
 		if (!q) return;
 
@@ -773,7 +773,7 @@ describe("getArrayOfMatchesFromQuery — Posts", () => {
 	it("eq on json path (seoMetadata.id) matches JS baseline", async () => {
 		const value = getRandomString();
 		const q = safeNormalize(
-			new EqualityCondition(path(PostsTable.cols.seoMetadata, "id"), value),
+			new EqualityCondition(path(PostsTable.columns.seoMetadata, "id"), value),
 		);
 
 		if (!q) return;
@@ -792,7 +792,7 @@ describe("getArrayOfMatchesFromQuery — AuditLog", () => {
 	// eq on composite PK first column (entityType)
 	it("eq on composite PK first column matches JS baseline", async () => {
 		const value = getRandomEnum("user", "post", "comment");
-		const q = safeNormalize(eq(AuditLogTable.cols.entityType, value));
+		const q = safeNormalize(eq(AuditLogTable.columns.entityType, value));
 
 		if (!q) return;
 
@@ -809,7 +809,7 @@ describe("getArrayOfMatchesFromQuery — AuditLog", () => {
 	// eq on non-indexed boolean
 	it("eq on success matches JS baseline", async () => {
 		const value = getRandomBoolean();
-		const q = safeNormalize(eq(AuditLogTable.cols.success, value));
+		const q = safeNormalize(eq(AuditLogTable.columns.success, value));
 
 		if (!q) return;
 
@@ -826,7 +826,7 @@ describe("getArrayOfMatchesFromQuery — AuditLog", () => {
 	// gt on non-indexed date
 	it("gt on createdAt matches JS baseline", async () => {
 		const value = getRandomDate();
-		const q = safeNormalize(gt(AuditLogTable.cols.createdAt, value));
+		const q = safeNormalize(gt(AuditLogTable.columns.createdAt, value));
 
 		if (!q) return;
 
@@ -842,7 +842,7 @@ describe("getArrayOfMatchesFromQuery — AuditLog", () => {
 
 	// isNull on nullable string
 	it("isNull on ipAddress matches JS baseline", async () => {
-		const q = safeNormalize(isNull(AuditLogTable.cols.ipAddress));
+		const q = safeNormalize(isNull(AuditLogTable.columns.ipAddress));
 
 		if (!q) return;
 
@@ -859,7 +859,7 @@ describe("getArrayOfMatchesFromQuery — AuditLog", () => {
 	// eq on enum
 	it("eq on action matches JS baseline", async () => {
 		const value = getRandomEnum("create", "update", "delete", "restore");
-		const q = safeNormalize(eq(AuditLogTable.cols.action, value));
+		const q = safeNormalize(eq(AuditLogTable.columns.action, value));
 
 		if (!q) return;
 
@@ -880,8 +880,8 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const value = getRandomNumber();
 		const q = safeNormalize(
 			and(
-				eq(UsersTable.cols.role, "user"),
-				gt(UsersTable.cols.reputation, value),
+				eq(UsersTable.columns.role, "user"),
+				gt(UsersTable.columns.reputation, value),
 			),
 		);
 
@@ -900,8 +900,8 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const value = getRandomNumber();
 		const q = safeNormalize(
 			and(
-				gt(UsersTable.cols.reputation, value),
-				eq(UsersTable.cols.role, "user"),
+				gt(UsersTable.columns.reputation, value),
+				eq(UsersTable.columns.role, "user"),
 			),
 		);
 
@@ -920,9 +920,9 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const value = getRandomNumber();
 		const q = safeNormalize(
 			and(
-				eq(UsersTable.cols.role, "user"),
-				gt(UsersTable.cols.reputation, value),
-				gt(UsersTable.cols.accountBalance, value),
+				eq(UsersTable.columns.role, "user"),
+				gt(UsersTable.columns.reputation, value),
+				gt(UsersTable.columns.accountBalance, value),
 			),
 		);
 
@@ -943,7 +943,7 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 	// and over nullable column with missing values
 	it("and over nullable column matches JS baseline", async () => {
 		const q = safeNormalize(
-			and(eq(UsersTable.cols.role, "user"), isNull(UsersTable.cols.bio)),
+			and(eq(UsersTable.columns.role, "user"), isNull(UsersTable.columns.bio)),
 		);
 
 		if (!q) return;
@@ -962,8 +962,8 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 	it("or (role=admin OR role=moderator) matches JS baseline", async () => {
 		const q = safeNormalize(
 			or(
-				eq(UsersTable.cols.role, "admin"),
-				eq(UsersTable.cols.role, "moderator"),
+				eq(UsersTable.columns.role, "admin"),
+				eq(UsersTable.columns.role, "moderator"),
 			),
 		);
 
@@ -983,8 +983,8 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const threshold = getRandomNumber();
 		const q = safeNormalize(
 			or(
-				eq(PostsTable.cols.status, "published"),
-				gt(PostsTable.cols.likeCount, threshold),
+				eq(PostsTable.columns.status, "published"),
+				gt(PostsTable.columns.likeCount, threshold),
 			),
 		);
 
@@ -1003,10 +1003,10 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const value = getRandomNumber();
 		const q = safeNormalize(
 			and(
-				eq(UsersTable.cols.role, "user"),
+				eq(UsersTable.columns.role, "user"),
 				or(
-					gt(UsersTable.cols.reputation, value),
-					gt(UsersTable.cols.accountBalance, value),
+					gt(UsersTable.columns.reputation, value),
+					gt(UsersTable.columns.accountBalance, value),
 				),
 			),
 		);
@@ -1031,10 +1031,10 @@ describe("getArrayOfMatchesFromQuery — logical conditions", () => {
 		const q = safeNormalize(
 			or(
 				and(
-					eq(PostsTable.cols.status, "published"),
-					gt(PostsTable.cols.viewCount, value),
+					eq(PostsTable.columns.status, "published"),
+					gt(PostsTable.columns.viewCount, value),
 				),
-				eq(PostsTable.cols.status, "draft"),
+				eq(PostsTable.columns.status, "draft"),
 			),
 		);
 
@@ -1058,7 +1058,7 @@ describe("getArrayOfMatchesFromQuery — un-normalized input throws", () => {
 		await adapter.trx([UsersTable.name], "readonly", async (trx) => {
 			await expect(
 				getArrayOfMatchesFromQuery({
-					query: new NotCondition(eq(UsersTable.cols.role, "user")),
+					query: new NotCondition(eq(UsersTable.columns.role, "user")),
 					trx,
 				}),
 			).rejects.toBeInstanceOf(DrizzlidbError);
@@ -1072,8 +1072,8 @@ describe("getArrayOfMatchesFromQuery — un-normalized input throws", () => {
 				getArrayOfMatchesFromQuery({
 					query: and(
 						and(
-							eq(UsersTable.cols.role, "user"),
-							gt(UsersTable.cols.reputation, 0),
+							eq(UsersTable.columns.role, "user"),
+							gt(UsersTable.columns.reputation, 0),
 						),
 					),
 					trx,
@@ -1088,8 +1088,8 @@ describe("getArrayOfMatchesFromQuery — un-normalized input throws", () => {
 			await expect(
 				getArrayOfMatchesFromQuery({
 					query: or(
-						eq(UsersTable.cols.role, "user"),
-						new NotCondition(gt(UsersTable.cols.reputation, 0)),
+						eq(UsersTable.columns.role, "user"),
+						new NotCondition(gt(UsersTable.columns.reputation, 0)),
 					),
 					trx,
 				}),
@@ -1102,7 +1102,7 @@ describe("getArrayOfMatchesFromQuery — un-normalized input throws", () => {
 		await adapter.trx([UsersTable.name], "readonly", async (trx) => {
 			await expect(
 				getArrayOfMatchesFromQuery({
-					query: new NotCondition(eq(UsersTable.cols.role, "user")),
+					query: new NotCondition(eq(UsersTable.columns.role, "user")),
 					trx,
 				}),
 			).rejects.toThrow(/should've been normalized away/i);
@@ -1114,7 +1114,7 @@ describe("getArrayOfMatchesFromQuery — un-normalized input throws", () => {
 		await adapter.trx([UsersTable.name], "readonly", async (trx) => {
 			try {
 				await getArrayOfMatchesFromQuery({
-					query: new NotCondition(eq(UsersTable.cols.role, "user")),
+					query: new NotCondition(eq(UsersTable.columns.role, "user")),
 					trx,
 				});
 				throw new Error("Expected getArrayOfMatchesFromQuery to throw");

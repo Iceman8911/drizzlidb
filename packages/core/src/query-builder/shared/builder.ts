@@ -34,7 +34,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 		this: TSelf,
 		condition: (ctx: {
 			/** Helper reference to the columns of the table */
-			cols: TTable["cols"];
+			cols: TTable["columns"];
 
 			/** Helper methods for building up the query */
 			helpers: QueryConditionMethods;
@@ -45,7 +45,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 		const clone = this._clone();
 
 		clone._state.where = condition({
-			cols: this._table.cols,
+			cols: this._table.columns,
 			helpers: QueryConditionMethods,
 		});
 
@@ -58,9 +58,9 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	/** Returns the inserted / selected / updated / deleted rows. */
 	abstract returning<
 		const TSelectObjectType extends QueryBuilderSelectReturnShape<
-			TTable["cols"]
+			TTable["columns"]
 			//@ts-expect-error Inference limitation
-		> = TTable["cols"],
+		> = TTable["columns"],
 	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>>;
 
 	/** Runs the built query without returning anything */
@@ -75,7 +75,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	 * @param rowData The data gotten from a table's row (after processing to deal with stuff like computed members)
 	 */
 	protected _deriveReturnDataShape<
-		TReturnShape extends QueryBuilderSelectReturnShape<TTable["cols"]>,
+		TReturnShape extends QueryBuilderSelectReturnShape<TTable["columns"]>,
 	>(
 		rowData: GenericObject,
 		dataShape: TReturnShape,

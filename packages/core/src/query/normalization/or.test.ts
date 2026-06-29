@@ -12,8 +12,8 @@ const TestTable = createTable("test", {
 	value: number(),
 });
 
-const mockColumn = TestTable.cols.value;
-const otherColumn = TestTable.cols.bar;
+const mockColumn = TestTable.columns.value;
+const otherColumn = TestTable.columns.bar;
 
 const { and, eq, gt, gte, ilike, inArray, like, lt, lte, not, or } =
 	QueryConditionMethods;

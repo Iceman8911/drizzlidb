@@ -24,8 +24,8 @@ const TestTable = createTable("test", {
 	value: number(),
 });
 
-const column = TestTable.cols.value;
-const labelColumn = TestTable.cols.label;
+const column = TestTable.columns.value;
+const labelColumn = TestTable.columns.label;
 
 const { and, eq, gt, gte, ilike, inArray, isNull, like, lt, lte, not, or } =
 	QueryConditionMethods;
@@ -310,7 +310,7 @@ describe("NotCondition", () => {
 describe("FullyBoundedRangeCondition", () => {
 	describe("constructor invariants", () => {
 		it("throws InvalidQuery when column differs between gt and lt", () => {
-			const otherColumn = TestTable.cols.label;
+			const otherColumn = TestTable.columns.label;
 			const gtCond = new GreaterThanCondition(column, 1, false);
 			const ltCond = new LessThanCondition(otherColumn, 10, false);
 
@@ -554,7 +554,7 @@ describe("Factory helpers: QueryConditionMethods", () => {
 
 describe("path-augmented columns", () => {
 	it("getIdFromColumnLike handles the path-augmented branch", () => {
-		const pathColumn = path(TestTable.cols.nested, "bar.baz");
+		const pathColumn = path(TestTable.columns.nested, "bar.baz");
 		expect(pathColumn.path).toBe("bar.baz");
 
 		const condition = new EqualityCondition(pathColumn, "deep");
@@ -562,7 +562,7 @@ describe("path-augmented columns", () => {
 		// The id should embed the path, distinct from the bare column id.
 		expect(condition.id).toContain("path:");
 		expect(condition.id).not.toBe(
-			new EqualityCondition(TestTable.cols.nested, "deep").id,
+			new EqualityCondition(TestTable.columns.nested, "deep").id,
 		);
 		expect(condition.eval("deep")).toBeTrue();
 		expect(condition.eval("shallow")).toBeFalse();

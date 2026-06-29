@@ -79,7 +79,7 @@ export class Table<
 
 	// Intialize to an empty object since it will be filled up in the constructor
 	/** Table columns */
-	cols: typeof this._type.cols = {} as never;
+	columns: typeof this._type.cols = {} as never;
 	/** For easily getting all composite indexes that include a given column. */
 	readonly "~compositeIdxMap": ColumnToCompositeIndexMap = new Map();
 
@@ -125,12 +125,12 @@ export class Table<
 			}
 
 			//@ts-expect-error converting column builders to their respective types
-			this.cols[key] = column;
+			this.columns[key] = column;
 		}
 
 		const compositeIdxs =
 			compositeIdxCb?.(
-				this.cols,
+				this.columns,
 				makeTableCompositeIdxMethods<typeof this._type.cols>(this.name),
 			) ?? [];
 
@@ -185,6 +185,10 @@ export class Table<
 				this["~compositeIdxMap"].set(column.id, arr.concat(compositeIdx));
 			}
 		}
+	}
+
+	get c(): typeof this._type.cols {
+		return this.columns;
 	}
 
 	/** Returns the intended version number based off the amount of migrations */
@@ -397,9 +401,9 @@ export class Table<
 	}
 
 	*#iterableCols() {
-		for (const key in this.cols) {
+		for (const key in this.columns) {
 			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be nullish>
-			yield this.cols[key]!;
+			yield this.columns[key]!;
 		}
 	}
 
@@ -453,7 +457,7 @@ export class Table<
 							});
 
 						// Replace the table's columns
-						this.cols = migratedColumnRecord as never;
+						this.columns = migratedColumnRecord as never;
 
 						// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
 						this.#migrations = [];

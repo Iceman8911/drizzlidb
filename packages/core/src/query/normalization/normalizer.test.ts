@@ -22,14 +22,14 @@ const { and, eq, gt, inArray, isNull, not, or } = QueryConditionMethods;
 
 describe(normalizeQuery.name, () => {
 	it("passes through a single eq condition unchanged (value condition)", () => {
-		const q = eq(UserTable.cols.id, 1);
+		const q = eq(UserTable.columns.id, 1);
 		const normalized = normalizeQuery(q);
 
 		expect(normalized).toStrictEqual(q);
 	});
 
 	it("passes through a single isNull condition unchanged (validates isNull arm)", () => {
-		const q = isNull(UserTable.cols.email);
+		const q = isNull(UserTable.columns.email);
 		const normalized = normalizeQuery(q);
 
 		expect(normalized).toStrictEqual(q);
@@ -37,31 +37,31 @@ describe(normalizeQuery.name, () => {
 	});
 
 	it("passes through a single gt condition unchanged", () => {
-		const q = gt(UserTable.cols.age, 18);
+		const q = gt(UserTable.columns.age, 18);
 		const normalized = normalizeQuery(q);
 
 		expect(normalized).toStrictEqual(q);
 	});
 
 	it("normalizes or(eq, eq) into inArray via a single pass", () => {
-		const q = or(eq(UserTable.cols.id, 1), eq(UserTable.cols.id, 2));
+		const q = or(eq(UserTable.columns.id, 1), eq(UserTable.columns.id, 2));
 		const normalized = normalizeQuery(q, 1);
 
 		expect(normalized).toBeInstanceOf(InArrayCondition);
-		expect(normalized).toStrictEqual(inArray(UserTable.cols.id, [1, 2]));
+		expect(normalized).toStrictEqual(inArray(UserTable.columns.id, [1, 2]));
 	});
 
 	it("fully unwraps not(not(eq)) to eq (double-negation collapses in-pass)", () => {
-		const q = not(not(eq(UserTable.cols.id, 1)));
+		const q = not(not(eq(UserTable.columns.id, 1)));
 		const afterOnePass = normalizeQuery(q, 1);
 
 		// normalizeNotCondition eagerly unwraps double negation within a single
 		// pass, so the result is already the leaf eq.
-		expect(afterOnePass).toStrictEqual(eq(UserTable.cols.id, 1));
+		expect(afterOnePass).toStrictEqual(eq(UserTable.columns.id, 1));
 	});
 
 	it("is idempotent on already-normalized input across extra passes", () => {
-		const q = eq(UserTable.cols.id, 1);
+		const q = eq(UserTable.columns.id, 1);
 		const twoPasses = normalizeQuery(q, 2);
 		const threePasses = normalizeQuery(q, 3);
 
@@ -71,8 +71,8 @@ describe(normalizeQuery.name, () => {
 
 	it("normalizes a deeply nested and/or tree into a stable form", () => {
 		const q = and(
-			or(eq(UserTable.cols.id, 1), eq(UserTable.cols.id, 2)),
-			gt(UserTable.cols.age, 0),
+			or(eq(UserTable.columns.id, 1), eq(UserTable.columns.id, 2)),
+			gt(UserTable.columns.age, 0),
 		);
 		const normalized = normalizeQuery(q) as QueryCondition | undefined;
 

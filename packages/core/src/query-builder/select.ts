@@ -23,9 +23,9 @@ interface SelectQueryBuilderState extends SharedQueryBuilderState {
 export class SelectQueryBuilder<
 	const TTable extends Table,
 	const TReturnShape extends QueryBuilderSelectReturnShape<
-		TTable["cols"]
+		TTable["columns"]
 	> = //@ts-expect-error Inference Limitation
-	TTable["cols"],
+	TTable["columns"],
 	// Generic helpers
 	const TReturnShapeType extends InferTableColumnRecordType<
 		TReturnShape,
@@ -42,7 +42,7 @@ export class SelectQueryBuilder<
 		 *
 		 * @default the column record of the given table
 		 */
-		protected readonly _shape: TReturnShape = _table.cols as TReturnShape,
+		protected readonly _shape: TReturnShape = _table.columns as TReturnShape,
 	) {
 		super(_table, _trxOrAdpter);
 	}
@@ -106,7 +106,7 @@ export class SelectQueryBuilder<
 	orderBy(
 		orderRules: (ctx: {
 			/** Helper reference to the columns of the table */
-			cols: TTable["cols"];
+			cols: TTable["columns"];
 
 			/** Helper methods for ordering results */
 			helpers: QueryOrderMethods;
@@ -117,7 +117,7 @@ export class SelectQueryBuilder<
 		const clone = this._clone();
 
 		clone._state.orderBy = orderRules({
-			cols: this._table.cols,
+			cols: this._table.columns,
 			helpers: QueryOrderMethods,
 		});
 
@@ -127,9 +127,9 @@ export class SelectQueryBuilder<
 	/** Same behaviour with `.all()` */
 	override async returning<
 		const TSelectObjectType extends QueryBuilderSelectReturnShape<
-			TTable["cols"]
+			TTable["columns"]
 			//@ts-expect-error ts-limitation
-		> = TTable["cols"],
+		> = TTable["columns"],
 	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>> {
 		return [];
 	}

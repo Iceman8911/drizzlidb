@@ -227,7 +227,7 @@ describe("Table", () => {
 					unique(cols.meta, cols.age),
 				])
 				//@ts-expect-error Can't remove columns that don't exist on the table
-				.drop((_cols) => Users1.cols.fullName),
+				.drop((_cols) => Users1.columns.fullName),
 		);
 	});
 
