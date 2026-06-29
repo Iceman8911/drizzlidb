@@ -350,7 +350,9 @@ export interface StorageTransaction {
 
 type NonObjectColumnType = Exclude<
 	ColumnTypeEnum,
-	typeof ColumnTypeEnum.Custom | typeof ColumnTypeEnum.Json
+	| typeof ColumnTypeEnum.Array
+	| typeof ColumnTypeEnum.Custom
+	| typeof ColumnTypeEnum.Json
 >;
 
 export type StorageSchemaColumnType =
@@ -370,6 +372,10 @@ export type StorageSchemaColumnType =
 			>;
 
 			readonly nested?: never;
+	  }
+	| {
+			readonly column: ColumnTypeEnum;
+			readonly nested: ReadonlyArray<NonObjectColumnType>;
 	  };
 
 /** Shared option config between index and primary keys */

@@ -19,7 +19,7 @@ type ValueOrCallback =
 	| { kind: "val"; val: unknown }
 	| { kind: "cb"; cb: () => unknown };
 
-export type ColumninputType = StorageSchemaColumnType;
+export type ColumnInputType = StorageSchemaColumnType;
 
 export interface ColumnConfig {
 	computation?: () => {
@@ -46,7 +46,7 @@ export interface ColumnConfig {
 	 *
 	 * Should be overriden as `required` in sub class implementations.
 	 */
-	type: ColumninputType;
+	type: ColumnInputType;
 
 	updater?: ValueOrCallback;
 

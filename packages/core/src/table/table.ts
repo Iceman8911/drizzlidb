@@ -3,6 +3,8 @@
 
 import type {
 	StorageAdapter,
+	StorageSchemaColumnType,
+	StorageSchemaIndexLikeOptions,
 	StorageTable,
 	StorageTransaction,
 } from "@repo/adapter/base";
@@ -225,7 +227,7 @@ export class Table<
 	): Promise<void> {
 		// Process single column indexes
 		for (const column of this.#iterableCols()) {
-			const { idxs } = column["~cfg"];
+			const { idxs, type: columnType } = column["~cfg"];
 
 			for (const idx of idxs ?? []) {
 				const { name, path: idxPath, type } = idx;
@@ -234,7 +236,9 @@ export class Table<
 					name,
 					options: {
 						keyPath: idxPath ? `${column.name}.${idxPath}` : column.name,
+						kind: "single",
 						multiEntry: type === ColumnIndexTypeEnum.MultiEntry,
+						type: columnType,
 						unique:
 							type === ColumnIndexTypeEnum.Unique ||
 							type === ColumnIndexTypeEnum.Primary,
@@ -250,14 +254,25 @@ export class Table<
 			switch (idx.type) {
 				case ColumnIndexTypeEnum.CompositeUnique:
 				case ColumnIndexTypeEnum.CompositeIndex: {
+					const keyPaths: string[] = [];
+					const types: StorageSchemaColumnType[] = [];
+
+					for (const colLike of idx.columns) {
+						keyPaths.push(
+							colLike.type === "col"
+								? colLike.column.name
+								: `${colLike.column.name}.${colLike.path}`,
+						);
+
+						types.push(colLike.column["~cfg"].type);
+					}
+
 					await adapter.schema.createIndex({
 						name: idx.name,
 						options: {
-							keyPath: idx.columns.map((col) =>
-								col.type === "path"
-									? `${col.column.name}.${col.path}`
-									: col.column.name,
-							),
+							keyPath: keyPaths,
+							kind: "composite",
+							type: types,
 							unique: idx.type === ColumnIndexTypeEnum.CompositeUnique,
 						},
 						table: this.name,
@@ -290,29 +305,52 @@ export class Table<
 			return;
 		}
 
-		const primaryKeyConstraint = this.#getPkConstraint();
+		const pkConstraint = this.#getPkConstraint();
 
-		const isConstraintArray = Array.isArray(primaryKeyConstraint);
+		const isCompositeConstraint = Array.isArray(pkConstraint);
 
 		// Auto increment is only valid for a single non-composite numeric primary key
 		const isAutoIncrement = !!(
-			!isConstraintArray &&
-			primaryKeyConstraint.column instanceof NumberColumn &&
-			primaryKeyConstraint.column["~cfg"].isAutoIncrementing
+			!isCompositeConstraint &&
+			pkConstraint.column instanceof NumberColumn &&
+			pkConstraint.column["~cfg"].isAutoIncrementing
 		);
 
-		// Key paths are composed of the column anme and optionally it's path (via dot-notation)
-		const keyPath = !isConstraintArray
-			? primaryKeyConstraint.path
-				? `${primaryKeyConstraint.column.name}.${primaryKeyConstraint.path}`
-				: primaryKeyConstraint.column.name
-			: primaryKeyConstraint.map(({ column: { name }, path }) =>
-					path ? `${name}.${path}` : name,
-				);
+		let otherOptions: StorageSchemaIndexLikeOptions;
+
+		if (isCompositeConstraint) {
+			const keyPaths: string[] = [];
+			const types: StorageSchemaColumnType[] = [];
+
+			for (const {
+				column: { name, "~cfg": config },
+				path,
+			} of pkConstraint) {
+				keyPaths.push(path ? `${name}.${path}` : name);
+				types.push(config.type);
+			}
+
+			otherOptions = {
+				keyPath: keyPaths,
+				kind: "composite",
+				type: types,
+			};
+		} else {
+			otherOptions = {
+				keyPath: pkConstraint.path
+					? `${pkConstraint.column.name}.${pkConstraint.path}`
+					: pkConstraint.column.name,
+				kind: "single",
+				type: pkConstraint.column["~cfg"].type,
+			};
+		}
 
 		await adapter.schema.createTable({
 			name: this.name,
-			options: { autoIncrement: isAutoIncrement, keyPath },
+			options: {
+				autoIncrement: isAutoIncrement,
+				...otherOptions,
+			},
 			trx,
 		});
 	}

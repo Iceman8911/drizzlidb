@@ -142,7 +142,9 @@ const addRegularIndex = async ({
 				keyPath: idx.path
 					? `${columnToAdd.name}.${idx.path}`
 					: columnToAdd.name,
+				kind: "single",
 				multiEntry: idx.type === ColumnIndexTypeEnum.MultiEntry,
+				type: columnToAdd["~cfg"].type,
 				unique: idx.type === ColumnIndexTypeEnum.Unique,
 			},
 			table: tableName,
@@ -181,6 +183,8 @@ const addCompositeIndexes = async ({
 					name: idxName,
 					options: {
 						keyPath: convertResolvedCompositeIdxColumnArgsToKeyPaths(columns),
+						kind: "composite",
+						type: columns.map((colLike) => colLike.column["~cfg"].type),
 						unique: isUnique,
 					},
 					table: tableName,
