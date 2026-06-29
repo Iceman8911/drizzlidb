@@ -4,7 +4,10 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
+import { ColumnTypeEnum } from "@repo/shared/column";
+import { ColumnBuilder } from "./base";
 import { bigint } from "./bigint";
+import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
 describe(bigint.name, () => {
@@ -71,5 +74,158 @@ describe(bigint.name, () => {
 		expectToThrowDrizzlidbError(() => {
 			builder.generated();
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
+	});
+
+	it("should produce correct bare column surface", () => {
+		const col = bigint()["~build"](createTableMock(), "x");
+		type col = typeof col.$infer;
+
+		expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
+		expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+		expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+	});
+
+	describe(ColumnBuilder.prototype.nullable.name, () => {
+		it("should produce correct nullable column surface", () => {
+			const col = bigint().nullable()["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{
+				x?: bigint | null;
+			}>();
+			expect(bigint().nullable()["~cfg"].isNullable).toBe(true);
+		});
+
+		it("should combine nullable with default", () => {
+			const col = bigint()
+				.nullable()
+				.default(0n)
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint | null }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{
+				x?: bigint | null;
+			}>();
+		});
+	});
+
+	describe(ColumnBuilder.prototype.default.name, () => {
+		it("should produce correct insert type with value form", () => {
+			const col = bigint().default(0n)["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expect(col["~cfg"].defaultVal).toEqual({ kind: "val", val: 0n });
+		});
+
+		it("should produce correct insert type with callback form", () => {
+			const col = bigint()
+				.default(() => 0n)
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expect(col["~cfg"].defaultVal?.kind).toBe("cb");
+		});
+	});
+
+	describe(ColumnBuilder.prototype.readonly.name, () => {
+		it("should produce correct readonly column surface", () => {
+			const col = bigint().readonly()["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expect(col["~cfg"].isReadonly).toBe(true);
+		});
+	});
+
+	describe(ColumnBuilder.prototype.update.name, () => {
+		it("should produce correct update type with value form", () => {
+			const col = bigint().update(0n)["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expect(col["~cfg"].updater).toEqual({ kind: "val", val: 0n });
+		});
+
+		it("should produce correct update type with callback form", () => {
+			const col = bigint()
+				.update(() => 0n)
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expect(col["~cfg"].updater?.kind).toBe("cb");
+		});
+	});
+
+	describe(ColumnBuilder.prototype.primary.name, () => {
+		it("should produce correct type surface and config", () => {
+			const col = bigint()
+				.primary({ name: "pk_idx" })
+				["~build"](createTableMock(), "pk");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: bigint }>();
+			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
+			expect(col["~cfg"].type.column).toBe(ColumnTypeEnum.Bigint);
+		});
+	});
+
+	describe(ColumnBuilder.prototype.unique.name, () => {
+		it("should produce correct type surface and config", () => {
+			const col = bigint()
+				.unique({ name: "uq_idx" })
+				["~build"](createTableMock(), "uq");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ uq: bigint }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ uq: bigint }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ uq?: bigint }>();
+			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Unique);
+		});
+	});
+
+	describe("rejection: generated after default", () => {
+		it("should throw when generated is called after default", () => {
+			expectToThrowDrizzlidbError(
+				() => bigint().default(0n).generated(),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
+
+	describe("rejection: generated after update", () => {
+		it("should throw when generated is called after update", () => {
+			expectToThrowDrizzlidbError(
+				() => bigint().update(0n).generated(),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
+
+	describe("rejection: readonly after update", () => {
+		it("should throw when readonly is called after update", () => {
+			expectToThrowDrizzlidbError(
+				() => bigint().update(0n).readonly(),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
 	});
 });

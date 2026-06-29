@@ -13,6 +13,7 @@ import type { Table } from "../table/table";
 import { array } from "./array";
 import { Column, ColumnBuilder } from "./base";
 import { ColumnIndexTypeEnum } from "./shared/enum";
+import { createTableMock } from "./shared/test";
 import type { ColumnState } from "./shared/types/column-shape";
 
 type TestColumnState = Satisfies<
@@ -270,15 +271,16 @@ describe(ColumnBuilder.name, () => {
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {
-		type _debugNullableState = (typeof nullableBuilder)["~state"];
-		expectTypeOf<_debugNullableState["inputType"]>().toBeString;
 		const nullableBuilder = new TestColumnBuilder<TestColumnState>()
 			.nullable()
 			.validate((val) => typeof val === "string" && val.length > 0);
 
 		expect(nullableBuilder["~cfg"].validators).toHaveLength(1);
 
-		const nullableColumn = nullableBuilder["~build"]({} as never, "nickname");
+		const nullableColumn = nullableBuilder["~build"](
+			createTableMock(),
+			"nickname",
+		);
 		type nullableColumn = typeof nullableColumn.$infer;
 
 		expectTypeOf<nullableColumn["insert"]>().toEqualTypeOf<{
@@ -297,7 +299,7 @@ describe(ColumnBuilder.name, () => {
 
 		expect(defaultBuilder["~cfg"].idxs?.[0]?.name).toBe("status_idx");
 
-		const defaultColumn = defaultBuilder["~build"]({} as never, "status");
+		const defaultColumn = defaultBuilder["~build"](createTableMock(), "status");
 		type defaultColumn = typeof defaultColumn.$infer;
 
 		expectTypeOf<defaultColumn["insert"]>().toEqualTypeOf<{
@@ -316,7 +318,10 @@ describe(ColumnBuilder.name, () => {
 
 		expect(readonlyBuilder["~cfg"].idxs?.[0]?.name).toBe("updated_at_idx");
 
-		const readonlyColumn = readonlyBuilder["~build"]({} as never, "updated_at");
+		const readonlyColumn = readonlyBuilder["~build"](
+			createTableMock(),
+			"updated_at",
+		);
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
 		expectTypeOf<readonlyColumn["insert"]>().toEqualTypeOf<{
@@ -331,7 +336,10 @@ describe(ColumnBuilder.name, () => {
 	describe(Column.name, () => {
 		const makeBuilder = () => new TestColumnBuilder<TestColumnState>();
 
-		const regularStringColumn = makeBuilder()["~build"]({} as never, "foo");
+		const regularStringColumn = makeBuilder()["~build"](
+			createTableMock(),
+			"foo",
+		);
 		type regularStringColumn = typeof regularStringColumn.$infer;
 
 		const computedStringColumn = makeBuilder()
@@ -340,32 +348,32 @@ describe(ColumnBuilder.name, () => {
 					.from(TestTable.cols.foo, TestTable.cols.bar)
 					.map((foo, bar) => `${foo} ${bar}`),
 			)
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type computedStringColumn = typeof computedStringColumn.$infer;
 
 		const defaultStringColumn = makeBuilder()
 			.default("hello")
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type defaultStringColumn = typeof defaultStringColumn.$infer;
 
 		const nullableStringColumn = makeBuilder()
 			.nullable()
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type nullableStringColumn = typeof nullableStringColumn.$infer;
 
 		const primaryStringColumn = makeBuilder()
 			.primary()
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type primaryStringColumn = typeof primaryStringColumn.$infer;
 
 		const readonlyStringColumn = makeBuilder()
 			.readonly()
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type readonlyStringColumn = typeof readonlyStringColumn.$infer;
 
 		const uniqueStringColumn = makeBuilder()
 			.unique()
-			["~build"]({} as never, "foo");
+			["~build"](createTableMock(), "foo");
 		type uniqueStringColumn = typeof uniqueStringColumn.$infer;
 
 		it("should properly type inserts", () => {

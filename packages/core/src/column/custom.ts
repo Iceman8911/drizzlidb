@@ -82,14 +82,14 @@ export class CustomColumnBuilder<
 	 */
 	codec<
 		TSelf extends CustomColumnBuilder,
-		TInputType = TSelf["~state"]["inputType"],
+		TType = TSelf["~state"]["inputType"] & TSelf["~state"]["outputType"],
 		TDbType extends AdapterCompatibleValue = TSelf["~state"]["dbType"],
 	>(
 		this: TSelf,
-		fn: CustomColumnBuilderCodecProp<TInputType, TDbType>,
+		fn: CustomColumnBuilderCodecProp<TType, TDbType>,
 	): PatchColumnBuilderState<
 		TSelf,
-		{ inputType: TInputType; dbType: TDbType },
+		{ inputType: TType; outputType: TType; dbType: TDbType },
 		CustomColumnState
 	>;
 	codec(fn: CustomColumnBuilderCodecProp) {

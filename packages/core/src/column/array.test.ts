@@ -5,6 +5,7 @@ import {
 } from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { array } from "./array";
+import { ColumnBuilder } from "./base";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
@@ -196,6 +197,101 @@ describe(array.name, () => {
 						.unique({ path: "length" }),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
+		});
+	});
+
+	it("should produce correct bare column surface", () => {
+		const col = array(ColumnTypeEnum.String)["~build"](createTableMock(), "x");
+		type col = typeof col.$infer;
+
+		expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: string[] }>();
+		expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] }>();
+		expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: string[] }>();
+	});
+
+	describe(ColumnBuilder.prototype.default.name, () => {
+		it("should produce correct insert type with value form", () => {
+			const col = array(ColumnTypeEnum.String)
+				.default(["a"])
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: string[] }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: string[] }>();
+			expect(col["~cfg"].defaultVal?.kind).toBe("val");
+		});
+	});
+
+	describe(ColumnBuilder.prototype.nullable.name, () => {
+		it("should produce correct nullable column surface", () => {
+			const col = array(ColumnTypeEnum.String)
+				.nullable()
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: string[] | null }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] | null }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{
+				x?: string[] | null;
+			}>();
+			expect(col["~cfg"].isNullable).toBe(true);
+		});
+
+		it("should combine nullable with default", () => {
+			const col = array(ColumnTypeEnum.String)
+				.nullable()
+				.default(["a"])
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: string[] | null }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] | null }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{
+				x?: string[] | null;
+			}>();
+		});
+	});
+
+	describe(ColumnBuilder.prototype.readonly.name, () => {
+		it("should produce correct readonly column surface", () => {
+			const col = array(ColumnTypeEnum.String)
+				.readonly()
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: string[] }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expect(col["~cfg"].isReadonly).toBe(true);
+		});
+	});
+
+	describe(ColumnBuilder.prototype.update.name, () => {
+		it("should produce correct update type with value form", () => {
+			const col = array(ColumnTypeEnum.String)
+				.update(["b"])
+				["~build"](createTableMock(), "x");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: string[] }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: string[] }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: string[] }>();
+			expect(col["~cfg"].updater?.kind).toBe("val");
+		});
+	});
+
+	describe(ColumnBuilder.prototype.primary.name, () => {
+		it("should produce correct config", () => {
+			const col = array(ColumnTypeEnum.String)
+				.primary({ name: "pk_idx" })
+				["~build"](createTableMock(), "pk");
+			type col = typeof col.$infer;
+
+			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: string[] }>();
+			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: string[] }>();
+			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: string[] }>();
+			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
 		});
 	});
 });
