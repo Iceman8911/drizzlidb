@@ -10,7 +10,6 @@ import {
 	ColumnIndexTypeEnum,
 	type PrimitiveLikeColumnType,
 } from "./shared/enum";
-import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -46,7 +45,7 @@ interface CustomColumnState extends ColumnState {
 }
 
 interface CustomColumnConfig extends ColumnConfig {
-	codec?: CustomColumnBuilderCodecProp;
+	readonly codec: CustomColumnBuilderCodecProp;
 	readonly type: {
 		readonly column: typeof ColumnTypeEnum.Custom;
 		nested: ReadonlyArray<PrimitiveLikeColumnType>;
@@ -70,35 +69,13 @@ export class CustomColumnBuilder<
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
 
-	constructor() {
+	constructor(codec: CustomColumnBuilderCodecProp) {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Custom, nested: [] } };
-	}
-
-	/** Defines how custom data should be converted into and from types compatible with IndexedDB.
-	 *
-	 * Valuable for custom classes and anything else that cannot be natively represented in indexedDB.
-	 */
-	codec<
-		TSelf extends CustomColumnBuilder,
-		TType = TSelf["~state"]["inputType"] & TSelf["~state"]["outputType"],
-		TDbType extends AdapterCompatibleValue = TSelf["~state"]["dbType"],
-	>(
-		this: TSelf,
-		fn: CustomColumnBuilderCodecProp<TType, TDbType>,
-	): PatchColumnBuilderState<
-		TSelf,
-		{ inputType: TType; outputType: TType; dbType: TDbType },
-		CustomColumnState
-	>;
-	codec(fn: CustomColumnBuilderCodecProp) {
-		if (this["~cfg"].codec)
-			this["~throw"]("A codec has already been set, and cannot be replaced.");
-
-		this["~cfg"].codec = fn;
-
-		return this;
+		this["~cfg"] = {
+			codec,
+			type: { column: ColumnTypeEnum.Custom, nested: [] },
+		};
 	}
 
 	override index<TSelf extends CustomColumnBuilder>(
@@ -181,8 +158,6 @@ export class CustomColumnBuilder<
 		table: Table,
 		key: TKey,
 	): CustomColumn<TKey, TSelf["~state"]> {
-		if (!this["~cfg"].codec) this["~throw"]("Codec missing! Call '.codec()'");
-
 		return new CustomColumn(table, key, this["~cfg"]);
 	}
 }
@@ -202,8 +177,14 @@ type CustomColumnDefaultState<
 	CustomColumnState
 >;
 
-export const custom = <TinputType, TDbType extends AdapterCompatibleValue>() =>
-	new CustomColumnBuilder<CustomColumnDefaultState<TinputType, TDbType>>();
+/**
+ *
+ * @param codec Defines how custom data should be converted into and from types compatible with the adapter. Useful for custom data types like user-defined classes.
+ */
+export const custom = <TType, TDbType extends AdapterCompatibleValue>(
+	codec: CustomColumnBuilderCodecProp<TType, TDbType>,
+): CustomColumnBuilder<CustomColumnDefaultState<TType, TDbType>> =>
+	new CustomColumnBuilder(codec);
 
 export class CustomColumn<
 	TName extends string = string,

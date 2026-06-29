@@ -1,9 +1,6 @@
+/** biome-ignore-all lint/complexity/noBannedTypes: <Type checking> */
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { custom } from "./custom";
@@ -38,12 +35,10 @@ type CustomIndexablePaths = GetIndexablePathsFromObject<SerializedCustomClass>;
 
 describe(custom.name, () => {
 	it("should strongly type itself with generics", () => {
-		const classBuilder = custom<CustomClass, SerializedCustomClass>()
-			.unique()
-			.codec({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			});
+		const classBuilder = custom<CustomClass, SerializedCustomClass>({
+			from: CustomClass.fromIdb,
+			to: (val) => val.toIdb(),
+		}).unique();
 		const classColumn = classBuilder["~build"](createTableMock(), "person");
 
 		type ClassBuilder = (typeof classBuilder)["~state"];
@@ -65,8 +60,8 @@ describe(custom.name, () => {
 		}>();
 	});
 
-	it("should strongly type itself with `.codec()`", () => {
-		const classBuilder = custom().codec({
+	it("should strongly type itself with factory `custom()`", () => {
+		const classBuilder = custom({
 			from: CustomClass.fromIdb,
 			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
@@ -94,32 +89,16 @@ describe(custom.name, () => {
 		}>();
 	});
 
-	it("should throw when `.codec()` is called twice", () => {
-		const classBuilder = custom().codec({
-			from: CustomClass.fromIdb,
-			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
-		});
-
-		expectToThrowDrizzlidbError(() => {
-			classBuilder.codec({
-				from: CustomClass.fromIdb,
-				to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
-			});
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
-	});
-
 	it("should require key paths for custom indexable objects", () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
 
-		const indexBuilder = custom<CustomClass, SerializedCustomClass>()
-			.codec({
-				from: (val) => new CustomClass(val.name, val.age),
-				to: (val) => ({ age: val.age, name: val.name }),
-			})
-			.index(
-				{ path: "name", type: ColumnTypeEnum.String },
-				{ path: "age", type: ColumnTypeEnum.Number },
-			);
+		const indexBuilder = custom<CustomClass, SerializedCustomClass>({
+			from: (val) => new CustomClass(val.name, val.age),
+			to: (val) => ({ age: val.age, name: val.name }),
+		}).index(
+			{ path: "name", type: ColumnTypeEnum.String },
+			{ path: "age", type: ColumnTypeEnum.Number },
+		);
 
 		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
 			"name",
@@ -127,24 +106,12 @@ describe(custom.name, () => {
 		]);
 	});
 
-	it("should throw when built without codec", () => {
-		expectToThrowDrizzlidbError(
-			() =>
-				custom<CustomClass, SerializedCustomClass>()["~build"](
-					createTableMock(),
-					"person",
-				),
-			DrizzlidbErrorCodeEnum.InvalidSchema,
-		);
-	});
-
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.nullable()
 				["~build"](createTableMock(), "x");
 			type col = typeof col.$infer;
@@ -162,11 +129,10 @@ describe(custom.name, () => {
 		});
 
 		it("should combine nullable with default", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.nullable()
 				.default(new CustomClass())
 				["~build"](createTableMock(), "x");
@@ -186,11 +152,10 @@ describe(custom.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.default(new CustomClass())
 				["~build"](createTableMock(), "x");
 			type col = typeof col.$infer;
@@ -204,11 +169,10 @@ describe(custom.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.readonly()
 				["~build"](createTableMock(), "x");
 			type col = typeof col.$infer;
@@ -222,11 +186,10 @@ describe(custom.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.update(new CustomClass("x", 1))
 				["~build"](createTableMock(), "x");
 			type col = typeof col.$infer;
@@ -240,11 +203,10 @@ describe(custom.name, () => {
 
 	describe(ColumnBuilder.prototype.primary.name, () => {
 		it("should produce correct type surface and config", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.primary({ name: "pk_idx" })
 				["~build"](createTableMock(), "pk");
 			type col = typeof col.$infer;
@@ -258,11 +220,10 @@ describe(custom.name, () => {
 
 	describe(ColumnBuilder.prototype.unique.name, () => {
 		it("should produce correct type surface and config", () => {
-			const col = custom<CustomClass, SerializedCustomClass>()
-				.codec({
-					from: CustomClass.fromIdb,
-					to: (val) => val.toIdb(),
-				})
+			const col = custom<CustomClass, SerializedCustomClass>({
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
+			})
 				.unique({ name: "uq_idx" })
 				["~build"](createTableMock(), "uq");
 			type col = typeof col.$infer;
