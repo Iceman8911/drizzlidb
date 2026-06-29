@@ -9,7 +9,7 @@ import type {
 import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ColumnTypeEnum } from "@repo/shared/column";
-import type { BaseColumn, BaseColumnBuilder, ColumnId } from "./../column/base";
+import type { Column, ColumnBuilder, ColumnId } from "./../column/base";
 import { NumberColumn } from "./../column/number";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import {
@@ -32,7 +32,7 @@ import type {
 
 /** Normalized primary column and path for indexing */
 interface PrimaryColumnAndPath {
-	column: BaseColumn;
+	column: Column;
 	path?: string;
 }
 
@@ -118,7 +118,7 @@ export class Table<
 
 				existingPrimaryIdx = {
 					name: column.name,
-					type: column["~type"],
+					type: column["~cfg"].type.column,
 				};
 			}
 
@@ -451,7 +451,7 @@ export class Table<
 
 export const createTable = <
 	const TName extends string,
-	const TColumnBuilders extends Record<string, BaseColumnBuilder>,
+	const TColumnBuilders extends Record<string, ColumnBuilder>,
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,

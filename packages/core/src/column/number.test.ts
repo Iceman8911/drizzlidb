@@ -4,33 +4,28 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { NumberColumnBuilder } from "./number";
+import { number } from "./number";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
-describe(NumberColumnBuilder.name, () => {
+describe(number.name, () => {
 	it("should preserve the builder name and default number config", () => {
-		const namedBuilder = NumberColumnBuilder();
+		const namedBuilder = number();
 
 		const namedColumn = namedBuilder["~build"](createTableMock(), "count");
 
 		expect(namedColumn.name).toBe("count");
 		expect(!!namedBuilder["~cfg"].isAutoIncrementing).toBe(false);
 		expectTypeOf<
-			(typeof namedBuilder)["~state"]["insertSurface"]["valueType"] &
-				(typeof namedBuilder)["~state"]["selectSurface"]["valueType"] &
-				(typeof namedBuilder)["~state"]["updateSurface"]["valueType"]
+			(typeof namedBuilder)["~state"]["inputType"] &
+				(typeof namedBuilder)["~state"]["outputType"]
 		>().toEqualTypeOf<number>();
-		expectTypeOf<
-			(typeof namedBuilder)["~state"]["isAutoIncrementing"]
-		>().toEqualTypeOf<false>();
 	});
 
 	it("should allow primary keys to auto increment", () => {
-		const autoIncrementBuilder = NumberColumnBuilder()
+		const autoIncrementBuilder = number()
 			.primary({ name: "id_primary_idx" })
 			.autoIncrement();
-		type autoIncrementBuilder = (typeof autoIncrementBuilder)["~state"];
 		const config = autoIncrementBuilder["~cfg"];
 		const autoIncrementColumn = autoIncrementBuilder["~build"](
 			createTableMock(),
@@ -38,12 +33,9 @@ describe(NumberColumnBuilder.name, () => {
 		);
 		type autoIncrementColumn = typeof autoIncrementColumn.$infer;
 
-		expect(config.idxs?.[0].type === ColumnIndexTypeEnum.Primary).toBe(true);
+		expect(config.idxs?.[0]?.type === ColumnIndexTypeEnum.Primary).toBe(true);
 		expect(config.isAutoIncrementing).toBe(true);
 		expect(!!config.isNullable).toBe(false);
-		expectTypeOf<
-			autoIncrementBuilder["isAutoIncrementing"]
-		>().toEqualTypeOf<true>();
 		expectTypeOf<autoIncrementColumn["insert"]>().toEqualTypeOf<{
 			id?: number | undefined;
 		}>();
@@ -56,10 +48,10 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should allow generated number columns and preserve generated state", () => {
-		const insert = NumberColumnBuilder()
+		const insert = number()
 			.primary({ name: "inserted_id_primary_idx" })
 			.generated("insert");
-		const always = NumberColumnBuilder()
+		const always = number()
 			.primary({ name: "updated_id_primary_idx" })
 			.generated("always");
 
@@ -73,16 +65,16 @@ describe(NumberColumnBuilder.name, () => {
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
-		expect(insertConfig.defaultVal).toBeFunction();
-		expect(insertConfig.generated).toBe("insert");
+		expect(insertConfig.defaultVal).toBeDefined();
+		expect(insertConfig.isGenerated).toBe("insert");
 
 		expect(alwaysConfig.isReadonly).toBe(true);
-		expect(alwaysConfig.defaultVal).toBeFunction();
-		expect(alwaysConfig.updater).toBeFunction();
-		expect(alwaysConfig.generated).toBe("always");
+		expect(alwaysConfig.defaultVal).toBeDefined();
+		expect(alwaysConfig.updater).toBeDefined();
+		expect(alwaysConfig.isGenerated).toBe("always");
 
-		expectTypeOf<insert["generated"]>().toEqualTypeOf<"insert">();
-		expectTypeOf<always["generated"]>().toEqualTypeOf<"always">();
+		expectTypeOf<insert["insertMode"]>().toEqualTypeOf<"absent">();
+		expectTypeOf<always["updateMode"]>().toEqualTypeOf<"absent">();
 		expectTypeOf<insertColumn["insert"]>().toEqualTypeOf<{}>();
 		expectTypeOf<insertColumn["select"]>().toEqualTypeOf<{
 			inserted_id: number;
@@ -97,22 +89,22 @@ describe(NumberColumnBuilder.name, () => {
 		expectTypeOf<alwaysColumn["update"]>().toEqualTypeOf<{}>();
 	});
 
-	it("should   reject generated after a default value", () => {
+	it("should reject generated after a default value", () => {
 		expectToThrowDrizzlidbError(
-			() => NumberColumnBuilder().default(1).generated("insert"),
+			() => number().default(1).generated("insert"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should type-level reject generated after an update value", () => {
 		expectToThrowDrizzlidbError(
-			() => NumberColumnBuilder().update(1).generated("always"),
+			() => number().update(1).generated("always"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should reject autoIncrement for non-primary number columns", () => {
-		const builder = NumberColumnBuilder();
+		const builder = number();
 
 		expectToThrowDrizzlidbError(() => {
 			builder.autoIncrement();
@@ -120,7 +112,7 @@ describe(NumberColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple autoIncrement calls on the same builder", () => {
-		const builder = NumberColumnBuilder().primary();
+		const builder = number().primary();
 
 		const first = builder.autoIncrement();
 

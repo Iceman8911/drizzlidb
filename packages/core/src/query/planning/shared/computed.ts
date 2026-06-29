@@ -1,11 +1,11 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { BaseColumn } from "../../../column/base";
+import type { Column } from "../../../column/base";
 import type { GenericObject } from "../../../shared/types/util";
 import { isNotUndefined } from "../../../shared/util";
 import type { Table } from "../../../table";
 
 interface ResolveColumnComputationCtx {
-	column: BaseColumn;
+	column: Column;
 	obj: Readonly<GenericObject>;
 	table: Table;
 }
@@ -63,7 +63,7 @@ export const resolveComputedTableColumns = (
 	table: Table,
 ): GenericObject => {
 	// Filter out computed columns if they exist. Also use the opportunity to ensure the rest of the object's props are present.
-	const computedColumns: BaseColumn[] = [];
+	const computedColumns: Column[] = [];
 	for (const key in table.cols) {
 		// biome-ignore lint/style/noNonNullAssertion: <for loop>
 		const column = table.cols[key]!;

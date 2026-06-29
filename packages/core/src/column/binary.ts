@@ -1,108 +1,36 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import type { AdapterBinaryValue } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
 import type { Table } from "../table/table";
-import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+import { Column, ColumnBuilder } from "./base";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type BinaryConstructor = {
+interface BinaryConstructor {
 	prototype: AdapterBinaryValue;
-};
+}
 
-type BinaryColumnState = ColumnShape_BaseColumnState;
+interface BinaryColumnState extends ColumnState {}
 
-type WithType<
-	TBuilder extends BaseColumnBuilder,
-	TType extends AdapterBinaryValue,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		other: { dbType: TType };
-		insertSurface: { valueType: TType };
-		selectSurface: { valueType: TType };
-		updateSurface: { valueType: TType };
-	}
->;
+interface BinaryColumnConfig extends ColumnConfig {
+	readonly type: {
+		readonly column: typeof ColumnTypeEnum.Binary;
+	};
+}
 
-type DefaultBinaryColumnState<
-	TType extends AdapterBinaryValue = AdapterBinaryValue,
-> = Satisfies<
-	{
-		other: {
-			dbType: TType;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TType;
-			hasUpdateVal: false;
-		};
-	},
-	BinaryColumnState
->;
+export class BinaryColumnBuilder<
+	const TState extends BinaryColumnState = BinaryColumnState,
+> extends ColumnBuilder<TState> {
+	declare readonly "~state": TState;
+	override readonly "~cfg": BinaryColumnConfig;
 
-type BinaryColumnBuilderConfig<
-	TGenerics extends BinaryColumnState = BinaryColumnState,
-> = ColumnConfig_BaseColumnBuilder<TGenerics>;
+	constructor() {
+		super();
 
-const DEFAULT_BINARY_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: { column: ColumnTypeEnum.Binary },
-} as const satisfies BinaryColumnBuilderConfig;
-
-class _BinaryColumnBuilder<
-	const TGenerics extends BinaryColumnState = BinaryColumnState,
-> extends BaseColumnBuilder<TGenerics> {
-	declare readonly "~state": TGenerics;
-	override readonly "~cfg": BinaryColumnBuilderConfig;
-
-	constructor(
-		config: BinaryColumnBuilderConfig = clone(
-			DEFAULT_BINARY_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
-
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.Binary } };
 	}
 
-	/** Specify the specific kind of binary data.
-	 *
-	 * @param _type no runtime use. purely for type inference.
-	 */
-	type<TType extends BinaryConstructor, TSelf extends BaseColumnBuilder>(
-		this: TSelf,
-		_type: TType,
-	): WithType<TSelf, TType["prototype"]> {
-		return this as never;
-	}
-
-	"~build"<TSelf extends _BinaryColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends BinaryColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -111,20 +39,28 @@ class _BinaryColumnBuilder<
 	}
 }
 
-export const BinaryColumnBuilder = <TType extends AdapterBinaryValue>() =>
-	new _BinaryColumnBuilder<DefaultBinaryColumnState<TType>>();
+type BinaryColumnDefaultState<TType extends AdapterBinaryValue> = Satisfies<
+	{
+		inputType: TType;
+		outputType: TType;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+	},
+	BinaryColumnState
+>;
+
+/** Pass the constructor of the appropriate binary type (File, Blob, U8IntArray, etc) for proper typing */
+export const binary = <TCtor extends BinaryConstructor>(_ctor: TCtor) =>
+	new BinaryColumnBuilder<BinaryColumnDefaultState<TCtor["prototype"]>>();
 
 export class BinaryColumn<
 	TName extends string = string,
-	TGenerics extends BinaryColumnState = BinaryColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	override "~cfg": BinaryColumnBuilderConfig<TGenerics>;
+	TState extends BinaryColumnState = BinaryColumnState,
+> extends Column<TName, TState> {
+	override "~cfg": BinaryColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: BinaryColumnBuilderConfig<TGenerics>,
-	) {
+	constructor(table: Table, name: TName, config: BinaryColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

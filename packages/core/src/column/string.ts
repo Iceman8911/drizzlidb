@@ -1,132 +1,84 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import { clone, getRandomUuid } from "../shared/util";
+import { getRandomUuid } from "../shared/util";
 import type { Table } from "../table/table";
+import { Column, ColumnBuilder } from "./base";
 import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import {
-	type GeneratedColumn_Builder,
-	type GeneratedColumn_Config,
-	GeneratedColumn_ERR_TEXT,
-	type GeneratedColumn_Generics,
-	type GeneratedColumn_Mode,
-	GeneratedColumn_setMethod,
-	type GeneratedColumn_WithGenerated,
+	type ApplyGeneratedStateToColumnBuilder,
+	applyGeneratedStateToColumnBuilder,
+	GENERATED_COLUMN_BUILDER_ERR_TEXT,
+	type GeneratedColumnBuilder,
+	type GeneratedColumnConfig,
+	type GeneratedColumnMode,
+	type GeneratedColumnState,
 } from "./shared/generated";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+import type { PatchColumnBuilderState } from "./shared/types/column-build";
 
-type StringColumnState = GeneratedColumn_Generics;
+interface StringColumnState extends GeneratedColumnState {}
 
-type DefaultStringColumnState = Satisfies<
-	{
-		other: {
-			dbType: string;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: string;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: string;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: string;
-			hasUpdateVal: false;
-		};
-		generated: false;
-	},
-	StringColumnState
->;
+interface StringColumnConfig extends GeneratedColumnConfig {
+	readonly type: { readonly column: typeof ColumnTypeEnum.String };
+}
 
-type StringColumnBuilderConfig<
-	TGenerics extends StringColumnState = StringColumnState,
-> = GeneratedColumn_Config<TGenerics>;
-
-const DEFAULT_STRING_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: { column: ColumnTypeEnum.String },
-} as const satisfies StringColumnBuilderConfig;
-
-type WithEnum<
-	TBuilder extends _StringColumnBuilder,
-	TValues extends readonly string[],
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		insertSurface: { valueType: TValues[number] };
-		updateSurface: { valueType: TValues[number] };
-		selectSurface: { valueType: TValues[number] };
-	}
->;
-
-class _StringColumnBuilder<
-		const TGenerics extends StringColumnState = StringColumnState,
+export class StringColumnBuilder<
+		const TState extends StringColumnState = StringColumnState,
 	>
-	extends BaseColumnBuilder<TGenerics>
-	implements GeneratedColumn_Builder
+	extends ColumnBuilder<TState>
+	implements GeneratedColumnBuilder
 {
-	override readonly "~cfg": StringColumnBuilderConfig;
-	declare readonly "~state": TGenerics;
+	declare readonly "~state": TState;
+	override readonly "~cfg": StringColumnConfig;
 
-	constructor(
-		config: StringColumnBuilderConfig = clone(
-			DEFAULT_STRING_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
+	constructor() {
+		super();
 
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.String } };
 	}
 
 	/** Narrow string type to a union of literal values. */
 	enum<
-		TSelf extends _StringColumnBuilder,
+		TSelf extends StringColumnBuilder,
 		const TValues extends ReadonlyArray<string>,
-	>(this: TSelf, ...values: TValues): WithEnum<TSelf, TValues> {
+	>(
+		this: TSelf,
+		...values: TValues
+	): PatchColumnBuilderState<
+		TSelf,
+		{ inputType: TValues[number]; outputType: TValues[number] },
+		StringColumnState
+	>;
+
+	enum(...values: ReadonlyArray<string>) {
 		if (values.length === 0)
 			this["~throw"]("Enum values must be a non-empty array");
 
-		const clonedConfig = _StringColumnBuilder["~clone"](this["~cfg"]);
+		this["~cfg"].validators = (this["~cfg"].validators ?? []).concat(
+			(v) =>
+				(typeof v === "string" && values.includes(v)) ||
+				`Expected enum value from "${values.join(", ")}" Got: ${v}`,
+		);
 
-		clonedConfig.validator = [
-			(v) => values.includes(v) || `Invalid enum value: ${v}`,
-		];
-
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
 	generated<
-		TSelf extends _StringColumnBuilder,
-		TMode extends GeneratedColumn_Mode = "insert",
+		TSelf extends StringColumnBuilder,
+		TMode extends GeneratedColumnMode = "insert",
 	>(
 		this: TSelf,
-		mode: TMode = "insert" as TMode,
-	): GeneratedColumn_WithGenerated<TSelf, TMode> {
-		return GeneratedColumn_setMethod({
+		mode?: TMode,
+	): ApplyGeneratedStateToColumnBuilder<TSelf, TMode>;
+
+	generated(mode?: GeneratedColumnMode) {
+		return applyGeneratedStateToColumnBuilder({
 			builder: this,
 			cb: getRandomUuid,
-			err: GeneratedColumn_ERR_TEXT,
+			err: GENERATED_COLUMN_BUILDER_ERR_TEXT,
 			mode,
 		});
 	}
 
-	"~build"<TSelf extends _StringColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends StringColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -135,20 +87,26 @@ class _StringColumnBuilder<
 	}
 }
 
-export const StringColumnBuilder = () =>
-	new _StringColumnBuilder<DefaultStringColumnState>();
+type StringColumnDefaultState = Satisfies<
+	{
+		inputType: string;
+		outputType: string;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+	},
+	StringColumnState
+>;
+
+export const string = () => new StringColumnBuilder<StringColumnDefaultState>();
 
 export class StringColumn<
 	const TName extends string,
 	TState extends StringColumnState,
-> extends BaseColumn<TName, TState> {
-	override "~cfg": StringColumnBuilderConfig<TState>;
+> extends Column<TName, TState> {
+	override "~cfg": StringColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: StringColumnBuilderConfig<TState>,
-	) {
+	constructor(table: Table, name: TName, config: StringColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

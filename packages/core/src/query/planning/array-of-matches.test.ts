@@ -7,6 +7,7 @@ import {
 	getValueAtKeyPathInObject,
 } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import {
 	array,
 	bigint,
@@ -151,10 +152,12 @@ const PostsTable = createTable(
 		deletedAt: date().nullable(),
 		likeCount: number().default(0),
 		publishedAt: date().nullable(),
-		seoMetadata: json<{ id: string }>().index({ path: "id" }).nullable(),
+		seoMetadata: json<{ id: string }>()
+			.index({ path: "id", type: ColumnTypeEnum.String })
+			.nullable(),
 		slug: string(),
 		status: string().enum("draft", "published", "archived").default("draft"),
-		tags: array().of(String),
+		tags: array(ColumnTypeEnum.String),
 		title: string(),
 		updatedAt: date().defaultNow(),
 		// coverImage: binary().nullable(),
@@ -218,10 +221,13 @@ const AuditLogTable = createTable(
 		ipAddress: string().nullable(),
 		isSystem: boolean().default(false),
 		metadata: json<{ region: string; source: string }>()
-			.index({ path: "region" }, { path: "source" })
+			.index(
+				{ path: "region", type: ColumnTypeEnum.String },
+				{ path: "source", type: ColumnTypeEnum.String },
+			)
 			.nullable(),
 		success: boolean(),
-		tags: array().of(String),
+		tags: array(ColumnTypeEnum.String),
 		userAgent: string().nullable(),
 	},
 	(columns, { index, path, primary, unique }) => [

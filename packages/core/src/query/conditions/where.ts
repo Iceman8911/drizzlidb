@@ -6,8 +6,8 @@ import {
 } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Tagged } from "type-fest";
-import { BaseColumn } from "../../column/base";
-import type { InferSelectType } from "../../column/shared/column-helpers";
+import { Column } from "../../column/base";
+import type { InferSelectType } from "../../column/shared/types/column-helpers";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 import {
 	type AnyQueryArgColumn,
@@ -34,7 +34,7 @@ type ConditionType =
 const getIdFromColumnLike = (
 	columnLike: AnyQueryArgColumn,
 ): ConditionColumnLikeId =>
-	(columnLike instanceof BaseColumn
+	(columnLike instanceof Column
 		? columnLike.id
 		: `${columnLike.column.id}_path:[${columnLike.path}]`) as ConditionColumnLikeId;
 
@@ -530,7 +530,7 @@ export type QueryCondition =
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
 type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
-	TColumnLike extends BaseColumn
+	TColumnLike extends Column
 		? InferSelectType<TColumnLike>
 		: TColumnLike extends QueryArgColumnWithPath
 			? GetTypeAtPathInObject<

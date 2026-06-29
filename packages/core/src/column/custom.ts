@@ -1,182 +1,79 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import type {
 	AdapterCompatibleValue,
 	GetIndexablePathsFromObject,
 } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
 import type { Table } from "../table/table";
-import { BaseColumn, BaseColumnBuilder } from "./base";
+import { Column, ColumnBuilder } from "./base";
 import {
-	type CodecColumnBuilderConfig,
-	CodecColumnBuilderDefaultConfig,
-} from "./shared/codec";
-import { ColumnIndexTypeEnum } from "./shared/enum";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+	ColumnIndexTypeEnum,
+	type PrimitiveLikeColumnType,
+} from "./shared/enum";
+import type { PatchColumnBuilderState } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type CustomColumnState = ColumnShape_BaseColumnState & {
-	other: {
-		dbType: AdapterCompatibleValue;
+export type InferColumnDbType<TColumn extends Column> =
+	TColumn extends CustomColumn
+		? TColumn["~state"]["dbType"]
+		: // fallback to output type for non-custom columns
+			TColumn["~state"]["outputType"];
+
+export interface CustomColumnBuilderCodecProp<
+	TFrom = unknown,
+	TTo extends AdapterCompatibleValue = AdapterCompatibleValue,
+> {
+	/** Converts the persisted db value back into the userland value. */
+	from(val: TTo): TFrom;
+
+	/** Converts the userland value to an indexable one for persistence in the db. */
+	to(val: TFrom): TTo;
+}
+
+interface CustomColumnState extends ColumnState {
+	/** Database value.
+	 *
+	 * This is the shape of the data persisted in the db.
+	 *
+	 * It must be of a compatible type, and so may differ from the userland value type.
+	 *
+	 * It cannot be `null` or `undefined`.
+	 *
+	 * NOTE: The database could technically store the data in another form depending on support. But for all intents and purposes, that's irrelevant.
+	 */
+	dbType: AdapterCompatibleValue;
+}
+
+interface CustomColumnConfig extends ColumnConfig {
+	codec?: CustomColumnBuilderCodecProp;
+	readonly type: {
+		readonly column: typeof ColumnTypeEnum.Custom;
+		nested: ReadonlyArray<PrimitiveLikeColumnType>;
 	};
-};
+}
 
-type DefaultCustomColumnState<
-	TType,
-	TDbType extends AdapterCompatibleValue,
-> = Satisfies<
-	{
-		other: {
-			dbType: TDbType;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TType;
-			hasUpdateVal: false;
-		};
-		dbType: TDbType;
-	},
-	CustomColumnState
->;
-
-type CodecConfig<
-	TSelf extends _CustomColumnBuilder,
-	TType,
-	TDbType extends AdapterCompatibleValue,
-> = CustomColumnBuilderConfig<{
-	other: {
-		dbType: TDbType;
-	};
-	indexMeta: TSelf["~state"]["indexMeta"];
-	selectSurface: {
-		nullable: TSelf["~state"]["selectSurface"]["nullable"];
-		presence: TSelf["~state"]["selectSurface"]["presence"];
-		valueType: TType;
-	};
-	updateSurface: {
-		nullable: TSelf["~state"]["updateSurface"]["nullable"];
-		presence: TSelf["~state"]["updateSurface"]["presence"];
-		valueType: TType;
-		hasUpdateVal: false;
-	};
-	insertSurface: {
-		nullable: TSelf["~state"]["insertSurface"]["nullable"];
-		presence: TSelf["~state"]["insertSurface"]["presence"];
-		valueType: TType;
-	};
-}>;
-
-type CustomColumnBuilderConfig<
-	TGenerics extends CustomColumnState = CustomColumnState,
-> = CodecColumnBuilderConfig<TGenerics>;
-
-const DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG = {
-	...CodecColumnBuilderDefaultConfig,
-	type: { column: ColumnTypeEnum.Custom },
-} as const satisfies CustomColumnBuilderConfig;
-
-type WithTransform<
-	TBuilder extends _CustomColumnBuilder,
-	TType,
-	TDbType extends AdapterCompatibleValue,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		dbType: TDbType;
-		selectSurface: { valueType: TType };
-		updateSurface: { valueType: TType };
-		insertSurface: { valueType: TType };
-	}
->;
-
-type WithRegularIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		indexMeta: {
-			isEnabled: true;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: TIdxName;
-		};
-	}
->;
-
-type WithUniqueIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		indexMeta: {
-			isEnabled: true;
-			isUnique: true;
-			isPrimaryKey: false;
-			name: TIdxName;
-		};
-	}
->;
-
-type WithPrimaryIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	{
-		indexMeta: {
-			isEnabled: true;
-			isUnique: true;
-			isPrimaryKey: true;
-			name: TIdxName;
-		};
-	}
->;
-
-type CustomIndexArg<
-	TName extends string = string,
-	TDbType extends AdapterCompatibleValue = AdapterCompatibleValue,
-> = {
-	name?: TName;
+type CustomIndexArg<TDbType extends AdapterCompatibleValue> = {
+	name?: string;
 	path: GetIndexablePathsFromObject<TDbType>;
-	type: ColumnTypeEnum;
+	type: PrimitiveLikeColumnType;
 };
+
+type CustomIndexArgs<
+	TDbType extends AdapterCompatibleValue = AdapterCompatibleValue,
+> = readonly [CustomIndexArg<TDbType>, ...CustomIndexArg<TDbType>[]];
 
 /** For custom types without a specific builder here. Like custom classes. */
-class _CustomColumnBuilder<
-	const TGenerics extends CustomColumnState = CustomColumnState,
-> extends BaseColumnBuilder<TGenerics> {
-	override readonly "~cfg": CustomColumnBuilderConfig;
-	declare readonly "~state": TGenerics;
+export class CustomColumnBuilder<
+	const TState extends CustomColumnState = CustomColumnState,
+> extends ColumnBuilder<TState> {
+	override readonly "~cfg": CustomColumnConfig;
+	declare readonly "~state": TState;
 
-	constructor(
-		config: CustomColumnBuilderConfig = clone(
-			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
+	constructor() {
+		super();
 
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.Custom, nested: [] } };
 	}
 
 	/** Defines how custom data should be converted into and from types compatible with IndexedDB.
@@ -184,174 +81,137 @@ class _CustomColumnBuilder<
 	 * Valuable for custom classes and anything else that cannot be natively represented in indexedDB.
 	 */
 	codec<
-		TSelf extends _CustomColumnBuilder,
-		TType = TSelf["~state"]["selectSurface"]["valueType"],
-		TDbType extends AdapterCompatibleValue = TSelf["~state"]["other"]["dbType"],
+		TSelf extends CustomColumnBuilder,
+		TInputType = TSelf["~state"]["inputType"],
+		TDbType extends AdapterCompatibleValue = TSelf["~state"]["dbType"],
 	>(
 		this: TSelf,
-		fn: CodecConfig<TSelf, TType, TDbType>["codec"],
-	): WithTransform<TSelf, TType, TDbType> {
-		if (!this["~isDefaultCodec"])
+		fn: CustomColumnBuilderCodecProp<TInputType, TDbType>,
+	): PatchColumnBuilderState<
+		TSelf,
+		{ inputType: TInputType; dbType: TDbType },
+		CustomColumnState
+	>;
+	codec(fn: CustomColumnBuilderCodecProp) {
+		if (this["~cfg"].codec)
 			this["~throw"]("A codec has already been set, and cannot be replaced.");
 
-		const clonedConfig = _CustomColumnBuilder["~clone"](this["~cfg"]);
+		this["~cfg"].codec = fn;
 
-		clonedConfig.codec = fn;
-
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override index<
-		TSelf extends _CustomColumnBuilder,
-		const TIdxName extends string = string,
-	>(
+	override index<TSelf extends CustomColumnBuilder>(
 		this: TSelf,
-		...idxArgs: readonly [
-			CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
-			...CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
-		]
-	): WithRegularIndex<TSelf, TIdxName>;
+		...idxArgs: CustomIndexArgs<TSelf["~state"]["dbType"]>
+	): TSelf;
 
-	override index<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = string,
-	>(this: TSelf, opts?: { name?: TIdxName }): WithRegularIndex<TSelf, TIdxName>;
+	override index<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		opts?: { name?: string },
+	): TSelf;
 
-	override index(
-		this: _CustomColumnBuilder,
-		...idxArgs: readonly [CustomIndexArg, ...CustomIndexArg[]]
-	) {
-		const clonedConfig = _CustomColumnBuilder["~clone"](this["~cfg"]);
-
+	override index(...idxArgs: CustomIndexArgs) {
 		const idxsToAdd = this["~normalizeIdxArgs"](
 			idxArgs as never,
 			ColumnIndexTypeEnum.Index,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Custom,
-			nested: idxArgs.map((arg) => arg.type),
-		};
+		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
+			idxArgs.map((arg) => arg.type),
+		);
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override primary<
-		TSelf extends _CustomColumnBuilder,
-		const TIdxName extends string = string,
-	>(
+	override primary<TSelf extends CustomColumnBuilder>(
 		this: TSelf,
-		...idxArgs: readonly [
-			CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
-			...CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
-		]
-	): WithPrimaryIndex<TSelf, TIdxName>;
+		...idxArgs: CustomIndexArgs<TSelf["~state"]["dbType"]>
+	): TSelf;
 
-	override primary<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = string,
-	>(this: TSelf, opts?: { name?: TIdxName }): WithPrimaryIndex<TSelf, TIdxName>;
+	override primary<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		opts?: { name?: string },
+	): TSelf;
 
-	override primary(
-		this: _CustomColumnBuilder,
-		...idxArgs: readonly [CustomIndexArg, ...CustomIndexArg[]]
-	) {
-		const clonedConfig = _CustomColumnBuilder["~clone"](this["~cfg"]);
-
+	override primary(...idxArgs: CustomIndexArgs) {
 		const idxsToAdd = this["~normalizeIdxArgs"](
 			idxArgs as never,
 			ColumnIndexTypeEnum.Primary,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Custom,
-			nested: idxArgs.map((arg) => arg.type),
-		};
+		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
+			idxArgs.map((arg) => arg.type),
+		);
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
-		clonedConfig.isNullable = false;
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override unique<
-		TSelf extends _CustomColumnBuilder,
-		const TIdxName extends string = string,
-	>(
+	override unique<TSelf extends CustomColumnBuilder>(
 		this: TSelf,
-		...idxArgs: readonly [
-			CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>,
-			...CustomIndexArg<TIdxName, TSelf["~state"]["other"]["dbType"]>[],
-		]
-	): WithUniqueIndex<TSelf, TIdxName>;
+		...idxArgs: CustomIndexArgs<TSelf["~state"]["dbType"]>
+	): TSelf;
 
-	override unique<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = string,
-	>(this: TSelf, opts?: { name?: TIdxName }): WithUniqueIndex<TSelf, TIdxName>;
+	override unique<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		opts?: { name?: string },
+	): TSelf;
 
-	override unique(
-		this: _CustomColumnBuilder,
-		...idxArgs: readonly [CustomIndexArg, ...CustomIndexArg[]]
-	) {
-		const clonedConfig = _CustomColumnBuilder["~clone"](this["~cfg"]);
-
+	override unique(...idxArgs: CustomIndexArgs) {
 		const idxsToAdd = this["~normalizeIdxArgs"](
 			idxArgs as never,
 			ColumnIndexTypeEnum.Unique,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Custom,
-			nested: idxArgs.map((arg) => arg.type),
-		};
+		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
+			idxArgs.map((arg) => arg.type),
+		);
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	"~build"<TSelf extends _CustomColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends CustomColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): CustomColumn<TKey, TSelf["~state"]> {
-		return new CustomColumn(table, key, this["~cfg"]) as never;
-	}
+		if (!this["~cfg"].codec) this["~throw"]("Codec missing! Call '.codec()'");
 
-	get "~isDefaultCodec"(): boolean {
-		const { fromDb: existingFromDb, toDb: existingToDb } = this["~cfg"].codec;
-		const { fromDb: defaultFromDb, toDb: defaultToDb } =
-			DEFAULT_CUSTOM_COLUMN_BUILDER_CONFIG.codec;
-
-		// This reference check is alright since the cloning algo preserves function references
-		return existingFromDb === defaultFromDb && existingToDb === defaultToDb;
+		return new CustomColumn(table, key, this["~cfg"]);
 	}
 }
 
-// TODO: Consider if it's better to force codecs in the constructor arg.
-/** Please setup the transformations with `.codec()` since the default conversion relies on `JSON.stringify` / `JSON.parse`. */
-export const CustomColumnBuilder = <
-	TType,
+type CustomColumnDefaultState<
+	TInputType,
 	TDbType extends AdapterCompatibleValue,
->() => new _CustomColumnBuilder<DefaultCustomColumnState<TType, TDbType>>();
+> = Satisfies<
+	{
+		inputType: TInputType;
+		outputType: TInputType;
+		dbType: TDbType;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+	},
+	CustomColumnState
+>;
+
+export const custom = <TinputType, TDbType extends AdapterCompatibleValue>() =>
+	new CustomColumnBuilder<CustomColumnDefaultState<TinputType, TDbType>>();
 
 export class CustomColumn<
 	TName extends string = string,
 	TGenerics extends CustomColumnState = CustomColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	override "~cfg": CustomColumnBuilderConfig<TGenerics>;
+> extends Column<TName, TGenerics> {
+	override "~cfg": CustomColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: CustomColumnBuilderConfig<TGenerics>,
-	) {
+	constructor(table: Table, name: TName, config: CustomColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

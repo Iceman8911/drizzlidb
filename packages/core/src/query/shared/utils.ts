@@ -1,13 +1,14 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import { BaseColumn } from "../../column/base";
-import type { InferSelectType } from "../../column/shared/column-helpers";
+import { Column } from "../../column/base";
+import type { InferSelectType } from "../../column/shared/types/column-helpers";
 
 /** Infers the indexable paths for a column's select value type */
-type ColumnIndexablePaths<TColumn extends BaseColumn> =
-	GetIndexablePathsFromObject<InferSelectType<TColumn>>;
+type ColumnIndexablePaths<TColumn extends Column> = GetIndexablePathsFromObject<
+	InferSelectType<TColumn>
+>;
 
 export interface QueryArgColumnWithPath<
-	TColumn extends BaseColumn = BaseColumn,
+	TColumn extends Column = Column,
 	TPath extends ColumnIndexablePaths<TColumn> = never,
 > {
 	column: TColumn;
@@ -17,19 +18,15 @@ export interface QueryArgColumnWithPath<
 }
 
 export type AnyQueryArgColumn<
-	TColumn extends BaseColumn = BaseColumn,
+	TColumn extends Column = Column,
 	TPath extends ColumnIndexablePaths<TColumn> = ColumnIndexablePaths<TColumn>,
 > = TColumn | QueryArgColumnWithPath<TColumn, TPath>;
 
 export type InferColumnFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
-	T extends BaseColumn
-		? T
-		: T extends QueryArgColumnWithPath
-			? T["column"]
-			: never;
+	T extends Column ? T : T extends QueryArgColumnWithPath ? T["column"] : never;
 
 export type InferPathFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
-	T extends BaseColumn
+	T extends Column
 		? never
 		: T extends QueryArgColumnWithPath
 			? T["path"]
@@ -37,17 +34,17 @@ export type InferPathFromAnyQueryArgColumn<T extends AnyQueryArgColumn> =
 
 /** For columns storing object values with nested props that are indexable / comparable */
 export const path = <
-	TColumn extends BaseColumn,
+	TColumn extends Column,
 	TPath extends ColumnIndexablePaths<TColumn>,
 >(
 	column: TColumn,
 	path: TPath,
 ): QueryArgColumnWithPath<TColumn, TPath> => ({ column, path });
 
-export const getColumnFromAnyQueryArgColumn = <TColumn extends BaseColumn>(
+export const getColumnFromAnyQueryArgColumn = <TColumn extends Column>(
 	arg: AnyQueryArgColumn<TColumn>,
-): TColumn => (arg instanceof BaseColumn ? arg : arg.column);
+): TColumn => (arg instanceof Column ? arg : arg.column);
 
 export const getPathFromAnyQueryArgColumn = (
 	arg: AnyQueryArgColumn,
-): string | undefined => (arg instanceof BaseColumn ? undefined : arg.path);
+): string | undefined => (arg instanceof Column ? undefined : arg.path);

@@ -1,7 +1,9 @@
 import type { StorageAdapter, StorageTransaction } from "@repo/adapter/base";
 import type { AdapterCompatibleValue } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { BaseColumn } from "../column/base";
+import type { Column } from "../column/base";
+import { CustomColumnBuilder } from "../column/custom";
+import { JsonColumnBuilder } from "../column/json";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import type { GenericObject } from "../shared/types/util";
 import {
@@ -40,7 +42,7 @@ interface MigrationContext {
 interface DropIndexMigrationContext {
 	adapter: StorageAdapter;
 	/** Columns to remove */
-	cols: ReadonlyArray<BaseColumn>;
+	cols: ReadonlyArray<Column>;
 	tableName: string;
 	trx: StorageTransaction;
 }
@@ -107,7 +109,7 @@ const dropRegularIndexes = async ({
 interface AddIndexMigrationContext {
 	adapter: StorageAdapter;
 	/** Column to add */
-	col: BaseColumn;
+	col: Column;
 	tableName: string;
 
 	trx: StorageTransaction;
@@ -427,9 +429,22 @@ const addColumnData = async ({
 			return row;
 		} else if (isNotUndefined(defaultVal)) {
 			const resolvedDefault =
-				defaultVal instanceof Function ? defaultVal() : defaultVal;
+				defaultVal.kind === "cb" ? defaultVal.cb() : defaultVal.val;
 
-			resolvedInsertionValue = resolvedDefault;
+			if (columnBuilder instanceof JsonColumnBuilder)
+				resolvedInsertionValue =
+					columnBuilder["~cfg"].schema?.(resolvedDefault) ??
+					// Json columns without schema transformers are assummed to store a compatible value as is. If not, the underlying adapter will throw anyway
+					(resolvedDefault as AdapterCompatibleValue);
+			else if (columnBuilder instanceof CustomColumnBuilder)
+				resolvedInsertionValue =
+					columnBuilder["~cfg"].codec?.to(resolvedDefault) ??
+					// Custom columns without codec transformers are assummed to store a compatible value as is. If not, the underlying adapter will throw anyway
+					(resolvedDefault as AdapterCompatibleValue);
+			else
+				resolvedInsertionValue =
+					// No other column type has manual transforms so assume the user gave a valid value
+					resolvedDefault as AdapterCompatibleValue;
 		} else if (isNullable) {
 			resolvedInsertionValue = null;
 		}

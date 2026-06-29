@@ -1,13 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { DateColumnBuilder } from "./date";
+import { date } from "./date";
 import { createTableMock } from "./shared/test";
 
-describe(DateColumnBuilder.name, () => {
+describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
-		const createdBuilder = DateColumnBuilder()
-			.defaultNow()
-			.index({ name: "created_idx" });
+		const createdBuilder = date().defaultNow().index({ name: "created_idx" });
 		type createdBuilder = (typeof createdBuilder)["~state"];
 		const createdColumn = createdBuilder["~build"](
 			createTableMock(),
@@ -15,12 +13,10 @@ describe(DateColumnBuilder.name, () => {
 		);
 		type createdColumn = typeof createdColumn.$infer;
 
-		expect(createdBuilder["~cfg"].defaultVal).toBeFunction();
+		expect(createdBuilder["~cfg"].defaultVal).toBeDefined();
 		expect(createdBuilder["~cfg"].idxs?.[0]?.name).toBe("created_idx");
 		expectTypeOf<
-			createdBuilder["insertSurface"]["valueType"] &
-				createdBuilder["selectSurface"]["valueType"] &
-				createdBuilder["updateSurface"]["valueType"]
+			createdBuilder["inputType"] & createdBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
 		expectTypeOf<createdColumn["insert"]>().toEqualTypeOf<{
 			created?: Date;
@@ -34,7 +30,7 @@ describe(DateColumnBuilder.name, () => {
 	});
 
 	it("should support chained `.updateNow()` builders and built columns", () => {
-		const updatedBuilder = DateColumnBuilder().updateNow().readonly();
+		const updatedBuilder = date().updateNow();
 		type updatedBuilder = (typeof updatedBuilder)["~state"];
 		const updatedColumn = updatedBuilder["~build"](
 			createTableMock(),
@@ -42,12 +38,9 @@ describe(DateColumnBuilder.name, () => {
 		);
 		type updatedColumn = typeof updatedColumn.$infer;
 
-		expect(updatedBuilder["~cfg"].updater).toBeUndefined();
-		expect(updatedBuilder["~cfg"].isReadonly).toBe(true);
+		expect(updatedBuilder["~cfg"].updater).toBeDefined();
 		expectTypeOf<
-			updatedBuilder["insertSurface"]["valueType"] &
-				updatedBuilder["selectSurface"]["valueType"] &
-				updatedBuilder["updateSurface"]["valueType"]
+			updatedBuilder["inputType"] & updatedBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
 		expectTypeOf<updatedColumn["insert"]>().toEqualTypeOf<{
 			updated: Date;
@@ -55,6 +48,8 @@ describe(DateColumnBuilder.name, () => {
 		expectTypeOf<updatedColumn["select"]>().toEqualTypeOf<{
 			updated: Date;
 		}>();
-		expectTypeOf<updatedColumn["update"]>().toEqualTypeOf<{}>();
+		expectTypeOf<updatedColumn["update"]>().toEqualTypeOf<{
+			updated?: Date;
+		}>();
 	});
 });

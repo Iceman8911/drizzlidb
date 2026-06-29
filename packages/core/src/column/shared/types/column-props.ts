@@ -1,47 +1,72 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
-/** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-
 import type {
-	AdapterCompatibleValue,
 	AdapterValidKey,
 	GetIndexablePathsFromObject,
+	GetTypeAtPathInObject,
 } from "@repo/adapter/shared";
 import type { ColumnTypeEnum } from "@repo/shared/column";
-import type { And } from "type-fest";
-/** Shared prop types for builder methods */
-export type ColumnProps_IndexBuilder<
-	TName extends string = string,
-	TDbType extends AdapterCompatibleValue = AdapterCompatibleValue,
-> = Array<
+import type { And, OrAll, TypedArray } from "type-fest";
+
+type MapDbTypeToColumnTypeEnum<TDbType> = TDbType extends string
+	? typeof ColumnTypeEnum.String
+	: TDbType extends number
+		? typeof ColumnTypeEnum.Number
+		: TDbType extends boolean
+			? typeof ColumnTypeEnum.Boolean
+			: TDbType extends bigint
+				? typeof ColumnTypeEnum.Bigint
+				: TDbType extends Date
+					? typeof ColumnTypeEnum.Date
+					: true extends OrAll<
+								[
+									TDbType extends TypedArray ? true : false,
+									TDbType extends ArrayBuffer ? true : false,
+									TDbType extends DataView ? true : false,
+									TDbType extends Blob ? true : false,
+								]
+							>
+						? typeof ColumnTypeEnum.Binary
+						: // Give up
+							ColumnTypeEnum;
+
+// : TDbType extends Array<unknown>
+// 	? typeof ColumnTypeEnum.Array
+// 	: TDbType extends JsonValue
+// 		? typeof ColumnTypeEnum.Json
+// 		: typeof ColumnTypeEnum.Custom;
+
+/** Describes the function argument shape for most index-based column builder methods  */
+export type ColumnBuilderIdxArgs<TType = never> = Array<
 	{
-		name?: TName;
+		name?: string;
 	} & (true extends And<
 		// Require paths if the stored db type is an object and not directly indexable via idb
-		TDbType extends object ? true : false,
-		TDbType extends AdapterValidKey ? false : true
+		TType extends object ? true : false,
+		TType extends AdapterValidKey ? false : true
 	>
 		? {
 				/** Any the valid indexable keypaths in the object, e.g, a `Blob` has `size` and `type` as it's indexable properties.
 				 */
-				path: GetIndexablePathsFromObject<TDbType>;
+				path: GetIndexablePathsFromObject<TType>;
 
 				/** Data type at path */
-				type: ColumnTypeEnum;
+				type: MapDbTypeToColumnTypeEnum<
+					GetTypeAtPathInObject<TType, GetIndexablePathsFromObject<TType>>
+				>;
 			}
 		: // Handle array-like vals
-			TDbType extends AdapterValidKey[]
+			TType extends AdapterValidKey[]
 			? {
 					/** Any the valid indexable keypaths in the array (which is just `length`) */
-					path?: GetIndexablePathsFromObject<TDbType>;
+					path?: "length";
 
 					/** Data type at path */
-					type: [ColumnTypeEnum, ...ColumnTypeEnum[]];
+					type: ColumnTypeEnum[];
 				}
 			: {
 					/** No valid paths available */
 					path?: never;
 
 					/** Data type */
-					type?: ColumnTypeEnum;
+					type?: MapDbTypeToColumnTypeEnum<TType>;
 				})
 >;

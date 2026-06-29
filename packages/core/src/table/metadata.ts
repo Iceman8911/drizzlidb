@@ -16,8 +16,8 @@ export const ColumnMetatable = createTable(
 		columnName: string(),
 		/** Set of index names that include the column */
 		indexes: custom<Set<string>, Set<string>>().codec({
-			fromDb: (val) => val,
-			toDb: (val) => val,
+			from: (val) => val,
+			to: (val) => val,
 		}),
 		tableName: string(),
 	},

@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <they'r all in bounded checks> */
 import type { AdapterCompatibleValue } from "@repo/adapter/shared";
-import type { BaseColumn } from "../column/base";
+import type { Column } from "../column/base";
 import type { GenericObject } from "./types/util";
 
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
@@ -28,7 +28,7 @@ export const executeCallbackWithResolvedDeps = (
 		row,
 		deps,
 	}: {
-		deps?: ReadonlyArray<BaseColumn>;
+		deps?: ReadonlyArray<Column>;
 		cb(...deps: unknown[]): AdapterCompatibleValue;
 
 		/** This should be a row of data gotten from a table */

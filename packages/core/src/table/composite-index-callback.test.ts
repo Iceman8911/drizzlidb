@@ -1,17 +1,20 @@
-import { describe, expect, expectTypeOf, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { InMemoryStorageDriver } from "@repo/adapter/memory";
 import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import { array, json, number, string } from "./../column";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
 import { makeTableCompositeIdxMethods } from "./composite-index-callback";
 import { createTable } from "./table";
 
 describe("Table-level composite indexes", () => {
-	it("should reject incompatible combinations on the type level and at runtime", async () => {
+	it("should reject incompatible combinations at runtime", async () => {
 		type UserMeta = { foo: string; bar: { baz: number } };
+
+		const testMethods = makeTableCompositeIdxMethods("Users");
 
 		const Users = createTable(
 			"Users",
@@ -22,41 +25,29 @@ describe("Table-level composite indexes", () => {
 				meta: json<UserMeta>().nullable(),
 				name: string(),
 				seed: number().generated(),
-				tags: array().of(String),
+				tags: array(ColumnTypeEnum.String),
 			},
-			(columns, { index, path, primary, unique }) => {
-				// Can't redeclare a new primary key constraint when one exists
-				expectToThrowDrizzlidbError(() => {
-					expectTypeOf(
-						//@ts-expect-error For testing
-						primary(columns.name, columns.id),
-					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.ConstraintViolation);
-
-				// Can't use nullable colums with unique composites
-				expectToThrowDrizzlidbError(() => {
-					expectTypeOf(
-						//@ts-expect-error For testing
-						unique(columns.meta, columns.seed),
-					).not.toBeFunction();
-				}, DrizzlidbErrorCodeEnum.ConstraintViolation);
-
-				return [
-					index("custom_name_age_idx", columns.name, columns.age),
-					unique(columns.name, columns.seed),
-					index(path(columns.meta, "bar.baz"), columns.age),
-				];
-			},
+			(columns, { index, path, unique }) => [
+				index("custom_name_age_idx", columns.name, columns.age),
+				unique(columns.name, columns.seed),
+				index(path(columns.meta, "bar.baz"), columns.age),
+			],
 		);
 
-		const testCompositeIdxMethodRecord = makeTableCompositeIdxMethods("");
+		// Can't redeclare a new primary key constraint when one exists
+		expectToThrowDrizzlidbError(
+			() => testMethods.primary(Users.cols.name, Users.cols.id),
+			DrizzlidbErrorCodeEnum.ConstraintViolation,
+		);
+
+		// Can't use nullable columns with unique composites
+		expectToThrowDrizzlidbError(
+			() => testMethods.unique(Users.cols.meta, Users.cols.seed),
+			DrizzlidbErrorCodeEnum.ConstraintViolation,
+		);
 
 		expect(
-			testCompositeIdxMethodRecord.index(
-				"custom_name_age_idx",
-				Users.cols.name,
-				Users.cols.age,
-			),
+			testMethods.index("custom_name_age_idx", Users.cols.name, Users.cols.age),
 		).toStrictEqual({
 			columns: [
 				{ column: Users.cols.name, type: "col" },
@@ -67,11 +58,11 @@ describe("Table-level composite indexes", () => {
 		});
 
 		expect(
-			testCompositeIdxMethodRecord.index(
+			testMethods.index(
 				"custom_name_age_idx",
 				Users.cols.name,
-				testCompositeIdxMethodRecord.path(Users.cols.meta, "foo"),
-				testCompositeIdxMethodRecord.path(Users.cols.meta, "bar.baz"),
+				testMethods.path(Users.cols.meta, "foo"),
+				testMethods.path(Users.cols.meta, "bar.baz"),
 			),
 		).toStrictEqual({
 			columns: [
@@ -83,9 +74,7 @@ describe("Table-level composite indexes", () => {
 			type: ColumnIndexTypeEnum.CompositeIndex,
 		});
 
-		expect(
-			testCompositeIdxMethodRecord.unique(Users.cols.name, Users.cols.seed),
-		).toStrictEqual({
+		expect(testMethods.unique(Users.cols.name, Users.cols.seed)).toStrictEqual({
 			columns: [
 				{ column: Users.cols.name, type: "col" },
 				{ column: Users.cols.seed, type: "col" },

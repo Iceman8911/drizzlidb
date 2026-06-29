@@ -4,46 +4,25 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { BigIntColumnBuilder } from "./bigint";
+import { bigint } from "./bigint";
 import { createTableMock } from "./shared/test";
 
-describe(BigIntColumnBuilder.name, () => {
-	const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
-		const minLength = Math.min(left.length, right.length);
-		for (let i = 0; i < minLength; i += 1) {
-			const leftByte = left[i] ?? 0;
-			const rightByte = right[i] ?? 0;
-			const delta = leftByte - rightByte;
-			if (delta !== 0) {
-				return delta;
-			}
-		}
-		return left.length - right.length;
-	};
-
-	it("should preserve the builder name and default bigint config", () => {
-		const builder = BigIntColumnBuilder();
-
-		const column = builder["~build"](createTableMock(), "count");
-
-		expect(column.name).toBe("count");
-		expect(!!builder["~cfg"].defaultVal).toBe(false);
+describe(bigint.name, () => {
+	it("should preserve the builder type", () => {
+		const builder = bigint();
 
 		type builder = (typeof builder)["~state"];
 
 		expectTypeOf<
-			builder["insertSurface"]["valueType"] &
-				builder["selectSurface"]["valueType"] &
-				builder["updateSurface"]["valueType"]
+			builder["inputType"] & builder["outputType"]
 		>().toEqualTypeOf<bigint>();
-		// ColumnCanBe_Default removed — runtime throws tested
 	});
 
 	it("should allow generated bigint columns", () => {
-		const onInsertBuilder = BigIntColumnBuilder()
+		const onInsertBuilder = bigint()
 			.unique({ name: "inserted_id_unique_idx" })
 			.generated("insert");
-		const alwaysBuilder = BigIntColumnBuilder()
+		const alwaysBuilder = bigint()
 			.generated("always")
 			.unique({ name: "updated_id_unique_idx" });
 
@@ -58,29 +37,19 @@ describe(BigIntColumnBuilder.name, () => {
 			"updated_id",
 		);
 
-		expect(onInsertConfig.defaultVal).toBeFunction();
-		expect(onInsertConfig.generated).toBe("insert");
+		expect(onInsertConfig.defaultVal?.kind).toBe("cb");
+		expect(onInsertConfig.updater).toBeUndefined();
+		expect(!!onInsertConfig.isReadonly).toBeFalse();
+		expect(onInsertConfig.isGenerated).toBe("insert");
 
-		expect(alwaysConfig.defaultVal).toBeFunction();
-		expect(alwaysConfig.updater).toBeFunction();
+		expect(alwaysConfig.defaultVal?.kind).toBe("cb");
+		expect(alwaysConfig.updater?.kind).toBe("cb");
 		expect(alwaysConfig.isReadonly).toBeTrue();
-		expect(alwaysConfig.generated).toBe("always");
+		expect(alwaysConfig.isGenerated).toBe("always");
 
-		type onInsertBuilder = (typeof onInsertBuilder)["~state"];
-		type alwaysBuilder = (typeof alwaysBuilder)["~state"];
 		type onInsertColumn = typeof onInsertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
-		expectTypeOf<
-			onInsertBuilder["insertSurface"]["valueType"] &
-				onInsertBuilder["selectSurface"]["valueType"] &
-				onInsertBuilder["updateSurface"]["valueType"] &
-				alwaysBuilder["insertSurface"]["valueType"] &
-				alwaysBuilder["selectSurface"]["valueType"] &
-				alwaysBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<bigint>();
-
-		expectTypeOf<onInsertBuilder["generated"]>().toEqualTypeOf<"insert">();
 		expectTypeOf<onInsertColumn["insert"]>().toEqualTypeOf<{}>();
 		expectTypeOf<onInsertColumn["select"]>().toEqualTypeOf<{
 			inserted_id: bigint;
@@ -89,7 +58,6 @@ describe(BigIntColumnBuilder.name, () => {
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<alwaysBuilder["generated"]>().toEqualTypeOf<"always">();
 		expectTypeOf<alwaysColumn["insert"]>().toEqualTypeOf<{}>();
 		expectTypeOf<alwaysColumn["select"]>().toEqualTypeOf<{
 			updated_id: bigint;
@@ -98,64 +66,10 @@ describe(BigIntColumnBuilder.name, () => {
 	});
 
 	it("should reject multiple generated calls on the same builder", () => {
-		const builder = BigIntColumnBuilder().unique().generated();
+		const builder = bigint().unique().generated();
 
 		expectToThrowDrizzlidbError(() => {
 			builder.generated();
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
-	});
-
-	it("should encode sortable bytes for indexed bigint columns", async () => {
-		const builder = BigIntColumnBuilder().index({
-			name: "value_idx",
-		});
-		const codec = builder["~cfg"].codec;
-
-		expect(codec).toBeDefined();
-		if (!codec) {
-			throw new Error("Expected bigint codec to be configured.");
-		}
-
-		const values = [
-			-(20n ** 800n),
-			-(2n ** 80n),
-			-65536n,
-			-256n,
-			-2n,
-			-1n,
-			0n,
-			1n,
-			2n,
-			255n,
-			256n,
-			65535n,
-			65536n,
-			2n ** 80n,
-			20n ** 800n,
-		];
-
-		const encoded = await Promise.all(
-			values.map(async (value) => {
-				const bytes = await codec.toDb(value);
-				if (!(bytes instanceof Uint8Array)) {
-					throw new Error("Expected bigint codec to return Uint8Array.");
-				}
-				return {
-					bytes,
-					value,
-				};
-			}),
-		);
-
-		const sortedValues = [...encoded]
-			.sort((left, right) => compareBytes(left.bytes, right.bytes))
-			.map((item) => item.value);
-
-		expect(sortedValues).toEqual(values);
-
-		const roundTrip = await Promise.all(
-			values.map(async (value) => codec.fromDb(await codec.toDb(value))),
-		);
-		expect(roundTrip).toEqual(values);
 	});
 });

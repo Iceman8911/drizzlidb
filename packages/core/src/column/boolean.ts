@@ -1,76 +1,29 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
 import type { Table } from "../table/table";
-import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import type { CodecColumnBuilderConfig } from "./shared/codec";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+import { Column, ColumnBuilder } from "./base";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type BooleanColumnState = ColumnShape_BaseColumnState;
+interface BooleanColumnState extends ColumnState {}
 
-type DefaultBooleanColumnState = Satisfies<
-	{
-		other: {
-			dbType: boolean;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: boolean;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: boolean;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: boolean;
-			hasUpdateVal: false;
-		};
-	},
-	BooleanColumnState
->;
+interface BooleanColumnConfig extends ColumnConfig {
+	readonly type: { readonly column: typeof ColumnTypeEnum.Boolean };
+}
 
-type BooleanColumnBuilderConfig<
-	TGenerics extends BooleanColumnState = BooleanColumnState,
-> = CodecColumnBuilderConfig<TGenerics, false>;
+export class BooleanColumnBuilder<
+	const TState extends BooleanColumnState = BooleanColumnState,
+> extends ColumnBuilder<TState> {
+	declare readonly "~state": TState;
+	override readonly "~cfg": BooleanColumnConfig;
 
-const DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: { column: ColumnTypeEnum.Boolean },
-} as const satisfies BooleanColumnBuilderConfig;
+	constructor() {
+		super();
 
-class _BooleanColumnBuilder<
-	const TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends BaseColumnBuilder<TGenerics> {
-	declare readonly "~state": TGenerics;
-	override readonly "~cfg": BooleanColumnBuilderConfig;
-
-	constructor(
-		config: BooleanColumnBuilderConfig = clone(
-			DEFAULT_BOOLEAN_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
-
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.Boolean } };
 	}
 
-	"~build"<TSelf extends _BooleanColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -79,20 +32,27 @@ class _BooleanColumnBuilder<
 	}
 }
 
-export const BooleanColumnBuilder = () =>
-	new _BooleanColumnBuilder<DefaultBooleanColumnState>();
+type BooleanColumnDefaultState = Satisfies<
+	{
+		inputType: boolean;
+		outputType: boolean;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+	},
+	BooleanColumnState
+>;
+
+export const boolean = () =>
+	new BooleanColumnBuilder<BooleanColumnDefaultState>();
 
 export class BooleanColumn<
 	TName extends string = string,
-	TGenerics extends BooleanColumnState = BooleanColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	override "~cfg": BooleanColumnBuilderConfig<TGenerics>;
+	TState extends BooleanColumnState = BooleanColumnState,
+> extends Column<TName, TState> {
+	override "~cfg": BooleanColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: BooleanColumnBuilderConfig<TGenerics>,
-	) {
+	constructor(table: Table, name: TName, config: BooleanColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

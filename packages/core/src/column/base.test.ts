@@ -5,87 +5,60 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-
-import type { Tagged } from "type-fest";
-import { createTable } from "..";
 import { ColumnTypeEnum } from "@repo/shared/column";
+import type { Tagged } from "type-fest";
+import { createTable, number, string } from "..";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
-import { ArrayColumnBuilder } from "./array";
-import { BaseColumn, BaseColumnBuilder } from "./base";
-import { NumberColumnBuilder } from "./number";
+import { array } from "./array";
+import { Column, ColumnBuilder } from "./base";
 import { ColumnIndexTypeEnum } from "./shared/enum";
-import type {
-	ColumnShape_BaseColumnState,
-	ColumnShape_DefaultBaseColumnState,
-} from "./shared/types/column-shape";
-import { StringColumnBuilder } from "./string";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type StringColumnState = Satisfies<
+type TestColumnState = Satisfies<
 	{
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: string;
-		};
-		other: { dbType: string };
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: string;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: string;
-			hasUpdateVal: false;
-		};
+		inputType: string;
+		outputType: string;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
 	},
-	ColumnShape_BaseColumnState
+	ColumnState
 >;
 
 /** Since `BaseColumnBuilder` is abstract, we extend it with a dummy wrapper. */
 class TestColumnBuilder<
-	const TGenerics extends
-		ColumnShape_BaseColumnState = ColumnShape_DefaultBaseColumnState,
-> extends BaseColumnBuilder<TGenerics> {
+	const TState extends TestColumnState = TestColumnState,
+> extends ColumnBuilder<TState> {
 	"~type" = ColumnTypeEnum.Custom;
 
-	"~build"<TSelf extends BaseColumnBuilder, TKey extends string>(
-		this: TSelf,
-		table: Table,
-		key: TKey,
-	): BaseColumn<TKey, TSelf["~state"]>;
-	"~build"<TSelf extends TestColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): TestColumn<TKey, TSelf["~state"]>;
+	"~build"<TKey extends string>(
+		table: Table,
+		key: TKey,
+	): TestColumn<TKey, TState>;
 	"~build"(table: Table, key: string) {
-		return new TestColumn(table, key, this["~cfg"]) as never;
+		return new TestColumn(table, key, this["~cfg"]);
 	}
 }
 
 class TestColumn<
 	TName extends string = string,
-	const TGenerics extends
-		ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	"~type" = ColumnTypeEnum.Custom;
+	const TState extends ColumnState = ColumnState,
+> extends Column<TName, TState> {
+	"~type" = ColumnTypeEnum.String;
 }
 
 const TestTable = createTable("Test", {
-	bar: NumberColumnBuilder(),
-	foo: StringColumnBuilder(),
+	bar: number(),
+	foo: string(),
 });
 
-describe(BaseColumnBuilder.name, () => {
+describe(ColumnBuilder.name, () => {
 	it("builders derive column names from the build key", () => {
 		const builder = new TestColumnBuilder();
 		const table = {} as Table;
@@ -96,25 +69,16 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should properly brand its type", () => {
-		const builder = new TestColumnBuilder<StringColumnState>();
-		type builder = (typeof builder)["~state"];
+		const builder = new TestColumnBuilder<TestColumnState>();
+		expectTypeOf<(typeof builder)["~state"]["inputType"]>().toBeString;
+		expectTypeOf<(typeof builder)["~state"]["outputType"]>().toBeString;
 
-		expectTypeOf<builder["insertSurface"]["valueType"]>().toBeString;
-		expectTypeOf<builder["selectSurface"]["valueType"]>().toBeString;
-		expectTypeOf<builder["updateSurface"]["valueType"]>().toBeString;
-
+		// Branding is a runtime-only distinction — the branded builder is structurally the same.
 		const brandedBuilder = builder.brand("testBrand");
-		type brandedBuilder = (typeof brandedBuilder)["~state"];
-
-		expectTypeOf<brandedBuilder["insertSurface"]["valueType"]>().toEqualTypeOf<
-			Tagged<string, "testBrand">
-		>();
-		expectTypeOf<brandedBuilder["selectSurface"]["valueType"]>().toEqualTypeOf<
-			Tagged<string, "testBrand">
-		>();
-		expectTypeOf<brandedBuilder["updateSurface"]["valueType"]>().toEqualTypeOf<
-			Tagged<string, "testBrand">
-		>();
+		expectTypeOf<(typeof brandedBuilder)["~state"]["inputType"]>()
+			.toEqualTypeOf<Tagged<string, "testBrand">>;
+		expectTypeOf<(typeof brandedBuilder)["~state"]["outputType"]>()
+			.toEqualTypeOf<Tagged<string, "testBrand">>;
 	});
 
 	it("should store a computation callback", () => {
@@ -128,67 +92,68 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should apply default configuration", () => {
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default(
+		const defaultBuilder = new TestColumnBuilder<TestColumnState>().default(
 			"hello",
 		);
 		const defaultBuilderConfig = defaultBuilder["~cfg"];
-		expect(defaultBuilderConfig.defaultVal).toBe("hello");
-		expect(defaultBuilderConfig.isNullable).toBe(false);
+		expect(defaultBuilderConfig.defaultVal).toEqual({
+			kind: "val",
+			val: "hello",
+		});
 	});
 
 	it("should create indexed and unique index configuration", () => {
-		const indexBuilder = new TestColumnBuilder<StringColumnState>().index({
+		const indexBuilder = new TestColumnBuilder<TestColumnState>().index({
 			name: "name_idx",
 			type: ColumnTypeEnum.String,
 		});
 
-		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
+		const uniqueBuilder = new TestColumnBuilder<TestColumnState>().unique({
 			name: "email_unique_idx",
 			type: ColumnTypeEnum.String,
 		});
 
-		expect(indexBuilder["~cfg"].idxs?.[0].name).toBe("name_idx");
-		expect(indexBuilder["~cfg"].idxs?.[0].type).toStrictEqual(
+		expect(indexBuilder["~cfg"].idxs![0]!.name).toBe("name_idx");
+		expect(indexBuilder["~cfg"].idxs![0]!.type).toStrictEqual(
 			ColumnIndexTypeEnum.Index,
 		);
 		const uniqueBuilderConfig = uniqueBuilder["~cfg"];
 
-		expect(uniqueBuilderConfig.idxs?.[0].name).toBe("email_unique_idx");
-		expect(uniqueBuilderConfig.idxs?.[0].type).toStrictEqual(
+		expect(uniqueBuilderConfig.idxs![0]!.name).toBe("email_unique_idx");
+		expect(uniqueBuilderConfig.idxs![0]!.type).toStrictEqual(
 			ColumnIndexTypeEnum.Unique,
 		);
 	});
 
 	it("should configure primary key columns correctly", () => {
-		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
+		const primaryBuilder = new TestColumnBuilder<TestColumnState>().primary({
 			name: "id_primary_idx",
 			type: ColumnTypeEnum.String,
 		});
 
 		const primaryBuilderConfig = primaryBuilder["~cfg"];
 
-		expect(primaryBuilderConfig.idxs?.[0].name).toBe("id_primary_idx");
-		expect(primaryBuilderConfig.idxs?.[0].type).toStrictEqual(
+		expect(primaryBuilderConfig.idxs![0]!.name).toBe("id_primary_idx");
+		expect(primaryBuilderConfig.idxs![0]!.type).toStrictEqual(
 			ColumnIndexTypeEnum.Primary,
 		);
-		expect(primaryBuilderConfig.isNullable).toBe(false);
 	});
 
 	it("should normalize whitespace in index paths", () => {
 		// `path` is typed as `string | never` for non-object builders, so we cast
-		const builder = new TestColumnBuilder<StringColumnState>().index({
+		const builder = new TestColumnBuilder<TestColumnState>().index({
 			path: "foo . bar . baz" as never,
 			type: ColumnTypeEnum.String,
 		});
 
-		expect(builder["~cfg"].idxs?.[0].path).toBe("foo.bar.baz");
+		expect(builder["~cfg"].idxs![0]!.path).toBe("foo.bar.baz");
 	});
 
 	it("should reject index paths with sub-paths starting with numbers", () => {
 		// Top-level numeric sub-path
 		expectToThrowDrizzlidbError(
 			() =>
-				new TestColumnBuilder<StringColumnState>().index({
+				new TestColumnBuilder<TestColumnState>().index({
 					path: "1foo" as never,
 					type: ColumnTypeEnum.String,
 				}),
@@ -198,7 +163,7 @@ describe(BaseColumnBuilder.name, () => {
 		// Numeric sub-path in a nested path
 		expectToThrowDrizzlidbError(
 			() =>
-				new TestColumnBuilder<StringColumnState>().index({
+				new TestColumnBuilder<TestColumnState>().index({
 					path: "foo.0bar" as never,
 					type: ColumnTypeEnum.String,
 				}),
@@ -207,35 +172,33 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should apply readonly and update configuration correctly", () => {
-		const readonlyBuilder =
-			new TestColumnBuilder<StringColumnState>().readonly();
+		const readonlyBuilder = new TestColumnBuilder<TestColumnState>().readonly();
 		const readonlyBuilderConfig = readonlyBuilder["~cfg"];
 
 		expect(readonlyBuilderConfig.isReadonly).toBe(true);
 		expect(readonlyBuilderConfig.updater).toBeUndefined();
 
-		const updateBuilder = new TestColumnBuilder<StringColumnState>().update(
+		const updateBuilder = new TestColumnBuilder<TestColumnState>().update(
 			() => "next",
 		);
 
-		expect(updateBuilder["~cfg"].updater).toBeInstanceOf(Function);
+		expect(updateBuilder["~cfg"].updater).toEqual({
+			cb: expect.any(Function),
+			kind: "cb",
+		});
 	});
 
 	it("should configure validation callbacks", () => {
-		const validatedBuilder =
-			new TestColumnBuilder<StringColumnState>().validate(
-				(val) => val.length > 0,
-			);
+		const validatedBuilder = new TestColumnBuilder<TestColumnState>().validate(
+			(val) => typeof val === "string" && val.length > 0,
+		);
 
-		expect(validatedBuilder["~cfg"].validator?.[0]).toBeInstanceOf(Function);
-		expectTypeOf<
-			(typeof validatedBuilder)["~state"]["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
+		expect(validatedBuilder["~cfg"].validators?.[0]).toBeInstanceOf(Function);
 	});
 
 	it("should not allow repeat chaining for repeated builder calls", () => {
 		const computedBuilder = new TestColumnBuilder().computed((builder) =>
-			builder.from(TestTable.cols.bar).map((bar) => bar + 1),
+			builder.from(TestTable.cols.bar).map((bar) => String(bar)),
 		);
 
 		expectToThrowDrizzlidbError(() => {
@@ -247,7 +210,7 @@ describe(BaseColumnBuilder.name, () => {
 			expectTypeOf(doubleComputed).toBeString;
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>().default(
+		const defaultBuilder = new TestColumnBuilder<TestColumnState>().default(
 			"hello",
 		);
 
@@ -256,15 +219,14 @@ describe(BaseColumnBuilder.name, () => {
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const nullableBuilder =
-			new TestColumnBuilder<StringColumnState>().nullable();
+		const nullableBuilder = new TestColumnBuilder<TestColumnState>().nullable();
 
 		expectToThrowDrizzlidbError(
 			() => expectTypeOf(nullableBuilder.nullable()).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const primaryBuilder = new TestColumnBuilder<StringColumnState>().primary({
+		const primaryBuilder = new TestColumnBuilder<TestColumnState>().primary({
 			name: "id_primary_idx",
 			type: ColumnTypeEnum.String,
 		});
@@ -274,15 +236,14 @@ describe(BaseColumnBuilder.name, () => {
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const readonlyBuilder =
-			new TestColumnBuilder<StringColumnState>().readonly();
+		const readonlyBuilder = new TestColumnBuilder<TestColumnState>().readonly();
 
 		expectToThrowDrizzlidbError(
 			() => expectTypeOf(readonlyBuilder.readonly()).toBeString,
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const updateBuilder = new TestColumnBuilder<StringColumnState>().update(
+		const updateBuilder = new TestColumnBuilder<TestColumnState>().update(
 			() => "next",
 		);
 
@@ -291,7 +252,7 @@ describe(BaseColumnBuilder.name, () => {
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
-		const uniqueBuilder = new TestColumnBuilder<StringColumnState>().unique({
+		const uniqueBuilder = new TestColumnBuilder<TestColumnState>().unique({
 			name: "email_unique_idx",
 			type: ColumnTypeEnum.String,
 		});
@@ -309,23 +270,17 @@ describe(BaseColumnBuilder.name, () => {
 	});
 
 	it("should preserve multi-step base-builder chains and built column surfaces", () => {
-		const nullableBuilder = new TestColumnBuilder<StringColumnState>()
+		type _debugNullableState = (typeof nullableBuilder)["~state"];
+		expectTypeOf<_debugNullableState["inputType"]>().toBeString;
+		const nullableBuilder = new TestColumnBuilder<TestColumnState>()
 			.nullable()
-			.validate((val) => val.length > 0);
-		type nullableBuilder = (typeof nullableBuilder)["~state"];
+			.validate((val) => typeof val === "string" && val.length > 0);
+
+		expect(nullableBuilder["~cfg"].validators).toHaveLength(1);
+
 		const nullableColumn = nullableBuilder["~build"]({} as never, "nickname");
 		type nullableColumn = typeof nullableColumn.$infer;
 
-		expect(nullableBuilder["~cfg"].validator).toHaveLength(1);
-		expectTypeOf<
-			nullableBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			nullableBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			nullableBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
 		expectTypeOf<nullableColumn["insert"]>().toEqualTypeOf<{
 			nickname: string | null;
 		}>();
@@ -336,23 +291,15 @@ describe(BaseColumnBuilder.name, () => {
 			nickname?: string | null;
 		}>();
 
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
+		const defaultBuilder = new TestColumnBuilder<TestColumnState>()
 			.default("hello")
 			.index({ name: "status_idx" });
-		type defaultBuilder = (typeof defaultBuilder)["~state"];
+
+		expect(defaultBuilder["~cfg"].idxs?.[0]?.name).toBe("status_idx");
+
 		const defaultColumn = defaultBuilder["~build"]({} as never, "status");
 		type defaultColumn = typeof defaultColumn.$infer;
 
-		expect(defaultBuilder["~cfg"].idxs?.[0]?.name).toBe("status_idx");
-		expectTypeOf<
-			defaultBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			defaultBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			defaultBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
 		expectTypeOf<defaultColumn["insert"]>().toEqualTypeOf<{
 			status?: string;
 		}>();
@@ -363,23 +310,15 @@ describe(BaseColumnBuilder.name, () => {
 			status?: string;
 		}>();
 
-		const readonlyBuilder = new TestColumnBuilder<StringColumnState>()
+		const readonlyBuilder = new TestColumnBuilder<TestColumnState>()
 			.readonly()
 			.index({ name: "updated_at_idx" });
-		type readonlyBuilder = (typeof readonlyBuilder)["~state"];
+
+		expect(readonlyBuilder["~cfg"].idxs?.[0]?.name).toBe("updated_at_idx");
+
 		const readonlyColumn = readonlyBuilder["~build"]({} as never, "updated_at");
 		type readonlyColumn = typeof readonlyColumn.$infer;
 
-		expect(readonlyBuilder["~cfg"].idxs?.[0]?.name).toBe("updated_at_idx");
-		expectTypeOf<
-			readonlyBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			readonlyBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			readonlyBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
 		expectTypeOf<readonlyColumn["insert"]>().toEqualTypeOf<{
 			updated_at: string;
 		}>();
@@ -389,244 +328,161 @@ describe(BaseColumnBuilder.name, () => {
 		expectTypeOf<readonlyColumn["update"]>().toEqualTypeOf<{}>();
 	});
 
-	it("should preserve multi-step base-builder chains and built column surfaces", () => {
-		const nullableBuilder = new TestColumnBuilder<StringColumnState>()
+	describe(Column.name, () => {
+		const makeBuilder = () => new TestColumnBuilder<TestColumnState>();
+
+		const regularStringColumn = makeBuilder()["~build"]({} as never, "foo");
+		type regularStringColumn = typeof regularStringColumn.$infer;
+
+		const computedStringColumn = makeBuilder()
+			.computed((builder) =>
+				builder
+					.from(TestTable.cols.foo, TestTable.cols.bar)
+					.map((foo, bar) => `${foo} ${bar}`),
+			)
+			["~build"]({} as never, "foo");
+		type computedStringColumn = typeof computedStringColumn.$infer;
+
+		const defaultStringColumn = makeBuilder()
+			.default("hello")
+			["~build"]({} as never, "foo");
+		type defaultStringColumn = typeof defaultStringColumn.$infer;
+
+		const nullableStringColumn = makeBuilder()
 			.nullable()
-			.validate((val) => val.length > 0);
-		type nullableBuilder = (typeof nullableBuilder)["~state"];
-		const nullableColumn = nullableBuilder["~build"]({} as never, "nickname");
-		type nullableColumn = typeof nullableColumn.$infer;
+			["~build"]({} as never, "foo");
+		type nullableStringColumn = typeof nullableStringColumn.$infer;
 
-		expect(nullableBuilder["~cfg"].validator).toHaveLength(1);
-		expectTypeOf<
-			nullableBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			nullableBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			nullableBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<nullableColumn["insert"]>().toEqualTypeOf<{
-			nickname: string | null;
-		}>();
-		expectTypeOf<nullableColumn["select"]>().toEqualTypeOf<{
-			nickname: string | null;
-		}>();
-		expectTypeOf<nullableColumn["update"]>().toEqualTypeOf<{
-			nickname?: string | null;
-		}>();
+		const primaryStringColumn = makeBuilder()
+			.primary()
+			["~build"]({} as never, "foo");
+		type primaryStringColumn = typeof primaryStringColumn.$infer;
 
-		const defaultBuilder = new TestColumnBuilder<StringColumnState>()
-			.default("hello")
-			.index({ name: "status_idx" });
-		type defaultBuilder = (typeof defaultBuilder)["~state"];
-		const defaultColumn = defaultBuilder["~build"]({} as never, "status");
-		type defaultColumn = typeof defaultColumn.$infer;
-
-		expect(defaultBuilder["~cfg"].idxs?.[0]?.name).toBe("status_idx");
-		expectTypeOf<
-			defaultBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			defaultBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			defaultBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<defaultColumn["insert"]>().toEqualTypeOf<{
-			status?: string;
-		}>();
-		expectTypeOf<defaultColumn["select"]>().toEqualTypeOf<{
-			status: string;
-		}>();
-		expectTypeOf<defaultColumn["update"]>().toEqualTypeOf<{
-			status?: string;
-		}>();
-
-		const readonlyBuilder = new TestColumnBuilder<StringColumnState>()
+		const readonlyStringColumn = makeBuilder()
 			.readonly()
-			.index({ name: "updated_at_idx" });
-		type readonlyBuilder = (typeof readonlyBuilder)["~state"];
-		const readonlyColumn = readonlyBuilder["~build"]({} as never, "updated_at");
-		type readonlyColumn = typeof readonlyColumn.$infer;
+			["~build"]({} as never, "foo");
+		type readonlyStringColumn = typeof readonlyStringColumn.$infer;
 
-		expect(readonlyBuilder["~cfg"].idxs?.[0]?.name).toBe("updated_at_idx");
-		expectTypeOf<
-			readonlyBuilder["insertSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			readonlyBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<
-			readonlyBuilder["updateSurface"]["valueType"]
-		>().toEqualTypeOf<string>();
-		expectTypeOf<readonlyColumn["insert"]>().toEqualTypeOf<{
-			updated_at: string;
-		}>();
-		expectTypeOf<readonlyColumn["select"]>().toEqualTypeOf<{
-			updated_at: string;
-		}>();
-		expectTypeOf<readonlyColumn["update"]>().toEqualTypeOf<{}>();
+		const uniqueStringColumn = makeBuilder()
+			.unique()
+			["~build"]({} as never, "foo");
+		type uniqueStringColumn = typeof uniqueStringColumn.$infer;
+
+		it("should properly type inserts", () => {
+			expectTypeOf<regularStringColumn["insert"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<computedStringColumn["insert"]>().toEqualTypeOf<{}>();
+
+			expectTypeOf<defaultStringColumn["insert"]>().toEqualTypeOf<{
+				foo?: string;
+			}>();
+
+			expectTypeOf<nullableStringColumn["insert"]>().toEqualTypeOf<{
+				foo: string | null;
+			}>();
+
+			expectTypeOf<primaryStringColumn["insert"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<readonlyStringColumn["insert"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<uniqueStringColumn["insert"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+		});
+
+		it("should properly type selects", () => {
+			expectTypeOf<regularStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<computedStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<defaultStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<nullableStringColumn["select"]>().toEqualTypeOf<{
+				foo: string | null;
+			}>();
+
+			expectTypeOf<primaryStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<readonlyStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+
+			expectTypeOf<uniqueStringColumn["select"]>().toEqualTypeOf<{
+				foo: string;
+			}>();
+		});
+
+		it("should properly type updates", () => {
+			expectTypeOf<regularStringColumn["update"]>().toEqualTypeOf<{
+				foo?: string;
+			}>();
+
+			expectTypeOf<computedStringColumn["update"]>().toEqualTypeOf<{}>();
+
+			expectTypeOf<defaultStringColumn["update"]>().toEqualTypeOf<{
+				foo?: string;
+			}>();
+
+			expectTypeOf<nullableStringColumn["update"]>().toEqualTypeOf<{
+				foo?: string | null;
+			}>();
+
+			expectTypeOf<primaryStringColumn["update"]>().toEqualTypeOf<{
+				foo?: string;
+			}>();
+
+			expectTypeOf<readonlyStringColumn["update"]>().toEqualTypeOf<{}>();
+
+			expectTypeOf<uniqueStringColumn["update"]>().toEqualTypeOf<{
+				foo?: string;
+			}>();
+		});
 	});
 });
 
-describe(BaseColumn.name, () => {
-	const makeBuilder = () => new TestColumnBuilder<StringColumnState>();
-
-	const regularStringColumn = makeBuilder()["~build"]({} as never, "foo");
-	type regularStringColumn = typeof regularStringColumn.$infer;
-
-	const computedStringColumn = makeBuilder()
-		.computed((builder) =>
-			builder
-				.from(TestTable.cols.foo, TestTable.cols.bar)
-				.map((foo, bar) => `${foo} ${bar}`),
-		)
-		["~build"]({} as never, "foo");
-	type computedStringColumn = typeof computedStringColumn.$infer;
-
-	const defaultStringColumn = makeBuilder()
-		.default("hello")
-		["~build"]({} as never, "foo");
-	type defaultStringColumn = typeof defaultStringColumn.$infer;
-
-	const nullableStringColumn = makeBuilder()
-		.nullable()
-		["~build"]({} as never, "foo");
-	type nullableStringColumn = typeof nullableStringColumn.$infer;
-
-	const primaryStringColumn = makeBuilder()
-		.primary()
-		["~build"]({} as never, "foo");
-	type primaryStringColumn = typeof primaryStringColumn.$infer;
-
-	const readonlyStringColumn = makeBuilder()
-		.readonly()
-		["~build"]({} as never, "foo");
-	type readonlyStringColumn = typeof readonlyStringColumn.$infer;
-
-	const uniqueStringColumn = makeBuilder()
-		.unique()
-		["~build"]({} as never, "foo");
-	type uniqueStringColumn = typeof uniqueStringColumn.$infer;
-
-	it("should properly type inserts", () => {
-		expectTypeOf<regularStringColumn["insert"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<computedStringColumn["insert"]>().toEqualTypeOf<{}>();
-
-		expectTypeOf<defaultStringColumn["insert"]>().toEqualTypeOf<{
-			foo?: string;
-		}>();
-
-		expectTypeOf<nullableStringColumn["insert"]>().toEqualTypeOf<{
-			foo: string | null;
-		}>();
-
-		expectTypeOf<primaryStringColumn["insert"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<readonlyStringColumn["insert"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<uniqueStringColumn["insert"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-	});
-
-	it("should properly type selects", () => {
-		expectTypeOf<regularStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<computedStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<defaultStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<nullableStringColumn["select"]>().toEqualTypeOf<{
-			foo: string | null;
-		}>();
-
-		expectTypeOf<primaryStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<readonlyStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-
-		expectTypeOf<uniqueStringColumn["select"]>().toEqualTypeOf<{
-			foo: string;
-		}>();
-	});
-
-	it("should properly type updates", () => {
-		expectTypeOf<regularStringColumn["update"]>().toEqualTypeOf<{
-			foo?: string;
-		}>();
-
-		expectTypeOf<computedStringColumn["update"]>().toEqualTypeOf<{}>();
-
-		expectTypeOf<defaultStringColumn["update"]>().toEqualTypeOf<{
-			foo?: string;
-		}>();
-
-		expectTypeOf<nullableStringColumn["update"]>().toEqualTypeOf<{
-			foo?: string | null;
-		}>();
-
-		expectTypeOf<primaryStringColumn["update"]>().toEqualTypeOf<{
-			foo?: string;
-		}>();
-
-		expectTypeOf<readonlyStringColumn["update"]>().toEqualTypeOf<{}>();
-
-		expectTypeOf<uniqueStringColumn["update"]>().toEqualTypeOf<{
-			foo?: string;
-		}>();
-	});
-});
-
-describe(`${BaseColumn.name}.getIdxType`, () => {
+describe(`${Column.name}.getIdxType`, () => {
 	// --- Fixtures ---
 
 	/** Table with no indexes on any column. */
 	const NoIdxTable = createTable("NoIdxTable", {
-		a: NumberColumnBuilder(),
-		b: StringColumnBuilder(),
+		a: number(),
+		b: string(),
 	});
 
 	/** Table with single non-composite indexes. */
 	const SingleIdxTable = createTable("SingleIdxTable", {
-		email: StringColumnBuilder().unique({ name: "email_unique_idx" }),
-		id: NumberColumnBuilder().primary(),
-		score: NumberColumnBuilder().index({ name: "score_regular_idx" }),
-		tags: ArrayColumnBuilder()
-			.of(String)
-			.multiEntry({ name: "tags_multientry_idx" }),
+		email: string().unique({ name: "email_unique_idx" }),
+		id: number().primary(),
+		score: number().index({ name: "score_regular_idx" }),
+		tags: array(ColumnTypeEnum.String).multiEntry({
+			name: "tags_multientry_idx",
+		}),
 	});
 
 	/** Table with path-based indexes on array columns. */
 	const PathIdxTable = createTable("PathIdxTable", {
-		items: ArrayColumnBuilder().of(Number).index({ name: "items_regular_idx" }),
-		labels: ArrayColumnBuilder().of(String).unique({
+		items: array(ColumnTypeEnum.Number).index({ name: "items_regular_idx" }),
+		labels: array(ColumnTypeEnum.String).unique({
 			name: "labels_length_unique_idx",
 			path: "length",
-			type: ColumnTypeEnum.Number,
 		}),
-		scores: ArrayColumnBuilder().of(Number).index({
+		scores: array(ColumnTypeEnum.Number).index({
 			name: "scores_length_idx",
 			path: "length",
-			type: ColumnTypeEnum.Number,
 		}),
 	});
 
@@ -634,12 +490,12 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	const CompositeTable = createTable(
 		"CompositeTable",
 		{
-			a: NumberColumnBuilder(),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
-			e: NumberColumnBuilder(),
-			f: NumberColumnBuilder(),
+			a: number(),
+			b: number(),
+			c: string(),
+			d: string(),
+			e: number(),
+			f: number(),
 		},
 		(columns, { index, primary, unique }) => [
 			primary(columns.a, columns.b),
@@ -652,13 +508,13 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	const MultiCompositeTable = createTable(
 		"MultiCompositeTable",
 		{
-			a: NumberColumnBuilder(),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
-			e: StringColumnBuilder(),
-			f: NumberColumnBuilder(),
-			g: NumberColumnBuilder(),
+			a: number(),
+			b: number(),
+			c: string(),
+			d: string(),
+			e: string(),
+			f: number(),
+			g: number(),
 		},
 		(columns, { index, primary, unique }) => [
 			primary(columns.a, columns.b),
@@ -671,10 +527,10 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	const SingleAndCompositeTable = createTable(
 		"SingleAndCompositeTable",
 		{
-			a: NumberColumnBuilder().unique({ name: "a_unique_idx" }),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
+			a: number().unique({ name: "a_unique_idx" }),
+			b: number(),
+			c: string(),
+			d: string(),
 		},
 		(columns, { index, unique }) => [
 			unique(columns.a, columns.b),
@@ -1065,52 +921,48 @@ describe(`${BaseColumn.name}.getIdxType`, () => {
 	});
 });
 
-describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
+describe(`${Column.name}["~getQueryableIdx"]`, () => {
 	// --- Fixtures (reused via test-local copies, since describe blocks don't share scope) ---
 
 	/** Table with no indexes on any column. */
 	const NoIdxTable = createTable("QueryableNoIdxTable", {
-		a: NumberColumnBuilder(),
-		b: StringColumnBuilder(),
+		a: number(),
+		b: string(),
 	});
 
 	/** Table with single non-composite indexes. */
 	const SingleIdxTable = createTable("QueryableSingleIdxTable", {
-		email: StringColumnBuilder().unique({ name: "q_email_unique_idx" }),
-		id: NumberColumnBuilder().primary(),
-		score: NumberColumnBuilder().index({ name: "q_score_regular_idx" }),
-		tags: ArrayColumnBuilder()
-			.of(String)
-			.multiEntry({ name: "q_tags_multientry_idx" }),
+		email: string().unique({ name: "q_email_unique_idx" }),
+		id: number().primary(),
+		score: number().index({ name: "q_score_regular_idx" }),
+		tags: array(ColumnTypeEnum.String).multiEntry({
+			name: "q_tags_multientry_idx",
+		}),
 	});
 
 	/** Table with path-based indexes on array columns. */
 	const PathIdxTable = createTable("QueryablePathIdxTable", {
-		items: ArrayColumnBuilder().of(Number).index({ name: "q_items_idx" }),
-		labels: ArrayColumnBuilder().of(String).unique({
+		items: array(ColumnTypeEnum.Number).index({ name: "q_items_idx" }),
+		labels: array(ColumnTypeEnum.String).unique({
 			name: "q_labels_length_unique_idx",
 			path: "length",
-			type: ColumnTypeEnum.Number,
 		}),
-		scores: ArrayColumnBuilder()
-			.of(Number)
-			.index({
-				name: "q_scores_length_idx",
-				path: "length",
-				type: ColumnTypeEnum.Number,
-			}),
+		scores: array(ColumnTypeEnum.Number).index({
+			name: "q_scores_length_idx",
+			path: "length",
+		}),
 	});
 
 	/** Table with composite indexes only. */
 	const CompositeTable = createTable(
 		"QueryableCompositeTable",
 		{
-			a: NumberColumnBuilder(),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
-			e: NumberColumnBuilder(),
-			f: NumberColumnBuilder(),
+			a: number(),
+			b: number(),
+			c: string(),
+			d: string(),
+			e: number(),
+			f: number(),
 		},
 		(columns, { index, primary, unique }) => [
 			primary(columns.a, columns.b),
@@ -1123,13 +975,13 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 	const MultiCompositeTable = createTable(
 		"QueryableMultiCompositeTable",
 		{
-			a: NumberColumnBuilder(),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
-			e: StringColumnBuilder(),
-			f: NumberColumnBuilder(),
-			g: NumberColumnBuilder(),
+			a: number(),
+			b: number(),
+			c: string(),
+			d: string(),
+			e: string(),
+			f: number(),
+			g: number(),
 		},
 		(columns, { index, primary, unique }) => [
 			primary(columns.a, columns.b),
@@ -1142,10 +994,10 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 	const SingleAndCompositeTable = createTable(
 		"QueryableSingleAndCompositeTable",
 		{
-			a: NumberColumnBuilder().unique({ name: "q_a_unique_idx" }),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
+			a: number().unique({ name: "q_a_unique_idx" }),
+			b: number(),
+			c: string(),
+			d: string(),
 		},
 		(columns, { index, unique }) => [
 			unique(columns.a, columns.b),
@@ -1160,10 +1012,10 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 	const TwoLeftmostCompositesTable = createTable(
 		"QueryableTwoLeftmostCompositesTable",
 		{
-			a: NumberColumnBuilder(),
-			b: NumberColumnBuilder(),
-			c: StringColumnBuilder(),
-			d: StringColumnBuilder(),
+			a: number(),
+			b: number(),
+			c: string(),
+			d: string(),
 		},
 		(columns, { index }) => [
 			// Narrow 2-col composite where `a` is leftmost
@@ -1322,9 +1174,9 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 			const UniqueOnlyTable = createTable(
 				"QueryableUniqueOnlyTable",
 				{
-					a: NumberColumnBuilder(),
-					b: NumberColumnBuilder(),
-					c: StringColumnBuilder(),
+					a: number(),
+					b: number(),
+					c: string(),
 				},
 				(columns, { index, unique }) => [
 					unique(columns.a, columns.b),
@@ -1340,8 +1192,8 @@ describe(`${BaseColumn.name}["~getQueryableIdx"]`, () => {
 			const IndexOnlyTable = createTable(
 				"QueryableIndexOnlyTable",
 				{
-					a: NumberColumnBuilder(),
-					b: NumberColumnBuilder(),
+					a: number(),
+					b: number(),
 				},
 				(columns, { index }) => [index(columns.a, columns.b)],
 			);

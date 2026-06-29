@@ -1,112 +1,32 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
-/** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-
 import type { AdapterCompatibleValue } from "@repo/adapter/shared";
-import type { Merge } from "type-fest";
-import type { DeepPartial, Satisfies } from "../../../shared/types/util";
+import type { Satisfies } from "../../../shared/types/util";
 
-/**
- * ColumnShape: core, canonical types representing column surfaces and state
- */
-/**
- * SurfacePresence indicates whether the property is present in the inferred object
- * types for `insertSurface` / `selectSurface` / `updateSurface`.
- */
-export type ColumnShape_SurfacePresence = "required" | "optional" | "removed";
+/** Type-level state for computing the column's eventual select / update / insert type */
+export interface ColumnState {
+	/** The shape of data passed in via inserts or updated. */
+	inputType: unknown;
 
-/**
- * ColumnSurface captures the compile-time contract for a single column
- * in a particular usage (`insertSurface` | `selectSurface` | `updateSurface`).
- */
-export interface ColumnShape_ColumnSurface {
-	/** If this column may receive, store and return `null`.
-	 *
-	 * Only relevant when `presence` !== "removed"
-	 */
-	nullable: boolean;
+	/** Whether the column must be included, can optionally be included, or is barred from the insert type. */
+	insertMode: "required" | "optional" | "absent";
 
-	/** If this column should be required, optional or completely removed entirely from it's inferred type object */
-	presence: ColumnShape_SurfacePresence;
+	/** Whether `null` can be stored instead of the original data type. */
+	isNullable: boolean;
 
-	/** Relevant data type for the column */
-	valueType: any;
+	/** The shape of data returned via selects. */
+	outputType: unknown;
+
+	/** Whether the column must be included, can optionally be included, or is barred from the update type. */
+	updateMode: "optional" | "absent";
 }
 
-/**
- * ColumnState bundles the type-level configuration for a
- * column across indexMeta/insertSurface/selectSurface/updateSurface contexts.
- */
-export interface ColumnShape_BaseColumnState {
-	indexMeta: {
-		isEnabled: boolean;
-		isUnique: boolean;
-		isPrimaryKey: boolean;
-		name: string;
-	};
-	insertSurface: ColumnShape_ColumnSurface;
-
-	other: {
-		/** What data type is persisted in idb */
-		dbType: AdapterCompatibleValue;
-	};
-
-	selectSurface: Merge<
-		ColumnShape_ColumnSurface,
-		Satisfies<
-			{
-				presence: "required" | "optional";
-			},
-			Partial<ColumnShape_ColumnSurface>
-		>
-	>;
-	updateSurface: Merge<
-		ColumnShape_ColumnSurface,
-		Satisfies<
-			{
-				presence: "removed" | "optional";
-				/** Solely used to ensure `.update({ value })` doesn't repeat itself */
-				hasUpdateVal: boolean;
-			},
-			Partial<ColumnShape_ColumnSurface>
-		>
-	>;
-}
-
-/** Deep-partial convenience for `ColumnState`. */
-export type ColumnShape_BaseColumnStatePatch =
-	DeepPartial<ColumnShape_BaseColumnState>;
-
-/**
- * DefaultColumnState: canonical default values for new columns.
- * Used as the baseline when constructing builder default state.
- */
-export type ColumnShape_DefaultBaseColumnState = Satisfies<
+export type ColumnDefaultState = Satisfies<
 	{
-		other: {
-			dbType: AdapterCompatibleValue;
-		};
-		indexMeta: {
-			isEnabled: false;
-			name: string;
-			isPrimaryKey: false;
-			isUnique: false;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: any;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: any;
-			hasUpdateVal: false;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: any;
-		};
+		inputType: unknown;
+		outputType: AdapterCompatibleValue;
+		indexType: "none";
+		insertMode: "required";
+		updateMode: "optional";
+		isNullable: false;
 	},
-	ColumnShape_BaseColumnState
+	ColumnState
 >;

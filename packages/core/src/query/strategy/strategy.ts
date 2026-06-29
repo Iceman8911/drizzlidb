@@ -1,13 +1,13 @@
 import type { StorageKeyRange } from "@repo/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { BaseColumn } from "../../column/base";
+import type { Column } from "../../column/base";
 import type { QueryCondition } from "../conditions/where";
 import { getColumnFromAnyQueryArgColumn } from "../shared/utils";
 import { QueryStrategyEnum } from "./constants";
 
 const { FullScan, Index, PrimaryKey } = QueryStrategyEnum;
 
-const getQueryStrategyFromColumn = (column: BaseColumn): QueryStrategyEnum => {
+const getQueryStrategyFromColumn = (column: Column): QueryStrategyEnum => {
 	const idxType = column["~getIdxTypes"]();
 
 	if (idxType?.type === "primary") return PrimaryKey;

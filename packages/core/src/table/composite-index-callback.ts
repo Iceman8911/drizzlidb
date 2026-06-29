@@ -3,21 +3,21 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ValueOf } from "type-fest";
-import { BaseColumn } from "../column/base";
-import type { ColumnHelper_InferDbType } from "../column/shared/column-helpers";
+import { Column } from "../column/base";
+import type { InferColumnDbType } from "../column/custom";
 import {
 	ColumnIndexTypeEnum,
 	type CompositeColumnIndexTypeEnum,
 } from "../column/shared/enum";
 import type { TableColumnRecord } from "./shared/column";
 
-interface ResolvedNormalColumn<TColumn extends BaseColumn = BaseColumn> {
+interface ResolvedNormalColumn<TColumn extends Column = Column> {
 	column: TColumn;
 	type: "col";
 }
 
 interface ResolvedObjectLikeColumnWithIndexablePath<
-	TColumn extends BaseColumn = BaseColumn,
+	TColumn extends Column = Column,
 	TPath extends string = string,
 > {
 	column: TColumn;
@@ -30,10 +30,10 @@ type AnyResolvedColumn =
 	| ResolvedNormalColumn
 	| ResolvedObjectLikeColumnWithIndexablePath;
 
-type AnyColumnLikeArg = AnyResolvedColumn | BaseColumn;
+type AnyColumnLikeArg = AnyResolvedColumn | Column;
 
 type ResolveAnyColumnArgs<TArg extends AnyColumnLikeArg[]> = {
-	[K in keyof TArg]: TArg[K] extends BaseColumn
+	[K in keyof TArg]: TArg[K] extends Column
 		? { type: "col"; column: TArg[K] }
 		: TArg[K] extends AnyResolvedColumn
 			? TArg[K]
@@ -50,50 +50,6 @@ export type TableCompositeIdxObject<
 
 type AtLeastTwo<T = AnyColumnLikeArg> = [T, T, ...T[]];
 
-type ExtractColumnFromAnyColumnArg<T> = T extends AnyColumnLikeArg
-	? T extends BaseColumn
-		? T
-		: T extends AnyResolvedColumn
-			? T["column"]
-			: never
-	: never;
-
-type ExtractColumnState<T extends AnyColumnLikeArg> =
-	ExtractColumnFromAnyColumnArg<T> extends BaseColumn<
-		infer _RName,
-		infer RState
-	>
-		? RState
-		: never;
-
-type DoColumnsAlreadyHavePrimaryKey<TColumns extends TableColumnRecord> =
-	true extends {
-		[K in keyof TColumns]: ExtractColumnState<
-			TColumns[K]
-		>["indexMeta"]["isPrimaryKey"];
-	}[keyof TColumns]
-		? true
-		: false;
-
-type IsColumnNullable<TColumn extends AnyColumnLikeArg> =
-	ExtractColumnState<TColumn>["selectSurface"]["nullable"];
-
-type AnyColumnNullable<TColumns extends AnyColumnLikeArg[]> =
-	TColumns extends readonly [
-		infer Head extends AnyColumnLikeArg,
-		...infer Tail extends AnyColumnLikeArg[],
-	]
-		? IsColumnNullable<Head> extends true
-			? true
-			: AnyColumnNullable<Tail>
-		: false;
-
-interface ErrorMessage {
-	primaryAndNullableIncompatibility: "🚨 Composite primary key Idx constraints cannot be enforced on nullable columns for simplicity. Choose between primary keys or nullability.";
-	primaryKeyAlreadyExists: "🚨 A primary key constraint has already been set on the columns.";
-	uniqueAndNullableIncompatibility: "🚨 Composite unique Idx constraints cannot be enforced on nullable columns for simplicity. Choose between uniqueness or nullability.";
-}
-
 type CompositeIdxCreateMethod<
 	TAllowed extends AnyColumnLikeArg = AnyColumnLikeArg,
 > = {
@@ -106,67 +62,37 @@ type CompositeIdxCreateMethod<
 	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 };
 
-type ResolveUniqueIdxErrorAndValue<
-	TColumnArgs extends AtLeastTwo<AnyColumnLikeArg>,
-	TMode extends "result" | "arg",
-> =
-	true extends AnyColumnNullable<TColumnArgs>
-		? { ERROR: ErrorMessage["uniqueAndNullableIncompatibility"] }
-		: "arg" extends TMode
-			? {}
-			: TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
-
 type CompositeIdxUniqueMethod<
 	TAllowed extends AnyColumnLikeArg = AnyColumnLikeArg,
 > = {
 	<TColumnArgs extends AtLeastTwo<TAllowed>>(
-		...args: TColumnArgs & ResolveUniqueIdxErrorAndValue<TColumnArgs, "arg">
-	): ResolveUniqueIdxErrorAndValue<TColumnArgs, "result">;
+		...args: TColumnArgs
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 
 	<TColumnArgs extends AtLeastTwo<TAllowed>>(
-		...args: readonly [string, ...TColumnArgs] &
-			ResolveUniqueIdxErrorAndValue<TColumnArgs, "arg">
-	): ResolveUniqueIdxErrorAndValue<TColumnArgs, "result">;
+		...args: readonly [string, ...TColumnArgs]
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 };
-
-type ResolvePrimaryIdxErrorAndValue<
-	TColumnArgs extends AtLeastTwo<AnyColumnLikeArg>,
-	TColumnRecord extends TableColumnRecord,
-	TMode extends "result" | "arg",
-> =
-	true extends AnyColumnNullable<TColumnArgs>
-		? { ERROR: ErrorMessage["primaryAndNullableIncompatibility"] }
-		: true extends DoColumnsAlreadyHavePrimaryKey<TColumnRecord>
-			? { ERROR: ErrorMessage["primaryKeyAlreadyExists"] }
-			: "arg" extends TMode
-				? {}
-				: TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 
 type CompositeIdxPrimaryMethod<
 	TAllowed extends AnyColumnLikeArg = AnyColumnLikeArg,
-	TColumnRecord extends TableColumnRecord = TableColumnRecord,
 > = {
 	<TColumnArgs extends AtLeastTwo<TAllowed>>(
-		...args: TColumnArgs &
-			ResolvePrimaryIdxErrorAndValue<TColumnArgs, TColumnRecord, "arg">
-	): ResolvePrimaryIdxErrorAndValue<TColumnArgs, TColumnRecord, "result">;
+		...args: TColumnArgs
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 
 	<TColumnArgs extends AtLeastTwo<TAllowed>>(
-		...args: readonly [string, ...TColumnArgs] &
-			ResolvePrimaryIdxErrorAndValue<TColumnArgs, TColumnRecord, "arg">
-	): ResolvePrimaryIdxErrorAndValue<TColumnArgs, TColumnRecord, "result">;
+		...args: readonly [string, ...TColumnArgs]
+	): TableCompositeIdxObject<ResolveAnyColumnArgs<TColumnArgs>>;
 };
 
-type CreateResolvedObjectLikeColumn<TAllowed extends BaseColumn = BaseColumn> =
-	<
-		TColumn extends TAllowed,
-		TPath extends GetIndexablePathsFromObject<
-			ColumnHelper_InferDbType<TColumn>
-		>,
-	>(
-		column: TColumn,
-		path: TPath,
-	) => ResolvedObjectLikeColumnWithIndexablePath<TColumn, TPath>;
+type CreateResolvedObjectLikeColumn<TAllowed extends Column = Column> = <
+	TColumn extends TAllowed,
+	TPath extends GetIndexablePathsFromObject<InferColumnDbType<TColumn>>,
+>(
+	column: TColumn,
+	path: TPath,
+) => ResolvedObjectLikeColumnWithIndexablePath<TColumn, TPath>;
 
 type GetColumnsInRecord<TColumnRecord extends TableColumnRecord> =
 	ValueOf<TColumnRecord>;
@@ -199,8 +125,7 @@ interface CompositeIdxMethodRecord<TColumnRecord extends TableColumnRecord> {
 	 * NOTE: The uniqueness is calculated based off the individual columns, not the Idx tuple e.g `[0, 1]` and `[1, 2]` are not allowed.
 	 */
 	primary: CompositeIdxPrimaryMethod<
-		GetPossibleArgVariantsForBaseColumn<TColumnRecord>,
-		TColumnRecord
+		GetPossibleArgVariantsForBaseColumn<TColumnRecord>
 	>;
 
 	/** Creates a unique composite / compound Idx between 2 or more columns.
@@ -220,10 +145,9 @@ export type TableCompositeIdxCallback<
 ) => ReadonlyArray<TableCompositeIdxObject>;
 
 const isString = (val: unknown): val is string => typeof val === "string";
-const isBaseColumn = (val: unknown): val is BaseColumn =>
-	val instanceof BaseColumn;
+const isBaseColumn = (val: unknown): val is Column => val instanceof Column;
 
-const getColumnFromColumnLikeArg = (arg: AnyColumnLikeArg): BaseColumn =>
+const getColumnFromColumnLikeArg = (arg: AnyColumnLikeArg): Column =>
 	isBaseColumn(arg) ? arg : arg.column;
 
 const getCompositeIdx = ({
@@ -234,7 +158,7 @@ const getCompositeIdx = ({
 }: {
 	args: [string, ...AtLeastTwo] | AtLeastTwo;
 	type: CompositeColumnIndexTypeEnum;
-	cb?(column: BaseColumn): void;
+	cb?(column: Column): void;
 	suffix: string;
 }) => {
 	const res: TableCompositeIdxObject = { columns: [], name: "", type };

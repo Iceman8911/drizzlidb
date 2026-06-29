@@ -1,31 +1,6 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <To make the column mode type wide enough> */
-/** biome-ignore-all lint/complexity/noBannedTypes: <Type flexibilty stuff with generics> */
-
-import type { Promisable } from "type-fest";
-import type { BaseColumn } from "../../base";
-import type {
-	ColumnIndexTypeEnum,
-	NonCompositeColumnIndexTypeEnum,
-} from "../enum";
-import type {
-	ColumnShape_BaseColumnState,
-	ColumnShape_ColumnSurface,
-	ColumnShape_SurfacePresence,
-} from "./column-shape";
-import type { StorageSchemaIndexLikeOptions } from "@repo/adapter/base";
-
-/**
- * ColumnConfig: computed or convenience types derived from ColumnShape
- */
-export type ColumnConfig_HasPresence<
-	TSurface extends ColumnShape_ColumnSurface,
-	TOption extends ColumnShape_SurfacePresence,
-> = TSurface["presence"] extends TOption ? true : false;
-
-type ColumnConfig_MaybeNull<
-	TType,
-	TSurface extends ColumnShape_ColumnSurface,
-> = true extends TSurface["nullable"] ? TType | null : NonNullable<TType>;
+import type { StorageSchemaColumnType } from "@repo/adapter/base";
+import type { Column } from "../../base";
+import type { NonCompositeColumnIndexTypeEnum } from "../enum";
 
 export interface ColumnConfigIdxData {
 	/** Index name */
@@ -40,65 +15,40 @@ export interface ColumnConfigIdxData {
 	type: NonCompositeColumnIndexTypeEnum;
 }
 
-/**
- * Describes the runtime config shape stored on
- * builders; it's derived from a `Shape.ColumnState` parameter.
- */
-export type ColumnConfig_BaseColumnBuilder<
-	TState extends ColumnShape_BaseColumnState = ColumnShape_BaseColumnState,
-> = Partial<
-	Readonly<{
-		/** Metadata related to creating indexes.
-		 *
-		 * For columns that store primitives, at most one value will exist. Multiple values are for cases where the user intends to index multiple nested properties of object-like values, like arbitrary json.
-		 */
-		idxs: [ColumnConfigIdxData, ...ColumnConfigIdxData[]];
+type ValueOrCallback =
+	| { kind: "val"; val: unknown }
+	| { kind: "cb"; cb: () => unknown };
 
-		/** Column data type */
-		type: StorageSchemaIndexLikeOptions["type"];
+export type ColumninputType = StorageSchemaColumnType;
 
-		defaultVal:
-			| ColumnConfig_MaybeNull<
-					TState["insertSurface"]["valueType"],
-					TState["insertSurface"]
-			  >
-			| (() => ColumnConfig_MaybeNull<
-					TState["insertSurface"]["valueType"],
-					TState["insertSurface"]
-			  >);
-		updater:
-			| ColumnConfig_MaybeNull<
-					TState["updateSurface"]["valueType"],
-					TState["updateSurface"]
-			  >
-			| (() => ColumnConfig_MaybeNull<
-					TState["updateSurface"]["valueType"],
-					TState["updateSurface"]
-			  >);
-		validator: Array<
-			(
-				val: ColumnConfig_MaybeNull<
-					TState["insertSurface"]["valueType"],
-					TState["insertSurface"]
-				>,
-			) => Promisable<boolean | string>
-		>;
-		computation: () => {
-			/** Dependent columns to derive values with */
-			deps: ReadonlyArray<BaseColumn>;
+export interface ColumnConfig {
+	computation?: () => {
+		/** Dependent columns to derive values with */
+		deps: ReadonlyArray<Column>;
 
-			/** Callback that is executed to get the column's value. */
-			cb: (
-				...depValues: never[]
-			) => Promisable<
-				ColumnConfig_MaybeNull<
-					TState["selectSurface"]["valueType"],
-					TState["selectSurface"]
-				>
-			>;
-		};
+		/** Callback that is executed to get the column's value. */
+		cb: (...depValues: unknown[]) => unknown;
+	};
 
-		isNullable: boolean;
-		isReadonly: boolean;
-	}>
->;
+	defaultVal?: ValueOrCallback;
+
+	/** Metadata related to creating indexes.
+	 *
+	 * For columns that store primitives, at most one value will exist. Multiple values are for cases where the user intends to index multiple nested properties of object-like values, like arbitrary json.
+	 */
+	idxs?: ColumnConfigIdxData[];
+
+	isNullable?: boolean;
+
+	isReadonly?: boolean;
+
+	/** Column data type
+	 *
+	 * Should be overriden as `required` in sub class implementations.
+	 */
+	type: ColumninputType;
+
+	updater?: ValueOrCallback;
+
+	validators?: ReadonlyArray<(val: unknown) => boolean | string>;
+}

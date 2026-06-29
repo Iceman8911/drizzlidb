@@ -1,4 +1,3 @@
-// biome-ignore-all lint/complexity/noBannedTypes: <Just for a test example sake>
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import {
@@ -6,7 +5,7 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
-import { CustomColumnBuilder } from "./custom";
+import { custom } from "./custom";
 import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
@@ -35,26 +34,21 @@ class CustomClass {
 
 type CustomIndexablePaths = GetIndexablePathsFromObject<SerializedCustomClass>;
 
-describe(CustomColumnBuilder.name, () => {
+describe(custom.name, () => {
 	it("should strongly type itself with generics", () => {
-		const classBuilder = CustomColumnBuilder<
-			CustomClass,
-			SerializedCustomClass
-		>()
+		const classBuilder = custom<CustomClass, SerializedCustomClass>()
 			.unique()
 			.codec({
-				fromDb: CustomClass.fromIdb,
-				toDb: (val) => val.toIdb(),
+				from: CustomClass.fromIdb,
+				to: (val) => val.toIdb(),
 			});
 		const classColumn = classBuilder["~build"](createTableMock(), "person");
 
 		type ClassBuilder = (typeof classBuilder)["~state"];
 		type ClassColumn = typeof classColumn.$infer;
+		expectTypeOf<ClassBuilder["inputType"]>().toEqualTypeOf<CustomClass>();
 		expectTypeOf<
-			ClassBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<CustomClass>();
-		expectTypeOf<
-			ClassBuilder["dbType"]
+			ClassBuilder["outputType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
 		expectTypeOf<ClassColumn["insert"]>().toEqualTypeOf<{
 			person: CustomClass;
@@ -68,9 +62,9 @@ describe(CustomColumnBuilder.name, () => {
 	});
 
 	it("should strongly type itself with `.codec()`", () => {
-		const classBuilder = CustomColumnBuilder().codec({
-			fromDb: CustomClass.fromIdb,
-			toDb: (val) => val.toIdb(),
+		const classBuilder = custom().codec({
+			from: CustomClass.fromIdb,
+			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
 		const classColumn = classBuilder["~build"](
 			createTableMock(),
@@ -79,11 +73,9 @@ describe(CustomColumnBuilder.name, () => {
 
 		type classBuilder = (typeof classBuilder)["~state"];
 		type classColumn = typeof classColumn.$infer;
+		expectTypeOf<classBuilder["inputType"]>().toEqualTypeOf<CustomClass>();
 		expectTypeOf<
-			classBuilder["selectSurface"]["valueType"]
-		>().toEqualTypeOf<CustomClass>();
-		expectTypeOf<
-			classBuilder["dbType"]
+			classBuilder["outputType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
 		expectTypeOf<classColumn["insert"]>().toEqualTypeOf<{
 			custom_person: CustomClass;
@@ -97,15 +89,15 @@ describe(CustomColumnBuilder.name, () => {
 	});
 
 	it("should throw when `.codec()` is called twice", () => {
-		const classBuilder = CustomColumnBuilder().codec({
-			fromDb: CustomClass.fromIdb,
-			toDb: (val) => val.toIdb(),
+		const classBuilder = custom().codec({
+			from: CustomClass.fromIdb,
+			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
 
 		expectToThrowDrizzlidbError(() => {
 			classBuilder.codec({
-				fromDb: CustomClass.fromIdb,
-				toDb: (val) => val.toIdb(),
+				from: CustomClass.fromIdb,
+				to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 			});
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 	});
@@ -113,13 +105,10 @@ describe(CustomColumnBuilder.name, () => {
 	it("should require key paths for custom indexable objects", () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
 
-		const indexBuilder = CustomColumnBuilder<
-			CustomClass,
-			SerializedCustomClass
-		>()
+		const indexBuilder = custom<CustomClass, SerializedCustomClass>()
 			.codec({
-				fromDb: (val) => new CustomClass(val.name, val.age),
-				toDb: (val) => ({ age: val.age, name: val.name }),
+				from: (val) => new CustomClass(val.name, val.age),
+				to: (val) => ({ age: val.age, name: val.name }),
 			})
 			.index(
 				{ path: "name", type: ColumnTypeEnum.String },

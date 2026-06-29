@@ -1,83 +1,66 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import { ColumnTypeEnum } from "@repo/shared/column";
-import type { DeepPartial, Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
+import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
-import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
+import { Column, ColumnBuilder } from "./base";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import {
-	type GeneratedColumn_Builder,
-	type GeneratedColumn_Config,
-	GeneratedColumn_ERR_TEXT,
-	type GeneratedColumn_Generics,
-	type GeneratedColumn_Mode,
-	GeneratedColumn_setMethod,
-	type GeneratedColumn_WithGenerated,
+	type ApplyGeneratedStateToColumnBuilder,
+	applyGeneratedStateToColumnBuilder,
+	GENERATED_COLUMN_BUILDER_ERR_TEXT,
+	type GeneratedColumnBuilder,
+	type GeneratedColumnConfig,
+	type GeneratedColumnMode,
+	type GeneratedColumnState,
 } from "./shared/generated";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
+import type { PatchColumnBuilderState } from "./shared/types/column-build";
 
-export interface NumberColumnState extends GeneratedColumn_Generics {
-	isAutoIncrementing: boolean;
-}
+interface NumberColumnState extends GeneratedColumnState {}
 
-type NumberColumnStatePatch = DeepPartial<NumberColumnState>;
-
-type NumberColumnBuilderConfig<
-	TGenerics extends NumberColumnState = NumberColumnState,
-> = GeneratedColumn_Config<TGenerics> & {
+interface NumberColumnConfig extends GeneratedColumnConfig {
 	isAutoIncrementing?: boolean;
-};
-
-const DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: { column: ColumnTypeEnum.Number },
-} as const satisfies NumberColumnBuilderConfig;
-
-type WithNumberColumnBuilderState<
-	TBuilder extends _NumberColumnBuilder,
-	TUpdates extends NumberColumnStatePatch,
-> = ColumnMutate_WithPatch<TBuilder, TUpdates>;
-
-type WithAutoIncrement<TBuilder extends _NumberColumnBuilder> =
-	WithNumberColumnBuilderState<
-		TBuilder,
-		{ isAutoIncrementing: true; insertSurface: { presence: "optional" } }
-	>;
+	readonly type: { readonly column: typeof ColumnTypeEnum.Number };
+}
 
 let generatedLastAt = 0,
 	generatedCounter = 0;
 
-class _NumberColumnBuilder<
-		const TGenerics extends NumberColumnState = NumberColumnState,
+const generateNumber = (): number => {
+	const now = Date.now();
+
+	if (now === generatedLastAt) {
+		generatedCounter++;
+	} else {
+		generatedLastAt = now;
+		generatedCounter = 0;
+	}
+
+	return now * 1024 + generatedCounter;
+};
+
+export class NumberColumnBuilder<
+		const TState extends NumberColumnState = NumberColumnState,
 	>
-	extends BaseColumnBuilder<TGenerics>
-	implements GeneratedColumn_Builder
+	extends ColumnBuilder<TState>
+	implements GeneratedColumnBuilder
 {
-	override readonly "~cfg": NumberColumnBuilderConfig;
-	declare readonly "~state": TGenerics;
+	declare readonly "~state": TState;
+	override readonly "~cfg": NumberColumnConfig;
 
-	constructor(
-		config: NumberColumnBuilderConfig = clone(
-			DEFAULT_NUMBER_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
+	constructor() {
+		super();
 
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.Number } };
 	}
 
 	/** Autoincrements the primary key number builder.
 	 *
 	 * NOTE: Only works if the builder is set as the primary key.
 	 */
-	autoIncrement<TSelf extends _NumberColumnBuilder>(
+	autoIncrement<TSelf extends NumberColumnBuilder>(
 		this: TSelf,
-	): WithAutoIncrement<TSelf> {
+	): PatchColumnBuilderState<TSelf, { insertMode: "optional" }>;
+
+	autoIncrement() {
 		if (!this["~getIdxType"](ColumnIndexTypeEnum.Primary))
 			this["~throw"](
 				"Only primary key number builders can be set to autoincrement",
@@ -86,96 +69,64 @@ class _NumberColumnBuilder<
 		if (this["~cfg"].isAutoIncrementing)
 			this["~throw"]("Builder is already set to autoincrement");
 
-		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+		if (this["~cfg"].defaultVal)
+			this["~throw"]("Builders with defaults cannot autoincrement");
 
-		clonedConfig.isAutoIncrementing = true;
+		if (this["~cfg"].updater)
+			this["~throw"]("Builders with updaters cannot autoincrement");
 
-		return this["~fact"](clonedConfig);
+		this["~cfg"].isAutoIncrementing = true;
+
+		return this;
 	}
 
 	generated<
-		TSelf extends _NumberColumnBuilder,
-		TMode extends GeneratedColumn_Mode = "insert",
+		TSelf extends NumberColumnBuilder,
+		TMode extends GeneratedColumnMode = "insert",
 	>(
 		this: TSelf,
-		mode: TMode = "insert" as TMode,
-	): GeneratedColumn_WithGenerated<TSelf, TMode> {
-		return GeneratedColumn_setMethod({
+		mode?: TMode,
+	): ApplyGeneratedStateToColumnBuilder<TSelf, TMode>;
+
+	generated(mode?: GeneratedColumnMode) {
+		return applyGeneratedStateToColumnBuilder({
 			builder: this,
-			cb(): number {
-				const now = Date.now();
-
-				if (now === generatedLastAt) {
-					generatedCounter++;
-				} else {
-					generatedLastAt = now;
-					generatedCounter = 0;
-				}
-
-				return now * 1024 + generatedCounter;
-			},
-			err: `${GeneratedColumn_ERR_TEXT} Or be set to autoincrement`,
+			cb: generateNumber,
+			err: `${GENERATED_COLUMN_BUILDER_ERR_TEXT} Or be set to autoincrement`,
 			mode,
 		});
 	}
 
-	"~build"<TSelf extends _NumberColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends NumberColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): NumberColumn<TKey, TSelf["~state"]> {
-		return new NumberColumn(table, key, this["~cfg"]) as never;
+		return new NumberColumn(table, key, this["~cfg"]);
 	}
 }
 
-type DefaultNumberColumnState = Satisfies<
+type NumberColumnDefaultState = Satisfies<
 	{
-		other: {
-			dbType: number;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: number;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: number;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: number;
-			hasUpdateVal: false;
-		};
-		isAutoIncrementing: false;
-		generated: false;
+		inputType: number;
+		outputType: number;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
 	},
 	NumberColumnState
 >;
 
 /** Don't try indexing a column that may have the value of NaN */
-export const NumberColumnBuilder = () =>
-	new _NumberColumnBuilder<DefaultNumberColumnState>();
+export const number = () => new NumberColumnBuilder<NumberColumnDefaultState>();
 
 export class NumberColumn<
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
-> extends BaseColumn<TName, TState> {
-	override readonly "~cfg": NumberColumnBuilderConfig<TState>;
+> extends Column<TName, TState> {
+	override "~cfg": NumberColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: NumberColumnBuilderConfig<TState>,
-	) {
+	constructor(table: Table, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

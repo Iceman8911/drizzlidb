@@ -1,11 +1,14 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
+
+import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ValueOf } from "type-fest";
-import type { BaseColumn, BaseColumnBuilder } from "../column/base";
-import type { ColumnBuilderHelper_GetBuiltColumnType } from "../column/shared/column-builder-helpers";
-import type { ColumnHelper_MapColumnsToSelectValues } from "../column/shared/column-helpers";
-import type { ColumnMutate_ApplyPatchToState } from "../column/shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "../column/shared/types/column-shape";
+import type { Column, ColumnBuilder } from "../column/base";
+import type {
+	InferBuiltColumnType,
+	InferCombinedSelectTypeFromColumns,
+} from "../column/shared/types/column-helpers";
+import { createReservedIdentifierError } from "../shared/error";
 import { isNotUndefined } from "../shared/util";
 import type { TableCompositeIdxCallback } from "../table/composite-index-callback";
 import type {
@@ -13,28 +16,21 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "../table/shared/column";
-import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
-import { createReservedIdentifierError } from "../shared/error";
 
-type ColumnReadonlyArray = ReadonlyArray<BaseColumn>;
+type ColumnReadonlyArray = ReadonlyArray<Column>;
 
 type ConvertColumnRecordToReadonlyArray<TColumns extends TableColumnRecord> =
 	ReadonlyArray<ValueOf<TColumns>>;
 
 type MigrationInsertValue<
 	TBuilderName extends string,
-	TBuilder extends BaseColumnBuilder,
-> = ValueOf<
-	ColumnBuilderHelper_GetBuiltColumnType<
-		TBuilder,
-		TBuilderName
-	>["$infer"]["insert"]
->;
+	TBuilder extends ColumnBuilder,
+> = ValueOf<InferBuiltColumnType<TBuilder, TBuilderName>["$infer"]["insert"]>;
 
 /** Due to typescript limitations a helper must be used to preserve inference between sibling props */
 type MigrationFromObject<
 	TBuilderName extends string = string,
-	TBuilder extends BaseColumnBuilder = BaseColumnBuilder,
+	TBuilder extends ColumnBuilder = ColumnBuilder,
 	TSourceColumns extends TableColumnRecord = TableColumnRecord,
 	TDeps extends
 		ConvertColumnRecordToReadonlyArray<TSourceColumns> = ConvertColumnRecordToReadonlyArray<TSourceColumns>,
@@ -45,13 +41,13 @@ type MigrationFromObject<
 	/** Mapper method that produces the actual initial column value based off the given dependencies (if available).
 	 */
 	map: (
-		...values: ColumnHelper_MapColumnsToSelectValues<TDeps>
+		...values: InferCombinedSelectTypeFromColumns<TDeps>
 	) => MigrationInsertValue<TBuilderName, TBuilder>;
 };
 
 interface MigrationAddColumnReturnObject<
 	TColumnName extends string = string,
-	TBuilder extends BaseColumnBuilder = BaseColumnBuilder,
+	TBuilder extends ColumnBuilder = ColumnBuilder,
 > {
 	builder: TBuilder;
 	from?: MigrationFromObject;
@@ -64,12 +60,12 @@ export type MigrationAddColumnOperation = (
 
 export type MigrationDropColumnOperation = (
 	sourceColumns: TableColumnRecord,
-) => ReadonlyArray<BaseColumn>;
+) => ReadonlyArray<Column>;
 
 type MigrationAddColumnBuilderInitialState<
 	TBuilders extends TableColumnBuilderRecord,
 > = {
-	builder: BaseColumnBuilder;
+	builder: ColumnBuilder;
 	deps: ConvertColumnRecordToReadonlyArray<
 		MapBuilderRecordToColumns<TBuilders>
 	>;
@@ -82,33 +78,22 @@ type MigrationAddColumnBuilderInitialState<
 		map: false;
 	};
 };
-/** For columns that have a default insert value of some kind. */
-type ColumnBuilderWithNoInsert = BaseColumnBuilder<
-	ColumnMutate_ApplyPatchToState<
-		ColumnShape_BaseColumnState,
-		{ insertSurface: { presence: "removed" } }
-	>
->;
+/** For columns where inserts are removed (generated, computed, etc.) */
+type IsColumnBuilderNoInsert<TBuilder extends ColumnBuilder> =
+	TBuilder["~state"]["insertMode"] extends "absent" ? true : false;
 
 /** For columns that have a default insert value of some kind. */
-type ColumnBuilderWithOptionalInsert = BaseColumnBuilder<
-	ColumnMutate_ApplyPatchToState<
-		ColumnShape_BaseColumnState,
-		{ insertSurface: { presence: "optional" } }
-	>
->;
+type IsColumnBuilderOptionalInsert<TBuilder extends ColumnBuilder> =
+	TBuilder["~state"]["insertMode"] extends "optional" ? true : false;
 
-type ColumnBuilderWithRequiredInsert = BaseColumnBuilder<
-	ColumnMutate_ApplyPatchToState<
-		ColumnShape_BaseColumnState,
-		{ insertSurface: { presence: "required" } }
-	>
->;
+/** For columns that require a value on insert. */
+type IsColumnBuilderRequiredInsert<TBuilder extends ColumnBuilder> =
+	TBuilder["~state"]["insertMode"] extends "required" ? true : false;
 
 type AddColumnBuildersToMigrationBuilder<
 	TColumnBuilders extends TableColumnBuilderRecord,
 	TColumnName extends string,
-	TBuilderToAdd extends BaseColumnBuilder,
+	TBuilderToAdd extends ColumnBuilder,
 > = MigrationBuilder<TColumnBuilders & Record<TColumnName, TBuilderToAdd>>;
 
 type DropColumnBuildersFromMigrationBuilder<
@@ -138,7 +123,7 @@ export type MigrationAnyColumnOperations = MigrationAnyColumnOperation[];
 interface MigrationAddColumnBuilderState<
 	TBuilders extends TableColumnBuilderRecord,
 > {
-	builder: BaseColumnBuilder;
+	builder: ColumnBuilder;
 	deps: ConvertColumnRecordToReadonlyArray<
 		MapBuilderRecordToColumns<TBuilders>
 	>;
@@ -174,7 +159,7 @@ type MigrationAddColumnBuilderCanFrom<
 	: TState["used"]["map"] extends true
 		? false
 		: TState["used"]["add"] extends true
-			? TState["builder"] extends ColumnBuilderWithNoInsert
+			? true extends IsColumnBuilderNoInsert<TState["builder"]>
 				? false
 				: true
 			: false;
@@ -185,41 +170,42 @@ type MigrationAddColumnBuilderCanMap<
 > = TState["used"]["map"] extends true
 	? false
 	: TState["used"]["add"] extends true
-		? TState["builder"] extends ColumnBuilderWithNoInsert
+		? true extends IsColumnBuilderNoInsert<TState["builder"]>
 			? false
 			: true
 		: false;
 
 type MigrationAddColumnBuilderCanBuild<
 	TState extends {
-		builder: BaseColumnBuilder;
+		builder: ColumnBuilder;
 		used: {
 			add: boolean;
 			from: boolean;
 			map: boolean;
 		};
 	},
-> = TState["builder"] extends ColumnBuilderWithOptionalInsert
-	? TState["used"]["add"] extends true
-		? true
-		: false
-	: TState["builder"] extends ColumnBuilderWithNoInsert
+> =
+	true extends IsColumnBuilderOptionalInsert<TState["builder"]>
 		? TState["used"]["add"] extends true
-			? TState["used"]["from"] extends false
-				? TState["used"]["map"] extends false
-					? true
-					: false
-				: false
+			? true
 			: false
-		: TState["builder"] extends ColumnBuilderWithRequiredInsert
+		: true extends IsColumnBuilderNoInsert<TState["builder"]>
 			? TState["used"]["add"] extends true
-				? TState["used"]["from"] extends true
-					? TState["used"]["map"] extends true
+				? TState["used"]["from"] extends false
+					? TState["used"]["map"] extends false
 						? true
 						: false
 					: false
 				: false
-			: false;
+			: true extends IsColumnBuilderRequiredInsert<TState["builder"]>
+				? TState["used"]["add"] extends true
+					? TState["used"]["from"] extends true
+						? TState["used"]["map"] extends true
+							? true
+							: false
+						: false
+					: false
+				: false;
 
 /** For proper type safety when adding columns since typescript sucks at object prop sibling inference. */
 class MigrationAddColumnBuilder<
@@ -228,14 +214,14 @@ class MigrationAddColumnBuilder<
 		MigrationAddColumnBuilderState<TPreviousBuilders> = MigrationAddColumnBuilderInitialState<TPreviousBuilders>,
 > {
 	#name: string | undefined;
-	#builder: BaseColumnBuilder | undefined;
+	#builder: ColumnBuilder | undefined;
 	#deps: ColumnReadonlyArray | undefined;
 	#cb: ((...deps: any[]) => never) | undefined;
 
 	/** Set the column name and builder */
 	column<
 		const TColumnName extends string,
-		const TColumnBuilder extends BaseColumnBuilder,
+		const TColumnBuilder extends ColumnBuilder,
 	>(
 		// This should be the first method to be called
 		this: true extends MigrationAddColumnBuilderCanAdd<
@@ -303,7 +289,7 @@ class MigrationAddColumnBuilder<
 			? this
 			: never,
 		cb: (
-			...deps: ColumnHelper_MapColumnsToSelectValues<TState["deps"]>
+			...deps: InferCombinedSelectTypeFromColumns<TState["deps"]>
 		) => MigrationInsertValue<TState["name"], TState["builder"]>,
 	): MigrationAddColumnBuilder<
 		TPreviousBuilders,
@@ -358,7 +344,7 @@ export class MigrationBuilder<
 	 */
 	add<
 		const TColumnName extends string,
-		const TBuilderToAdd extends BaseColumnBuilder,
+		const TBuilderToAdd extends ColumnBuilder,
 	>(
 		cb: (
 			cols: typeof this._type.columns,

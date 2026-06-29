@@ -1,5 +1,5 @@
 import type { StorageTable, StorageTransaction } from "@repo/adapter/base";
-import type { BaseColumn } from "../../../column/base";
+import type { Column } from "../../../column/base";
 import type {
 	QueryCondition,
 	ValueComparisonCondition,
@@ -23,7 +23,7 @@ export type QueryExecutor<
 
 interface BaseIdxHandlerCtx<TCondition extends ValueComparisonCondition>
 	extends BaseQueryConfig {
-	column: BaseColumn;
+	column: Column;
 	path: string | undefined;
 	query: TCondition;
 	table: StorageTable;

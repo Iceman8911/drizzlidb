@@ -355,15 +355,11 @@ type NonObjectColumnType = Exclude<
 
 export type StorageSchemaColumnType =
 	| {
-			readonly column: typeof ColumnTypeEnum.Array;
-			readonly nested: ReadonlyArray<NonObjectColumnType>;
-	  }
-	| {
 			readonly column:
+				| typeof ColumnTypeEnum.Array
 				| typeof ColumnTypeEnum.Json
 				| typeof ColumnTypeEnum.Custom;
-
-			readonly nested: readonly [NonObjectColumnType];
+			readonly nested: ReadonlyArray<NonObjectColumnType>;
 	  }
 	| {
 			readonly column: Exclude<
@@ -373,7 +369,7 @@ export type StorageSchemaColumnType =
 				| typeof ColumnTypeEnum.Custom
 			>;
 
-			readonly nested?: unknown;
+			readonly nested?: never;
 	  };
 
 /** Shared option config between index and primary keys */

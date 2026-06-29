@@ -1,3 +1,4 @@
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 
 export const ColumnIndexTypeEnum = MinimalEnumBuilder.new()
@@ -22,3 +23,10 @@ export type CompositeColumnIndexTypeEnum =
 	| typeof ColumnIndexTypeEnum.CompositeIndex
 	| typeof ColumnIndexTypeEnum.CompositePrimary
 	| typeof ColumnIndexTypeEnum.CompositeUnique;
+
+export type PrimitiveLikeColumnType =
+	| typeof ColumnTypeEnum.Bigint
+	| typeof ColumnTypeEnum.Boolean
+	| typeof ColumnTypeEnum.Date
+	| typeof ColumnTypeEnum.Number
+	| typeof ColumnTypeEnum.String;

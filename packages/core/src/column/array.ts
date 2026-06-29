@@ -1,226 +1,72 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
-import type { MergeDeep } from "type-fest";
 import { ColumnTypeEnum } from "@repo/shared/column";
-import type { DeepPartial, Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
+import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
+import { Column, ColumnBuilder } from "./base";
 import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import { ColumnIndexTypeEnum } from "./shared/enum";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnMutate_WithPatch } from "./shared/types/column-mutate";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+	ColumnIndexTypeEnum,
+	type PrimitiveLikeColumnType,
+} from "./shared/enum";
+import type { PatchColumnBuilderState } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type PrimitiveCtor =
-	| StringConstructor
-	| NumberConstructor
-	| BooleanConstructor
-	| BigIntConstructor
-	| DateConstructor;
-
-type InferPrimitive<TPrimitive extends PrimitiveCtor> =
-	TPrimitive extends StringConstructor
+type InferPrimitive<TPrimitive extends PrimitiveLikeColumnType> =
+	TPrimitive extends typeof ColumnTypeEnum.String
 		? string
-		: TPrimitive extends NumberConstructor
+		: TPrimitive extends typeof ColumnTypeEnum.Number
 			? number
-			: TPrimitive extends BooleanConstructor
+			: TPrimitive extends typeof ColumnTypeEnum.Boolean
 				? boolean
-				: TPrimitive extends BigIntConstructor
+				: TPrimitive extends typeof ColumnTypeEnum.Bigint
 					? bigint
-					: TPrimitive extends DateConstructor
+					: TPrimitive extends typeof ColumnTypeEnum.Date
 						? Date
 						: never;
 
-type SupportedPrimitives = InferPrimitive<PrimitiveCtor>;
+type SupportedPrimitives = InferPrimitive<PrimitiveLikeColumnType>;
 
-type InferPrimitives<TPrimitives extends PrimitiveCtor[]> =
+type InferNestedTypes<TPrimitives extends PrimitiveLikeColumnType[]> =
 	TPrimitives extends [
-		infer Head extends PrimitiveCtor,
-		...infer Tail extends PrimitiveCtor[],
+		infer Head extends PrimitiveLikeColumnType,
+		...infer Tail extends PrimitiveLikeColumnType[],
 	]
-		? [InferPrimitive<Head>, ...InferPrimitives<Tail>]
+		? // The `[number][]` part widens the type to prevent unnecessarily constraining tuples. Like `[string, number]` vs (string | number)[]
+			[InferPrimitive<Head>, ...InferNestedTypes<Tail>][number][]
 		: [];
 
-type ArrayColumnState = MergeDeep<
-	ColumnShape_BaseColumnState,
-	{ indexMeta: { isMultiEntry: boolean } }
->;
+interface ArrayColumnState extends ColumnState {
+	inputType: SupportedPrimitives[];
+	outputType: SupportedPrimitives[];
+}
 
-type SatisfiesArrayColumnStatePatch<T extends DeepPartial<ArrayColumnState>> =
-	T;
+interface ArrayColumnConfig extends ColumnConfig {
+	readonly type: {
+		readonly column: typeof ColumnTypeEnum.Array;
+		readonly nested: PrimitiveLikeColumnType[];
+	};
+}
 
-type DefaultArrayColumnState<
-	TType extends SupportedPrimitives = SupportedPrimitives,
-> = Satisfies<
-	{
-		other: {
-			dbType: TType[];
+type IndexArg = {
+	name?: string;
+
+	/** Assumming the user wants to index the array's length */
+	path?: "length";
+};
+
+type IndexArgs = [IndexArg] | [IndexArg, IndexArg];
+
+export class ArrayColumnBuilder<
+	const TState extends ArrayColumnState = ArrayColumnState,
+> extends ColumnBuilder<TState> {
+	declare readonly "~state": TState;
+	override readonly "~cfg": ArrayColumnConfig;
+
+	constructor(nestedTypes: PrimitiveLikeColumnType[]) {
+		super();
+
+		this["~cfg"] = {
+			type: { column: ColumnTypeEnum.Array, nested: nestedTypes },
 		};
-		indexMeta: {
-			isEnabled: false;
-			isMultiEntry: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType[];
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: TType[];
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: TType[];
-			hasUpdateVal: false;
-		};
-	},
-	ArrayColumnState
->;
-
-type ArrayColumnBuilderConfig<
-	TGenerics extends ArrayColumnState = ArrayColumnState,
-> = ColumnConfig_BaseColumnBuilder<TGenerics> & {};
-
-const DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: {
-		column: ColumnTypeEnum.Array,
-	},
-} as const satisfies ArrayColumnBuilderConfig;
-
-type WithOf<
-	TBuilder extends _ArrayColumnBuilder,
-	TType extends InferPrimitive<PrimitiveCtor>,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	SatisfiesArrayColumnStatePatch<{
-		other: { dbType: TType[] };
-		selectSurface: { valueType: TType[] };
-		updateSurface: { valueType: TType[] };
-		insertSurface: { valueType: TType[] };
-	}>
->;
-
-type WithUniqueIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	SatisfiesArrayColumnStatePatch<{
-		indexMeta: {
-			isEnabled: true;
-			isMultiEntry: false;
-			isUnique: true;
-			name: TIdxName;
-		};
-	}>
->;
-
-type WithMultiEntryIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	SatisfiesArrayColumnStatePatch<{
-		indexMeta: {
-			isEnabled: true;
-			isMultiEntry: true;
-			name: TIdxName;
-		};
-	}>
->;
-
-type WithRegularIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	SatisfiesArrayColumnStatePatch<{
-		indexMeta: {
-			isEnabled: true;
-			isMultiEntry: false;
-			isUnique: false;
-			name: TIdxName;
-		};
-	}>
->;
-
-type WithPrimaryIndex<
-	TBuilder extends BaseColumnBuilder,
-	TIdxName extends string,
-> = ColumnMutate_WithPatch<
-	TBuilder,
-	SatisfiesArrayColumnStatePatch<{
-		indexMeta: {
-			isEnabled: true;
-			isMultiEntry: false;
-			isUnique: true;
-			isPrimaryKey: true;
-			name: TIdxName;
-		};
-	}>
->;
-
-type IndexArg<TName extends string = string> = {
-	name?: TName;
-} & (
-	| {
-			path: "length";
-			type: typeof ColumnTypeEnum.Number;
-	  }
-	| {
-			path?: unknown;
-			/** What type(s) that the array will contain */
-			type: ColumnTypeEnum | ReadonlyArray<ColumnTypeEnum>;
-	  }
-);
-
-class _ArrayColumnBuilder<
-	const TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends BaseColumnBuilder<TGenerics> {
-	declare readonly "~state": TGenerics;
-	override readonly "~cfg": ArrayColumnBuilderConfig;
-
-	constructor(
-		config: ArrayColumnBuilderConfig = clone(
-			DEFAULT_ARRAY_COLUMN_BUILDER_CONFIG,
-		),
-	) {
-		super(config);
-
-		this["~cfg"] = config;
-	}
-
-	/** Declare that the column stores an array of primitive values. If you need complex / deeply nested types, use the `jsonColumn()` builder.
-	 *
-	 * @param _ctors no runtime purpose. solely for type inference
-	 *
-	 * @example
-	 *
-	 * const numberArrayColumnBuilder = array("numberArray").of(Number);
-	 *
-	 * const stringOrBigIntArrayColumnBuilder = array("stringOrBigIntArray").of(String, BigInt);
-	 *
-	 * const dateArrayColumnBuilder = array().of(Date);
-	 */
-	of<
-		TPrimitiveCtors extends PrimitiveCtor[],
-		TSelf extends _ArrayColumnBuilder,
-	>(
-		this: TSelf,
-		..._ctors: TPrimitiveCtors
-	): WithOf<TSelf, InferPrimitives<TPrimitiveCtors>[number]> {
-		return this as never;
 	}
 
 	/**
@@ -242,167 +88,144 @@ class _ArrayColumnBuilder<
 	 * - Does not apply to composite (multi-column) indexes.
 	 * - Affects how equality queries on this field behave.
 	 */
-	multiEntry<
-		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${string}_multientry_idx`,
-	>(
+	multiEntry<TSelf extends ArrayColumnBuilder>(
 		this: TSelf,
 		// No "path" support since it doesn't really make much sense. Like what will the key path target?
-		opts?: { name?: TIdxName },
-	): WithMultiEntryIndex<TSelf, TIdxName> {
-		const { name = `${this["~rand"]}_multientry_idx` } = opts ?? {};
+		opts?: { name?: string },
+	): TSelf;
+	multiEntry(opts: { name?: string } = {}) {
+		const { name = `${this["~rand"]}_multientry_idx` } = opts;
 
 		if (this["~getIdxType"](ColumnIndexTypeEnum.Unique))
 			this["~throw"](
 				"For simplicity reasons, unique array builders cannot be multientry",
 			);
 
-		const clonedConfig = BaseColumnBuilder["~clone"](this["~cfg"]);
+		if (this["~getIdxType"](ColumnIndexTypeEnum.MultiEntry))
+			this["~throw"]("Cannot call '.multiEntry()' multiple times");
 
-		clonedConfig.idxs = [{ name, type: ColumnIndexTypeEnum.MultiEntry }];
+		this["~cfg"].idxs = [{ name, type: ColumnIndexTypeEnum.MultiEntry }];
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override index<
-		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${string}_regular_idx`,
-	>(this: TSelf, arg: IndexArg<TIdxName>): WithRegularIndex<TSelf, TIdxName>;
+	override index<TSelf extends ArrayColumnBuilder>(
+		this: TSelf,
+		...args: IndexArgs
+	): TSelf;
 
-	override index<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${string}_regular_idx`,
-	>(this: TSelf, opts: { name?: TIdxName }): WithRegularIndex<TSelf, TIdxName>;
+	override index<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		...args: { name?: string }[]
+	): TSelf;
 
-	override index(
-		this: _ArrayColumnBuilder,
-		...idxArgs: readonly [IndexArg, ...IndexArg[]]
-	) {
-		const clonedConfig = _ArrayColumnBuilder["~clone"](this["~cfg"]);
-
+	override index(...args: IndexArgs) {
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
+			args as never,
 			ColumnIndexTypeEnum.Index,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Array,
-			nested: idxArgs.flatMap((arg) => arg.type),
-		};
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
-
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override primary<
-		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${string}_primary_idx`,
-	>(this: TSelf, arg: IndexArg<TIdxName>): WithPrimaryIndex<TSelf, TIdxName>;
+	override primary<TSelf extends ArrayColumnBuilder>(
+		this: TSelf,
+		...arg: IndexArgs
+	): TSelf;
 
-	override primary<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${string}_primary_idx`,
-	>(this: TSelf, opts: { name?: TIdxName }): WithPrimaryIndex<TSelf, TIdxName>;
+	override primary<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		...args: { name?: string }[]
+	): TSelf;
 
-	override primary(
-		this: _ArrayColumnBuilder,
-		...idxArgs: readonly [IndexArg, ...IndexArg[]]
-	) {
-		const clonedConfig = _ArrayColumnBuilder["~clone"](this["~cfg"]);
-
+	override primary(idxArg: IndexArg) {
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
+			[idxArg] as never,
 			ColumnIndexTypeEnum.Primary,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Array,
-			nested: idxArgs.flatMap((arg) => arg.type),
-		};
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
+		this["~cfg"].isNullable = false;
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
-		clonedConfig.isNullable = false;
-
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	override unique<
-		TSelf extends _ArrayColumnBuilder,
-		const TIdxName extends string = `${string}_unique_idx`,
-	>(this: TSelf, arg: IndexArg<TIdxName>): WithUniqueIndex<TSelf, TIdxName>;
+	override unique<TSelf extends ArrayColumnBuilder>(
+		this: TSelf,
+		...args: IndexArgs
+	): TSelf;
 
-	override unique<
-		TSelf extends BaseColumnBuilder,
-		const TIdxName extends string = `${string}_unique_idx`,
-	>(this: TSelf, opts: IndexArg<TIdxName>): WithUniqueIndex<TSelf, TIdxName>;
+	override unique<TSelf extends ColumnBuilder>(
+		this: TSelf,
+		...args: { name?: string }[]
+	): TSelf;
 
-	override unique(
-		this: _ArrayColumnBuilder,
-		...idxArgs: readonly [IndexArg, ...IndexArg[]]
-	) {
-		const clonedConfig = _ArrayColumnBuilder["~clone"](this["~cfg"]);
-
+	override unique(...args: IndexArgs) {
 		if (this["~getIdxType"](ColumnIndexTypeEnum.MultiEntry))
 			this["~throw"](
 				"For simplicity reasons, multientry array builders cannot be unique",
 			);
 
 		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
+			args as never,
 			ColumnIndexTypeEnum.Unique,
 		);
 
-		clonedConfig.type = {
-			column: ColumnTypeEnum.Array,
-			nested: idxArgs.flatMap((arg) => arg.type),
-		};
+		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
 
-		clonedConfig.idxs = (clonedConfig.idxs?.concat(idxsToAdd) ??
-			idxsToAdd) as typeof clonedConfig.idxs;
-
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	"~build"<TSelf extends _ArrayColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
 	): ArrayColumn<TKey, TSelf["~state"]> {
-		return new ArrayColumn(table, key, this["~cfg"]) as never;
+		return new ArrayColumn(table, key, this["~cfg"]);
 	}
 }
 
 export class ArrayColumn<
 	TName extends string = string,
 	TGenerics extends ArrayColumnState = ArrayColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	override "~cfg": ArrayColumnBuilderConfig<TGenerics>;
+> extends Column<TName, TGenerics> {
+	override "~cfg": ArrayColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: ArrayColumnBuilderConfig<TGenerics>,
-	) {
+	constructor(table: Table, name: TName, config: ArrayColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}
 }
-/**
- *
- * @param name Optional name for the column in storage. Changing this WILL lose saved data.
- * @returns an array column builder instance
- *
- * @example
- *
- * // Declaring type via generic
- * const stringArrBuilder = array<"stringArr", string>("stringArr");
- *
- * // Declaring type via method chaining with primitive constructor
- * const numberArrBuilder = array("numberArr").of(Number);
- */
-export const ArrayColumnBuilder = <
-	TTPrimitiveType extends InferPrimitive<PrimitiveCtor>,
->() => new _ArrayColumnBuilder<DefaultArrayColumnState<TTPrimitiveType>>();
+
+type ArrayColumnDefaultState = Satisfies<
+	{
+		inputType: SupportedPrimitives[];
+		outputType: SupportedPrimitives[];
+		indexType: "none";
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+		hasSetNestedTypes: false;
+	},
+	ArrayColumnState
+>;
+
+/** Requires a list of all the types that this column will eventually contain */
+export function array<
+	TNestedTypes extends [PrimitiveLikeColumnType, ...PrimitiveLikeColumnType[]],
+>(
+	...nestedTypes: TNestedTypes
+): PatchColumnBuilderState<
+	ArrayColumnBuilder<ArrayColumnDefaultState>,
+	{
+		inputType: InferNestedTypes<TNestedTypes>;
+		outputType: InferNestedTypes<TNestedTypes>;
+		hasSetNestedTypes: true;
+	},
+	ArrayColumnState
+>;
+export function array(...nestedTypes: PrimitiveLikeColumnType[]) {
+	return new ArrayColumnBuilder(nestedTypes);
+}

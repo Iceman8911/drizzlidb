@@ -9,6 +9,11 @@ export type PromisfyMethodReturnType<TObj extends Record<string, unknown>> = {
 
 export type Satisfies<TNarrow extends TWide, TWide> = TNarrow;
 
+export type MakePatch<
+	TPatch extends DeepPartial<TObj>,
+	TObj extends object,
+> = TPatch;
+
 export type Not<T extends boolean> = [T] extends [true] ? false : true;
 
 /** Lightweight deep partial that only works well with plain objects. */

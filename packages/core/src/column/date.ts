@@ -1,100 +1,54 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics stuff> */
-
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import { clone } from "../shared/util";
 import type { Table } from "../table/table";
-import {
-	BaseColumn,
-	BaseColumnBuilder,
-	DEFAULT_COLUMN_BUILDER_CONFIG,
-} from "./base";
-import type {
-	ColumnBuild_Default,
-	ColumnBuild_Update,
-} from "./shared/types/column-build";
-import type { ColumnConfig_BaseColumnBuilder } from "./shared/types/column-config";
-import type { ColumnShape_BaseColumnState } from "./shared/types/column-shape";
+import { Column, ColumnBuilder } from "./base";
+import type { PatchColumnBuilderState } from "./shared/types/column-build";
+import type { ColumnConfig } from "./shared/types/column-config";
+import type { ColumnState } from "./shared/types/column-shape";
 
-type DateColumnState = ColumnShape_BaseColumnState;
+interface DateColumnState extends ColumnState {}
 
-type DefaultDateColumnState = Satisfies<
-	{
-		other: {
-			dbType: Date;
-		};
-		indexMeta: {
-			isEnabled: false;
-			isUnique: false;
-			isPrimaryKey: false;
-			name: string;
-		};
-		insertSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: Date;
-		};
-		selectSurface: {
-			nullable: false;
-			presence: "required";
-			valueType: Date;
-		};
-		updateSurface: {
-			nullable: false;
-			presence: "optional";
-			valueType: Date;
-			hasUpdateVal: false;
-		};
-	},
-	DateColumnState
->;
+interface DateColumnConfig extends ColumnConfig {
+	readonly type: { readonly column: typeof ColumnTypeEnum.Date };
+}
 
-type DateColumnBuilderConfig<
-	TGenerics extends DateColumnState = DateColumnState,
-> = ColumnConfig_BaseColumnBuilder<TGenerics>;
+const makeDate = { cb: () => new Date(), kind: "cb" } as const;
 
-const DEFAULT_DATE_COLUMN_BUILDER_CONFIG = {
-	...DEFAULT_COLUMN_BUILDER_CONFIG,
-	type: { column: ColumnTypeEnum.Date },
-} as const satisfies DateColumnBuilderConfig;
+export class DateColumnBuilder<
+	const TState extends DateColumnState = DateColumnState,
+> extends ColumnBuilder<TState> {
+	declare readonly "~state": TState;
+	override readonly "~cfg": DateColumnConfig;
 
-class _DateColumnBuilder<
-	const TGenerics extends DateColumnState = DateColumnState,
-> extends BaseColumnBuilder<TGenerics> {
-	declare readonly "~state": TGenerics;
-	override readonly "~cfg": DateColumnBuilderConfig;
+	constructor() {
+		super();
 
-	constructor(
-		config: DateColumnBuilderConfig = clone(DEFAULT_DATE_COLUMN_BUILDER_CONFIG),
-	) {
-		super(config);
-
-		this["~cfg"] = config;
+		this["~cfg"] = { type: { column: ColumnTypeEnum.Date } };
 	}
 
 	/** Like `.default({ value })` but uses the current date. */
-	defaultNow<TSelf extends _DateColumnBuilder>(
+	defaultNow<TSelf extends DateColumnBuilder>(
 		this: TSelf,
-	): ColumnBuild_Default<TSelf> {
-		const clonedConfig = _DateColumnBuilder["~clone"](this["~cfg"]);
+	): PatchColumnBuilderState<TSelf, { insertMode: "optional" }>;
 
-		clonedConfig.defaultVal = () => new Date();
+	defaultNow() {
+		this["~cfg"].defaultVal = makeDate;
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
 	/** Like `.update({ value })` but uses the current date. */
-	updateNow<TSelf extends _DateColumnBuilder>(
+	updateNow<TSelf extends DateColumnBuilder>(
 		this: TSelf,
-	): ColumnBuild_Update<TSelf> {
-		const clonedConfig = _DateColumnBuilder["~clone"](this["~cfg"]);
+	): PatchColumnBuilderState<TSelf, { updateMode: "optional" }>;
 
-		clonedConfig.updater = () => new Date();
+	updateNow() {
+		this["~cfg"].updater = makeDate;
 
-		return this["~fact"](clonedConfig);
+		return this;
 	}
 
-	"~build"<TSelf extends _DateColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends DateColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
 		key: TKey,
@@ -103,20 +57,26 @@ class _DateColumnBuilder<
 	}
 }
 
-export const DateColumnBuilder = () =>
-	new _DateColumnBuilder<DefaultDateColumnState>();
+type DateColumnDefaultState = Satisfies<
+	{
+		inputType: Date;
+		outputType: Date;
+		insertMode: "required";
+		isNullable: false;
+		updateMode: "optional";
+	},
+	DateColumnState
+>;
+
+export const date = () => new DateColumnBuilder<DateColumnDefaultState>();
 
 export class DateColumn<
 	TName extends string = string,
-	TGenerics extends DateColumnState = DateColumnState,
-> extends BaseColumn<TName, TGenerics> {
-	override "~cfg": DateColumnBuilderConfig<TGenerics>;
+	TState extends DateColumnState = DateColumnState,
+> extends Column<TName, TState> {
+	override "~cfg": DateColumnConfig;
 
-	constructor(
-		table: Table,
-		name: TName,
-		config: DateColumnBuilderConfig<TGenerics>,
-	) {
+	constructor(table: Table, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

@@ -1,5 +1,6 @@
 import { describe, expectTypeOf, it } from "bun:test";
 import type { AdapterBinaryValue } from "@repo/adapter/shared";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import {
 	array,
 	bigint,
@@ -28,7 +29,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 		),
 		createdAt: date().defaultNow(),
 		email: string().nullable().default(null),
-		flags: array().of(String).nullable(),
+		flags: array(ColumnTypeEnum.String).nullable(),
 		id: number().primary().autoIncrement(),
 		lastSeen: date().nullable(),
 		profile: json<{ displayName: string }>().nullable(),
@@ -159,13 +160,11 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 					adder
 						.column(
 							"tagCounts",
-							array()
-								.of(Number)
-								.computed((computer) =>
-									computer
-										.from(cols.flags)
-										.map((flags) => flags?.map(() => 1) ?? []),
-								),
+							array(ColumnTypeEnum.Number).computed((computer) =>
+								computer
+									.from(cols.flags)
+									.map((flags) => flags?.map(() => 1) ?? []),
+							),
 						)
 						.build(),
 				)
@@ -200,7 +199,7 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 				)
 				.add((_cols, adder) =>
 					adder
-						.column("scoreHistory", array().of(Number))
+						.column("scoreHistory", array(ColumnTypeEnum.Number))
 						.from()
 						.map(() => [])
 						.build(),

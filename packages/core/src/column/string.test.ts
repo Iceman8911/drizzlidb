@@ -4,27 +4,20 @@ import {
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
 import { createTableMock } from "./shared/test";
-import { StringColumnBuilder } from "./string";
+import { string } from "./string";
 
-describe(StringColumnBuilder.name, () => {
+describe(string.name, () => {
 	it("should have `.enum()` should narrow type and add validator", () => {
-		const strBuilder = StringColumnBuilder()
+		const strBuilder = string()
 			.primary({ name: "status_primary_idx" })
 			.enum("a", "b");
 		type strBuilder = (typeof strBuilder)["~state"];
 		const strColumn = strBuilder["~build"](createTableMock(), "status");
 		type strColumn = typeof strColumn.$infer;
 
-		expect(strBuilder["~cfg"].validator?.[0]).toBeFunction();
-		expectTypeOf<strBuilder["insertSurface"]["valueType"]>().toEqualTypeOf<
-			"a" | "b"
-		>();
-		expectTypeOf<strBuilder["selectSurface"]["valueType"]>().toEqualTypeOf<
-			"a" | "b"
-		>();
-		expectTypeOf<strBuilder["updateSurface"]["valueType"]>().toEqualTypeOf<
-			"a" | "b"
-		>();
+		expect(strBuilder["~cfg"].validators?.[0]).toBeFunction();
+		expectTypeOf<strBuilder["inputType"]>().toEqualTypeOf<"a" | "b">();
+		expectTypeOf<strBuilder["outputType"]>().toEqualTypeOf<"a" | "b">();
 		expectTypeOf<strColumn["insert"]>().toEqualTypeOf<{
 			status: "a" | "b";
 		}>();
@@ -37,12 +30,8 @@ describe(StringColumnBuilder.name, () => {
 	});
 
 	it("should allow generated string columns and preserve generated state", () => {
-		const insert = StringColumnBuilder()
-			.enum("draft", "published")
-			.generated("insert");
-		const always = StringColumnBuilder()
-			.enum("draft", "published")
-			.generated("always");
+		const insert = string().enum("draft", "published").generated("insert");
+		const always = string().enum("draft", "published").generated("always");
 
 		type insert = (typeof insert)["~state"];
 		type always = (typeof always)["~state"];
@@ -54,16 +43,16 @@ describe(StringColumnBuilder.name, () => {
 		type insertColumn = typeof insertColumn.$infer;
 		type alwaysColumn = typeof alwaysColumn.$infer;
 
-		expect(insertConfig.defaultVal).toBeFunction();
-		expect(insertConfig.generated).toBe("insert");
+		expect(insertConfig.defaultVal).toBeDefined();
+		expect(insertConfig.isGenerated).toBe("insert");
 
 		expect(alwaysConfig.isReadonly).toBe(true);
-		expect(alwaysConfig.defaultVal).toBeFunction();
-		expect(alwaysConfig.updater).toBeFunction();
-		expect(alwaysConfig.generated).toBe("always");
+		expect(alwaysConfig.defaultVal).toBeDefined();
+		expect(alwaysConfig.updater).toBeDefined();
+		expect(alwaysConfig.isGenerated).toBe("always");
 
-		expectTypeOf<insert["generated"]>().toEqualTypeOf<"insert">();
-		expectTypeOf<always["generated"]>().toEqualTypeOf<"always">();
+		expectTypeOf<insert["insertMode"]>().toEqualTypeOf<"absent">();
+		expectTypeOf<always["updateMode"]>().toEqualTypeOf<"absent">();
 		expectTypeOf<insertColumn["insert"]>().toEqualTypeOf<
 			Record<never, never>
 		>();
@@ -86,14 +75,14 @@ describe(StringColumnBuilder.name, () => {
 
 	it("should type-level reject generated after a default value", () => {
 		expectToThrowDrizzlidbError(
-			() => StringColumnBuilder().default("1").generated("insert"),
+			() => string().default("1").generated("insert"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should type-level reject generated after an update value", () => {
 		expectToThrowDrizzlidbError(
-			() => StringColumnBuilder().update("1").generated("always"),
+			() => string().update("1").generated("always"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});

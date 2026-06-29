@@ -1,22 +1,18 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { BooleanColumnBuilder } from "./boolean";
+import { boolean } from "./boolean";
 import { createTableMock } from "./shared/test";
 
-describe(BooleanColumnBuilder.name, () => {
+describe(boolean.name, () => {
 	it("should preserve nullable boolean chains and built column surfaces", () => {
-		const flagBuilder = BooleanColumnBuilder()
-			.nullable()
-			.index({ name: "flag_idx" });
+		const flagBuilder = boolean().nullable().index({ name: "flag_idx" });
 		type flagBuilder = (typeof flagBuilder)["~state"];
 		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
 		type flagColumn = typeof flagColumn.$infer;
 
 		expect(flagBuilder["~cfg"].idxs?.[0]?.name).toBe("flag_idx");
 		expectTypeOf<
-			flagBuilder["insertSurface"]["valueType"] &
-				flagBuilder["selectSurface"]["valueType"] &
-				flagBuilder["updateSurface"]["valueType"]
+			flagBuilder["inputType"] & flagBuilder["outputType"]
 		>().toEqualTypeOf<boolean>();
 		expectTypeOf<flagColumn["insert"]>().toEqualTypeOf<{
 			flag: boolean | null;
@@ -30,17 +26,18 @@ describe(BooleanColumnBuilder.name, () => {
 	});
 
 	it("should preserve default and readonly boolean chains and built column surfaces", () => {
-		const flagBuilder = BooleanColumnBuilder().default(true).readonly();
+		const flagBuilder = boolean().default(true).readonly();
 		type flagBuilder = (typeof flagBuilder)["~state"];
 		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
 		type flagColumn = typeof flagColumn.$infer;
 
-		expect(flagBuilder["~cfg"].defaultVal).toBe(true);
+		expect(flagBuilder["~cfg"].defaultVal).toStrictEqual({
+			kind: "val",
+			val: true,
+		});
 		expect(flagBuilder["~cfg"].isReadonly).toBe(true);
 		expectTypeOf<
-			flagBuilder["insertSurface"]["valueType"] &
-				flagBuilder["selectSurface"]["valueType"] &
-				flagBuilder["updateSurface"]["valueType"]
+			flagBuilder["inputType"] & flagBuilder["outputType"]
 		>().toEqualTypeOf<boolean>();
 		expectTypeOf<flagColumn["insert"]>().toEqualTypeOf<{
 			flag?: boolean;

@@ -1,6 +1,6 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { BaseColumn } from "../column/base";
-import type { ColumnHelper_InferInsertObjectType } from "../column/shared/column-helpers";
+import type { Column } from "../column/base";
+import type { InferColumnInsertTypeAsObject } from "../column/shared/types/column-helpers";
 import type { GenericObject } from "../shared/types/util";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
@@ -11,12 +11,12 @@ import {
 } from "./shared/builder";
 import type { QueryBuilderSelectReturnShape } from "./shared/types";
 
-type OnConflictConfig<TColumn extends BaseColumn = BaseColumn> =
+type OnConflictConfig<TColumn extends Column = Column> =
 	| { do: "nothing" }
 	| {
 			do: "update";
 			target: TColumn;
-			set: ColumnHelper_InferInsertObjectType<TColumn>;
+			set: InferColumnInsertTypeAsObject<TColumn>;
 	  };
 
 interface InsertQueryBuilderState extends SharedQueryBuilderState {
@@ -34,7 +34,7 @@ export class InsertQueryBuilder<
 	protected override _state: InsertQueryBuilderState = {};
 
 	/** What to do upon conflicts? */
-	onConflict<const TColumnToUpdate extends BaseColumn>(
+	onConflict<const TColumnToUpdate extends Column>(
 		config: OnConflictConfig<TColumnToUpdate>,
 	): InsertQueryBuilder<TTable> {
 		this._protectState("onConflict");

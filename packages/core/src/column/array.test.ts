@@ -3,96 +3,53 @@ import {
 	DrizzlidbErrorCodeEnum,
 	expectToThrowDrizzlidbError,
 } from "@repo/error";
-import { ArrayColumnBuilder } from "./array";
+import { ColumnTypeEnum } from "@repo/shared/column";
+import { array } from "./array";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 
-describe(ArrayColumnBuilder.name, () => {
-	it("should update types upon init with generics", () => {
-		const arr1 = ArrayColumnBuilder<string>();
-		type arr1 = (typeof arr1)["~state"];
-		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
-			string[]
-		>();
-		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
-			string[]
-		>();
-		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
-			string[]
-		>();
-
-		type arr2Type = string | number | Date | bigint;
-		const arr2 = ArrayColumnBuilder<arr2Type>();
-		type arr2 = (typeof arr2)["~state"];
-		expectTypeOf<arr2["insertSurface"]["valueType"]>().toEqualTypeOf<
-			arr2Type[]
-		>();
-		expectTypeOf<arr2["selectSurface"]["valueType"]>().toEqualTypeOf<
-			arr2Type[]
-		>();
-		expectTypeOf<arr2["updateSurface"]["valueType"]>().toEqualTypeOf<
-			arr2Type[]
-		>();
-	});
-
+describe(array.name, () => {
 	it("should update types with `.of()`", () => {
-		const arr1 = ArrayColumnBuilder().of(String);
+		const arr1 = array(ColumnTypeEnum.String);
 		type arr1 = (typeof arr1)["~state"];
-		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
-			string[]
-		>();
-		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
-			string[]
-		>();
-		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
+		expectTypeOf<arr1["inputType"] & arr1["outputType"]>().toEqualTypeOf<
 			string[]
 		>();
 
-		const arr2 = ArrayColumnBuilder().of(Number, Boolean);
+		const arr2 = array(ColumnTypeEnum.Number, ColumnTypeEnum.Boolean);
 		type arr2 = (typeof arr2)["~state"];
-		type arr2Types = (number | boolean)[];
-		expectTypeOf<
-			arr2["insertSurface"]["valueType"]
-		>().toEqualTypeOf<arr2Types>();
-		expectTypeOf<
-			arr2["selectSurface"]["valueType"]
-		>().toEqualTypeOf<arr2Types>();
-		expectTypeOf<
-			arr2["updateSurface"]["valueType"]
-		>().toEqualTypeOf<arr2Types>();
+		expectTypeOf<arr2["inputType"] & arr2["outputType"]>().toEqualTypeOf<
+			(number | boolean)[]
+		>();
 
-		const arr3 = ArrayColumnBuilder().of(Date, BigInt, Number, String);
+		const arr3 = array(
+			ColumnTypeEnum.Date,
+			ColumnTypeEnum.Bigint,
+			ColumnTypeEnum.Number,
+			ColumnTypeEnum.String,
+		);
 		type arr3 = (typeof arr3)["~state"];
-		type arr3Types = (string | number | Date | bigint)[];
-		expectTypeOf<
-			arr3["insertSurface"]["valueType"]
-		>().toEqualTypeOf<arr3Types>();
-		expectTypeOf<
-			arr3["selectSurface"]["valueType"]
-		>().toEqualTypeOf<arr3Types>();
-		expectTypeOf<
-			arr3["updateSurface"]["valueType"]
-		>().toEqualTypeOf<arr3Types>();
+		expectTypeOf<arr3["inputType"] & arr3["outputType"]>().toEqualTypeOf<
+			(Date | bigint | number | string)[]
+		>();
 
-		const arr4 = ArrayColumnBuilder().of(Boolean, BigInt, Number, String, Date);
+		const arr4 = array(
+			ColumnTypeEnum.Boolean,
+			ColumnTypeEnum.Bigint,
+			ColumnTypeEnum.Number,
+			ColumnTypeEnum.String,
+			ColumnTypeEnum.Date,
+		);
 		type arr4 = (typeof arr4)["~state"];
-		type arr4Types = (string | number | boolean | bigint | Date)[];
-		expectTypeOf<
-			arr4["insertSurface"]["valueType"]
-		>().toEqualTypeOf<arr4Types>();
-		expectTypeOf<
-			arr4["selectSurface"]["valueType"]
-		>().toEqualTypeOf<arr4Types>();
-		expectTypeOf<
-			arr4["updateSurface"]["valueType"]
-		>().toEqualTypeOf<arr4Types>();
+		expectTypeOf<arr4["inputType"] & arr4["outputType"]>().toEqualTypeOf<
+			(boolean | bigint | number | string | Date)[]
+		>();
 	});
 
 	it("should update types and config with `.multiEntry()`", () => {
-		const arr1 = ArrayColumnBuilder()
-			.of(String, Number)
-			.multiEntry({ name: "tags_multientry_idx" });
+		const arr1 = array(ColumnTypeEnum.String, ColumnTypeEnum.Number).multiEntry(
+			{ name: "tags_multientry_idx" },
+		);
 		type arr1 = (typeof arr1)["~state"];
 		const tagsColumn = arr1["~build"](createTableMock(), "tags");
 		type tagsColumn = typeof tagsColumn.$infer;
@@ -101,15 +58,10 @@ describe(ArrayColumnBuilder.name, () => {
 			name: "tags_multientry_idx",
 			type: ColumnIndexTypeEnum.MultiEntry,
 		});
-		expectTypeOf<arr1["insertSurface"]["valueType"]>().toEqualTypeOf<
+		expectTypeOf<arr1["inputType"] & arr1["outputType"]>().toEqualTypeOf<
 			(string | number)[]
 		>();
-		expectTypeOf<arr1["selectSurface"]["valueType"]>().toEqualTypeOf<
-			(string | number)[]
-		>();
-		expectTypeOf<arr1["updateSurface"]["valueType"]>().toEqualTypeOf<
-			(string | number)[]
-		>();
+
 		expectTypeOf<tagsColumn["insert"]>().toEqualTypeOf<{
 			tags: (string | number)[];
 		}>();
@@ -123,55 +75,43 @@ describe(ArrayColumnBuilder.name, () => {
 
 	it("should be incompatible with the combination of `.unique()` and `.multiEntry()`", () => {
 		expectToThrowDrizzlidbError(
-			() =>
-				ArrayColumnBuilder()
-					.unique({ type: ColumnTypeEnum.Number })
-					.multiEntry(),
+			() => array(ColumnTypeEnum.Number).unique().multiEntry(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		expectToThrowDrizzlidbError(
-			() =>
-				ArrayColumnBuilder()
-					.multiEntry()
-					.unique({ type: ColumnTypeEnum.Number }),
+			() => array(ColumnTypeEnum.Number).multiEntry().unique(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should not allow `.multiEntry()` to be called twice", () => {
 		expectToThrowDrizzlidbError(
-			() => ArrayColumnBuilder().multiEntry().multiEntry({}),
+			() => array(ColumnTypeEnum.Number).multiEntry().multiEntry(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should not allow `.unique()` to be called twice", () => {
 		expectToThrowDrizzlidbError(
-			() =>
-				ArrayColumnBuilder()
-					.unique({ type: ColumnTypeEnum.Number })
-					.unique({ type: ColumnTypeEnum.Number }),
+			() => array(ColumnTypeEnum.Number).unique().unique(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	it("should reject `index()` on a multientry builder", () => {
 		expectToThrowDrizzlidbError(
-			() => ArrayColumnBuilder().of(Number).multiEntry().index({}),
+			() => array(ColumnTypeEnum.Number).multiEntry().index(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
 
 	describe("`length` key path", () => {
 		it("should create a regular index with `path: 'length'`", () => {
-			const builder = ArrayColumnBuilder()
-				.of(Number)
-				.index({
-					name: "tags_length_idx",
-					path: "length",
-					type: [ColumnTypeEnum.Number],
-				});
+			const builder = array(ColumnTypeEnum.Number).index({
+				name: "tags_length_idx",
+				path: "length",
+			});
 
 			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
 				name: "tags_length_idx",
@@ -181,13 +121,10 @@ describe(ArrayColumnBuilder.name, () => {
 		});
 
 		it("should create a unique index with `path: 'length'`", () => {
-			const builder = ArrayColumnBuilder()
-				.of(String)
-				.unique({
-					name: "tags_length_unique_idx",
-					path: "length",
-					type: [ColumnTypeEnum.Number],
-				});
+			const builder = array(ColumnTypeEnum.Number).unique({
+				name: "tags_length_unique_idx",
+				path: "length",
+			});
 
 			expect(builder["~cfg"].idxs?.[0]).toStrictEqual({
 				name: "tags_length_unique_idx",
@@ -197,46 +134,39 @@ describe(ArrayColumnBuilder.name, () => {
 		});
 
 		it("should default the index name to include `length` when path is set", () => {
-			const builder = ArrayColumnBuilder()
-				.of(Number)
-				.index({ path: "length", type: [ColumnTypeEnum.Number] });
-			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_regular_idx$/);
-			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
+			const builder = array(ColumnTypeEnum.Number).index({ path: "length" });
+
+			expect(builder["~cfg"].idxs?.[0]?.name).toMatch(/_length_regular_idx$/);
+			expect(builder["~cfg"].idxs?.[0]?.path).toBe("length");
 		});
 
 		it("should default the unique index name to include `length` when path is set", () => {
-			const builder = ArrayColumnBuilder()
-				.of(String)
-				.unique({ path: "length", type: [ColumnTypeEnum.Number] });
-			expect(builder["~cfg"].idxs?.[0].name).toMatch(/_length_unique_idx$/);
-			expect(builder["~cfg"].idxs?.[0].path).toBe("length");
+			const builder = array(ColumnTypeEnum.String).unique({ path: "length" });
+			expect(builder["~cfg"].idxs?.[0]?.name).toMatch(/_length_unique_idx$/);
+			expect(builder["~cfg"].idxs?.[0]?.path).toBe("length");
 		});
 
 		it("should reject creating a regular and unique index on the same `length` path", () => {
 			// Same path is a global conflict regardless of index type
 			expectToThrowDrizzlidbError(
 				() =>
-					ArrayColumnBuilder()
-						.of(Number)
+					array(ColumnTypeEnum.Number)
 						.index({
 							name: "len_idx",
 							path: "length",
-							type: ColumnTypeEnum.Number,
 						})
 						.unique({
 							name: "len_unique_idx",
 							path: "length",
-							type: ColumnTypeEnum.Number,
 						}),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
 
-		it("should allow a regular index on `length` alongside an unnamed default index", () => {
-			const builder = ArrayColumnBuilder()
-				.of(Number)
-				.index({ path: "length", type: [ColumnTypeEnum.Number] })
-				.unique({ type: ColumnTypeEnum.Number });
+		it("should allow a regular index on `length` alongside an unnamed default unique index", () => {
+			const builder = array(ColumnTypeEnum.Number)
+				.index({ path: "length" })
+				.unique();
 
 			expect(builder["~cfg"].idxs).toHaveLength(2);
 			expect(builder["~cfg"].idxs?.[0]).toMatchObject({
@@ -251,10 +181,9 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should reject creating the same path-based index twice", () => {
 			expectToThrowDrizzlidbError(
 				() =>
-					ArrayColumnBuilder()
-						.of(Number)
-						.index({ path: "length", type: [ColumnTypeEnum.Number] })
-						.index({ path: "length", type: [ColumnTypeEnum.Number] }),
+					array(ColumnTypeEnum.Number)
+						.index({ path: "length" })
+						.index({ path: "length" }),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
@@ -262,10 +191,9 @@ describe(ArrayColumnBuilder.name, () => {
 		it("should reject creating the same path-based unique index twice", () => {
 			expectToThrowDrizzlidbError(
 				() =>
-					ArrayColumnBuilder()
-						.of(String)
-						.unique({ path: "length", type: [ColumnTypeEnum.Number] })
-						.unique({ path: "length", type: [ColumnTypeEnum.Number] }),
+					array(ColumnTypeEnum.Number)
+						.unique({ path: "length" })
+						.unique({ path: "length" }),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
