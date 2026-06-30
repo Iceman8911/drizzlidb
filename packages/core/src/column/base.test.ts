@@ -1,10 +1,8 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 /** biome-ignore-all lint/style/noNonNullAssertion: <a tad annoying> */
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Tagged } from "type-fest";
 import { createTable, number, string } from "..";

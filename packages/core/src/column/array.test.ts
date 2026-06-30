@@ -1,8 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { array } from "./array";
 import { ColumnBuilder } from "./base";

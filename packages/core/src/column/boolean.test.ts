@@ -1,9 +1,7 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { boolean } from "./boolean";

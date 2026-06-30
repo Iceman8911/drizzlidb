@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import {
 	dedupeAdapterKeys,
 	getDifferenceOfAdapterKeys,

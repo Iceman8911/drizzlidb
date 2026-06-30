@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { InMemoryStorageDriver } from "@repo/adapter/memory";
-import {
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbError,
-} from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { array, json, number, string } from "./../column";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";

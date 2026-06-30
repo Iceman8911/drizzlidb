@@ -1,19 +1,16 @@
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
-import {
-	DrizzlidbError,
-	DrizzlidbErrorCodeEnum,
-	expectToThrowDrizzlidbErrorAsync,
-} from "@repo/error";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { expectToThrowDrizzlidbErrorAsync } from "@repo/error/test";
 import type { GenericObject } from "../../core/src/shared/types/util";
 import { getRandomUuid } from "../../core/src/shared/util";
+import type { AdapterValidKey } from "../shared/types/adapter";
 import type {
 	StorageAdapter,
 	StorageDriver,
 	StorageIndex,
 	StorageRecord,
 	StorageTable,
-} from "../base/base";
-import type { AdapterValidKey } from "../shared/types/adapter";
+} from "./base";
 
 interface AdapterTestCtx {
 	driver: StorageDriver;

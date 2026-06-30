@@ -1,10 +1,10 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { Column } from "../../column/base";
-import type { InferSelectType } from "../../column/shared/types/column-helpers";
+import type { InferColumnSelectType } from "../../column/shared/types/column-helpers";
 
 /** Infers the indexable paths for a column's select value type */
 type ColumnIndexablePaths<TColumn extends Column> = GetIndexablePathsFromObject<
-	InferSelectType<TColumn>
+	InferColumnSelectType<TColumn>
 >;
 
 export interface QueryArgColumnWithPath<
