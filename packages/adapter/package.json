@@ -1,12 +1,10 @@
 {
-	"dependencies": {
+	"devDependencies": {
 		"@repo/error": "workspace:*",
 		"@repo/result": "workspace:*",
 		"@repo/shared": "workspace:*",
-		"better-ts-enum": "^0.6.2"
-	},
-	"devDependencies": {
 		"@types/bun": "latest",
+		"better-ts-enum": "^0.6.2",
 		"fake-indexeddb": "^6.2.5",
 		"type-fest": "^5.6.0"
 	},

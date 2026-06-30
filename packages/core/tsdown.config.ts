@@ -1,12 +1,6 @@
 import { defineConfig, type UserConfig } from "tsdown";
 
 const BASE_CONFIG = {
-	// Bundle only the exact @repo/* workspace deps imported from non-test source
-	deps: {
-		alwaysBundle(importUrl) {
-			return importUrl.startsWith("@repo/") && !importUrl.includes("test");
-		},
-	},
 	dts: true,
 	entry: ["src/index.ts", "!src/**/*.test.ts"],
 	format: "esm",

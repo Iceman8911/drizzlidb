@@ -1,15 +1,15 @@
 {
 	"dependencies": {
-		"@repo/adapter": "workspace:*",
-		"@repo/error": "workspace:*",
-		"@repo/result": "workspace:*",
-		"@repo/shared": "workspace:*",
 		"@standard-schema/spec": "^1.1.0",
 		"better-ts-enum": "^0.6.2"
 	},
 	"description": "Typesafe drizzle-orm inspired abstraction over IndexedDB and KV-storage.",
 	"devDependencies": {
 		"@biomejs/biome": "^2.4.13",
+		"@repo/adapter": "workspace:*",
+		"@repo/error": "workspace:*",
+		"@repo/result": "workspace:*",
+		"@repo/shared": "workspace:*",
 		"bumpp": "^11.0.1",
 		"ts-arithmetic": "^0.1.1",
 		"tsdown": "^0.22.3",
