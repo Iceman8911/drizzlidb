@@ -2,7 +2,7 @@ import { defineConfig, type UserConfig } from "tsdown";
 
 const BASE_CONFIG = {
 	dts: true,
-	entry: ["src/index.ts", "!src/**/*.test.ts"],
+	entry: "src/entrypoints/**",
 	format: "esm",
 	name: "for-general",
 	outDir: "dist",

@@ -5,14 +5,15 @@ import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Tagged } from "type-fest";
-import { createTable, number, string } from "..";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+import { createTable, type Table } from "../table/table";
 import { array } from "./array";
 import { Column, ColumnBuilder } from "./base";
+import { number } from "./number";
 import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 import type { ColumnState } from "./shared/types/column-shape";
+import { string } from "./string";
 
 type TestColumnState = Satisfies<
 	{
