@@ -3,18 +3,20 @@
 		"better-ts-enum": "^0.6.2"
 	},
 	"devDependencies": {
-		"@types/bun": "latest"
+		"@types/bun": "latest",
+		"tsdown": "^0.22.3"
 	},
 	"exports": {
-		"./column": "./column.ts",
-		"./constants": "./constants.ts"
+		"./column": "./dist/column.js",
+		"./constants": "./dist/constants.js",
+		"./package.json": "./package.json"
 	},
-	"module": "index.ts",
 	"name": "@repo/shared",
 	"peerDependencies": {
 		"typescript": "^5"
 	},
 	"scripts": {
+		"build": "tsdown",
 		"check-types": "tsc --noEmit",
 		"format": "biome format .",
 		"format:fix": "biome format --write .",

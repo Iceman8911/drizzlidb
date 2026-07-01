@@ -1,25 +1,32 @@
 {
-	"devDependencies": {
+	"dependencies": {
 		"@repo/error": "workspace:*",
 		"@repo/result": "workspace:*",
 		"@repo/shared": "workspace:*",
+		"better-ts-enum": "^0.6.2"
+	},
+	"devDependencies": {
 		"@types/bun": "latest",
-		"better-ts-enum": "^0.6.2",
 		"fake-indexeddb": "^6.2.5",
+		"tsdown": "^0.22.3",
 		"type-fest": "^5.6.0"
 	},
 	"exports": {
-		"./base": "./base/index.ts",
-		"./idb": "./idb/index.ts",
-		"./memory": "./memory/index.ts",
-		"./shared": "./shared/index.ts"
+		"./base": "./dist/base/index.js",
+		"./idb": "./dist/idb/index.js",
+		"./memory": "./dist/memory/index.js",
+		"./package.json": "./package.json",
+		"./shared": "./dist/shared/index.js"
 	},
-	"module": "index.ts",
+	"inlinedDependencies": {
+		"type-fest": "5.6.0"
+	},
 	"name": "@repo/adapter",
 	"peerDependencies": {
 		"typescript": "^5"
 	},
 	"scripts": {
+		"build": "tsdown",
 		"check-types": "tsc --noEmit",
 		"format": "biome format .",
 		"format:fix": "biome format --write .",

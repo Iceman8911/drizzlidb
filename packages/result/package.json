@@ -1,16 +1,18 @@
 {
 	"devDependencies": {
-		"@types/bun": "latest"
+		"@types/bun": "latest",
+		"tsdown": "^0.22.3"
 	},
 	"exports": {
-		".": "./index.ts"
+		".": "./dist/index.js",
+		"./package.json": "./package.json"
 	},
-	"module": "index.ts",
 	"name": "@repo/result",
 	"peerDependencies": {
 		"typescript": "^5"
 	},
 	"scripts": {
+		"build": "tsdown",
 		"check-types": "tsc --noEmit",
 		"format": "biome format .",
 		"format:fix": "biome format --write .",

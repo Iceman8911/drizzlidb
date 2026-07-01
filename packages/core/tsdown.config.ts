@@ -3,15 +3,16 @@ import { defineConfig, type UserConfig } from "tsdown";
 const BASE_CONFIG = {
 	dts: true,
 	entry: "src/entrypoints/**",
+	exports: true,
 	format: "esm",
 	name: "for-general",
-	outDir: "dist",
+	outDir: "dist/general",
 	platform: "neutral",
 	target: "es2020",
 } as const satisfies UserConfig;
 
 export default defineConfig([
-	{ ...BASE_CONFIG, exports: true },
+	{ ...BASE_CONFIG },
 	{
 		...BASE_CONFIG,
 		clean: false,
@@ -23,6 +24,7 @@ export default defineConfig([
 	},
 	{
 		...BASE_CONFIG,
+		clean: false,
 		format: "cjs",
 		name: "for-node",
 		outDir: "dist/node",

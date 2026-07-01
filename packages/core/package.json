@@ -20,17 +20,38 @@
 	},
 	"exports": {
 		".": {
-			"import": "./dist/index.js",
-			"types": "./dist/index.d.ts"
+			"import": "./dist/general/index.js",
+			"require": "./dist/node/index.cjs"
+		},
+		"./adapter/base": {
+			"import": "./dist/general/adapter/base.js",
+			"require": "./dist/node/adapter/base.cjs"
+		},
+		"./adapter/idb": {
+			"import": "./dist/general/adapter/idb.js",
+			"require": "./dist/node/adapter/idb.cjs"
+		},
+		"./error": {
+			"import": "./dist/general/error.js",
+			"require": "./dist/node/error.cjs"
+		},
+		"./package.json": "./package.json",
+		"./result": {
+			"import": "./dist/general/result.js",
+			"require": "./dist/node/result.cjs"
 		}
 	},
 	"files": [
 		"dist"
 	],
 	"homepage": "https://github.com/iceman8911/drizzlidb#readme",
+	"inlinedDependencies": {
+		"tagged-tag": "1.0.0",
+		"type-fest": "5.6.0"
+	},
 	"license": "MIT",
-	"main": "./dist/index.cjs",
-	"module": "./dist/index.js",
+	"main": "./dist/node/index.cjs",
+	"module": "./dist/general/index.js",
 	"name": "drizzlidb",
 	"repository": {
 		"type": "git",
@@ -53,6 +74,6 @@
 		"tsc": "tsc --noEmit"
 	},
 	"type": "module",
-	"types": "./dist/index.d.ts",
+	"types": "./dist/node/index.d.cts",
 	"version": "0.1.0"
 }
