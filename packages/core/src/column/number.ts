@@ -2,7 +2,6 @@ import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
-import { ColumnIndexTypeEnum } from "./shared/enum";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
 	applyGeneratedStateToColumnBuilder,
@@ -12,13 +11,11 @@ import {
 	type GeneratedColumnMode,
 	type GeneratedColumnState,
 } from "./shared/generated";
-import type { PatchColumnBuilderState } from "./shared/types/column-build";
 
 interface NumberColumnState extends GeneratedColumnState {}
 
 interface NumberColumnConfig extends GeneratedColumnConfig {
-	isAutoIncrementing?: boolean;
-	readonly type: { readonly column: typeof ColumnTypeEnum.Number };
+	readonly type: typeof ColumnTypeEnum.Number;
 }
 
 let generatedLastAt = 0,
@@ -49,35 +46,7 @@ export class NumberColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Number } };
-	}
-
-	/** Autoincrements the primary key number builder.
-	 *
-	 * NOTE: Only works if the builder is set as the primary key.
-	 */
-	autoIncrement<TSelf extends NumberColumnBuilder>(
-		this: TSelf,
-	): PatchColumnBuilderState<TSelf, { insertMode: "optional" }>;
-
-	autoIncrement() {
-		if (!this["~getIdxType"](ColumnIndexTypeEnum.Primary))
-			this["~throw"](
-				"Only primary key number builders can be set to autoincrement",
-			);
-
-		if (this["~cfg"].isAutoIncrementing)
-			this["~throw"]("Builder is already set to autoincrement");
-
-		if (this["~cfg"].defaultVal)
-			this["~throw"]("Builders with defaults cannot autoincrement");
-
-		if (this["~cfg"].updater)
-			this["~throw"]("Builders with updaters cannot autoincrement");
-
-		this["~cfg"].isAutoIncrementing = true;
-
-		return this;
+		this["~cfg"] = { type: ColumnTypeEnum.Number };
 	}
 
 	generated<
@@ -118,7 +87,12 @@ type NumberColumnDefaultState = Satisfies<
 >;
 
 /** Don't try indexing a column that may have the value of NaN */
-export const number = () => new NumberColumnBuilder<NumberColumnDefaultState>();
+export function number() {
+	return new NumberColumnBuilder<NumberColumnDefaultState>();
+}
+export namespace number {
+	export const type = ColumnTypeEnum.Number;
+}
 
 export class NumberColumn<
 	TName extends string = string,

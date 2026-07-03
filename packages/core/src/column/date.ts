@@ -9,7 +9,7 @@ import type { ColumnState } from "./shared/types/column-shape";
 interface DateColumnState extends ColumnState {}
 
 interface DateColumnConfig extends ColumnConfig {
-	readonly type: { readonly column: typeof ColumnTypeEnum.Date };
+	readonly type: typeof ColumnTypeEnum.Date;
 }
 
 const makeDate = { cb: () => new Date(), kind: "cb" } as const;
@@ -23,7 +23,7 @@ export class DateColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Date } };
+		this["~cfg"] = { type: ColumnTypeEnum.Date };
 	}
 
 	/** Like `.default({ value })` but uses the current date. */
@@ -57,6 +57,18 @@ export class DateColumnBuilder<
 	}
 }
 
+export class DateColumn<
+	TName extends string = string,
+	TState extends DateColumnState = DateColumnState,
+> extends Column<TName, TState> {
+	override "~cfg": DateColumnConfig;
+
+	constructor(table: Table, name: TName, config: DateColumnConfig) {
+		super(table, name, config);
+		this["~cfg"] = config;
+	}
+}
+
 type DateColumnDefaultState = Satisfies<
 	{
 		inputType: Date;
@@ -68,16 +80,9 @@ type DateColumnDefaultState = Satisfies<
 	DateColumnState
 >;
 
-export const date = () => new DateColumnBuilder<DateColumnDefaultState>();
-
-export class DateColumn<
-	TName extends string = string,
-	TState extends DateColumnState = DateColumnState,
-> extends Column<TName, TState> {
-	override "~cfg": DateColumnConfig;
-
-	constructor(table: Table, name: TName, config: DateColumnConfig) {
-		super(table, name, config);
-		this["~cfg"] = config;
-	}
+export function date() {
+	return new DateColumnBuilder<DateColumnDefaultState>();
+}
+export namespace date {
+	export const type = ColumnTypeEnum.Date;
 }

@@ -1,8 +1,12 @@
-import type { AdapterBinaryValue } from "@repo/adapter/shared";
+import type {
+	AdapterBinaryValue,
+	GetIndexablePathsFromObject,
+} from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
+import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -13,9 +17,7 @@ interface BinaryConstructor {
 interface BinaryColumnState extends ColumnState {}
 
 interface BinaryColumnConfig extends ColumnConfig {
-	readonly type: {
-		readonly column: typeof ColumnTypeEnum.Binary;
-	};
+	readonly type: typeof ColumnTypeEnum.Binary;
 }
 
 export class BinaryColumnBuilder<
@@ -27,7 +29,7 @@ export class BinaryColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Binary } };
+		this["~cfg"] = { type: ColumnTypeEnum.Binary };
 	}
 
 	"~build"<TSelf extends BinaryColumnBuilder, TKey extends string>(
@@ -36,6 +38,27 @@ export class BinaryColumnBuilder<
 		key: TKey,
 	): BinaryColumn<TKey, TSelf["~state"]> {
 		return new BinaryColumn(table, key, this["~cfg"]);
+	}
+}
+
+export class BinaryColumn<
+		TName extends string = string,
+		TState extends BinaryColumnState = BinaryColumnState,
+	>
+	extends Column<TName, TState>
+	implements ColumnWithPathMethod
+{
+	override "~cfg": BinaryColumnConfig;
+
+	constructor(table: Table, name: TName, config: BinaryColumnConfig) {
+		super(table, name, config);
+		this["~cfg"] = config;
+	}
+
+	path(
+		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
+	): ColumnAndKeyPath {
+		return { column: this, path: keyPath };
 	}
 }
 
@@ -51,17 +74,11 @@ type BinaryColumnDefaultState<TType extends AdapterBinaryValue> = Satisfies<
 >;
 
 /** Pass the constructor of the appropriate binary type (File, Blob, U8IntArray, etc) for proper typing */
-export const binary = <TCtor extends BinaryConstructor>(_ctor: TCtor) =>
-	new BinaryColumnBuilder<BinaryColumnDefaultState<TCtor["prototype"]>>();
-
-export class BinaryColumn<
-	TName extends string = string,
-	TState extends BinaryColumnState = BinaryColumnState,
-> extends Column<TName, TState> {
-	override "~cfg": BinaryColumnConfig;
-
-	constructor(table: Table, name: TName, config: BinaryColumnConfig) {
-		super(table, name, config);
-		this["~cfg"] = config;
-	}
+export function binary<TCtor extends BinaryConstructor>(_ctor: TCtor) {
+	return new BinaryColumnBuilder<
+		BinaryColumnDefaultState<TCtor["prototype"]>
+	>();
+}
+export namespace binary {
+	export const type = ColumnTypeEnum.Binary;
 }

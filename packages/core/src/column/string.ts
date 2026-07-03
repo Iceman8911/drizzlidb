@@ -17,7 +17,7 @@ import type { PatchColumnBuilderState } from "./shared/types/column-build";
 interface StringColumnState extends GeneratedColumnState {}
 
 interface StringColumnConfig extends GeneratedColumnConfig {
-	readonly type: { readonly column: typeof ColumnTypeEnum.String };
+	readonly type: typeof ColumnTypeEnum.String;
 }
 
 export class StringColumnBuilder<
@@ -32,7 +32,7 @@ export class StringColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.String } };
+		this["~cfg"] = { type: ColumnTypeEnum.String };
 	}
 
 	/** Narrow string type to a union of literal values. */
@@ -98,7 +98,12 @@ type StringColumnDefaultState = Satisfies<
 	StringColumnState
 >;
 
-export const string = () => new StringColumnBuilder<StringColumnDefaultState>();
+export function string() {
+	return new StringColumnBuilder<StringColumnDefaultState>();
+}
+export namespace string {
+	export const type = ColumnTypeEnum.String;
+}
 
 export class StringColumn<
 	const TName extends string,

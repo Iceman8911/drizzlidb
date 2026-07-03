@@ -9,10 +9,8 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
-import {
-	ColumnIndexTypeEnum,
-	type PrimitiveLikeColumnType,
-} from "./shared/enum";
+import type { PrimitiveLikeColumnType } from "./shared/enum";
+import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -22,22 +20,8 @@ interface JsonColumnState extends ColumnState {}
 interface JsonColumnConfig extends ColumnConfig {
 	schema?: (val: unknown) => AdapterCompatibleValue;
 
-	readonly type: {
-		readonly column: typeof ColumnTypeEnum.Json;
-		nested: ReadonlyArray<PrimitiveLikeColumnType>;
-	};
+	readonly type: typeof ColumnTypeEnum.Json;
 }
-
-type JsonIndexArg<TDbType> = {
-	name?: string;
-	path: GetIndexablePathsFromObject<TDbType>;
-	type: PrimitiveLikeColumnType;
-};
-
-type JsonIndexArgs<TOutputType = unknown> = readonly [
-	JsonIndexArg<TOutputType>,
-	...JsonIndexArg<TOutputType>[],
-];
 
 type InferStandardSchemaInput<TSchema extends StandardSchemaV1> =
 	StandardSchemaV1.InferInput<TSchema> extends AdapterJsonValue
@@ -73,7 +57,7 @@ export class JsonColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Json, nested: [] } };
+		this["~cfg"] = { type: ColumnTypeEnum.Json };
 	}
 
 	/** Attach a standard schema to improve inference and validation (The schema's validation method is automatically called when needed).
@@ -116,81 +100,6 @@ export class JsonColumnBuilder<
 		return this;
 	}
 
-	override index<TSelf extends JsonColumnBuilder>(
-		this: TSelf,
-		...idxArgs: JsonIndexArgs<TSelf["~state"]["outputType"]>
-	): TSelf;
-
-	override index<TSelf extends ColumnBuilder>(
-		this: TSelf,
-		opts?: { name?: string },
-	): TSelf;
-
-	override index(...idxArgs: JsonIndexArgs) {
-		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
-			ColumnIndexTypeEnum.Index,
-		);
-
-		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
-			idxArgs.map((arg) => arg.type),
-		);
-
-		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
-
-		return this;
-	}
-
-	override primary<TSelf extends JsonColumnBuilder>(
-		this: TSelf,
-		...idxArgs: JsonIndexArgs<TSelf["~state"]["outputType"]>
-	): TSelf;
-
-	override primary<TSelf extends ColumnBuilder>(
-		this: TSelf,
-		opts?: { name?: string },
-	): TSelf;
-
-	override primary(...idxArgs: JsonIndexArgs) {
-		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
-			ColumnIndexTypeEnum.Primary,
-		);
-
-		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
-			idxArgs.map((arg) => arg.type),
-		);
-
-		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
-
-		return this;
-	}
-
-	override unique<TSelf extends JsonColumnBuilder>(
-		this: TSelf,
-		...idxArgs: JsonIndexArgs<TSelf["~state"]["outputType"]>
-	): TSelf;
-
-	override unique<TSelf extends ColumnBuilder>(
-		this: TSelf,
-		opts?: { name?: string },
-	): TSelf;
-
-	override unique(...idxArgs: JsonIndexArgs) {
-		const idxsToAdd = this["~normalizeIdxArgs"](
-			idxArgs as never,
-			ColumnIndexTypeEnum.Unique,
-		);
-
-		this["~cfg"].type.nested = this["~cfg"].type.nested.concat(
-			idxArgs.map((arg) => arg.type),
-		);
-
-		this["~cfg"].idxs = (this["~cfg"].idxs ?? []).concat(idxsToAdd);
-
-		return this;
-	}
-
 	"~build"<TSelf extends JsonColumnBuilder, TKey extends string>(
 		this: TSelf,
 		table: Table,
@@ -218,17 +127,30 @@ type JsonColumnDefaultState<
  * NOTE: The generic parameters are: the actual schema to respect. Use `AdapterJsonValue` if the shape isn't important.
  *
  */
-export const json = <TSchema extends AdapterJsonValue = AdapterJsonValue>() =>
-	new JsonColumnBuilder<JsonColumnDefaultState<TSchema>>();
+export function json<TSchema extends AdapterJsonValue = AdapterJsonValue>() {
+	return new JsonColumnBuilder<JsonColumnDefaultState<TSchema>>();
+}
+export namespace json {
+	export const type = ColumnTypeEnum.Json;
+}
 
 export class JsonColumn<
-	TName extends string = string,
-	TState extends JsonColumnState = JsonColumnState,
-> extends Column<TName, TState> {
+		TName extends string = string,
+		TState extends JsonColumnState = JsonColumnState,
+	>
+	extends Column<TName, TState>
+	implements ColumnWithPathMethod
+{
 	override "~cfg": JsonColumnConfig;
 
 	constructor(table: Table, name: TName, config: JsonColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	path(
+		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
+	): ColumnAndKeyPath {
+		return { column: this, path: keyPath };
 	}
 }

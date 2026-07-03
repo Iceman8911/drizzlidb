@@ -15,9 +15,7 @@ import {
 interface BigIntColumnState extends GeneratedColumnState {}
 
 interface BigIntColumnConfig extends GeneratedColumnConfig {
-	readonly type: {
-		readonly column: typeof ColumnTypeEnum.Bigint;
-	};
+	readonly type: typeof ColumnTypeEnum.Bigint;
 }
 
 const getRandomBigInt = (): bigint => {
@@ -43,7 +41,7 @@ export class BigIntColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: { column: ColumnTypeEnum.Bigint } };
+		this["~cfg"] = { type: ColumnTypeEnum.Bigint };
 	}
 
 	generated<
@@ -73,6 +71,18 @@ export class BigIntColumnBuilder<
 	}
 }
 
+export class BigIntColumn<
+	TName extends string = string,
+	TState extends BigIntColumnState = BigIntColumnState,
+> extends Column<TName, TState> {
+	override "~cfg": BigIntColumnConfig;
+
+	constructor(table: Table, name: TName, config: BigIntColumnConfig) {
+		super(table, name, config);
+		this["~cfg"] = config;
+	}
+}
+
 type BigIntColumnDefaultState = Satisfies<
 	{
 		inputType: bigint;
@@ -84,16 +94,9 @@ type BigIntColumnDefaultState = Satisfies<
 	BigIntColumnState
 >;
 
-export const bigint = () => new BigIntColumnBuilder<BigIntColumnDefaultState>();
-
-export class BigIntColumn<
-	TName extends string = string,
-	TState extends BigIntColumnState = BigIntColumnState,
-> extends Column<TName, TState> {
-	override "~cfg": BigIntColumnConfig;
-
-	constructor(table: Table, name: TName, config: BigIntColumnConfig) {
-		super(table, name, config);
-		this["~cfg"] = config;
-	}
+export function bigint() {
+	return new BigIntColumnBuilder<BigIntColumnDefaultState>();
+}
+export namespace bigint {
+	export const type = ColumnTypeEnum.Bigint;
 }

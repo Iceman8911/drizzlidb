@@ -35,11 +35,11 @@
 			"import": "./dist/general/error.js",
 			"require": "./dist/node/error.cjs"
 		},
-		"./package.json": "./package.json",
 		"./result": {
 			"import": "./dist/general/result.js",
 			"require": "./dist/node/result.cjs"
-		}
+		},
+		"./package.json": "./package.json"
 	},
 	"files": [
 		"dist"
