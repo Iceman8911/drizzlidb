@@ -99,16 +99,9 @@ type StringColumnDefaultState = Satisfies<
 	StringColumnState
 >;
 
-export function string() {
-	return new StringColumnBuilder<StringColumnDefaultState>();
-}
-export namespace string {
-	export const type = ColumnTypeEnum.String;
-}
-
 export class StringColumn<
-	const TName extends string,
-	TState extends StringColumnState,
+	const TName extends string = string,
+	TState extends StringColumnState = StringColumnState,
 > extends Column<TName, TState> {
 	override "~cfg": StringColumnConfig;
 
@@ -116,4 +109,10 @@ export class StringColumn<
 		super(table, name, config);
 		this["~cfg"] = config;
 	}
+}
+export function string() {
+	return new StringColumnBuilder<StringColumnDefaultState>();
+}
+export namespace string {
+	export const type = ColumnTypeEnum.String;
 }

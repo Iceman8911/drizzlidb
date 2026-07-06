@@ -115,28 +115,6 @@ export class PrimaryIdxBuilder extends RegularIdxBuilder {
 	}
 }
 
-export class AutoIncrementIdxBuilder extends PrimaryIdxBuilder {
-	override "~columns": NumberColumn[] = [];
-
-	override readonly "~type" = IdxBuilderTypeEnum.AutoPK;
-
-	override on(column: NumberColumn): this {
-		const {
-			"~cfg": { defaultVal, isGenerated, updater },
-			name,
-		} = column;
-
-		if (defaultVal || isGenerated || updater)
-			throw createInvalidSchemaError(
-				`Column '${name}' has ${isGenerated ? "a generator" : defaultVal ? "a default value" : "an updater"} that may conflict with auto-incrementing`,
-			);
-
-		super.on(column);
-
-		return this;
-	}
-}
-
 const createRegularIdxBuilder = ((idxName?: string) =>
 	new RegularIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
 const createUniqueIdxBuilder = ((idxName?: string) =>
@@ -145,24 +123,8 @@ const createMultiEntryIdxBuilder = ((idxName?: string) =>
 	new MultiEntryIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
 const createPrimaryIdxBuilder = ((idxName?: string) =>
 	new PrimaryIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
-const createAutoIncrementIdxBuilder = ((idxName?: string) =>
-	new AutoIncrementIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
 
 export const IDX_BUILDER_INITIALIZERS = {
-	/**
-	 * Creates an auto-incrementing primary key index builder.
-	 *
-	 * The column must be a number column without a default value, generator, or updater.
-	 */
-	autoIncrementPrimaryKey: createAutoIncrementIdxBuilder,
-
-	/**
-	 * Alias of `autoIncrementPrimaryKey`.
-	 *
-	 * Creates an auto-incrementing primary key index builder.
-	 */
-	autoPk: createAutoIncrementIdxBuilder,
-
 	/**
 	 * Creates a regular (non-unique) index builder.
 	 *

@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from "bun:test";
-import { bigint, json, number, string } from "./../column";
+import { bigint, json, number, serial, string } from "./../column";
 import { createTable } from "./table";
 
 describe("Table", () => {
@@ -10,12 +10,15 @@ describe("Table", () => {
 		{
 			age: number().validate((age) => age >= 0 && age <= 125),
 			gender: string().enum("M", "F", "NB", "NA").default("NA"),
-			id: number(),
+			id: serial(),
 			meta: json<UserMeta>().nullable(),
 			name: string(),
 			seed: number().generated(),
 		},
-		({ id }, { autoPk }) => [autoPk().on(id)],
+		({ seed, name }, { index, unique }) => [
+			index().on(name),
+			unique().on(seed),
+		],
 	);
 
 	it("should create tables with accurate type inference", () => {

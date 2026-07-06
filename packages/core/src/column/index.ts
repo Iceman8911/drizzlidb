@@ -1,9 +1,11 @@
 export { array } from "./array";
 export { bigint } from "./bigint";
+export { blob } from "./blob";
 export { boolean } from "./boolean";
-export { binary } from "./bytes";
+export { bytes } from "./bytes";
 export { custom } from "./custom";
 export { date } from "./date";
 export { json } from "./json";
 export { number } from "./number";
+export { serial } from "./serial";
 export { string } from "./string";
