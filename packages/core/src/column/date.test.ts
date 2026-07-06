@@ -4,32 +4,30 @@ import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
-import { date } from "./date";
-import { ColumnIndexTypeEnum } from "./shared/enum";
+import { DateColumnBuilder, date } from "./date";
 import { createTableMock } from "./shared/test";
 
 describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
-		const createdBuilder = date().defaultNow().index({ name: "created_idx" });
+		const createdBuilder = date().defaultNow();
 		type createdBuilder = (typeof createdBuilder)["~state"];
 		const createdColumn = createdBuilder["~build"](
 			createTableMock(),
 			"created",
 		);
-		type createdColumn = typeof createdColumn.$infer;
+		type createdColumn = typeof createdColumn;
 
 		expect(createdBuilder["~cfg"].defaultVal).toBeDefined();
-		expect(createdBuilder["~cfg"].idxs?.[0]?.name).toBe("created_idx");
 		expectTypeOf<
 			createdBuilder["inputType"] & createdBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
-		expectTypeOf<createdColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<createdColumn["$inferInsert"]>().toEqualTypeOf<{
 			created?: Date;
 		}>();
-		expectTypeOf<createdColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<createdColumn["$inferSelect"]>().toEqualTypeOf<{
 			created: Date;
 		}>();
-		expectTypeOf<createdColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<createdColumn["$inferUpdate"]>().toEqualTypeOf<{
 			created?: Date;
 		}>();
 	});
@@ -41,41 +39,65 @@ describe(date.name, () => {
 			createTableMock(),
 			"updated",
 		);
-		type updatedColumn = typeof updatedColumn.$infer;
+		type updatedColumn = typeof updatedColumn;
 
 		expect(updatedBuilder["~cfg"].updater).toBeDefined();
 		expectTypeOf<
 			updatedBuilder["inputType"] & updatedBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
-		expectTypeOf<updatedColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<updatedColumn["$inferInsert"]>().toEqualTypeOf<{
 			updated: Date;
 		}>();
-		expectTypeOf<updatedColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<updatedColumn["$inferSelect"]>().toEqualTypeOf<{
 			updated: Date;
 		}>();
-		expectTypeOf<updatedColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<updatedColumn["$inferUpdate"]>().toEqualTypeOf<{
 			updated?: Date;
 		}>();
 	});
 
 	it("should produce correct bare column surface", () => {
 		const col = date()["~build"](createTableMock(), "x");
-		type col = typeof col.$infer;
+		type col = typeof col;
 
-		expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: Date }>();
-		expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date }>();
-		expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: Date }>();
-		expect(col["~cfg"].type.column).toBe(ColumnTypeEnum.Date);
+		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
+		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
+		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Date);
+	});
+
+	describe(DateColumnBuilder.prototype.defaultNow.name, () => {
+		it("should produce correct insert type with current date default", () => {
+			const col = date().defaultNow()["~build"](createTableMock(), "x");
+			type col = typeof col;
+
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
+			expect(col["~cfg"].defaultVal?.kind).toBe("cb");
+		});
+	});
+
+	describe(DateColumnBuilder.prototype.updateNow.name, () => {
+		it("should produce correct update type with current date updater", () => {
+			const col = date().updateNow()["~build"](createTableMock(), "x");
+			type col = typeof col;
+
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
+			expect(col["~cfg"].updater?.kind).toBe("cb");
+		});
 	});
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
 			const col = date().nullable()["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date | null }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date | null }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: Date | null;
 			}>();
 			expect(col["~cfg"].isNullable).toBe(true);
@@ -86,11 +108,11 @@ describe(date.name, () => {
 				.nullable()
 				.default(new Date())
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: Date | null }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date | null }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date | null }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: Date | null;
 			}>();
 		});
@@ -99,11 +121,11 @@ describe(date.name, () => {
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with generic value form", () => {
 			const col = date().default(new Date())["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: Date }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: Date }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
 			expect(col["~cfg"].defaultVal?.kind).toBe("val");
 		});
 	});
@@ -111,11 +133,11 @@ describe(date.name, () => {
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
 			const col = date().readonly()["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
 			expect(col["~cfg"].isReadonly).toBe(true);
 		});
 	});
@@ -123,40 +145,12 @@ describe(date.name, () => {
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with generic value form", () => {
 			const col = date().update(new Date())["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: Date }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
 			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.primary.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = date()
-				.primary({ name: "pk_idx" })
-				["~build"](createTableMock(), "pk");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: Date }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: Date }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: Date }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.unique.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = date()
-				.unique({ name: "uq_idx" })
-				["~build"](createTableMock(), "uq");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ uq: Date }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ uq: Date }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ uq?: Date }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Unique);
 		});
 	});
 
