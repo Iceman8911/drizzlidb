@@ -30,7 +30,7 @@ export class SerialColumnBuilder<
 
 		this["~cfg"] = {
 			type: ColumnTypeEnum.Serial,
-			validators: [(val) => Number.isInteger(val)],
+			validators: [Number.isInteger],
 		};
 	}
 

@@ -9,7 +9,6 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Satisfies } from "../shared/types/util";
 import type { Table } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
-import type { PrimitiveLikeColumnType } from "./shared/enum";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
