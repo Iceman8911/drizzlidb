@@ -5,7 +5,6 @@ import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { bigint } from "./bigint";
-import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
 describe(bigint.name, () => {
@@ -20,12 +19,8 @@ describe(bigint.name, () => {
 	});
 
 	it("should allow generated bigint columns", () => {
-		const onInsertBuilder = bigint()
-			.unique({ name: "inserted_id_unique_idx" })
-			.generated("insert");
-		const alwaysBuilder = bigint()
-			.generated("always")
-			.unique({ name: "updated_id_unique_idx" });
+		const onInsertBuilder = bigint().generated("insert");
+		const alwaysBuilder = bigint().generated("always");
 
 		const onInsertConfig = onInsertBuilder["~cfg"];
 		const alwaysConfig = alwaysBuilder["~cfg"];
@@ -48,26 +43,26 @@ describe(bigint.name, () => {
 		expect(alwaysConfig.isReadonly).toBeTrue();
 		expect(alwaysConfig.isGenerated).toBe("always");
 
-		type onInsertColumn = typeof onInsertColumn.$infer;
-		type alwaysColumn = typeof alwaysColumn.$infer;
+		type onInsertColumn = typeof onInsertColumn;
+		type alwaysColumn = typeof alwaysColumn;
 
-		expectTypeOf<onInsertColumn["insert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<onInsertColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<onInsertColumn["$inferInsert"]>().toEqualTypeOf<{}>();
+		expectTypeOf<onInsertColumn["$inferSelect"]>().toEqualTypeOf<{
 			inserted_id: bigint;
 		}>();
-		expectTypeOf<onInsertColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<onInsertColumn["$inferUpdate"]>().toEqualTypeOf<{
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<alwaysColumn["insert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<alwaysColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<alwaysColumn["$inferInsert"]>().toEqualTypeOf<{}>();
+		expectTypeOf<alwaysColumn["$inferSelect"]>().toEqualTypeOf<{
 			updated_id: bigint;
 		}>();
-		expectTypeOf<alwaysColumn["update"]>().toEqualTypeOf<{}>();
+		expectTypeOf<alwaysColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
 	});
 
 	it("should reject multiple generated calls on the same builder", () => {
-		const builder = bigint().unique().generated();
+		const builder = bigint().generated();
 
 		expectToThrowDrizzlidbError(() => {
 			builder.generated();
@@ -76,21 +71,22 @@ describe(bigint.name, () => {
 
 	it("should produce correct bare column surface", () => {
 		const col = bigint()["~build"](createTableMock(), "x");
-		type col = typeof col.$infer;
+		type col = typeof col;
 
-		expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
-		expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-		expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
+		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
+		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Bigint);
 	});
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
 			const col = bigint().nullable()["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: bigint | null;
 			}>();
 			expect(bigint().nullable()["~cfg"].isNullable).toBe(true);
@@ -101,11 +97,13 @@ describe(bigint.name, () => {
 				.nullable()
 				.default(0n)
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint | null }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
+				x?: bigint | null;
+			}>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint | null }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: bigint | null;
 			}>();
 		});
@@ -114,11 +112,11 @@ describe(bigint.name, () => {
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
 			const col = bigint().default(0n)["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
 			expect(col["~cfg"].defaultVal).toEqual({ kind: "val", val: 0n });
 		});
 
@@ -126,11 +124,11 @@ describe(bigint.name, () => {
 			const col = bigint()
 				.default(() => 0n)
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
 			expect(col["~cfg"].defaultVal?.kind).toBe("cb");
 		});
 	});
@@ -138,11 +136,11 @@ describe(bigint.name, () => {
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
 			const col = bigint().readonly()["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
 			expect(col["~cfg"].isReadonly).toBe(true);
 		});
 	});
@@ -150,11 +148,11 @@ describe(bigint.name, () => {
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
 			const col = bigint().update(0n)["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
 			expect(col["~cfg"].updater).toEqual({ kind: "val", val: 0n });
 		});
 
@@ -162,41 +160,12 @@ describe(bigint.name, () => {
 			const col = bigint()
 				.update(() => 0n)
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: bigint }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
 			expect(col["~cfg"].updater?.kind).toBe("cb");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.primary.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = bigint()
-				.primary({ name: "pk_idx" })
-				["~build"](createTableMock(), "pk");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: bigint }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
-			expect(col["~cfg"].type.column).toBe(ColumnTypeEnum.Bigint);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.unique.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = bigint()
-				.unique({ name: "uq_idx" })
-				["~build"](createTableMock(), "uq");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ uq: bigint }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ uq: bigint }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ uq?: bigint }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Unique);
 		});
 	});
 
