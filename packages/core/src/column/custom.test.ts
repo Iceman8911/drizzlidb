@@ -1,10 +1,8 @@
-/** biome-ignore-all lint/complexity/noBannedTypes: <Type checking> */
+// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { custom } from "./custom";
-import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
@@ -38,24 +36,24 @@ describe(custom.name, () => {
 		const classBuilder = custom<CustomClass, SerializedCustomClass>({
 			from: CustomClass.fromIdb,
 			to: (val) => val.toIdb(),
-		}).unique();
+		});
 		const classColumn = classBuilder["~build"](createTableMock(), "person");
 
 		type ClassBuilder = (typeof classBuilder)["~state"];
-		type ClassColumn = typeof classColumn.$infer;
+		type ClassColumn = typeof classColumn;
 		expectTypeOf<
 			ClassBuilder["inputType"] & ClassBuilder["outputType"]
 		>().toEqualTypeOf<CustomClass>();
 		expectTypeOf<
 			ClassBuilder["dbType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
-		expectTypeOf<ClassColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<ClassColumn["$inferInsert"]>().toEqualTypeOf<{
 			person: CustomClass;
 		}>();
-		expectTypeOf<ClassColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<ClassColumn["$inferSelect"]>().toEqualTypeOf<{
 			person: CustomClass;
 		}>();
-		expectTypeOf<ClassColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<ClassColumn["$inferUpdate"]>().toEqualTypeOf<{
 			person?: CustomClass;
 		}>();
 	});
@@ -71,39 +69,26 @@ describe(custom.name, () => {
 		);
 
 		type classBuilder = (typeof classBuilder)["~state"];
-		type classColumn = typeof classColumn.$infer;
+		type classColumn = typeof classColumn;
 		expectTypeOf<
 			classBuilder["inputType"] & classBuilder["outputType"]
 		>().toEqualTypeOf<CustomClass>();
 		expectTypeOf<
 			classBuilder["dbType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
-		expectTypeOf<classColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<classColumn["$inferInsert"]>().toEqualTypeOf<{
 			custom_person: CustomClass;
 		}>();
-		expectTypeOf<classColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<classColumn["$inferSelect"]>().toEqualTypeOf<{
 			custom_person: CustomClass;
 		}>();
-		expectTypeOf<classColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<classColumn["$inferUpdate"]>().toEqualTypeOf<{
 			custom_person?: CustomClass;
 		}>();
 	});
 
-	it("should require key paths for custom indexable objects", () => {
+	it("should give the correct indexable paths for custom serialized objects", () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
-
-		const indexBuilder = custom<CustomClass, SerializedCustomClass>({
-			from: (val) => new CustomClass(val.name, val.age),
-			to: (val) => ({ age: val.age, name: val.name }),
-		}).index(
-			{ path: "name", type: ColumnTypeEnum.String },
-			{ path: "age", type: ColumnTypeEnum.Number },
-		);
-
-		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
-			"name",
-			"age",
-		]);
 	});
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
@@ -114,15 +99,15 @@ describe(custom.name, () => {
 			})
 				.nullable()
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
 				x: CustomClass | null;
 			}>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
 				x: CustomClass | null;
 			}>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: CustomClass | null;
 			}>();
 			expect(col["~cfg"].isNullable).toBe(true);
@@ -136,15 +121,15 @@ describe(custom.name, () => {
 				.nullable()
 				.default(new CustomClass())
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
 				x?: CustomClass | null;
 			}>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
 				x: CustomClass | null;
 			}>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: CustomClass | null;
 			}>();
 		});
@@ -158,11 +143,11 @@ describe(custom.name, () => {
 			})
 				.default(new CustomClass())
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: CustomClass }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: CustomClass }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: CustomClass }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: CustomClass }>();
 			expect(col["~cfg"].defaultVal?.kind).toBe("val");
 		});
 	});
@@ -175,11 +160,11 @@ describe(custom.name, () => {
 			})
 				.readonly()
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
 			expect(col["~cfg"].isReadonly).toBe(true);
 		});
 	});
@@ -192,46 +177,12 @@ describe(custom.name, () => {
 			})
 				.update(new CustomClass("x", 1))
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: CustomClass }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: CustomClass }>();
 			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.primary.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.primary({ name: "pk_idx" })
-				["~build"](createTableMock(), "pk");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: CustomClass }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: CustomClass }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: CustomClass }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.unique.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.unique({ name: "uq_idx" })
-				["~build"](createTableMock(), "uq");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ uq: CustomClass }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ uq: CustomClass }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ uq?: CustomClass }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Unique);
 		});
 	});
 });

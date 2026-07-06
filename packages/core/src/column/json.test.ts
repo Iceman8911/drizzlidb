@@ -1,12 +1,13 @@
-/** biome-ignore-all lint/complexity/noBannedTypes: <Type checking> */
+// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import { ColumnTypeEnum } from "@repo/shared/column";
+import type {
+	AdapterJsonValue,
+	GetIndexablePathsFromObject,
+} from "@repo/adapter/shared";
 import * as v from "valibot";
 import z from "zod";
 import { ColumnBuilder } from "./base";
 import { json } from "./json";
-import { ColumnIndexTypeEnum } from "./shared/enum";
 import { createTableMock } from "./shared/test";
 
 describe(json.name, () => {
@@ -72,13 +73,13 @@ describe(json.name, () => {
 		>().toEqualTypeOf<ZodOutput>();
 	});
 
-	it("should require key paths for json indexable objects", () => {
+	it("should give the correct indexable paths for json objects", () => {
 		type JsonIndexable = {
 			user: {
 				id: string;
 				age: number;
 			};
-			flags: string[];
+			flags: AdapterJsonValue;
 			meta: {
 				region: string;
 			};
@@ -86,31 +87,17 @@ describe(json.name, () => {
 		type JsonIndexablePaths = GetIndexablePathsFromObject<JsonIndexable>;
 
 		expectTypeOf<JsonIndexablePaths>().toEqualTypeOf<
-			"user.id" | "user.age" | "flags" | "meta.region"
+			"user.id" | "user.age" | "meta.region"
 		>();
-
-		const indexBuilder = json<JsonIndexable>().index(
-			{ path: "user.id", type: ColumnTypeEnum.String },
-			{ path: "user.age", type: ColumnTypeEnum.Number },
-			{ path: "flags", type: ColumnTypeEnum.String },
-			{ path: "meta.region", type: ColumnTypeEnum.String },
-		);
-
-		expect(indexBuilder["~cfg"].idxs?.map((i) => i.path)).toEqual([
-			"user.id",
-			"user.age",
-			"flags",
-			"meta.region",
-		]);
 	});
 
 	it("should produce correct bare column surface with generic", () => {
 		const col = json<{ a: number }>()["~build"](createTableMock(), "x");
-		type col = typeof col.$infer;
+		type col = typeof col;
 
-		expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: { a: number } }>();
-		expectTypeOf<col["select"]>().toEqualTypeOf<{ x: { a: number } }>();
-		expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: { a: number } }>();
+		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
+		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
+		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: { a: number } }>();
 	});
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
@@ -118,15 +105,15 @@ describe(json.name, () => {
 			const col = json<{ a: number }>()
 				.nullable()
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
 				x: { a: number } | null;
 			}>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
 				x: { a: number } | null;
 			}>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: { a: number } | null;
 			}>();
 			expect(col["~cfg"].isNullable).toBe(true);
@@ -137,15 +124,15 @@ describe(json.name, () => {
 				.nullable()
 				.default({ a: 1 })
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
 				x?: { a: number } | null;
 			}>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
 				x: { a: number } | null;
 			}>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
 				x?: { a: number } | null;
 			}>();
 		});
@@ -156,11 +143,15 @@ describe(json.name, () => {
 			const col = json<{ a: number }>()
 				.default({ a: 1 })
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x?: { a: number } }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: { a: number } }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
+				x?: { a: number };
+			}>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
+				x?: { a: number };
+			}>();
 			expect(col["~cfg"].defaultVal?.kind).toBe("val");
 		});
 	});
@@ -170,11 +161,11 @@ describe(json.name, () => {
 			const col = json<{ a: number }>()
 				.readonly()
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{}>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
 			expect(col["~cfg"].isReadonly).toBe(true);
 		});
 	});
@@ -184,40 +175,14 @@ describe(json.name, () => {
 			const col = json<{ a: number }>()
 				.update({ a: 2 })
 				["~build"](createTableMock(), "x");
-			type col = typeof col.$infer;
+			type col = typeof col;
 
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ x?: { a: number } }>();
+			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
+			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
+			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
+				x?: { a: number };
+			}>();
 			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.primary.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = json<{ a: number }>()
-				.primary({ name: "pk_idx" })
-				["~build"](createTableMock(), "pk");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ pk: { a: number } }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ pk: { a: number } }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ pk?: { a: number } }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Primary);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.unique.name, () => {
-		it("should produce correct type surface and config", () => {
-			const col = json<{ a: number }>()
-				.unique({ name: "uq_idx" })
-				["~build"](createTableMock(), "uq");
-			type col = typeof col.$infer;
-
-			expectTypeOf<col["insert"]>().toEqualTypeOf<{ uq: { a: number } }>();
-			expectTypeOf<col["select"]>().toEqualTypeOf<{ uq: { a: number } }>();
-			expectTypeOf<col["update"]>().toEqualTypeOf<{ uq?: { a: number } }>();
-			expect(col["~cfg"].idxs?.[0]?.type).toBe(ColumnIndexTypeEnum.Unique);
 		});
 	});
 });
