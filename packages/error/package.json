@@ -9,7 +9,8 @@
 	},
 	"exports": {
 		".": "./dist/index.js",
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./test": "./dist/test.js"
 	},
 	"name": "@repo/error",
 	"peerDependencies": {
