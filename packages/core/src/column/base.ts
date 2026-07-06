@@ -29,6 +29,12 @@ type InferInputType<TState extends ColumnState> =
 export abstract class ColumnBuilder<
 	const TState extends ColumnState = ColumnState,
 > {
+	/** Every extended column builder should fill this with the right built column type
+	 *
+	 * @internal
+	 */
+	abstract readonly "~column": Column;
+
 	/**
 	 * @internal
 	 */

@@ -5,3 +5,5 @@ export const createReservedIdentifierError = (identifier: string) =>
 		code: DrizzlidbErrorCodeEnum.InvalidSchema,
 		message: `"${identifier}" is reserved and cannot be used`,
 	});
+export const createInvalidSchemaError = (message: string) =>
+	new DrizzlidbError({ code: DrizzlidbErrorCodeEnum.InvalidSchema, message });

@@ -19,7 +19,7 @@ export type MapDbTypeToColumnTypeEnum<TDbType> = TDbType extends string
 									TDbType extends Blob ? true : false,
 								]
 							>
-						? typeof ColumnTypeEnum.Binary
+						? typeof ColumnTypeEnum.Bytes
 						: // Give up
 							ColumnTypeEnum;
 

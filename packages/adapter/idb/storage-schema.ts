@@ -46,7 +46,7 @@ const getRedirectedSingleKeyPath = (
 				return redirectKeyPath(singleKeyPath);
 
 			return singleKeyPath;
-		case ColumnTypeEnum.Binary:
+		case ColumnTypeEnum.Bytes:
 		case ColumnTypeEnum.Date:
 		case ColumnTypeEnum.Number:
 		case ColumnTypeEnum.String:

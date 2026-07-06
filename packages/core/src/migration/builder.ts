@@ -10,7 +10,7 @@ import type {
 } from "../column/shared/types/column-helpers";
 import { createReservedIdentifierError } from "../shared/error";
 import { isNotUndefined } from "../shared/util";
-import type { TableCompositeIdxCallback } from "../table/composite-index-callback";
+import type { TableIdxCallback } from "../table/index-builder";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
@@ -115,7 +115,7 @@ export type MigrationAnyColumnOperation =
 	| {
 			type: "index";
 			/** Composite indexes to create */
-			op: TableCompositeIdxCallback;
+			op: TableIdxCallback;
 	  };
 
 export type MigrationAnyColumnOperations = MigrationAnyColumnOperation[];
@@ -383,9 +383,7 @@ export class MigrationBuilder<
 	}
 
 	/** Add composite indexes */
-	index(
-		compositeIdxCb: TableCompositeIdxCallback<typeof this._type.columns>,
-	): this {
+	index(compositeIdxCb: TableIdxCallback<typeof this._type.columns>): this {
 		this.#operations.push({ op: compositeIdxCb as never, type: "index" });
 
 		return this as never;

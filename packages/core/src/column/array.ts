@@ -66,6 +66,7 @@ export class ArrayColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": ArrayColumnConfig;
+	readonly "~column": ArrayColumn;
 
 	/** @internal
 	 *

@@ -31,6 +31,7 @@ class TestColumnBuilder<
 	const TState extends TestColumnState = TestColumnState,
 > extends ColumnBuilder<TState> {
 	"~type" = ColumnTypeEnum.Custom;
+	readonly "~column": TestColumn;
 
 	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
 		this: TSelf,

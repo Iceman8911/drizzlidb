@@ -37,6 +37,7 @@ export class BigIntColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BigIntColumnConfig;
+	readonly "~column": BigIntColumn;
 
 	constructor() {
 		super();

@@ -3,9 +3,9 @@ import { InMemoryStorageDriver } from "@repo/adapter/memory";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
-import { array, json, number, string } from "./../column";
+import { array, json, number, string } from "../column";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
-import { makeTableCompositeIdxMethods } from "./composite-index-callback";
+import { makeTableCompositeIdxMethods } from "./index-builder";
 import { createTable } from "./table";
 
 describe("Table-level composite indexes", () => {

@@ -20,23 +20,19 @@ import {
 } from "./../migration/builder";
 import type { executeMigrations } from "./../migration/executor";
 import { createReservedIdentifierError } from "../shared/error";
-import {
-	makeTableCompositeIdxMethods,
-	type TableCompositeIdxCallback,
-	type TableCompositeIdxObject,
-} from "./../table/composite-index-callback";
 import type {
 	InferTableColumnRecordType,
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./../table/shared/column";
+import { IDX_BUILDER_INITIALIZERS, type IdxBuilder } from "./index-builder";
 
-/** Normalized primary column and path for indexing */
-interface PrimaryColumnAndPath {
-	column: Column;
-	path?: string;
-}
+// todo, find a way to make autoIncrement number builders optional in inserts tldr. make a `serial()` column type
+type IdxBuilderCb<TColumns extends TableColumnRecord> = (
+	columns: TColumns,
+	builders: typeof IDX_BUILDER_INITIALIZERS,
+) => readonly [IdxBuilder, ...IdxBuilder[]];
 
 type ColumnToCompositeIndexMap = Map<
 	ColumnId,
@@ -46,25 +42,22 @@ type ColumnToCompositeIndexMap = Map<
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 export class Table<
-	const TName extends string = any,
 	const TColumnBuilders extends TableColumnBuilderRecord = any,
 > {
-	declare $infer: {
-		insert: InferTableColumnRecordType<
-			MapBuilderRecordToColumns<TColumnBuilders>,
-			"insert"
-		>;
+	declare $inferInsert: InferTableColumnRecordType<
+		MapBuilderRecordToColumns<TColumnBuilders>,
+		"insert"
+	>;
 
-		select: InferTableColumnRecordType<
-			MapBuilderRecordToColumns<TColumnBuilders>,
-			"select"
-		>;
+	declare $inferSelect: InferTableColumnRecordType<
+		MapBuilderRecordToColumns<TColumnBuilders>,
+		"select"
+	>;
 
-		update: InferTableColumnRecordType<
-			MapBuilderRecordToColumns<TColumnBuilders>,
-			"update"
-		>;
-	};
+	declare $inferUpdate: InferTableColumnRecordType<
+		MapBuilderRecordToColumns<TColumnBuilders>,
+		"update"
+	>;
 
 	/** Solely to reduce type repetition */
 	private declare _type: {
@@ -84,9 +77,9 @@ export class Table<
 	readonly "~compositeIdxMap": ColumnToCompositeIndexMap = new Map();
 
 	constructor(
-		public readonly name: TName,
+		public readonly name: string,
 		columnBuilders: TColumnBuilders,
-		compositeIdxCb?: TableCompositeIdxCallback<typeof this._type.cols>,
+		idxCb?: IdxBuilderCb<typeof this._type.cols>,
 	) {
 		if (RESERVED_ROW_METADATA_IDENTIFIER in columnBuilders)
 			throw createReservedIdentifierError(RESERVED_ROW_METADATA_IDENTIFIER);
@@ -128,13 +121,9 @@ export class Table<
 			this.columns[key] = column;
 		}
 
-		const compositeIdxs =
-			compositeIdxCb?.(
-				this.columns,
-				makeTableCompositeIdxMethods<typeof this._type.cols>(this.name),
-			) ?? [];
+		const idxs = idxCb?.(this.columns, IDX_BUILDER_INITIALIZERS) ?? [];
 
-		const compositePrimaryIdxs = compositeIdxs.filter(
+		const compositePrimaryIdxs = idxs.filter(
 			(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
 		);
 
@@ -175,10 +164,10 @@ export class Table<
 			});
 		}
 
-		this.#intialCompositeIdxs = compositeIdxs;
+		this.#intialCompositeIdxs = idxs;
 
 		// Populate the private-ish map for use elsewhere
-		for (const compositeIdx of compositeIdxs) {
+		for (const compositeIdx of idxs) {
 			for (const { column } of compositeIdx.columns) {
 				const arr = this["~compositeIdxMap"].get(column.id) ?? [];
 
@@ -209,7 +198,7 @@ export class Table<
 			/** Chained builder for ergonomically adding or dropping columns. */
 			migrator: MigrationBuilder<TColumnBuilders>,
 		) => MigrationBuilder<TMigratedBuilders>,
-	): Table<TName, TMigratedBuilders> {
+	): Table<TMigratedBuilders> {
 		const migration = migrator(new MigrationBuilder<TColumnBuilders>());
 
 		this.#migrations.push(migration["~build"]());
@@ -492,13 +481,10 @@ export class Table<
 }
 
 export const createTable = <
-	const TName extends string,
 	const TColumnBuilders extends Record<string, ColumnBuilder>,
 >(
-	name: TName,
+	name: string,
 	columnBuilders: TColumnBuilders,
-	compositeIdxCbs?: TableCompositeIdxCallback<
-		MapBuilderRecordToColumns<TColumnBuilders>
-	>,
-): Table<TName, TColumnBuilders> =>
-	new Table<TName, TColumnBuilders>(name, columnBuilders, compositeIdxCbs);
+	idxCb?: IdxBuilderCb<MapBuilderRecordToColumns<TColumnBuilders>>,
+): Table<TColumnBuilders> =>
+	new Table<TColumnBuilders>(name, columnBuilders, idxCb);

@@ -1,7 +1,7 @@
 export { array } from "./array";
 export { bigint } from "./bigint";
-export { binary } from "./binary";
 export { boolean } from "./boolean";
+export { binary } from "./bytes";
 export { custom } from "./custom";
 export { date } from "./date";
 export { json } from "./json";

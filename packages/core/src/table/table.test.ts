@@ -5,14 +5,18 @@ import { createTable } from "./table";
 describe("Table", () => {
 	type UserMeta = { foo: string; bar: { baz: number } };
 
-	const Users = createTable("Users", {
-		age: number().validate((age) => age >= 0 && age <= 125),
-		gender: string().enum("M", "F", "NB", "NA").default("NA"),
-		id: number().primary().autoIncrement(),
-		meta: json<UserMeta>().nullable(),
-		name: string(),
-		seed: number().generated(),
-	});
+	const Users = createTable(
+		"Users",
+		{
+			age: number().validate((age) => age >= 0 && age <= 125),
+			gender: string().enum("M", "F", "NB", "NA").default("NA"),
+			id: number(),
+			meta: json<UserMeta>().nullable(),
+			name: string(),
+			seed: number().generated(),
+		},
+		({ id }, { autoPk }) => [autoPk().on(id)],
+	);
 
 	it("should create tables with accurate type inference", () => {
 		type Infer = typeof Users.$infer;

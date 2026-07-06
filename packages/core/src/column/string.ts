@@ -28,6 +28,7 @@ export class StringColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": StringColumnConfig;
+	readonly "~column": StringColumn;
 
 	constructor() {
 		super();

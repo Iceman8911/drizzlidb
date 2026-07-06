@@ -13,7 +13,7 @@ import {
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
-} from "../table/composite-index-callback";
+} from "../table/index-builder";
 import { TableMetatable } from "../table/metadata";
 import type {
 	ReadonlyTableColumnRecord,
