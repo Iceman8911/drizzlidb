@@ -103,75 +103,6 @@ describe(ColumnBuilder.name, () => {
 		});
 	});
 
-	it("should create indexed and unique index configuration", () => {
-		const indexBuilder = new TestColumnBuilder<TestColumnState>().index({
-			name: "name_idx",
-			type: ColumnTypeEnum.String,
-		});
-
-		const uniqueBuilder = new TestColumnBuilder<TestColumnState>().unique({
-			name: "email_unique_idx",
-			type: ColumnTypeEnum.String,
-		});
-
-		expect(indexBuilder["~cfg"].idxs![0]!.name).toBe("name_idx");
-		expect(indexBuilder["~cfg"].idxs![0]!.type).toStrictEqual(
-			ColumnIndexTypeEnum.Index,
-		);
-		const uniqueBuilderConfig = uniqueBuilder["~cfg"];
-
-		expect(uniqueBuilderConfig.idxs![0]!.name).toBe("email_unique_idx");
-		expect(uniqueBuilderConfig.idxs![0]!.type).toStrictEqual(
-			ColumnIndexTypeEnum.Unique,
-		);
-	});
-
-	it("should configure primary key columns correctly", () => {
-		const primaryBuilder = new TestColumnBuilder<TestColumnState>().primary({
-			name: "id_primary_idx",
-			type: ColumnTypeEnum.String,
-		});
-
-		const primaryBuilderConfig = primaryBuilder["~cfg"];
-
-		expect(primaryBuilderConfig.idxs![0]!.name).toBe("id_primary_idx");
-		expect(primaryBuilderConfig.idxs![0]!.type).toStrictEqual(
-			ColumnIndexTypeEnum.Primary,
-		);
-	});
-
-	it("should normalize whitespace in index paths", () => {
-		// `path` is typed as `string | never` for non-object builders, so we cast
-		const builder = new TestColumnBuilder<TestColumnState>().index({
-			path: "foo . bar . baz" as never,
-			type: ColumnTypeEnum.String,
-		});
-
-		expect(builder["~cfg"].idxs![0]!.path).toBe("foo.bar.baz");
-	});
-
-	it("should reject index paths with sub-paths starting with numbers", () => {
-		// Top-level numeric sub-path
-		expectToThrowDrizzlidbError(
-			() =>
-				new TestColumnBuilder<TestColumnState>().index({
-					path: "1foo" as never,
-					type: ColumnTypeEnum.String,
-				}),
-			DrizzlidbErrorCodeEnum.InvalidSchema,
-		);
-
-		// Numeric sub-path in a nested path
-		expectToThrowDrizzlidbError(
-			() =>
-				new TestColumnBuilder<TestColumnState>().index({
-					path: "foo.0bar" as never,
-					type: ColumnTypeEnum.String,
-				}),
-			DrizzlidbErrorCodeEnum.InvalidSchema,
-		);
-	});
-
 	it("should apply readonly and update configuration correctly", () => {
 		const readonlyBuilder = new TestColumnBuilder<TestColumnState>().readonly();
 		const readonlyBuilderConfig = readonlyBuilder["~cfg"];
@@ -203,12 +134,11 @@ describe(ColumnBuilder.name, () => {
 		);
 
 		expectToThrowDrizzlidbError(() => {
-			const doubleComputed = computedBuilder.computed((builder) =>
+			computedBuilder.computed((builder) =>
 				builder
 					.from(TestTable.columns.foo, TestTable.columns.bar)
 					.map((foo, bar) => `${foo} ${bar}`),
 			);
-			expectTypeOf(doubleComputed).toBeString;
 		}, DrizzlidbErrorCodeEnum.InvalidSchema);
 
 		const defaultBuilder = new TestColumnBuilder<TestColumnState>().default(
@@ -216,31 +146,21 @@ describe(ColumnBuilder.name, () => {
 		);
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(defaultBuilder.default("hello")).toBeString,
+			() => defaultBuilder.default("hello"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const nullableBuilder = new TestColumnBuilder<TestColumnState>().nullable();
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(nullableBuilder.nullable()).toBeString,
-			DrizzlidbErrorCodeEnum.InvalidSchema,
-		);
-
-		const primaryBuilder = new TestColumnBuilder<TestColumnState>().primary({
-			name: "id_primary_idx",
-			type: ColumnTypeEnum.String,
-		});
-
-		expectToThrowDrizzlidbError(
-			() => expectTypeOf(primaryBuilder.primary()).toBeString,
+			() => nullableBuilder.nullable(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
 		const readonlyBuilder = new TestColumnBuilder<TestColumnState>().readonly();
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(readonlyBuilder.readonly()).toBeString,
+			() => readonlyBuilder.readonly(),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 
@@ -249,23 +169,7 @@ describe(ColumnBuilder.name, () => {
 		);
 
 		expectToThrowDrizzlidbError(
-			() => expectTypeOf(updateBuilder.update(() => "next")).toBeString,
-			DrizzlidbErrorCodeEnum.InvalidSchema,
-		);
-
-		const uniqueBuilder = new TestColumnBuilder<TestColumnState>().unique({
-			name: "email_unique_idx",
-			type: ColumnTypeEnum.String,
-		});
-
-		expectToThrowDrizzlidbError(
-			() =>
-				expectTypeOf(
-					uniqueBuilder.unique({
-						name: "email_unique_idx",
-						type: ColumnTypeEnum.String,
-					}),
-				).toBeString,
+			() => updateBuilder.update(() => "next"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
 	});
@@ -281,56 +185,45 @@ describe(ColumnBuilder.name, () => {
 			createTableMock(),
 			"nickname",
 		);
-		type nullableColumn = typeof nullableColumn.$infer;
+		type nullableColumn = typeof nullableColumn;
 
-		expectTypeOf<nullableColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<nullableColumn["$inferInsert"]>().toEqualTypeOf<{
 			nickname: string | null;
 		}>();
-		expectTypeOf<nullableColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<nullableColumn["$inferSelect"]>().toEqualTypeOf<{
 			nickname: string | null;
 		}>();
-		expectTypeOf<nullableColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<nullableColumn["$inferUpdate"]>().toEqualTypeOf<{
 			nickname?: string | null;
 		}>();
 
-		const defaultBuilder = new TestColumnBuilder<TestColumnState>()
+		const defaultColumn = new TestColumnBuilder<TestColumnState>()
 			.default("hello")
-			.index({ name: "status_idx" });
+			["~build"](createTableMock(), "status");
+		type defaultColumn = typeof defaultColumn;
 
-		expect(defaultBuilder["~cfg"].idxs?.[0]?.name).toBe("status_idx");
-
-		const defaultColumn = defaultBuilder["~build"](createTableMock(), "status");
-		type defaultColumn = typeof defaultColumn.$infer;
-
-		expectTypeOf<defaultColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<defaultColumn["$inferInsert"]>().toEqualTypeOf<{
 			status?: string;
 		}>();
-		expectTypeOf<defaultColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<defaultColumn["$inferSelect"]>().toEqualTypeOf<{
 			status: string;
 		}>();
-		expectTypeOf<defaultColumn["update"]>().toEqualTypeOf<{
+		expectTypeOf<defaultColumn["$inferUpdate"]>().toEqualTypeOf<{
 			status?: string;
 		}>();
 
-		const readonlyBuilder = new TestColumnBuilder<TestColumnState>()
+		const readonlyColumn = new TestColumnBuilder<TestColumnState>()
 			.readonly()
-			.index({ name: "updated_at_idx" });
+			["~build"](createTableMock(), "updated_at");
+		type readonlyColumn = typeof readonlyColumn;
 
-		expect(readonlyBuilder["~cfg"].idxs?.[0]?.name).toBe("updated_at_idx");
-
-		const readonlyColumn = readonlyBuilder["~build"](
-			createTableMock(),
-			"updated_at",
-		);
-		type readonlyColumn = typeof readonlyColumn.$infer;
-
-		expectTypeOf<readonlyColumn["insert"]>().toEqualTypeOf<{
+		expectTypeOf<readonlyColumn["$inferInsert"]>().toEqualTypeOf<{
 			updated_at: string;
 		}>();
-		expectTypeOf<readonlyColumn["select"]>().toEqualTypeOf<{
+		expectTypeOf<readonlyColumn["$inferSelect"]>().toEqualTypeOf<{
 			updated_at: string;
 		}>();
-		expectTypeOf<readonlyColumn["update"]>().toEqualTypeOf<{}>();
+		expectTypeOf<readonlyColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
 	});
 
 	describe(Column.name, () => {
@@ -340,7 +233,7 @@ describe(ColumnBuilder.name, () => {
 			createTableMock(),
 			"foo",
 		);
-		type regularStringColumn = typeof regularStringColumn.$infer;
+		type regularStringColumn = typeof regularStringColumn;
 
 		const computedStringColumn = makeBuilder()
 			.computed((builder) =>
@@ -349,115 +242,81 @@ describe(ColumnBuilder.name, () => {
 					.map((foo, bar) => `${foo} ${bar}`),
 			)
 			["~build"](createTableMock(), "foo");
-		type computedStringColumn = typeof computedStringColumn.$infer;
+		type computedStringColumn = typeof computedStringColumn;
 
 		const defaultStringColumn = makeBuilder()
 			.default("hello")
 			["~build"](createTableMock(), "foo");
-		type defaultStringColumn = typeof defaultStringColumn.$infer;
+		type defaultStringColumn = typeof defaultStringColumn;
 
 		const nullableStringColumn = makeBuilder()
 			.nullable()
 			["~build"](createTableMock(), "foo");
-		type nullableStringColumn = typeof nullableStringColumn.$infer;
-
-		const primaryStringColumn = makeBuilder()
-			.primary()
-			["~build"](createTableMock(), "foo");
-		type primaryStringColumn = typeof primaryStringColumn.$infer;
+		type nullableStringColumn = typeof nullableStringColumn;
 
 		const readonlyStringColumn = makeBuilder()
 			.readonly()
 			["~build"](createTableMock(), "foo");
-		type readonlyStringColumn = typeof readonlyStringColumn.$infer;
-
-		const uniqueStringColumn = makeBuilder()
-			.unique()
-			["~build"](createTableMock(), "foo");
-		type uniqueStringColumn = typeof uniqueStringColumn.$infer;
+		type readonlyStringColumn = typeof readonlyStringColumn;
 
 		it("should properly type inserts", () => {
-			expectTypeOf<regularStringColumn["insert"]>().toEqualTypeOf<{
+			expectTypeOf<regularStringColumn["$inferInsert"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 
-			expectTypeOf<computedStringColumn["insert"]>().toEqualTypeOf<{}>();
+			expectTypeOf<computedStringColumn["$inferInsert"]>().toEqualTypeOf<{}>();
 
-			expectTypeOf<defaultStringColumn["insert"]>().toEqualTypeOf<{
+			expectTypeOf<defaultStringColumn["$inferInsert"]>().toEqualTypeOf<{
 				foo?: string;
 			}>();
 
-			expectTypeOf<nullableStringColumn["insert"]>().toEqualTypeOf<{
+			expectTypeOf<nullableStringColumn["$inferInsert"]>().toEqualTypeOf<{
 				foo: string | null;
 			}>();
 
-			expectTypeOf<primaryStringColumn["insert"]>().toEqualTypeOf<{
-				foo: string;
-			}>();
-
-			expectTypeOf<readonlyStringColumn["insert"]>().toEqualTypeOf<{
-				foo: string;
-			}>();
-
-			expectTypeOf<uniqueStringColumn["insert"]>().toEqualTypeOf<{
+			expectTypeOf<readonlyStringColumn["$inferInsert"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 		});
 
 		it("should properly type selects", () => {
-			expectTypeOf<regularStringColumn["select"]>().toEqualTypeOf<{
+			expectTypeOf<regularStringColumn["$inferSelect"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 
-			expectTypeOf<computedStringColumn["select"]>().toEqualTypeOf<{
+			expectTypeOf<computedStringColumn["$inferSelect"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 
-			expectTypeOf<defaultStringColumn["select"]>().toEqualTypeOf<{
+			expectTypeOf<defaultStringColumn["$inferSelect"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 
-			expectTypeOf<nullableStringColumn["select"]>().toEqualTypeOf<{
+			expectTypeOf<nullableStringColumn["$inferSelect"]>().toEqualTypeOf<{
 				foo: string | null;
 			}>();
 
-			expectTypeOf<primaryStringColumn["select"]>().toEqualTypeOf<{
-				foo: string;
-			}>();
-
-			expectTypeOf<readonlyStringColumn["select"]>().toEqualTypeOf<{
-				foo: string;
-			}>();
-
-			expectTypeOf<uniqueStringColumn["select"]>().toEqualTypeOf<{
+			expectTypeOf<readonlyStringColumn["$inferSelect"]>().toEqualTypeOf<{
 				foo: string;
 			}>();
 		});
 
 		it("should properly type updates", () => {
-			expectTypeOf<regularStringColumn["update"]>().toEqualTypeOf<{
+			expectTypeOf<regularStringColumn["$inferUpdate"]>().toEqualTypeOf<{
 				foo?: string;
 			}>();
 
-			expectTypeOf<computedStringColumn["update"]>().toEqualTypeOf<{}>();
+			expectTypeOf<computedStringColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
 
-			expectTypeOf<defaultStringColumn["update"]>().toEqualTypeOf<{
+			expectTypeOf<defaultStringColumn["$inferUpdate"]>().toEqualTypeOf<{
 				foo?: string;
 			}>();
 
-			expectTypeOf<nullableStringColumn["update"]>().toEqualTypeOf<{
+			expectTypeOf<nullableStringColumn["$inferUpdate"]>().toEqualTypeOf<{
 				foo?: string | null;
 			}>();
 
-			expectTypeOf<primaryStringColumn["update"]>().toEqualTypeOf<{
-				foo?: string;
-			}>();
-
-			expectTypeOf<readonlyStringColumn["update"]>().toEqualTypeOf<{}>();
-
-			expectTypeOf<uniqueStringColumn["update"]>().toEqualTypeOf<{
-				foo?: string;
-			}>();
+			expectTypeOf<readonlyStringColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
 		});
 	});
 });
