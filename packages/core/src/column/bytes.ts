@@ -24,7 +24,7 @@ export class BytesColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BytesColumnConfig;
-	readonly "~column": BytesColumn;
+	readonly "~column": BytesColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

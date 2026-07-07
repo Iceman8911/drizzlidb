@@ -42,7 +42,7 @@ export class NumberColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": NumberColumnConfig;
-	readonly "~column": NumberColumn;
+	readonly "~column": NumberColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

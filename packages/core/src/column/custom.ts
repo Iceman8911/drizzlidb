@@ -4,9 +4,7 @@ import type {
 } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
-import type { PrimitiveLikeColumnType } from "./shared/enum";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -53,7 +51,7 @@ export class CustomColumnBuilder<
 > extends ColumnBuilder<TState> {
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
-	readonly "~column": CustomColumn;
+	readonly "~column": CustomColumn<string, (typeof this)["~state"]>;
 
 	constructor(codec: CustomColumnBuilderCodecProp) {
 		super();

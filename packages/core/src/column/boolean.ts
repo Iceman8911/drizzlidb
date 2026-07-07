@@ -16,7 +16,7 @@ export class BooleanColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BooleanColumnConfig;
-	readonly "~column": BooleanColumn;
+	readonly "~column": BooleanColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

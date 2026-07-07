@@ -23,7 +23,7 @@ export class SerialColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": SerialColumnConfig;
-	readonly "~column": SerialColumn;
+	readonly "~column": SerialColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

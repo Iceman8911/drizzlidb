@@ -19,7 +19,7 @@ export class DateColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": DateColumnConfig;
-	readonly "~column": DateColumn;
+	readonly "~column": DateColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

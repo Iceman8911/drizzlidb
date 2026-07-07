@@ -1,9 +1,8 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Tagged } from "type-fest";
 import { isNotUndefined } from "../shared/util";
-
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
-import type { ColumnWithKeyPath } from "./shared/keypath";
+import type { ColumnLike } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type {
@@ -298,14 +297,12 @@ export abstract class Column<
 	}
 }
 
-export const getColumnFromColumnLike = (
-	columnLike: Column | ColumnWithKeyPath,
-): Column => {
+export const getColumnFromColumnLike = (columnLike: ColumnLike): Column => {
 	return columnLike instanceof Column ? columnLike : columnLike.column;
 };
 
 export const getPathFromColumnLike = (
-	columnLike: Column | ColumnWithKeyPath,
+	columnLike: ColumnLike,
 ): string | undefined => {
 	if (!(columnLike instanceof Column)) return columnLike.keyPath;
 };

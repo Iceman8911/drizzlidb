@@ -52,7 +52,7 @@ export class JsonColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": JsonColumnConfig;
-	readonly "~column": JsonColumn;
+	readonly "~column": JsonColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();

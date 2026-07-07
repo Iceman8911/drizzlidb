@@ -24,7 +24,7 @@ export class BlobColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BlobColumnConfig;
-	readonly "~column": BlobColumn;
+	readonly "~column": BlobColumn<string, (typeof this)["~state"]>;
 
 	constructor() {
 		super();
