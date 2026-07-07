@@ -3,7 +3,7 @@ import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
-import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
+import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -46,7 +46,7 @@ export class BlobColumn<
 		TState extends BlobColumnState = BlobColumnState,
 	>
 	extends Column<TName, TState>
-	implements ColumnWithPathMethod
+	implements KeyPathableColumn
 {
 	override "~cfg": BlobColumnConfig;
 
@@ -55,10 +55,10 @@ export class BlobColumn<
 		this["~cfg"] = config;
 	}
 
-	path(
+	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
-	): ColumnAndKeyPath {
-		return { column: this, path: keyPath };
+	): ColumnWithKeyPath {
+		return { column: this, keyPath: keyPath };
 	}
 }
 

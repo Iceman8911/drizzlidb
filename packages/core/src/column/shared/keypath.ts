@@ -1,16 +1,19 @@
 import type { Column } from "../base";
 
-export interface ColumnAndKeyPath {
-	column: Column & ColumnWithPathMethod;
+export interface ColumnWithKeyPath {
+	column: Column & KeyPathableColumn;
 
 	/** Typically used for indexes or queries */
-	path: string;
+	keyPath: string;
 }
 
-export interface ColumnWithPathMethod {
+/** Either a column or an object containing a column and it's keypath and data type at the keypath  */
+export type ColumnLike = Column | ColumnWithKeyPath;
+
+export interface KeyPathableColumn {
 	/** Validates a given idb-style keypath on the type level
 	 *
 	 * @returns an object containing both the column and keypath
 	 */
-	path(keyPath: string): ColumnAndKeyPath;
+	keyPath(keyPath: string): ColumnWithKeyPath;
 }

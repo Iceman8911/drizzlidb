@@ -9,7 +9,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
-import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
+import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -139,7 +139,7 @@ export class JsonColumn<
 		TState extends JsonColumnState = JsonColumnState,
 	>
 	extends Column<TName, TState>
-	implements ColumnWithPathMethod
+	implements KeyPathableColumn
 {
 	override "~cfg": JsonColumnConfig;
 
@@ -148,9 +148,9 @@ export class JsonColumn<
 		this["~cfg"] = config;
 	}
 
-	path(
+	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
-	): ColumnAndKeyPath {
-		return { column: this, path: keyPath };
+	): ColumnWithKeyPath {
+		return { column: this, keyPath: keyPath };
 	}
 }

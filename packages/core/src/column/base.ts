@@ -3,7 +3,7 @@ import type { Tagged } from "type-fest";
 import { isNotUndefined } from "../shared/util";
 
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
-import type { ColumnAndKeyPath } from "./shared/keypath";
+import type { ColumnWithKeyPath } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type {
@@ -299,13 +299,13 @@ export abstract class Column<
 }
 
 export const getColumnFromColumnLike = (
-	columnLike: Column | ColumnAndKeyPath,
+	columnLike: Column | ColumnWithKeyPath,
 ): Column => {
 	return columnLike instanceof Column ? columnLike : columnLike.column;
 };
 
 export const getPathFromColumnLike = (
-	columnLike: Column | ColumnAndKeyPath,
+	columnLike: Column | ColumnWithKeyPath,
 ): string | undefined => {
-	if (!(columnLike instanceof Column)) return columnLike.path;
+	if (!(columnLike instanceof Column)) return columnLike.keyPath;
 };
