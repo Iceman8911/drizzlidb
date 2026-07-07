@@ -91,7 +91,10 @@ export class SerialColumn<
 	}
 }
 
-/** Denotes an integer-only column that should serve as an auto-incrementing primary key */
+/** Denotes an integer-only column that is intended to serve as an auto-incrementing primary key.
+ *
+ * NOTE: The mere presence of this builder does not create a primary key, you have to declare that constraint on the table as a primary key e.g `(columns, { pk }) => [pk("id_primary_key").on(columns.id)]`
+ */
 export function serial() {
 	return new SerialColumnBuilder<SerialColumnDefaultState>();
 }

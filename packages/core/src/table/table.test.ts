@@ -15,7 +15,8 @@ describe("Table", () => {
 			name: string(),
 			seed: number().generated(),
 		},
-		({ seed, name }, { index, unique }) => [
+		({ seed, name, id }, { index, unique, pk }) => [
+			pk().on(id),
 			index().on(name),
 			unique().on(seed),
 		],
