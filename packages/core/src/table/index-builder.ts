@@ -1,3 +1,4 @@
+import type { CreateDrizzlidbErrorMessage } from "@repo/error";
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 import type { ArrayColumn } from "../column/array";
 import type { Column } from "../column/base";
@@ -101,7 +102,7 @@ export class MultiEntryIdxBuilder extends RegularIdxBuilder {
 
 type EnsureZeroSerialColumns<TColumns extends AtLeastOneColumn> = {
 	[K in keyof TColumns]: TColumns[K] extends SerialColumn
-		? "A serial column cannot exist in a composite primary key. It is solely meant to be used, standalone, for an incrementing id."
+		? CreateDrizzlidbErrorMessage<"A serial column cannot exist in a composite primary key. It is solely meant to be used, standalone, for an incrementing id.">
 		: TColumns[K];
 };
 
