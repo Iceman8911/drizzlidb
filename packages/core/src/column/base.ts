@@ -46,7 +46,9 @@ export abstract class ColumnBuilder<
 	 */
 	declare readonly "~state": TState;
 
-	constructor() {}
+	constructor() {
+		this["~cfg"] = {};
+	}
 
 	/** Brand the columns type for better uniqueness.
 	 *

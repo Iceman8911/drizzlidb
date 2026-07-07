@@ -27,7 +27,7 @@ export interface ColumnConfig {
 	 *
 	 * Should be overriden as `required` in sub class implementations.
 	 */
-	type: ColumnTypeEnum;
+	type?: ColumnTypeEnum;
 
 	updater?: ValueOrCallback;
 
