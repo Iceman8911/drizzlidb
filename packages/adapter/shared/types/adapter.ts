@@ -1,3 +1,4 @@
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { TypedArray } from "type-fest";
 
 export type AdapterPrimitiveValue = number | string | boolean | null | bigint;
@@ -34,6 +35,16 @@ export type AdapterValidKey =
 	| ArrayBuffer
 	| TypedArray
 	| AdapterValidKey[];
+
+export type AdapterValidKeyEnum =
+	| typeof ColumnTypeEnum.Bigint
+	| typeof ColumnTypeEnum.Array
+	| typeof ColumnTypeEnum.Boolean
+	| typeof ColumnTypeEnum.Bytes
+	| typeof ColumnTypeEnum.Date
+	| typeof ColumnTypeEnum.Number
+	// | typeof ColumnTypeEnum.Serial
+	| typeof ColumnTypeEnum.String;
 
 /** Returns all the indexable paths in an object.
  *

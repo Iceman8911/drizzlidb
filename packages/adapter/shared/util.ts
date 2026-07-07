@@ -1,49 +1,49 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { AdapterKeyTypeEnum } from "./enum";
-import type { AdapterValidKey } from "./types/adapter";
+import { ColumnTypeEnum } from "@repo/shared/column";
+import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
 import type { GenericObject } from "./types/util";
 
 const getTypeTag = (value: unknown) =>
 	Object.prototype.toString.call(value).slice(8, -1);
 
 /** @returns the name of the key's type */
-export function getAdapterKeyType(value: AdapterValidKey): AdapterKeyTypeEnum;
+export function getAdapterKeyType(value: AdapterValidKey): AdapterValidKeyEnum;
 /** @returns the name of the key's type if the value is a valid adapter key, else null */
-export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null;
-export function getAdapterKeyType(value: unknown): AdapterKeyTypeEnum | null {
+export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null;
+export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 	switch (typeof value) {
 		case "string":
-			return AdapterKeyTypeEnum.String;
+			return ColumnTypeEnum.String;
 		case "number":
-			return AdapterKeyTypeEnum.Number;
+			return ColumnTypeEnum.Number;
 		case "bigint":
-			return AdapterKeyTypeEnum.Bigint;
+			return ColumnTypeEnum.Bigint;
 		case "boolean":
-			return AdapterKeyTypeEnum.Boolean;
+			return ColumnTypeEnum.Boolean;
 	}
 
 	if (Array.isArray(value)) {
 		for (const ele of value) {
 			if (!getAdapterKeyType(ele)) return null;
 		}
-		return AdapterKeyTypeEnum.Array;
+		return ColumnTypeEnum.Array;
 	}
 	// Matches all typed arrays and data views
-	if (ArrayBuffer.isView(value)) return AdapterKeyTypeEnum.Binary;
+	if (ArrayBuffer.isView(value)) return ColumnTypeEnum.Bytes;
 
 	// `instanceof` checks are not cross-realm safe so rely on the tag type from `Object.prototype.toString`
 	switch (getTypeTag(value)) {
 		case "Date":
-			return AdapterKeyTypeEnum.Date;
+			return ColumnTypeEnum.Date;
 		case "ArrayBuffer":
-			return AdapterKeyTypeEnum.Binary;
+			return ColumnTypeEnum.Bytes;
 		default:
 			return null;
 	}
 }
 
 export const isValidAdapterKey = (val: unknown): val is AdapterValidKey =>
-	AdapterKeyTypeEnum.$.isValue(getAdapterKeyType(val));
+	!!getAdapterKeyType(val);
 
 export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	switch (typeof value) {

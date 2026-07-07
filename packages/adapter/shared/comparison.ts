@@ -1,8 +1,10 @@
 // Inspired by https://github.com/dexie/Dexie.js/blob/30134f6bc3e32a3a2a31cb12e69eb6bc838b0dcd/src/functions/utils.ts#L310
 
 import { DrizzlidbError } from "@repo/error";
-import { type AdapterValidKey, getAdapterKeyType } from ".";
-import { AdapterKeyTypeEnum } from "./enum";
+
+import { ColumnTypeEnum } from "@repo/shared/column";
+import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
+import { getAdapterKeyType } from "./util";
 
 type ComparisonResult = -1 | 0 | 1;
 
@@ -12,17 +14,17 @@ export type AdapterKeyComparator = (
 ) => ComparisonResult;
 
 const SORTING_RANK = {
-	[AdapterKeyTypeEnum.Number]: 0,
-	[AdapterKeyTypeEnum.Date]: 1,
-	[AdapterKeyTypeEnum.String]: 2,
-	[AdapterKeyTypeEnum.Binary]: 3,
-	[AdapterKeyTypeEnum.Array]: 4,
+	[ColumnTypeEnum.Number]: 0,
+	[ColumnTypeEnum.Date]: 1,
+	[ColumnTypeEnum.String]: 2,
+	[ColumnTypeEnum.Bytes]: 3,
+	[ColumnTypeEnum.Array]: 4,
 
 	// Booleans are converted to 0 / 1 internally
-	[AdapterKeyTypeEnum.Boolean]: 0,
+	[ColumnTypeEnum.Boolean]: 0,
 	// Bigints are converted to uint8arrays internally
-	[AdapterKeyTypeEnum.Bigint]: 3,
-} as const satisfies Record<AdapterKeyTypeEnum, number>;
+	[ColumnTypeEnum.Bigint]: 3,
+} as const satisfies Record<AdapterValidKeyEnum, number>;
 
 /** Optimized key-comparison algorithm for all adapter implementations. All adapter implementations must ensure their key-comparison uses this or is identical to this.
  *
@@ -39,19 +41,19 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 	}
 
 	switch (key1Type) {
-		case AdapterKeyTypeEnum.Boolean:
-		case AdapterKeyTypeEnum.Bigint:
-		case AdapterKeyTypeEnum.Number:
-		case AdapterKeyTypeEnum.Date:
-		case AdapterKeyTypeEnum.String:
+		case ColumnTypeEnum.Boolean:
+		case ColumnTypeEnum.Bigint:
+		case ColumnTypeEnum.Number:
+		case ColumnTypeEnum.Date:
+		case ColumnTypeEnum.String:
 			return key1 > key2 ? 1 : key1 < key2 ? -1 : 0;
-		case AdapterKeyTypeEnum.Binary: {
+		case ColumnTypeEnum.Bytes: {
 			return compareUint8Arrays(
 				getUint8Array(key1 as BinaryType),
 				getUint8Array(key2 as BinaryType),
 			);
 		}
-		case AdapterKeyTypeEnum.Array:
+		case ColumnTypeEnum.Array:
 			return compareArrays(key1 as never[], key2 as never[]);
 		default:
 			// This will only happen if the user forgoes the function typing and forces a crappy input
