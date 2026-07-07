@@ -7,5 +7,6 @@ export { custom } from "./custom";
 export { date } from "./date";
 export { json } from "./json";
 export { number } from "./number";
+export * from "./presets";
 export { serial } from "./serial";
 export { string } from "./string";
