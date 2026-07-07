@@ -284,6 +284,24 @@ export abstract class Column<
 		this["~cfg"] = config;
 		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
 	}
+
+	toString(): string {
+		return this.name;
+	}
+
+	[Symbol.toPrimitive](hint: string) {
+		switch (hint) {
+			case "number":
+				throw new DrizzlidbError({
+					code: DrizzlidbErrorCodeEnum.InternalError,
+					message: "A column cannot be converted to a number.",
+				});
+
+			// for "string" and "default"
+			default:
+				return this.name;
+		}
+	}
 }
 
 export const getColumnFromColumnLike = (
