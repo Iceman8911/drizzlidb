@@ -45,7 +45,13 @@ export type DrizzlidbErrorDetailsMap = {
 	[DrizzlidbErrorCodeEnum.ConstraintViolation]: {
 		kind: "primary-key" | "unique" | "nullability";
 		table?: string;
-		columns?: ReadonlyArray<string>;
+		column?: {
+			/** The relevant columns existing before the violation */
+			base: ReadonlyArray<string>;
+
+			/** The conflicting columns in question */
+			conflicts: ReadonlyArray<string>;
+		};
 	};
 	[DrizzlidbErrorCodeEnum.TransactionError]: {
 		reason: "inactive" | "aborted";
@@ -131,6 +137,9 @@ export class DrizzlidbError<
 		}) as never;
 	}
 }
+
+export type CreateDrizzlidbErrorMessage<Message extends string> =
+	`⛔ ${Message} ⛔`;
 
 export type DrizzlidbErrorResult<
 	TSuccess = unknown,
