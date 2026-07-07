@@ -57,7 +57,7 @@ export abstract class IdxBuilder {
 
 		const name =
 			this["~name"] ??
-			`${firstColumn.table.name}_${columns.map((column) => column.name).join("_")}_${type}_idx`;
+			`${firstColumn.table}_${columns.map((column) => column.name).join("_")}_${type}_idx`;
 
 		return {
 			columns: [firstColumn, ...columns.slice(1)],

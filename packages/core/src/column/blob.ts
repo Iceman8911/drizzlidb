@@ -1,7 +1,7 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -34,7 +34,7 @@ export class BlobColumnBuilder<
 
 	"~build"<TSelf extends BlobColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): BlobColumn<TKey, TSelf["~state"]> {
 		return new BlobColumn(table, key, this["~cfg"]);
@@ -50,7 +50,7 @@ export class BlobColumn<
 {
 	override "~cfg": BlobColumnConfig;
 
-	constructor(table: Table, name: TName, config: BlobColumnConfig) {
+	constructor(table: string, name: TName, config: BlobColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

@@ -7,7 +7,7 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
@@ -102,7 +102,7 @@ export class JsonColumnBuilder<
 
 	"~build"<TSelf extends JsonColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): JsonColumn<TKey, TSelf["~state"]> {
 		return new JsonColumn(table, key, this["~cfg"]);
@@ -143,7 +143,7 @@ export class JsonColumn<
 {
 	override "~cfg": JsonColumnConfig;
 
-	constructor(table: Table, name: TName, config: JsonColumnConfig) {
+	constructor(table: string, name: TName, config: JsonColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

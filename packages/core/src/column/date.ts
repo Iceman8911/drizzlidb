@@ -1,6 +1,6 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -51,7 +51,7 @@ export class DateColumnBuilder<
 
 	"~build"<TSelf extends DateColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): DateColumn<TKey, TSelf["~state"]> {
 		return new DateColumn(table, key, this["~cfg"]);
@@ -64,7 +64,7 @@ export class DateColumn<
 > extends Column<TName, TState> {
 	override "~cfg": DateColumnConfig;
 
-	constructor(table: Table, name: TName, config: DateColumnConfig) {
+	constructor(table: string, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

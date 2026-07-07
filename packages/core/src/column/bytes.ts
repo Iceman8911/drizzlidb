@@ -1,7 +1,7 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { TypedArray } from "type-fest";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -34,7 +34,7 @@ export class BytesColumnBuilder<
 
 	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): BytesColumn<TKey, TSelf["~state"]> {
 		return new BytesColumn(table, key, this["~cfg"]);
@@ -50,7 +50,7 @@ export class BytesColumn<
 {
 	override "~cfg": BytesColumnConfig;
 
-	constructor(table: Table, name: TName, config: BytesColumnConfig) {
+	constructor(table: string, name: TName, config: BytesColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

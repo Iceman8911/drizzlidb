@@ -1,6 +1,6 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { PrimitiveLikeColumnType } from "./shared/enum";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
@@ -90,7 +90,7 @@ export class ArrayColumnBuilder<
 
 	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): ArrayColumn<TKey, TSelf["~state"]> {
 		return new ArrayColumn(table, key, this["~cfg"]);
@@ -106,7 +106,7 @@ export class ArrayColumn<
 {
 	override "~cfg": ArrayColumnConfig;
 
-	constructor(table: Table, name: TName, config: ArrayColumnConfig) {
+	constructor(table: string, name: TName, config: ArrayColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

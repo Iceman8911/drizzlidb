@@ -1,7 +1,7 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -81,7 +81,7 @@ export class StringColumnBuilder<
 
 	"~build"<TSelf extends StringColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): StringColumn<TKey, TSelf["~state"]> {
 		return new StringColumn(table, key, this["~cfg"]);
@@ -105,7 +105,7 @@ export class StringColumn<
 > extends Column<TName, TState> {
 	override "~cfg": StringColumnConfig;
 
-	constructor(table: Table, name: TName, config: StringColumnConfig) {
+	constructor(table: string, name: TName, config: StringColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

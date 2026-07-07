@@ -1,6 +1,6 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -69,7 +69,7 @@ export class NumberColumnBuilder<
 
 	"~build"<TSelf extends NumberColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): NumberColumn<TKey, TSelf["~state"]> {
 		return new NumberColumn(table, key, this["~cfg"]);
@@ -101,7 +101,7 @@ export class NumberColumn<
 > extends Column<TName, TState> {
 	override "~cfg": NumberColumnConfig;
 
-	constructor(table: Table, name: TName, config: NumberColumnConfig) {
+	constructor(table: string, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

@@ -4,7 +4,7 @@ import type {
 } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import type { PrimitiveLikeColumnType } from "./shared/enum";
 import type { ColumnAndKeyPath, ColumnWithPathMethod } from "./shared/keypath";
@@ -66,7 +66,7 @@ export class CustomColumnBuilder<
 
 	"~build"<TSelf extends CustomColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): CustomColumn<TKey, TSelf["~state"]> {
 		return new CustomColumn(table, key, this["~cfg"]);
@@ -82,7 +82,7 @@ export class CustomColumn<
 {
 	override "~cfg": CustomColumnConfig;
 
-	constructor(table: Table, name: TName, config: CustomColumnConfig) {
+	constructor(table: string, name: TName, config: CustomColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

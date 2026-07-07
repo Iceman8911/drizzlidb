@@ -1,8 +1,7 @@
-import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { Tagged } from "type-fest";
-import { getRandomUuid, isNotUndefined } from "../shared/util";
-import type { Table } from "../table/table";
+import { isNotUndefined } from "../shared/util";
+
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
 import type { ColumnAndKeyPath } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
@@ -228,7 +227,7 @@ export abstract class ColumnBuilder<
 	 * @internal
 	 */
 	abstract "~build"(
-		table: Table,
+		table: string,
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
 	Column;
@@ -271,12 +270,13 @@ export abstract class Column<
 	"~cfg": ColumnConfig;
 
 	constructor(
-		readonly table: Table,
+		/** The name of the table this column belongs to */
+		readonly table: string,
 		readonly name: TName,
 		config: ColumnConfig,
 	) {
 		this["~cfg"] = config;
-		this.id = `table:[${this.table.name}]_column:[${this.name}]` as ColumnId;
+		this.id = `table:[${this.table}]_column:[${this.name}]` as ColumnId;
 	}
 
 	toString(): string {

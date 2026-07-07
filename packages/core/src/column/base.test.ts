@@ -35,14 +35,14 @@ class TestColumnBuilder<
 
 	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): TestColumn<TKey, TSelf["~state"]>;
 	"~build"<TKey extends string>(
-		table: Table,
+		table: string,
 		key: TKey,
 	): TestColumn<TKey, TState>;
-	"~build"(table: Table, key: string) {
+	"~build"(table: string, key: string) {
 		return new TestColumn(table, key, this["~cfg"]);
 	}
 }

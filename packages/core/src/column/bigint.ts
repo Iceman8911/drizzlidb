@@ -1,6 +1,6 @@
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
-import type { Table } from "../table/table";
+
 import { Column, ColumnBuilder } from "./base";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -64,10 +64,10 @@ export class BigIntColumnBuilder<
 
 	"~build"<TSelf extends BigIntColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: Table,
+		table: string,
 		key: TKey,
 	): BigIntColumn<TKey, TSelf["~state"]>;
-	"~build"(table: Table, key: string) {
+	"~build"(table: string, key: string) {
 		return new BigIntColumn(table, key, this["~cfg"]);
 	}
 }
@@ -78,7 +78,7 @@ export class BigIntColumn<
 > extends Column<TName, TState> {
 	override "~cfg": BigIntColumnConfig;
 
-	constructor(table: Table, name: TName, config: BigIntColumnConfig) {
+	constructor(table: string, name: TName, config: BigIntColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}
