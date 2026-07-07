@@ -40,21 +40,13 @@ export abstract class ColumnBuilder<
 	 */
 	readonly "~cfg": ColumnConfig;
 
-	/** Randomly generated string used for creating default index names.
-	 *
-	 * @internal
-	 */
-	readonly "~rand": string;
-
 	/** Type-level only generic state. Use this over `TGenerics`.
 	 *
 	 * @internal
 	 */
 	declare readonly "~state": TState;
 
-	constructor() {
-		this["~rand"] = getRandomUuid();
-	}
+	constructor() {}
 
 	/** Brand the columns type for better uniqueness.
 	 *
