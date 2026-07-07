@@ -1,7 +1,10 @@
-import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
+import type {
+	AdapterValidKeyEnum,
+	GetIndexablePathsFromObject,
+} from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
+import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -13,7 +16,10 @@ interface BlobConstructor {
 	prototype: BlobLike;
 }
 
-interface BlobColumnState extends ColumnState {}
+interface BlobColumnState extends ColumnState {
+	inputType: BlobLike;
+	outputType: BlobLike;
+}
 
 interface BlobColumnConfig extends ColumnConfig {
 	readonly type: typeof ColumnTypeEnum.Blob;
@@ -58,7 +64,25 @@ export class BlobColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
 	): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath };
+		let type: AdapterValidKeyEnum | undefined;
+
+		switch (keyPath) {
+			case "size":
+			case "lastModified":
+				type = ColumnTypeEnum.Number;
+				break;
+			case "type":
+			case "name":
+				type = ColumnTypeEnum.String;
+				break;
+		}
+
+		if (!type)
+			throw createInvalidSchemaError(
+				`Unsupported key path. Got '${keyPath}'. Blob columns only support valid key paths available on 'Blob' and 'File' types`,
+			);
+
+		return { column: this, keyPath: keyPath, type };
 	}
 }
 

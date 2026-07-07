@@ -3,9 +3,15 @@ import type {
 	GetIndexablePathsFromObject,
 } from "@repo/adapter/shared";
 import { ColumnTypeEnum } from "@repo/shared/column";
+import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
-import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
+import type {
+	ColumnWithKeyPath,
+	GetRecordOfIndexablePathsAndTypes,
+	KeyPathableColumn,
+	KeyPathTypeRecord,
+} from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -42,6 +48,7 @@ interface CustomColumnState extends ColumnState {
 
 interface CustomColumnConfig extends ColumnConfig {
 	readonly codec: CustomColumnBuilderCodecProp;
+	readonly keyPathTypes: KeyPathTypeRecord;
 	readonly type: typeof ColumnTypeEnum.Custom;
 }
 
@@ -53,11 +60,15 @@ export class CustomColumnBuilder<
 	declare readonly "~state": TState;
 	readonly "~column": CustomColumn<string, (typeof this)["~state"]>;
 
-	constructor(codec: CustomColumnBuilderCodecProp) {
+	constructor(
+		codec: CustomColumnBuilderCodecProp,
+		keyPathTypes: KeyPathTypeRecord,
+	) {
 		super();
 
 		this["~cfg"] = {
 			codec,
+			keyPathTypes,
 			type: ColumnTypeEnum.Custom,
 		};
 	}
@@ -88,7 +99,14 @@ export class CustomColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["dbType"]>,
 	): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath };
+		const type = this["~cfg"].keyPathTypes[keyPath];
+
+		if (!type)
+			throw createInvalidSchemaError(
+				`Unsupported key path. Got '${keyPath}'. Ensure to include the right type for this keypath in 'custom()'`,
+			);
+
+		return { column: this, keyPath: keyPath, type };
 	}
 }
 
@@ -110,11 +128,13 @@ type CustomColumnDefaultState<
 /**
  *
  * @param codec Defines how custom data should be converted into and from types compatible with the adapter. Useful for custom data types like user-defined classes.
+ * @param keyPathTypes A record of key paths and their data types. Including this is only required if you intend to access it's key path on the column.
  */
 export function custom<TType, TDbType extends AdapterCompatibleValue>(
 	codec: CustomColumnBuilderCodecProp<TType, TDbType>,
+	keyPathTypes: Partial<GetRecordOfIndexablePathsAndTypes<TDbType>> = {},
 ): CustomColumnBuilder<CustomColumnDefaultState<TType, TDbType>> {
-	return new CustomColumnBuilder(codec);
+	return new CustomColumnBuilder(codec, keyPathTypes);
 }
 export namespace custom {
 	export const type = ColumnTypeEnum.Custom;

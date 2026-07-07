@@ -56,7 +56,7 @@ export class BytesColumn<
 	}
 
 	keyPath(keyPath: "length"): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath };
+		return { column: this, keyPath: keyPath, type: ColumnTypeEnum.Number };
 	}
 }
 

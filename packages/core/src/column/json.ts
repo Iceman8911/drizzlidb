@@ -6,10 +6,15 @@ import type {
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
-import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
+import type {
+	ColumnWithKeyPath,
+	GetRecordOfIndexablePathsAndTypes,
+	KeyPathableColumn,
+	KeyPathTypeRecord,
+} from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -17,6 +22,8 @@ import type { ColumnState } from "./shared/types/column-shape";
 interface JsonColumnState extends ColumnState {}
 
 interface JsonColumnConfig extends ColumnConfig {
+	readonly keyPathTypes: KeyPathTypeRecord;
+
 	schema?: (val: unknown) => AdapterCompatibleValue;
 
 	readonly type: typeof ColumnTypeEnum.Json;
@@ -54,10 +61,10 @@ export class JsonColumnBuilder<
 	override readonly "~cfg": JsonColumnConfig;
 	readonly "~column": JsonColumn<string, (typeof this)["~state"]>;
 
-	constructor() {
+	constructor(keyPathTypes: KeyPathTypeRecord) {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Json };
+		this["~cfg"] = { keyPathTypes, type: ColumnTypeEnum.Json };
 	}
 
 	/** Attach a standard schema to improve inference and validation (The schema's validation method is automatically called when needed).
@@ -122,13 +129,14 @@ type JsonColumnDefaultState<
 	JsonColumnState
 >;
 
-/**
+/** NOTE: The generic parameters are: the actual schema to respect. Use `AdapterJsonValue` if the shape isn't important.
  *
- * NOTE: The generic parameters are: the actual schema to respect. Use `AdapterJsonValue` if the shape isn't important.
- *
+ * @param keyPathTypes A record of key paths and their data types. Including this is only required if you intend to access it's key path on the column. *
  */
-export function json<TSchema extends AdapterJsonValue = AdapterJsonValue>() {
-	return new JsonColumnBuilder<JsonColumnDefaultState<TSchema>>();
+export function json<TSchema extends AdapterJsonValue = AdapterJsonValue>(
+	keyPathTypes: Partial<GetRecordOfIndexablePathsAndTypes<TSchema>> = {},
+) {
+	return new JsonColumnBuilder<JsonColumnDefaultState<TSchema>>(keyPathTypes);
 }
 export namespace json {
 	export const type = ColumnTypeEnum.Json;
@@ -151,6 +159,13 @@ export class JsonColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
 	): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath };
+		const type = this["~cfg"].keyPathTypes[keyPath];
+
+		if (!type)
+			throw createInvalidSchemaError(
+				`Unsupported key path. Got '${keyPath}'. Ensure to include the right type for this keypath in 'json()'`,
+			);
+
+		return { column: this, keyPath: keyPath, type };
 	}
 }
