@@ -301,7 +301,7 @@ export const getColumnFromColumnLike = (columnLike: ColumnLike): Column => {
 	return columnLike instanceof Column ? columnLike : columnLike.column;
 };
 
-export const getPathFromColumnLike = (
+export const getKeyPathFromColumnLike = (
 	columnLike: ColumnLike,
 ): string | undefined => {
 	if (!(columnLike instanceof Column)) return columnLike.keyPath;
