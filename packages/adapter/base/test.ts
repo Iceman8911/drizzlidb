@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@repo/error/test";
+import { ColumnTypeEnum } from "@repo/shared/column";
 import type { GenericObject } from "../../core/src/shared/types/util";
 import { getRandomUuid } from "../../core/src/shared/util";
 import type { AdapterValidKey } from "../shared/types/adapter";
@@ -9,6 +10,9 @@ import type {
 	StorageDriver,
 	StorageIndex,
 	StorageRecord,
+	StorageSchemaColumnType,
+	StorageSchemaIndexOptions,
+	StorageSchemaPrimaryKeyOptions,
 	StorageTable,
 } from "./base";
 
@@ -79,21 +83,34 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				await schema.createTable({
 					name: "users",
-					options: { autoIncrement: true, keyPath: "id" },
+					options: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 					trx,
 				});
 
 				await schema.createIndex({
-					keyPath: "email",
 					name: "users_email_idx",
-					options: { unique: true },
+					options: {
+						pathData: [
+							{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+						],
+						unique: true,
+					},
 					table: "users",
 					trx,
 				});
 
 				await schema.createIndex({
-					keyPath: "tag",
 					name: "users_tag_idx",
+					options: {
+						pathData: [
+							{ keyPath: "tag", type: { column: ColumnTypeEnum.String } },
+						],
+					},
 					table: "users",
 					trx,
 				});
@@ -105,11 +122,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 	type TableOptions = {
 		autoIncrement?: boolean;
-		keyPath?: string | readonly string[];
+		pathData: ReadonlyArray<{ keyPath: string; type: StorageSchemaColumnType }>;
 	};
 
 	type IndexSpec = {
-		keyPath: string | readonly string[];
+		pathData: ReadonlyArray<{ keyPath: string; type: StorageSchemaColumnType }>;
 		name: string;
 		options?: { multiEntry?: boolean; unique?: boolean };
 	};
@@ -129,15 +146,22 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			onUpgrade: async ({ adapter, trx }) => {
 				await adapter.schema.createTable({
 					name: tableName,
-					options: tableOptions,
+					options: (tableOptions as StorageSchemaPrimaryKeyOptions) ?? {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 					trx,
 				});
 
 				for (const index of indexes) {
 					await adapter.schema.createIndex({
-						keyPath: index.keyPath,
 						name: index.name,
-						options: index.options,
+						options: (index.options as StorageSchemaIndexOptions) ?? {
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
+						},
 						table: tableName,
 						trx,
 					});
@@ -623,7 +647,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 					},
@@ -642,7 +670,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
@@ -664,7 +696,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							name: "users",
 							options: {
 								autoIncrement: true,
-								keyPath: "id",
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
 							},
 							trx: trx,
 						});
@@ -696,11 +730,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							onUpgrade: async ({ adapter, trx }) => {
 								await adapter.schema.createTable({
 									name: "users",
+									options: {
+										pathData: [
+											{
+												keyPath: "id",
+												type: { column: ColumnTypeEnum.Number },
+											},
+										],
+									},
 									trx: trx,
 								});
 
 								await adapter.schema.createTable({
 									name: "users",
+									options: {
+										pathData: [
+											{
+												keyPath: "id",
+												type: { column: ColumnTypeEnum.Number },
+											},
+										],
+									},
 									trx: trx,
 								});
 							},
@@ -719,13 +769,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
@@ -745,12 +803,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
@@ -773,20 +840,41 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							onUpgrade: async ({ adapter, trx }) => {
 								await adapter.schema.createTable({
 									name: "users",
-									options: { keyPath: "id" },
+									options: {
+										pathData: [
+											{
+												keyPath: "id",
+												type: { column: ColumnTypeEnum.Number },
+											},
+										],
+									},
 									trx: trx,
 								});
 
 								await adapter.schema.createIndex({
-									keyPath: "email",
 									name: "users_email_idx",
+									options: {
+										pathData: [
+											{
+												keyPath: "email",
+												type: { column: ColumnTypeEnum.String },
+											},
+										],
+									},
 									table: "users",
 									trx: trx,
 								});
 
 								await adapter.schema.createIndex({
-									keyPath: "email",
 									name: "users_email_idx",
+									options: {
+										pathData: [
+											{
+												keyPath: "email",
+												type: { column: ColumnTypeEnum.String },
+											},
+										],
+									},
 									table: "users",
 									trx: trx,
 								});
@@ -806,6 +894,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						onUpgrade: async ({ adapter, trx }) => {
 							await adapter.schema.createTable({
 								name: "users",
+								options: {
+									pathData: [
+										{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+									],
+								},
 								trx: trx,
 							});
 						},
@@ -842,6 +935,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						onUpgrade: async ({ adapter, trx }) => {
 							await adapter.schema.createTable({
 								name: "users",
+								options: {
+									pathData: [
+										{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+									],
+								},
 								trx: trx,
 							});
 						},
@@ -875,13 +973,24 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						onUpgrade: async ({ adapter, trx }) => {
 							await adapter.schema.createTable({
 								name: "users",
-								options: { keyPath: "id" },
+								options: {
+									pathData: [
+										{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+									],
+								},
 								trx: trx,
 							});
 
 							await adapter.schema.createIndex({
-								keyPath: "email",
 								name: "users_email_idx",
+								options: {
+									pathData: [
+										{
+											keyPath: "email",
+											type: { column: ColumnTypeEnum.String },
+										},
+									],
+								},
 								table: "users",
 								trx: trx,
 							});
@@ -916,7 +1025,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					async onUpgrade({ adapter, trx }) {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 					},
@@ -956,13 +1069,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
@@ -995,20 +1116,32 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "age",
 							name: "users_age_idx",
+							options: {
+								pathData: [
+									{ keyPath: "age", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
@@ -1028,7 +1161,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					async onUpgrade({ adapter, trx }) {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 					},
@@ -1050,11 +1187,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createTable({
 							name: "posts",
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 					},
@@ -1075,11 +1222,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						onUpgrade: async ({ adapter, trx }) => {
 							await adapter.schema.createTable({
 								name: "users",
+								options: {
+									pathData: [
+										{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+									],
+								},
 								trx: trx,
 							});
 
 							await adapter.schema.createTable({
 								name: "posts",
+								options: {
+									pathData: [
+										{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+									],
+								},
 								trx: trx,
 							});
 						},
@@ -1111,13 +1268,21 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx: trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx: trx,
 						});
@@ -1145,7 +1310,18 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "people",
-							options: { keyPath: ["firstName", "lastName"] },
+							options: {
+								pathData: [
+									{
+										keyPath: "firstName",
+										type: { column: ColumnTypeEnum.String },
+									},
+									{
+										keyPath: "lastName",
+										type: { column: ColumnTypeEnum.String },
+									},
+								],
+							},
 							trx,
 						});
 					},
@@ -1173,27 +1349,50 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "people",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: ["firstName", "lastName"],
 							name: "name_idx",
+							options: {
+								pathData: [
+									{
+										keyPath: "firstName",
+										type: { column: ColumnTypeEnum.String },
+									},
+									{
+										keyPath: "lastName",
+										type: { column: ColumnTypeEnum.String },
+									},
+								],
+							},
 							table: "people",
 							trx,
 						});
 
 						await adapter.schema.createTable({
 							name: "tags",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx,
 						});
 
 						await adapter.schema.createIndex({
-							keyPath: "tags",
 							name: "tags_idx",
-							options: { multiEntry: true },
+							options: {
+								multiEntry: true,
+								pathData: [
+									{ keyPath: "tags", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "tags",
 							trx,
 						});
@@ -1217,7 +1416,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
-							options: { keyPath: "id" },
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
 							trx,
 						});
 					},
@@ -1233,8 +1436,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const v2 = await driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "users_email_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx,
 						});
@@ -1265,7 +1472,14 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const { adapter } = await initializeUsersTable();
 
 				await expect(
-					adapter.schema.createTable({ name: "ghost" }),
+					adapter.schema.createTable({
+						name: "ghost",
+						options: {
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
+						},
+					}),
 				).rejects.toThrow();
 			});
 
@@ -1274,7 +1488,15 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				expect(
 					adapter.trx(["users"], "readonly", async (trx) => {
-						await adapter.schema.createTable({ name: "readonly_table", trx });
+						await adapter.schema.createTable({
+							name: "readonly_table",
+							options: {
+								pathData: [
+									{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+								],
+							},
+							trx,
+						});
 					}),
 				).rejects.toThrow();
 			});
@@ -1285,8 +1507,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(
 					adapter.trx(["users"], "readonly", async (trx) => {
 						await adapter.schema.createIndex({
-							keyPath: "email",
 							name: "readonly_idx",
+							options: {
+								pathData: [
+									{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+								],
+							},
 							table: "users",
 							trx,
 						});
@@ -1999,7 +2225,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		const setupRangeTable = async () => {
 			const { adapter } = await initializeTableWithComplexIndexes({
 				tableName: RANGE_TABLE_NAME,
-				tableOptions: { keyPath: "id" },
+				tableOptions: {
+					pathData: [
+						{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+					],
+				},
 			});
 
 			await seedRows(adapter, RANGE_TABLE_NAME, RANGE_FIXTURE);
@@ -2364,7 +2594,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should auto-generate keys and continue incrementing", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "auto_items",
-					tableOptions: { autoIncrement: true, keyPath: "id" },
+					tableOptions: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["auto_items"], "readwrite", async (trx) => {
@@ -2383,7 +2618,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should preserve explicit keys and increment beyond them", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "auto_items",
-					tableOptions: { autoIncrement: true, keyPath: "id" },
+					tableOptions: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["auto_items"], "readwrite", async (trx) => {
@@ -2399,7 +2639,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should reject invalid explicit keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "auto_items",
-					tableOptions: { autoIncrement: true, keyPath: "id" },
+					tableOptions: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["auto_items"], "readwrite", async (trx) => {
@@ -2415,7 +2660,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should work without keyPath", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "auto_no_key",
-					tableOptions: { autoIncrement: true },
+					tableOptions: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["auto_no_key"], "readwrite", async (trx) => {
@@ -2431,7 +2681,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("add() should reject missing keys when autoIncrement is disabled", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "no_key",
-					tableOptions: {},
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["no_key"], "readwrite", async (trx) => {
@@ -2446,7 +2700,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("put() should reject invalid keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "inline_key",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["inline_key"], "readwrite", async (trx) => {
@@ -2508,7 +2766,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("putMany() should insert multiple entries", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "batch_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["batch_items"], "readwrite", async (trx) => {
@@ -2526,7 +2788,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("putMany() should overwrite existing entries", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "batch_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["batch_items"], "readwrite", async (trx) => {
@@ -2543,16 +2809,22 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					indexes: [
 						{
-							keyPath: "email",
 							name: "users_email_idx",
 							options: { unique: true },
+							pathData: [
+								{ keyPath: "email", type: { column: ColumnTypeEnum.String } },
+							],
 						},
 					],
 					tableName: "users",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
-				await adapter.trx(["users"], "readwrite", async (trx) => {
+				await adapter.trx(["users"], "readwrite", async (_trx) => {
 					await expectToThrowDrizzlidbErrorAsync(
 						() =>
 							adapter.trx(["users"], "readwrite", async (trx2) => {
@@ -2577,7 +2849,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("putMany() should handle empty iterables", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "batch_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["batch_items"], "readwrite", async (trx) => {
@@ -2591,7 +2867,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("putMany() should support generated keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "auto_batch",
-					tableOptions: { autoIncrement: true, keyPath: "id" },
+					tableOptions: {
+						autoIncrement: true,
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["auto_batch"], "readwrite", async (trx) => {
@@ -2609,7 +2890,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("putMany() should support explicit keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "explicit_batch",
-					tableOptions: {},
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["explicit_batch"], "readwrite", async (trx) => {
@@ -2628,7 +2913,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("deleteMany() should handle duplicates and missing keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "batch_delete",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await seedRows(adapter, "batch_delete", [
@@ -2654,7 +2943,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("deleteMany() should preserve atomicity on failure", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "batch_delete",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await seedRows(adapter, "batch_delete", [
@@ -2687,7 +2980,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should return empty results from reads", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "empty_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["empty_items"], "readonly", async (trx) => {
@@ -2719,7 +3016,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("writes should be visible inside the same transaction", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "visibility_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["visibility_items"], "readwrite", async (trx) => {
@@ -2732,7 +3033,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("aborted writes should not leak to other transactions", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					tableName: "visibility_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				expect(
@@ -2876,9 +3181,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 			it("should expose composite keyPaths", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: ["firstName", "lastName"], name: "name_idx" }],
+					indexes: [
+						{
+							name: "name_idx",
+							pathData: [
+								{
+									keyPath: "firstName",
+									type: { column: ColumnTypeEnum.String },
+								},
+								{
+									keyPath: "lastName",
+									type: { column: ColumnTypeEnum.String },
+								},
+							],
+						},
+					],
 					tableName: "people",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["people"], "readonly", async (trx) => {
@@ -3218,9 +3541,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		describe("range semantics", () => {
 			const setupAgeIndexTable = async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: "age", name: "age_idx" }],
+					indexes: [
+						{
+							name: "age_idx",
+							pathData: [
+								{ keyPath: "age", type: { column: ColumnTypeEnum.Number } },
+							],
+						},
+					],
 					tableName: "age_items",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await seedRows(adapter, "age_items", [
@@ -3363,13 +3697,19 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					indexes: [
 						{
-							keyPath: "tags",
 							name: "tags_idx",
 							options: { multiEntry: true },
+							pathData: [
+								{ keyPath: "tags", type: { column: ColumnTypeEnum.String } },
+							],
 						},
 					],
 					tableName: "multi_entry",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
@@ -3394,13 +3734,19 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					indexes: [
 						{
-							keyPath: "tags",
 							name: "tags_idx",
 							options: { multiEntry: true },
+							pathData: [
+								{ keyPath: "tags", type: { column: ColumnTypeEnum.String } },
+							],
 						},
 					],
 					tableName: "multi_entry",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
@@ -3418,13 +3764,19 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const { adapter } = await initializeTableWithComplexIndexes({
 					indexes: [
 						{
-							keyPath: "tags",
 							name: "tags_idx",
 							options: { multiEntry: true },
+							pathData: [
+								{ keyPath: "tags", type: { column: ColumnTypeEnum.String } },
+							],
 						},
 					],
 					tableName: "multi_entry",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["multi_entry"], "readwrite", async (trx) => {
@@ -3442,9 +3794,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		describe("composite indexes", () => {
 			it("should retrieve, scan, and count composite keys", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: ["firstName", "lastName"], name: "name_idx" }],
+					indexes: [
+						{
+							name: "name_idx",
+							pathData: [
+								{
+									keyPath: "firstName",
+									type: { column: ColumnTypeEnum.String },
+								},
+								{
+									keyPath: "lastName",
+									type: { column: ColumnTypeEnum.String },
+								},
+							],
+						},
+					],
 					tableName: "people",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["people"], "readwrite", async (trx) => {
@@ -3485,9 +3855,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		describe("ordering semantics", () => {
 			it("getAll() should be ordered by index key", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: "tag", name: "tag_idx" }],
+					indexes: [
+						{
+							name: "tag_idx",
+							pathData: [
+								{ keyPath: "tag", type: { column: ColumnTypeEnum.String } },
+							],
+						},
+					],
 					tableName: "ordered",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["ordered"], "readwrite", async (trx) => {
@@ -3534,9 +3915,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 			it("scan() should iterate ascending by default and descending with prev", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: "tag", name: "tag_idx" }],
+					indexes: [
+						{
+							name: "tag_idx",
+							pathData: [
+								{ keyPath: "tag", type: { column: ColumnTypeEnum.String } },
+							],
+						},
+					],
 					tableName: "ordered",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["ordered"], "readwrite", async (trx) => {
@@ -3772,9 +4164,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		describe("sparse indexes", () => {
 			it("should not index missing or undefined fields", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: "tag", name: "tag_idx" }],
+					indexes: [
+						{
+							name: "tag_idx",
+							pathData: [
+								{ keyPath: "tag", type: { column: ColumnTypeEnum.String } },
+							],
+						},
+					],
 					tableName: "sparse",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["sparse"], "readwrite", async (trx) => {
@@ -3793,9 +4196,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 			it("should not index null values", async () => {
 				const { adapter } = await initializeTableWithComplexIndexes({
-					indexes: [{ keyPath: "tag", name: "tag_idx" }],
+					indexes: [
+						{
+							name: "tag_idx",
+							pathData: [
+								{ keyPath: "tag", type: { column: ColumnTypeEnum.String } },
+							],
+						},
+					],
 					tableName: "sparse",
-					tableOptions: { keyPath: "id" },
+					tableOptions: {
+						pathData: [
+							{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+						],
+					},
 				});
 
 				await adapter.trx(["sparse"], "readwrite", async (trx) => {
@@ -3845,7 +4259,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		it("should maintain consistency with a Map model", async () => {
 			const { adapter } = await initializeTableWithComplexIndexes({
 				tableName: "fuzz_items",
-				tableOptions: { keyPath: "id" },
+				tableOptions: {
+					pathData: [
+						{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+					],
+				},
 			});
 
 			const model = new Map<number, RangeRow>();

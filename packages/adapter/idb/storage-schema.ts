@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { DrizzlidbError } from "@repo/error";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import type {
 	StorageKeyPath,
@@ -47,8 +47,10 @@ const getRedirectedSingleKeyPath = (
 
 			return singleKeyPath;
 		case ColumnTypeEnum.Bytes:
+		case ColumnTypeEnum.Blob:
 		case ColumnTypeEnum.Date:
 		case ColumnTypeEnum.Number:
+		case ColumnTypeEnum.Serial:
 		case ColumnTypeEnum.String:
 			return singleKeyPath;
 		default:
@@ -56,25 +58,29 @@ const getRedirectedSingleKeyPath = (
 	}
 };
 
-const normalizeKeyPath = ({
-	keyPath,
-	kind,
-	type,
-}: StorageSchemaIndexLikeOptions): StorageKeyPath => {
-	if (kind === "single") {
-		return getRedirectedSingleKeyPath(keyPath, type);
-	} else {
-		return keyPath.map((path, i) => {
-			if (!type[i])
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InvalidSchema,
-					message: `Missing column type for path "${path}" in composite key path "${keyPath}". Got "${type}"`,
-				});
-
-			return getRedirectedSingleKeyPath(path, type[i]);
-		});
-	}
+const normalizeKeyPath = ([
+	{ keyPath, type },
+	...rest
+]: StorageSchemaIndexLikeOptions): StorageKeyPath => {
+	return [
+		getRedirectedSingleKeyPath(keyPath, type),
+		...rest.map(({ keyPath, type }) =>
+			getRedirectedSingleKeyPath(keyPath, type),
+		),
+	];
 };
+
+/** Simply returns the raw key path */
+const extractKeyPath = ([
+	{ keyPath },
+	...rest
+]: StorageSchemaIndexLikeOptions): StorageKeyPath => {
+	return [keyPath, ...rest.map(({ keyPath }) => keyPath)];
+};
+
+const getSingleOrCompositeKeyPath = ([keyPath, ...rest]: StorageKeyPath):
+	| string
+	| string[] => (rest.length ? [keyPath, ...rest] : keyPath);
 
 /** This should only be used in context of db upgrades */
 export class IdbStorageSchema implements StorageSchema {
@@ -137,11 +143,11 @@ export class IdbStorageSchema implements StorageSchema {
 		options,
 		trx,
 	}: StorageSchemaCreateIndexArg<StorageTransaction>): Promise<void> {
-		const { keyPath } = options;
+		const { pathData } = options;
 
-		const normalizedKeyPath = normalizeKeyPath(options);
+		const normalizedKeyPath = normalizeKeyPath(pathData);
 
-		this.#storePaths(normalizedKeyPath, keyPath as StorageKeyPath, table);
+		this.#storePaths(normalizedKeyPath, extractKeyPath(pathData), table);
 
 		if (await this.hasIndex({ name, table, trx })) return;
 
@@ -149,7 +155,7 @@ export class IdbStorageSchema implements StorageSchema {
 		return catchAndRethrowSynchronousErrors(async () => {
 			(await this.#getObjectStore(table, trx)).createIndex(
 				name,
-				normalizedKeyPath,
+				getSingleOrCompositeKeyPath(normalizedKeyPath),
 				{
 					multiEntry: options.multiEntry,
 					unique: options.unique,
@@ -163,18 +169,18 @@ export class IdbStorageSchema implements StorageSchema {
 		options,
 		trx,
 	}: StorageSchemaCreateTableArg<StorageTransaction>): Promise<void> {
-		const { keyPath, autoIncrement } = options;
+		const { autoIncrement, pathData } = options;
 
-		const normalizedKeyPath = normalizeKeyPath(options);
+		const normalizedKeyPath = normalizeKeyPath(pathData);
 
-		this.#storePaths(normalizedKeyPath, keyPath as StorageKeyPath, name);
+		this.#storePaths(normalizedKeyPath, extractKeyPath(pathData), name);
 
 		if (await this.hasTable({ name })) return;
 
 		return catchAndRethrowSynchronousErrors(async () => {
 			this.#db.createObjectStore(name, {
 				autoIncrement,
-				keyPath: normalizedKeyPath,
+				keyPath: getSingleOrCompositeKeyPath(normalizedKeyPath),
 			});
 
 			await this.#getObjectStore(name, trx);

@@ -53,9 +53,12 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{
+									keyPath: "id",
+									type: { column: ColumnTypeEnum.Number },
+								},
+							],
 						},
 						trx,
 					});
@@ -63,9 +66,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_flag_idx",
 						options: {
-							keyPath: "flag",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Boolean },
+							pathData: [
+								{ keyPath: "flag", type: { column: ColumnTypeEnum.Boolean } },
+							],
 						},
 						table: "items",
 						trx,
@@ -134,9 +137,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -144,9 +147,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_amount_idx",
 						options: {
-							keyPath: "amount",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Bigint },
+							pathData: [
+								{ keyPath: "amount", type: { column: ColumnTypeEnum.Bigint } },
+							],
 						},
 						table: "items",
 						trx,
@@ -238,9 +241,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -248,11 +251,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_combo_idx",
 						options: {
-							keyPath: ["active", "score"],
-							kind: "composite",
-							type: [
-								{ column: ColumnTypeEnum.Boolean },
-								{ column: ColumnTypeEnum.Bigint },
+							pathData: [
+								{ keyPath: "active", type: { column: ColumnTypeEnum.Boolean } },
+								{ keyPath: "score", type: { column: ColumnTypeEnum.Bigint } },
 							],
 						},
 						table: "items",
@@ -326,9 +327,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -336,9 +337,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_active_idx",
 						options: {
-							keyPath: "active",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Boolean },
+							pathData: [
+								{ keyPath: "active", type: { column: ColumnTypeEnum.Boolean } },
+							],
 						},
 						table: "items",
 						trx,
@@ -347,9 +348,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_score_idx",
 						options: {
-							keyPath: "score",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Bigint },
+							pathData: [
+								{ keyPath: "score", type: { column: ColumnTypeEnum.Bigint } },
+							],
 						},
 						table: "items",
 						trx,
@@ -420,9 +421,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createTable({
 						name: "items",
 						options: {
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Bigint },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Bigint } },
+							],
 						},
 						trx,
 					});
@@ -474,9 +475,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createTable({
 						name: "items",
 						options: {
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Bigint },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Bigint } },
+							],
 						},
 						trx,
 					});
@@ -514,9 +515,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -524,9 +525,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_flag_idx",
 						options: {
-							keyPath: "flag",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Boolean },
+							pathData: [
+								{ keyPath: "flag", type: { column: ColumnTypeEnum.Boolean } },
+							],
 						},
 						table: "items",
 						trx,
@@ -623,9 +624,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -633,12 +634,15 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_amount_idx",
 						options: {
-							keyPath: "data.amount",
-							kind: "single",
-							type: {
-								column: ColumnTypeEnum.Json,
-								nested: [ColumnTypeEnum.Bigint],
-							},
+							pathData: [
+								{
+									keyPath: "data.amount",
+									type: {
+										column: ColumnTypeEnum.Json,
+										nested: [ColumnTypeEnum.Bigint],
+									},
+								},
+							],
 						},
 						table: "items",
 						trx,
@@ -678,9 +682,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -688,13 +692,16 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_data_idx",
 						options: {
-							keyPath: "data",
-							kind: "single",
 							multiEntry: true,
-							type: {
-								column: ColumnTypeEnum.Array,
-								nested: [ColumnTypeEnum.Boolean],
-							},
+							pathData: [
+								{
+									keyPath: "data",
+									type: {
+										column: ColumnTypeEnum.Array,
+										nested: [ColumnTypeEnum.Boolean],
+									},
+								},
+							],
 						},
 						table: "items",
 						trx,
@@ -736,9 +743,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 						name: "items",
 						options: {
 							autoIncrement: true,
-							keyPath: "id",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Number },
+							pathData: [
+								{ keyPath: "id", type: { column: ColumnTypeEnum.Number } },
+							],
 						},
 						trx,
 					});
@@ -746,9 +753,9 @@ describe("IDB adapter: bigint and boolean indexing", () => {
 					await a.schema.createIndex({
 						name: "items_flag_idx",
 						options: {
-							keyPath: "flag",
-							kind: "single",
-							type: { column: ColumnTypeEnum.Boolean },
+							pathData: [
+								{ keyPath: "flag", type: { column: ColumnTypeEnum.Boolean } },
+							],
 						},
 						table: "items",
 						trx,

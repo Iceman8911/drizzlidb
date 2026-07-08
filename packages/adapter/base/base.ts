@@ -5,6 +5,8 @@ import type { Promisable } from "type-fest";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import type { GenericObject } from "../shared/types/util";
 
+type AtLeastOne<T> = readonly [T, ...T[]];
+
 /**
  * Key type compatible with IndexedDB structured clone keys.
  *
@@ -28,7 +30,7 @@ export type StorageTransactionMode = "readonly" | "readwrite";
  */
 export type StorageScanDirection = "next" | "prev";
 
-export type StorageKeyPath = string | string[];
+export type StorageKeyPath = AtLeastOne<string>;
 
 interface StorageKeyRangeVal {
 	key: StorageKey;
@@ -379,33 +381,23 @@ export type StorageSchemaColumnType =
 	  };
 
 /** Shared option config between index and primary keys */
-export type StorageSchemaIndexLikeOptions =
-	| {
-			readonly kind: "single";
+export type StorageSchemaIndexLikeOptions = AtLeastOne<{
+	/** An idb-compliant keypath for non-composite indexes or primary keys */
+	readonly keyPath: string;
 
-			/** A single idb-compliant keypath for non-composite indexes or primary keys */
-			readonly keyPath: string;
+	/** The data type(s) the column will handle.
+	 *
+	 * Needed for specific optimizations.
+	 */
+	readonly type: StorageSchemaColumnType;
+}>;
 
-			/** The data type(s) the column will handle.
-			 *
-			 * Needed for specific optimizations.
-			 */
-			readonly type: StorageSchemaColumnType;
-	  }
-	| {
-			readonly kind: "composite";
+interface PathData {
+	/** An array of key paths and the data types that will be stored within. */
+	pathData: StorageSchemaIndexLikeOptions;
+}
 
-			/** An array idb-compliant keypath for composite indexes or primary keys */
-			readonly keyPath: ReadonlyArray<string>;
-
-			/** The data types the column will handle.
-			 *
-			 * Needed for specific optimizations.
-			 */
-			readonly type: ReadonlyArray<StorageSchemaColumnType>;
-	  };
-
-export type StorageSchemaIndexOptions = StorageSchemaIndexLikeOptions & {
+export interface StorageSchemaIndexOptions extends PathData {
 	/**
 	 * Whether array values should expand into multiple index entries.
 	 *
@@ -415,12 +407,12 @@ export type StorageSchemaIndexOptions = StorageSchemaIndexLikeOptions & {
 
 	/** Whether duplicate index keys are forbidden. */
 	unique?: boolean;
-};
+}
 
-export type StorageSchemaPrimaryKeyOptions = StorageSchemaIndexLikeOptions & {
+export interface StorageSchemaPrimaryKeyOptions extends PathData {
 	/** Whether keys should auto-increment. */
 	autoIncrement?: boolean;
-};
+}
 
 /**
  * Schema management layer.
