@@ -61,50 +61,31 @@ export class JsonColumnBuilder<
 	override readonly "~cfg": JsonColumnConfig;
 	readonly "~column": JsonColumn<string, (typeof this)["~state"]>;
 
-	constructor(keyPathTypes: KeyPathTypeRecord) {
+	constructor(keyPathTypes: KeyPathTypeRecord, schema?: StandardSchemaV1) {
 		super();
 
 		this["~cfg"] = { keyPathTypes, type: ColumnTypeEnum.Json };
-	}
 
-	/** Attach a standard schema to improve inference and validation (The schema's validation method is automatically called when needed).
-	 *
-	 * This standard schema should be provided by any compliant validator library like zod, valibot, arktype, etc, so you can just pass those directly.
-	 */
-	schema<
-		TSelf extends JsonColumnBuilder,
-		TStandardSchema extends StandardSchemaV1,
-	>(
-		this: TSelf,
-		schema: TStandardSchema,
-	): PatchColumnBuilderState<
-		TSelf,
-		{
-			inputType: InferStandardSchemaInput<TStandardSchema>;
-			outputType: InferStandardSchemaOutput<TStandardSchema>;
-		},
-		JsonColumnState
-	>;
+		if (schema) {
+			this["~cfg"].schema = (val) => {
+				const res = runSchemaValidation(val, schema);
 
-	schema(schema: StandardSchemaV1) {
-		this["~cfg"].schema = (val) => {
-			const res = runSchemaValidation(val, schema);
+				if ("value" in res) return res.value as AdapterCompatibleValue;
 
-			if ("value" in res) return res.value as AdapterCompatibleValue;
+				this["~throw"]("Schema validation failed");
 
-			this["~throw"]("Schema validation failed");
+				// Will never execute but I have to make ts happy
+				return "";
+			};
 
-			// Will never execute but I have to make ts happy
-			return "";
-		};
+			this["~cfg"].validators = (this["~cfg"].validators ?? []).concat(
+				(val) => {
+					const res = runSchemaValidation(val, schema);
 
-		this["~cfg"].validators = (this["~cfg"].validators ?? []).concat((val) => {
-			const res = runSchemaValidation(val, schema);
-
-			return "issues" in res ? res.issues?.join("\n\n") || false : true;
-		});
-
-		return this;
+					return "issues" in res ? res.issues?.join("\n\n") || false : true;
+				},
+			);
+		}
 	}
 
 	"~build"<TSelf extends JsonColumnBuilder, TKey extends string>(
@@ -133,10 +114,55 @@ type JsonColumnDefaultState<
  *
  * @param keyPathTypes A record of key paths and their data types. Including this is only required if you intend to access it's key path on the column. *
  */
-export function json<TSchema extends AdapterJsonValue = AdapterJsonValue>(
-	keyPathTypes: Partial<GetRecordOfIndexablePathsAndTypes<TSchema>> = {},
-) {
-	return new JsonColumnBuilder<JsonColumnDefaultState<TSchema>>(keyPathTypes);
+export function json<TType extends AdapterJsonValue>(): JsonColumnBuilder<
+	JsonColumnDefaultState<TType>
+>;
+
+export function json<TType extends AdapterJsonValue>(
+	keyPathTypes: Partial<GetRecordOfIndexablePathsAndTypes<TType>>,
+): JsonColumnBuilder<JsonColumnDefaultState<TType>>;
+
+export function json<TSchema extends StandardSchemaV1>(
+	schema: TSchema,
+): PatchColumnBuilderState<
+	JsonColumnBuilder<JsonColumnDefaultState>,
+	{
+		inputType: InferStandardSchemaInput<TSchema>;
+		outputType: InferStandardSchemaOutput<TSchema>;
+	},
+	JsonColumnState
+>;
+
+export function json<TSchema extends StandardSchemaV1>(
+	schema: TSchema,
+	keyPathTypes: Partial<
+		GetRecordOfIndexablePathsAndTypes<InferStandardSchemaOutput<TSchema>>
+	>,
+): PatchColumnBuilderState<
+	JsonColumnBuilder<JsonColumnDefaultState>,
+	{
+		inputType: InferStandardSchemaInput<TSchema>;
+		outputType: InferStandardSchemaOutput<TSchema>;
+	},
+	JsonColumnState
+>;
+
+export function json(
+	schemaOrKeyPathTypes?: StandardSchemaV1 | KeyPathTypeRecord,
+	keyPathTypesIfSchemaIsPresent?: KeyPathTypeRecord,
+): JsonColumnBuilder<JsonColumnDefaultState> {
+	if (!schemaOrKeyPathTypes) return new JsonColumnBuilder({});
+
+	const isFirstArgStandardSchema =
+		typeof schemaOrKeyPathTypes?.["~standard"] === "object";
+
+	if (isFirstArgStandardSchema)
+		return new JsonColumnBuilder(
+			keyPathTypesIfSchemaIsPresent ?? {},
+			schemaOrKeyPathTypes as StandardSchemaV1,
+		);
+
+	return new JsonColumnBuilder(schemaOrKeyPathTypes as KeyPathTypeRecord);
 }
 export namespace json {
 	export const type = ColumnTypeEnum.Json;
