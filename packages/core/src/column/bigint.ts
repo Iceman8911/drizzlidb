@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -14,9 +13,7 @@ import {
 
 interface BigIntColumnState extends GeneratedColumnState {}
 
-interface BigIntColumnConfig extends GeneratedColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Bigint;
-}
+interface BigIntColumnConfig extends GeneratedColumnConfig {}
 
 const getRandomBigInt = (): bigint => {
 	const time = BigInt(Date.now());
@@ -42,7 +39,7 @@ export class BigIntColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Bigint };
+		this["~cfg"] = {};
 	}
 
 	generated<
@@ -97,7 +94,4 @@ type BigIntColumnDefaultState = Satisfies<
 
 export function bigint() {
 	return new BigIntColumnBuilder<BigIntColumnDefaultState>();
-}
-export namespace bigint {
-	export const type = ColumnTypeEnum.Bigint;
 }

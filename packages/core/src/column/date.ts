@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -8,9 +7,7 @@ import type { ColumnState } from "./shared/types/column-shape";
 
 interface DateColumnState extends ColumnState {}
 
-interface DateColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Date;
-}
+interface DateColumnConfig extends ColumnConfig {}
 
 const makeDate = { cb: () => new Date(), kind: "cb" } as const;
 
@@ -24,7 +21,7 @@ export class DateColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Date };
+		this["~cfg"] = {};
 	}
 
 	/** Like `.default({ value })` but uses the current date. */
@@ -84,6 +81,4 @@ type DateColumnDefaultState = Satisfies<
 export function date() {
 	return new DateColumnBuilder<DateColumnDefaultState>();
 }
-export namespace date {
-	export const type = ColumnTypeEnum.Date;
-}
+export namespace date {}

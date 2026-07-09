@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -7,9 +6,7 @@ import type { ColumnState } from "./shared/types/column-shape";
 
 interface BooleanColumnState extends ColumnState {}
 
-interface BooleanColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Boolean;
-}
+interface BooleanColumnConfig extends ColumnConfig {}
 
 export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
@@ -21,7 +18,7 @@ export class BooleanColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Boolean };
+		this["~cfg"] = {};
 	}
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
@@ -58,7 +55,4 @@ type BooleanColumnDefaultState = Satisfies<
 
 export function boolean() {
 	return new BooleanColumnBuilder<BooleanColumnDefaultState>();
-}
-export namespace boolean {
-	export const type = ColumnTypeEnum.Boolean;
 }

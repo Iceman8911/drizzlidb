@@ -1,8 +1,4 @@
-import type {
-	AdapterValidKeyEnum,
-	GetIndexablePathsFromObject,
-} from "@repo/adapter/shared";
-import { ColumnTypeEnum } from "@repo/shared/column";
+import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -21,9 +17,7 @@ interface BlobColumnState extends ColumnState {
 	outputType: BlobLike;
 }
 
-interface BlobColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Blob;
-}
+interface BlobColumnConfig extends ColumnConfig {}
 
 export class BlobColumnBuilder<
 	const TState extends BlobColumnState = BlobColumnState,
@@ -35,7 +29,7 @@ export class BlobColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Blob };
+		this["~cfg"] = {};
 	}
 
 	"~build"<TSelf extends BlobColumnBuilder, TKey extends string>(
@@ -64,25 +58,25 @@ export class BlobColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
 	): ColumnWithKeyPath {
-		let type: AdapterValidKeyEnum | undefined;
+		let isValid: boolean;
 
 		switch (keyPath) {
 			case "size":
 			case "lastModified":
-				type = ColumnTypeEnum.Number;
-				break;
 			case "type":
 			case "name":
-				type = ColumnTypeEnum.String;
+				isValid = true;
 				break;
+			default:
+				isValid = false;
 		}
 
-		if (!type)
+		if (!isValid)
 			throw createInvalidSchemaError(
 				`Unsupported key path. Got '${keyPath}'. Blob columns only support valid key paths available on 'Blob' and 'File' types`,
 			);
 
-		return { column: this, keyPath: keyPath, type };
+		return { column: this, keyPath: keyPath };
 	}
 }
 
@@ -101,6 +95,4 @@ type BlobColumnDefaultState<TType extends BlobLike> = Satisfies<
 export function blob<TCtor extends BlobConstructor>(_ctor: TCtor) {
 	return new BlobColumnBuilder<BlobColumnDefaultState<TCtor["prototype"]>>();
 }
-export namespace blob {
-	export const type = ColumnTypeEnum.Blob;
-}
+export namespace blob {}

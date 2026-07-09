@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -14,9 +13,7 @@ import {
 
 interface NumberColumnState extends GeneratedColumnState {}
 
-interface NumberColumnConfig extends GeneratedColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Number;
-}
+interface NumberColumnConfig extends GeneratedColumnConfig {}
 
 let generatedLastAt = 0,
 	generatedCounter = 0;
@@ -47,7 +44,7 @@ export class NumberColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Number };
+		this["~cfg"] = {};
 	}
 
 	generated<
@@ -90,9 +87,6 @@ type NumberColumnDefaultState = Satisfies<
 /** Don't try indexing a column that may have the value of NaN */
 export function number() {
 	return new NumberColumnBuilder<NumberColumnDefaultState>();
-}
-export namespace number {
-	export const type = ColumnTypeEnum.Number;
 }
 
 export class NumberColumn<

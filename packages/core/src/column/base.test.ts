@@ -30,7 +30,6 @@ type TestColumnState = Satisfies<
 class TestColumnBuilder<
 	const TState extends TestColumnState = TestColumnState,
 > extends ColumnBuilder<TState> {
-	"~type" = ColumnTypeEnum.Custom;
 	readonly "~column": TestColumn;
 
 	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
@@ -50,9 +49,7 @@ class TestColumnBuilder<
 class TestColumn<
 	TName extends string = string,
 	const TState extends ColumnState = ColumnState,
-> extends Column<TName, TState> {
-	"~type" = ColumnTypeEnum.String;
-}
+> extends Column<TName, TState> {}
 
 const TestTable = createTable("Test", {
 	bar: number(),

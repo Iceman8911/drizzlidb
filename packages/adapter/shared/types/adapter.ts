@@ -29,17 +29,13 @@ export type AdapterCompatibleValue =
 export type AdapterValidKey =
 	| string
 	| number
-	| boolean
-	| bigint
 	| Date
 	| ArrayBuffer
 	| TypedArray
 	| AdapterValidKey[];
 
 export type AdapterValidKeyEnum =
-	| typeof ColumnTypeEnum.Bigint
 	| typeof ColumnTypeEnum.Array
-	| typeof ColumnTypeEnum.Boolean
 	| typeof ColumnTypeEnum.Bytes
 	| typeof ColumnTypeEnum.Date
 	| typeof ColumnTypeEnum.Number

@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { TypedArray } from "type-fest";
 import type { Satisfies } from "../shared/types/util";
 
@@ -15,9 +14,7 @@ interface BytesConstructor {
 
 interface BytesColumnState extends ColumnState {}
 
-interface BytesColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Bytes;
-}
+interface BytesColumnConfig extends ColumnConfig {}
 
 export class BytesColumnBuilder<
 	const TState extends BytesColumnState = BytesColumnState,
@@ -29,7 +26,7 @@ export class BytesColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.Bytes };
+		this["~cfg"] = {};
 	}
 
 	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
@@ -56,7 +53,7 @@ export class BytesColumn<
 	}
 
 	keyPath(keyPath: "length"): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath, type: ColumnTypeEnum.Number };
+		return { column: this, keyPath: keyPath };
 	}
 }
 
@@ -74,7 +71,4 @@ type BytesColumnDefaultState<TType extends BytesLike> = Satisfies<
 /** Pass the constructor of the appropriate typed array / array buffer / data view for proper typing */
 export function bytes<TCtor extends BytesConstructor>(_ctor: TCtor) {
 	return new BytesColumnBuilder<BytesColumnDefaultState<TCtor["prototype"]>>();
-}
-export namespace bytes {
-	export const type = ColumnTypeEnum.Bytes;
 }

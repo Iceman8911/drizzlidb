@@ -1,6 +1,5 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { bytes } from "./bytes";
 import { createTableMock } from "./shared/test";
 
@@ -68,7 +67,6 @@ describe(bytes.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Uint8Array }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Bytes);
 	});
 
 	describe(bytes.prototype.nullable.name, () => {

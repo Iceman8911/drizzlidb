@@ -1,6 +1,5 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ValueOf } from "type-fest";
 import type { Column, ColumnBuilder } from "../column/base";
@@ -8,7 +7,6 @@ import type {
 	InferBuiltColumnType,
 	InferCombinedSelectTypeFromColumns,
 } from "../column/shared/types/column-helpers";
-import { createReservedIdentifierError } from "../shared/error";
 import { isNotUndefined } from "../shared/util";
 import type { TableIdxCallback } from "../table/index-builder";
 import type {
@@ -242,9 +240,6 @@ class MigrationAddColumnBuilder<
 			used: { add: true; from: false; map: false };
 		}
 	> {
-		if (RESERVED_ROW_METADATA_IDENTIFIER === name)
-			throw createReservedIdentifierError(RESERVED_ROW_METADATA_IDENTIFIER);
-
 		this.#name = name;
 		this.#builder = builder;
 

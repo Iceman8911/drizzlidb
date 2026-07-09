@@ -2,7 +2,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { DateColumnBuilder, date } from "./date";
 import { createTableMock } from "./shared/test";
@@ -63,7 +62,6 @@ describe(date.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Date);
 	});
 
 	describe(DateColumnBuilder.prototype.defaultNow.name, () => {

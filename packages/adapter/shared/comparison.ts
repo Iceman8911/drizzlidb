@@ -19,11 +19,6 @@ const SORTING_RANK = {
 	[ColumnTypeEnum.String]: 2,
 	[ColumnTypeEnum.Bytes]: 3,
 	[ColumnTypeEnum.Array]: 4,
-
-	// Booleans are converted to 0 / 1 internally
-	[ColumnTypeEnum.Boolean]: 0,
-	// Bigints are converted to uint8arrays internally
-	[ColumnTypeEnum.Bigint]: 3,
 } as const satisfies Record<AdapterValidKeyEnum, number>;
 
 /** Optimized key-comparison algorithm for all adapter implementations. All adapter implementations must ensure their key-comparison uses this or is identical to this.
@@ -41,8 +36,6 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 	}
 
 	switch (key1Type) {
-		case ColumnTypeEnum.Boolean:
-		case ColumnTypeEnum.Bigint:
 		case ColumnTypeEnum.Number:
 		case ColumnTypeEnum.Date:
 		case ColumnTypeEnum.String:

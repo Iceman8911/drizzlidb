@@ -350,50 +350,11 @@ export interface StorageTransaction {
 	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
 
-type NonObjectColumnType = Exclude<
-	ColumnTypeEnum,
-	| typeof ColumnTypeEnum.Array
-	| typeof ColumnTypeEnum.Custom
-	| typeof ColumnTypeEnum.Json
->;
-
-export type StorageSchemaColumnType =
-	| {
-			readonly column:
-				| typeof ColumnTypeEnum.Array
-				| typeof ColumnTypeEnum.Json
-				| typeof ColumnTypeEnum.Custom;
-			readonly nested: ReadonlyArray<NonObjectColumnType>;
-	  }
-	| {
-			readonly column: Exclude<
-				ColumnTypeEnum,
-				| typeof ColumnTypeEnum.Array
-				| typeof ColumnTypeEnum.Json
-				| typeof ColumnTypeEnum.Custom
-			>;
-
-			readonly nested?: never;
-	  }
-	| {
-			readonly column: ColumnTypeEnum;
-			readonly nested: ReadonlyArray<NonObjectColumnType>;
-	  };
-
 /** Shared option config between index and primary keys */
-export type StorageSchemaIndexLikeOptions = AtLeastOne<{
-	/** An idb-compliant keypath for non-composite indexes or primary keys */
-	readonly keyPath: string;
-
-	/** The data type(s) the column will handle.
-	 *
-	 * Needed for specific optimizations.
-	 */
-	readonly type: StorageSchemaColumnType;
-}>;
+export type StorageSchemaIndexLikeOptions = AtLeastOne<string>;
 
 interface PathData {
-	/** An array of key paths and the data types that will be stored within. */
+	/** An array of key paths that will be stored within. */
 	pathData: StorageSchemaIndexLikeOptions;
 }
 

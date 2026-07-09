@@ -1,5 +1,4 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -8,9 +7,7 @@ import type { ColumnState } from "./shared/types/column-shape";
 
 interface SerialColumnState extends ColumnState {}
 
-interface SerialColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Serial;
-}
+interface SerialColumnConfig extends ColumnConfig {}
 
 const getSerialColumnBuilderError = (method: (...args: never) => unknown) =>
 	new DrizzlidbError({
@@ -29,7 +26,6 @@ export class SerialColumnBuilder<
 		super();
 
 		this["~cfg"] = {
-			type: ColumnTypeEnum.Serial,
 			validators: [Number.isInteger],
 		};
 	}
@@ -97,7 +93,4 @@ export class SerialColumn<
  */
 export function serial() {
 	return new SerialColumnBuilder<SerialColumnDefaultState>();
-}
-export namespace serial {
-	export const type = ColumnTypeEnum.Serial;
 }

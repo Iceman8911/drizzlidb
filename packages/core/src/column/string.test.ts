@@ -2,7 +2,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { createTableMock } from "./shared/test";
 import { StringColumnBuilder, string } from "./string";
@@ -87,7 +86,6 @@ describe(string.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: string }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: string }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.String);
 	});
 
 	describe(StringColumnBuilder.prototype.enum.name, () => {

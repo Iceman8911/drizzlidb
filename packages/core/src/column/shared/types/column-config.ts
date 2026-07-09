@@ -1,14 +1,17 @@
-import type { StorageSchemaColumnType } from "@repo/adapter/base";
-import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { Column } from "../../base";
+import type { ColumnCodec } from "../codec";
 
 type ValueOrCallback =
 	| { kind: "val"; val: unknown }
 	| { kind: "cb"; cb: () => unknown };
 
-export type ColumnInputType = StorageSchemaColumnType;
-
 export interface ColumnConfig {
+	/** An object of functions dictating data type transformations.
+	 *
+	 * Usually for supporting non-compatible or non-indexable data.
+	 */
+	codec?: ColumnCodec;
+
 	computation?: () => {
 		/** Dependent columns to derive values with */
 		deps: ReadonlyArray<Column>;
@@ -22,12 +25,6 @@ export interface ColumnConfig {
 	isNullable?: boolean;
 
 	isReadonly?: boolean;
-
-	/** Column data type
-	 *
-	 * Should be overriden as `required` in sub class implementations.
-	 */
-	type?: ColumnTypeEnum;
 
 	updater?: ValueOrCallback;
 

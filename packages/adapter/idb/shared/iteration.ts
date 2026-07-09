@@ -5,8 +5,6 @@ import { isNotUndefined } from "../../../core/src/shared/util";
 import type { StorageRecord, StorageScanOptions } from "../../base/base";
 import { toAdapterError } from "../../shared/error";
 import type { AdapterValidKey } from "../../shared/types/adapter";
-import { detachMetadataFromRow } from "../normalization/metadata";
-import type { IdbStorageConfig } from "./config";
 import { IdbDomExceptionEnum } from "./dom-exception";
 import { resolveStorageKeyRangeToIdbRange } from "./key-range";
 import { promisifyIdbRequest } from "./promisify";
@@ -29,8 +27,7 @@ export const scanUsingCursor = async function* <
 		offset = 0,
 		range,
 		unique,
-		stripMeta,
-	}: StorageScanOptions<TKeysOnly> & IdbStorageConfig,
+	}: StorageScanOptions<TKeysOnly>,
 ): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
 	try {
 		const query = resolveStorageKeyRangeToIdbRange(range);
@@ -65,9 +62,7 @@ export const scanUsingCursor = async function* <
 				...(keysOnly
 					? {}
 					: {
-							value: stripMeta
-								? detachMetadataFromRow((cursor as IDBCursorWithValue).value)
-								: (cursor as IDBCursorWithValue).value,
+							value: (cursor as IDBCursorWithValue).value,
 						}),
 			} as StorageRecord<T, TKeysOnly>;
 
@@ -84,7 +79,7 @@ export const scanUsingCursor = async function* <
 
 export const getAllKeysOrValues = async <T extends "key" | "value">({
 	mode,
-	options: { direction = "next", limit, offset = 0, range, unique, stripMeta },
+	options: { direction = "next", limit, offset = 0, range, unique },
 	scanner,
 	storeLike,
 }: {
@@ -93,7 +88,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 		options: StorageScanOptions<boolean>,
 	) => AsyncIterable<StorageRecord<any, boolean>>;
 	mode: T;
-	options: StorageScanOptions & IdbStorageConfig;
+	options: StorageScanOptions;
 }): Promise<T extends "key" ? AdapterValidKey[] : any[]> => {
 	if (limit === 0) return [];
 
@@ -115,9 +110,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 			 */
 			// @ts-expect-error
 			isKeyMode ? storeLike.getAllKeys(options) : storeLike.getAll(options),
-		).then((res) =>
-			!isKeyMode && stripMeta ? res.map(detachMetadataFromRow) : res,
-		);
+		).then((res) => res);
 
 		return offset ? result.slice(offset) : result;
 	} catch (e) {
@@ -135,9 +128,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 					isKeyMode
 						? storeLike.getAllKeys(query, count)
 						: storeLike.getAll(query, count),
-				).then((res) =>
-					!isKeyMode && stripMeta ? res.map(detachMetadataFromRow) : res,
-				);
+				).then((res) => res);
 
 				return offset ? result.slice(offset) : result;
 			} else {
@@ -152,13 +143,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 					range,
 					unique,
 				})) {
-					res.push(
-						isKeyMode
-							? scannedResult.key
-							: stripMeta
-								? detachMetadataFromRow(scannedResult.value)
-								: scannedResult.value,
-					);
+					res.push(isKeyMode ? scannedResult.key : scannedResult.value);
 				}
 
 				return res;

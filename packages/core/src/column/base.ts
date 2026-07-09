@@ -1,7 +1,5 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
-import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { Tagged } from "type-fest";
-import { createInternalError } from "../shared/error";
 import { isNotUndefined } from "../shared/util";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
 import type { ColumnLike } from "./shared/keypath";
@@ -310,23 +308,6 @@ export const getKeyPathFromColumnLike = (
 	columnLike: ColumnLike,
 ): string | undefined => {
 	if (!isColumn(columnLike)) return columnLike.keyPath;
-};
-
-export const getTypeFromColumnLike = (
-	columnLike: ColumnLike,
-): ColumnTypeEnum => {
-	if (isColumn(columnLike)) {
-		const { type } = columnLike["~cfg"];
-
-		if (!type)
-			throw createInternalError(
-				`Column '${columnLike.name}' is missing it's type. This is likely an oversight with abstract class overrides`,
-			);
-
-		return type;
-	}
-
-	return columnLike.type;
 };
 
 /** If given a column, returns the columns name, else returns `${columnName}.${keyPath}` */

@@ -1,6 +1,5 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for empty object assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { BlobColumnBuilder, blob } from "./blob";
 import { createTableMock } from "./shared/test";
 
@@ -50,7 +49,6 @@ describe(blob.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Blob }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Blob);
 	});
 
 	describe(BlobColumnBuilder.prototype.nullable.name, () => {

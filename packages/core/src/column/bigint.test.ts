@@ -2,7 +2,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { bigint } from "./bigint";
 import { createTableMock } from "./shared/test";
@@ -76,7 +75,6 @@ describe(bigint.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Bigint);
 	});
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {

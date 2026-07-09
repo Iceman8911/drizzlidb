@@ -1,4 +1,4 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
+import type { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -7,18 +7,6 @@ import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
-
-type PrimitiveBuilder = {
-	readonly type: PrimitiveLikeColumnType;
-} & ((...args: never) => unknown);
-
-type PrimitiveBuilderOrType = PrimitiveLikeColumnType | PrimitiveBuilder;
-
-type InferPrimitiveFromBuilderOrType<
-	TPrimitiveLike extends PrimitiveBuilderOrType,
-> = TPrimitiveLike extends PrimitiveBuilder
-	? TPrimitiveLike["type"]
-	: TPrimitiveLike;
 
 type InferPrimitive<TPrimitive extends PrimitiveLikeColumnType> =
 	TPrimitive extends typeof ColumnTypeEnum.String
@@ -35,21 +23,18 @@ type InferPrimitive<TPrimitive extends PrimitiveLikeColumnType> =
 
 type SupportedPrimitives = InferPrimitive<PrimitiveLikeColumnType>;
 
-type InferNestedTypes<TPrimitives extends PrimitiveBuilderOrType[]> =
+type InferNestedTypes<TPrimitives extends PrimitiveLikeColumnType[]> =
 	TPrimitives extends [
-		infer Head extends PrimitiveBuilderOrType,
-		...infer Tail extends PrimitiveBuilderOrType[],
+		infer Head extends PrimitiveLikeColumnType,
+		...infer Tail extends PrimitiveLikeColumnType[],
 	]
 		? // The `[number][]` part widens the type to prevent unnecessarily constraining tuples. Like `[string, number]` vs (string | number)[]
-			[
-				InferPrimitive<InferPrimitiveFromBuilderOrType<Head>>,
-				...InferNestedTypes<Tail>,
-			][number][]
+			[InferPrimitive<Head>, ...InferNestedTypes<Tail>][number][]
 		: [];
 
 type AtLeastOnePrimitive = [
-	PrimitiveBuilderOrType,
-	...PrimitiveBuilderOrType[],
+	PrimitiveLikeColumnType,
+	...PrimitiveLikeColumnType[],
 ];
 
 interface ArrayColumnState extends ColumnState {
@@ -57,9 +42,7 @@ interface ArrayColumnState extends ColumnState {
 	outputType: SupportedPrimitives[];
 }
 
-interface ArrayColumnConfig extends ColumnConfig {
-	readonly type: typeof ColumnTypeEnum.Array;
-}
+interface ArrayColumnConfig extends ColumnConfig {}
 
 export class ArrayColumnBuilder<
 	const TState extends ArrayColumnState = ArrayColumnState,
@@ -68,24 +51,10 @@ export class ArrayColumnBuilder<
 	override readonly "~cfg": ArrayColumnConfig;
 	readonly "~column": ArrayColumn<string, (typeof this)["~state"]>;
 
-	/** @internal
-	 *
-	 * Stores all the possible types that the array may store.
-	 *
-	 * Only useful for indexes.
-	 */
-	"~nestedTypes" = new Set<PrimitiveLikeColumnType>();
-
-	constructor(args: AtLeastOnePrimitive) {
+	constructor(_args: AtLeastOnePrimitive) {
 		super();
 
-		this["~cfg"] = {
-			type: ColumnTypeEnum.Array,
-		};
-
-		for (const arg of args) {
-			this["~nestedTypes"].add(typeof arg === "function" ? arg.type : arg);
-		}
+		this["~cfg"] = {};
 	}
 
 	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
@@ -112,7 +81,7 @@ export class ArrayColumn<
 	}
 
 	keyPath(keyPath: "length"): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath, type: ColumnTypeEnum.Number };
+		return { column: this, keyPath: keyPath };
 	}
 }
 
@@ -143,7 +112,4 @@ export function array<TNestedTypes extends AtLeastOnePrimitive>(
 >;
 export function array(...nestedTypes: AtLeastOnePrimitive) {
 	return new ArrayColumnBuilder(nestedTypes);
-}
-export namespace array {
-	export const id = ColumnTypeEnum.Array;
 }

@@ -23,7 +23,7 @@ export class IdbStorageDriver implements StorageDriver {
 	readonly #supportsDatabaseListGetter: boolean;
 
 	constructor(config?: Partial<IdbStorageConfig>) {
-		this.#config = { durability: "default", stripMeta: false, ...config };
+		this.#config = { durability: "default", ...config };
 		this.#supportsDatabaseListGetter =
 			typeof IdbStorageDriver.#factory.databases === "function";
 	}
@@ -273,11 +273,7 @@ export class IdbStorageDriver implements StorageDriver {
 							adapter: wrappedDb,
 							newVersion: resolvedNewVersion,
 							oldVersion,
-							trx: new IdbStorageTransaction(
-								transaction,
-								wrappedDb,
-								this.#config,
-							),
+							trx: new IdbStorageTransaction(transaction, wrappedDb),
 						});
 					} catch (e) {
 						try {

@@ -1,4 +1,3 @@
-import { ColumnTypeEnum } from "@repo/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
 
@@ -16,9 +15,7 @@ import type { PatchColumnBuilderState } from "./shared/types/column-build";
 
 interface StringColumnState extends GeneratedColumnState {}
 
-interface StringColumnConfig extends GeneratedColumnConfig {
-	readonly type: typeof ColumnTypeEnum.String;
-}
+interface StringColumnConfig extends GeneratedColumnConfig {}
 
 export class StringColumnBuilder<
 		const TState extends StringColumnState = StringColumnState,
@@ -33,7 +30,7 @@ export class StringColumnBuilder<
 	constructor() {
 		super();
 
-		this["~cfg"] = { type: ColumnTypeEnum.String };
+		this["~cfg"] = {};
 	}
 
 	/** Narrow string type to a union of literal values. */
@@ -112,7 +109,4 @@ export class StringColumn<
 }
 export function string() {
 	return new StringColumnBuilder<StringColumnDefaultState>();
-}
-export namespace string {
-	export const type = ColumnTypeEnum.String;
 }

@@ -2,7 +2,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { type DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { SerialColumnBuilder, serial } from "./serial";
 import { createTableMock } from "./shared/test";
 
@@ -14,7 +13,6 @@ describe(serial.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: number }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: number }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: number }>();
-		expect(col["~cfg"].type).toBe(ColumnTypeEnum.Serial);
 		expect(col["~cfg"].validators).toHaveLength(1);
 	});
 

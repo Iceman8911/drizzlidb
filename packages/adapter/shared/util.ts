@@ -16,10 +16,6 @@ export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 			return ColumnTypeEnum.String;
 		case "number":
 			return ColumnTypeEnum.Number;
-		case "bigint":
-			return ColumnTypeEnum.Bigint;
-		case "boolean":
-			return ColumnTypeEnum.Boolean;
 	}
 
 	if (Array.isArray(value)) {
@@ -51,10 +47,6 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 			return `string:${value}`;
 		case "number":
 			return `number:${value}`;
-		case "bigint":
-			return `bigint:${value}`;
-		case "boolean":
-			return `boolean:${value}`;
 	}
 
 	if (value instanceof Date) return `date:${value.getTime()}`;
