@@ -15,17 +15,18 @@ describe("Table", () => {
 			name: string(),
 			seed: number().generated(),
 		},
-		({ seed, name, id }, { index, unique, pk }) => [
+		({ seed, name, id, meta }, { index, unique, pk }) => [
 			pk().on(id),
 			index().on(name),
 			unique().on(seed),
+			index().on(meta.keyPath("foo"), meta.keyPath("bar.baz")),
 		],
 	);
 
 	it("should create tables with accurate type inference", () => {
-		type Infer = typeof Users.$infer;
+		type Infer = typeof Users;
 
-		expectTypeOf<Infer["insert"]>().toEqualTypeOf<{
+		expectTypeOf<Infer["$inferInsert"]>().toEqualTypeOf<{
 			age: number;
 			gender?: "M" | "F" | "NB" | "NA";
 			name: string;

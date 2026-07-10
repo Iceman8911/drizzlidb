@@ -5,13 +5,12 @@ import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { number } from "./number";
-import { createTableMock } from "./shared/test";
 
 describe(number.name, () => {
 	it("should preserve the builder name and default number config", () => {
 		const namedBuilder = number();
 
-		const namedColumn = namedBuilder["~build"](createTableMock(), "count");
+		const namedColumn = namedBuilder["~build"]("mock", "count");
 
 		expect(namedColumn.name).toBe("count");
 		expectTypeOf<
@@ -29,8 +28,8 @@ describe(number.name, () => {
 
 		const insertConfig = insert["~cfg"];
 		const alwaysConfig = always["~cfg"];
-		const insertColumn = insert["~build"](createTableMock(), "inserted_id");
-		const alwaysColumn = always["~build"](createTableMock(), "updated_id");
+		const insertColumn = insert["~build"]("mock", "inserted_id");
+		const alwaysColumn = always["~build"]("mock", "updated_id");
 		type insertColumn = typeof insertColumn;
 		type alwaysColumn = typeof alwaysColumn;
 
@@ -73,7 +72,7 @@ describe(number.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = number()["~build"](createTableMock(), "x");
+		const col = number()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number }>();
@@ -84,7 +83,7 @@ describe(number.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = number().nullable()["~build"](createTableMock(), "x");
+			const col = number().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number | null }>();
@@ -96,10 +95,7 @@ describe(number.name, () => {
 		});
 
 		it("should combine nullable with default", () => {
-			const col = number()
-				.nullable()
-				.default(42)
-				["~build"](createTableMock(), "x");
+			const col = number().nullable().default(42)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -114,7 +110,7 @@ describe(number.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = number().default(42)["~build"](createTableMock(), "x");
+			const col = number().default(42)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: number }>();
@@ -126,7 +122,7 @@ describe(number.name, () => {
 		it("should produce correct insert type with callback form", () => {
 			const col = number()
 				.default(() => 42)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: number }>();
@@ -138,7 +134,7 @@ describe(number.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = number().readonly()["~build"](createTableMock(), "x");
+			const col = number().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number }>();
@@ -150,7 +146,7 @@ describe(number.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = number().update(99)["~build"](createTableMock(), "x");
+			const col = number().update(99)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number }>();
@@ -162,7 +158,7 @@ describe(number.name, () => {
 		it("should produce correct update type with callback form", () => {
 			const col = number()
 				.update(() => 99)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number }>();

@@ -3,14 +3,13 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnBuilder } from "./base";
-import { createTableMock } from "./shared/test";
 import { StringColumnBuilder, string } from "./string";
 
 describe(string.name, () => {
 	it("should have `.enum()` narrow type and add validator", () => {
 		const strBuilder = string().enum("a", "b");
 		type strBuilder = (typeof strBuilder)["~state"];
-		const strColumn = strBuilder["~build"](createTableMock(), "status");
+		const strColumn = strBuilder["~build"]("mock", "status");
 		type strColumn = typeof strColumn;
 
 		expect(strBuilder["~cfg"].validators?.[0]).toBeFunction();
@@ -36,8 +35,8 @@ describe(string.name, () => {
 
 		const insertConfig = insert["~cfg"];
 		const alwaysConfig = always["~cfg"];
-		const insertColumn = insert["~build"](createTableMock(), "inserted_status");
-		const alwaysColumn = always["~build"](createTableMock(), "updated_status");
+		const insertColumn = insert["~build"]("mock", "inserted_status");
+		const alwaysColumn = always["~build"]("mock", "updated_status");
 		type insertColumn = typeof insertColumn;
 		type alwaysColumn = typeof alwaysColumn;
 
@@ -80,7 +79,7 @@ describe(string.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = string()["~build"](createTableMock(), "x");
+		const col = string()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();
@@ -102,7 +101,7 @@ describe(string.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = string().nullable()["~build"](createTableMock(), "x");
+			const col = string().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string | null }>();
@@ -117,7 +116,7 @@ describe(string.name, () => {
 			const col = string()
 				.nullable()
 				.default("fallback")
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -132,9 +131,7 @@ describe(string.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = string()
-				.default("fallback")
-				["~build"](createTableMock(), "x");
+			const col = string().default("fallback")["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: string }>();
@@ -146,7 +143,7 @@ describe(string.name, () => {
 		it("should produce correct insert type with callback form", () => {
 			const col = string()
 				.default(() => "fallback")
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: string }>();
@@ -158,7 +155,7 @@ describe(string.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = string().readonly()["~build"](createTableMock(), "x");
+			const col = string().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();
@@ -170,7 +167,7 @@ describe(string.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = string().update("override")["~build"](createTableMock(), "x");
+			const col = string().update("override")["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();
@@ -182,7 +179,7 @@ describe(string.name, () => {
 		it("should produce correct update type with callback form", () => {
 			const col = string()
 				.update(() => "override")
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();

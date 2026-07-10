@@ -4,16 +4,12 @@ import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnBuilder } from "./base";
 import { DateColumnBuilder, date } from "./date";
-import { createTableMock } from "./shared/test";
 
 describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
 		const createdBuilder = date().defaultNow();
 		type createdBuilder = (typeof createdBuilder)["~state"];
-		const createdColumn = createdBuilder["~build"](
-			createTableMock(),
-			"created",
-		);
+		const createdColumn = createdBuilder["~build"]("mock", "created");
 		type createdColumn = typeof createdColumn;
 
 		expect(createdBuilder["~cfg"].defaultVal).toBeDefined();
@@ -34,10 +30,7 @@ describe(date.name, () => {
 	it("should support chained `.updateNow()` builders and built columns", () => {
 		const updatedBuilder = date().updateNow();
 		type updatedBuilder = (typeof updatedBuilder)["~state"];
-		const updatedColumn = updatedBuilder["~build"](
-			createTableMock(),
-			"updated",
-		);
+		const updatedColumn = updatedBuilder["~build"]("mock", "updated");
 		type updatedColumn = typeof updatedColumn;
 
 		expect(updatedBuilder["~cfg"].updater).toBeDefined();
@@ -56,7 +49,7 @@ describe(date.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = date()["~build"](createTableMock(), "x");
+		const col = date()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
@@ -66,7 +59,7 @@ describe(date.name, () => {
 
 	describe(DateColumnBuilder.prototype.defaultNow.name, () => {
 		it("should produce correct insert type with current date default", () => {
-			const col = date().defaultNow()["~build"](createTableMock(), "x");
+			const col = date().defaultNow()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
@@ -78,7 +71,7 @@ describe(date.name, () => {
 
 	describe(DateColumnBuilder.prototype.updateNow.name, () => {
 		it("should produce correct update type with current date updater", () => {
-			const col = date().updateNow()["~build"](createTableMock(), "x");
+			const col = date().updateNow()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
@@ -90,7 +83,7 @@ describe(date.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = date().nullable()["~build"](createTableMock(), "x");
+			const col = date().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date | null }>();
@@ -102,10 +95,7 @@ describe(date.name, () => {
 		});
 
 		it("should combine nullable with default", () => {
-			const col = date()
-				.nullable()
-				.default(new Date())
-				["~build"](createTableMock(), "x");
+			const col = date().nullable().default(new Date())["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date | null }>();
@@ -118,7 +108,7 @@ describe(date.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with generic value form", () => {
-			const col = date().default(new Date())["~build"](createTableMock(), "x");
+			const col = date().default(new Date())["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
@@ -130,7 +120,7 @@ describe(date.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = date().readonly()["~build"](createTableMock(), "x");
+			const col = date().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
@@ -142,7 +132,7 @@ describe(date.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with generic value form", () => {
-			const col = date().update(new Date())["~build"](createTableMock(), "x");
+			const col = date().update(new Date())["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();

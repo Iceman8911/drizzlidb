@@ -8,7 +8,6 @@ import * as v from "valibot";
 import z from "zod";
 import { ColumnBuilder } from "./base";
 import { json } from "./json";
-import { createTableMock } from "./shared/test";
 
 describe(json.name, () => {
 	it("should add a type-level schema upon initialization", () => {
@@ -92,7 +91,7 @@ describe(json.name, () => {
 	});
 
 	it("should produce correct bare column surface with generic", () => {
-		const col = json<{ a: number }>()["~build"](createTableMock(), "x");
+		const col = json<{ a: number }>()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
@@ -102,9 +101,7 @@ describe(json.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = json<{ a: number }>()
-				.nullable()
-				["~build"](createTableMock(), "x");
+			const col = json<{ a: number }>().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -123,7 +120,7 @@ describe(json.name, () => {
 			const col = json<{ a: number }>()
 				.nullable()
 				.default({ a: 1 })
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -142,7 +139,7 @@ describe(json.name, () => {
 		it("should produce correct insert type with value form", () => {
 			const col = json<{ a: number }>()
 				.default({ a: 1 })
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -158,9 +155,7 @@ describe(json.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = json<{ a: number }>()
-				.readonly()
-				["~build"](createTableMock(), "x");
+			const col = json<{ a: number }>().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
@@ -172,9 +167,7 @@ describe(json.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = json<{ a: number }>()
-				.update({ a: 2 })
-				["~build"](createTableMock(), "x");
+			const col = json<{ a: number }>().update({ a: 2 })["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();

@@ -11,7 +11,6 @@ import { array } from "./array";
 import { Column, ColumnBuilder } from "./base";
 import { number } from "./number";
 import { ColumnIndexTypeEnum } from "./shared/enum";
-import { createTableMock } from "./shared/test";
 import type { ColumnState } from "./shared/types/column-shape";
 import { string } from "./string";
 
@@ -57,15 +56,6 @@ const TestTable = createTable("Test", {
 });
 
 describe(ColumnBuilder.name, () => {
-	it("builders derive column names from the build key", () => {
-		const builder = new TestColumnBuilder();
-		const table = {} as Table;
-		const col = builder["~build"](table, "colName");
-
-		expect(col.name).toBe("colName");
-		expect(col.table).toBe(table);
-	});
-
 	it("should properly brand its type", () => {
 		const builder = new TestColumnBuilder<TestColumnState>();
 		expectTypeOf<(typeof builder)["~state"]["inputType"]>().toBeString;
@@ -178,10 +168,7 @@ describe(ColumnBuilder.name, () => {
 
 		expect(nullableBuilder["~cfg"].validators).toHaveLength(1);
 
-		const nullableColumn = nullableBuilder["~build"](
-			createTableMock(),
-			"nickname",
-		);
+		const nullableColumn = nullableBuilder["~build"]("mock", "nickname");
 		type nullableColumn = typeof nullableColumn;
 
 		expectTypeOf<nullableColumn["$inferInsert"]>().toEqualTypeOf<{
@@ -196,7 +183,7 @@ describe(ColumnBuilder.name, () => {
 
 		const defaultColumn = new TestColumnBuilder<TestColumnState>()
 			.default("hello")
-			["~build"](createTableMock(), "status");
+			["~build"]("mock", "status");
 		type defaultColumn = typeof defaultColumn;
 
 		expectTypeOf<defaultColumn["$inferInsert"]>().toEqualTypeOf<{
@@ -211,7 +198,7 @@ describe(ColumnBuilder.name, () => {
 
 		const readonlyColumn = new TestColumnBuilder<TestColumnState>()
 			.readonly()
-			["~build"](createTableMock(), "updated_at");
+			["~build"]("mock", "updated_at");
 		type readonlyColumn = typeof readonlyColumn;
 
 		expectTypeOf<readonlyColumn["$inferInsert"]>().toEqualTypeOf<{
@@ -226,10 +213,7 @@ describe(ColumnBuilder.name, () => {
 	describe(Column.name, () => {
 		const makeBuilder = () => new TestColumnBuilder<TestColumnState>();
 
-		const regularStringColumn = makeBuilder()["~build"](
-			createTableMock(),
-			"foo",
-		);
+		const regularStringColumn = makeBuilder()["~build"]("mock", "foo");
 		type regularStringColumn = typeof regularStringColumn;
 
 		const computedStringColumn = makeBuilder()
@@ -238,22 +222,22 @@ describe(ColumnBuilder.name, () => {
 					.from(TestTable.columns.foo, TestTable.columns.bar)
 					.map((foo, bar) => `${foo} ${bar}`),
 			)
-			["~build"](createTableMock(), "foo");
+			["~build"]("mock", "foo");
 		type computedStringColumn = typeof computedStringColumn;
 
 		const defaultStringColumn = makeBuilder()
 			.default("hello")
-			["~build"](createTableMock(), "foo");
+			["~build"]("mock", "foo");
 		type defaultStringColumn = typeof defaultStringColumn;
 
 		const nullableStringColumn = makeBuilder()
 			.nullable()
-			["~build"](createTableMock(), "foo");
+			["~build"]("mock", "foo");
 		type nullableStringColumn = typeof nullableStringColumn;
 
 		const readonlyStringColumn = makeBuilder()
 			.readonly()
-			["~build"](createTableMock(), "foo");
+			["~build"]("mock", "foo");
 		type readonlyStringColumn = typeof readonlyStringColumn;
 
 		it("should properly type inserts", () => {
@@ -1158,7 +1142,7 @@ describe("Column string coercion", () => {
 	const COL_NAME = "colName";
 	const builder = new TestColumnBuilder();
 	const table = {} as Table;
-	const col = builder["~build"](table, COL_NAME);
+	const col = builder["~build"]("table", COL_NAME);
 
 	it("should coerce columns to their names in string contexts", () => {
 		expect(`${col}`).toBe(COL_NAME);

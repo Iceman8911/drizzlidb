@@ -1,6 +1,6 @@
 import type { Simplify, UnionToIntersection } from "type-fest";
-import type { Column, ColumnBuilder } from "../../column/base";
-import type { InferBuiltColumnType } from "../../column/shared/types/column-helpers";
+import type { Column, ColumnBuilder } from "../../../../column/base";
+import type { InferBuiltColumnType } from "../../../../column/shared/types/column-helpers";
 
 export type TableColumnBuilderRecord = Record<string, ColumnBuilder>;
 export type ReadonlyTableColumnBuilderRecord =
@@ -17,5 +17,7 @@ export type MapBuilderRecordToColumns<
 
 export type InferTableColumnRecordType<
 	TColumns extends TableColumnRecord,
-	TMode extends keyof Column["$infer"],
-> = Simplify<UnionToIntersection<TColumns[keyof TColumns]["$infer"][TMode]>>;
+	TMode extends "insert" | "select" | "update",
+> = Simplify<
+	UnionToIntersection<TColumns[keyof TColumns][`$infer${Capitalize<TMode>}`]>
+>;

@@ -4,7 +4,6 @@ import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnBuilder } from "./base";
 import { bigint } from "./bigint";
-import { createTableMock } from "./shared/test";
 
 describe(bigint.name, () => {
 	it("should preserve the builder type", () => {
@@ -23,14 +22,8 @@ describe(bigint.name, () => {
 
 		const onInsertConfig = onInsertBuilder["~cfg"];
 		const alwaysConfig = alwaysBuilder["~cfg"];
-		const onInsertColumn = onInsertBuilder["~build"](
-			createTableMock(),
-			"inserted_id",
-		);
-		const alwaysColumn = alwaysBuilder["~build"](
-			createTableMock(),
-			"updated_id",
-		);
+		const onInsertColumn = onInsertBuilder["~build"]("mock", "inserted_id");
+		const alwaysColumn = alwaysBuilder["~build"]("mock", "updated_id");
 
 		expect(onInsertConfig.defaultVal?.kind).toBe("cb");
 		expect(onInsertConfig.updater).toBeUndefined();
@@ -69,7 +62,7 @@ describe(bigint.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = bigint()["~build"](createTableMock(), "x");
+		const col = bigint()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
@@ -79,7 +72,7 @@ describe(bigint.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = bigint().nullable()["~build"](createTableMock(), "x");
+			const col = bigint().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint | null }>();
@@ -91,10 +84,7 @@ describe(bigint.name, () => {
 		});
 
 		it("should combine nullable with default", () => {
-			const col = bigint()
-				.nullable()
-				.default(0n)
-				["~build"](createTableMock(), "x");
+			const col = bigint().nullable().default(0n)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -109,7 +99,7 @@ describe(bigint.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = bigint().default(0n)["~build"](createTableMock(), "x");
+			const col = bigint().default(0n)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
@@ -121,7 +111,7 @@ describe(bigint.name, () => {
 		it("should produce correct insert type with callback form", () => {
 			const col = bigint()
 				.default(() => 0n)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
@@ -133,7 +123,7 @@ describe(bigint.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = bigint().readonly()["~build"](createTableMock(), "x");
+			const col = bigint().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
@@ -145,7 +135,7 @@ describe(bigint.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = bigint().update(0n)["~build"](createTableMock(), "x");
+			const col = bigint().update(0n)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
@@ -157,7 +147,7 @@ describe(bigint.name, () => {
 		it("should produce correct update type with callback form", () => {
 			const col = bigint()
 				.update(() => 0n)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();

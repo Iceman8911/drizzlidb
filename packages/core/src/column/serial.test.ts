@@ -3,11 +3,10 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { type DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { SerialColumnBuilder, serial } from "./serial";
-import { createTableMock } from "./shared/test";
 
 describe(serial.name, () => {
 	it("should produce correct bare column surface", () => {
-		const col = serial()["~build"](createTableMock(), "x");
+		const col = serial()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: number }>();
@@ -60,7 +59,7 @@ describe(serial.name, () => {
 
 	describe(SerialColumnBuilder.prototype.validate.name, () => {
 		it("should reject non-integer values via the built-in validator", () => {
-			const col = serial()["~build"](createTableMock(), "x");
+			const col = serial()["~build"]("mock", "x");
 			const validate = col["~cfg"].validators?.[0];
 
 			expect(validate).toBeTypeOf("function");

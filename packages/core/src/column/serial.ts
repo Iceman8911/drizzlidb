@@ -91,6 +91,6 @@ export class SerialColumn<
  *
  * NOTE: The mere presence of this builder does not create a primary key, you have to declare that constraint on the table as a primary key e.g `(columns, { pk }) => [pk("id_primary_key").on(columns.id)]`
  */
-export function serial() {
-	return new SerialColumnBuilder<SerialColumnDefaultState>();
+export function serial(): SerialColumnBuilder<SerialColumnDefaultState> {
+	return new SerialColumnBuilder();
 }

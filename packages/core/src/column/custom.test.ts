@@ -3,7 +3,6 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
 import { ColumnBuilder } from "./base";
 import { custom } from "./custom";
-import { createTableMock } from "./shared/test";
 
 type SerializedCustomClass = {
 	name: string;
@@ -37,7 +36,7 @@ describe(custom.name, () => {
 			from: CustomClass.fromIdb,
 			to: (val) => val.toIdb(),
 		});
-		const classColumn = classBuilder["~build"](createTableMock(), "person");
+		const classColumn = classBuilder["~build"]("mock", "person");
 
 		type ClassBuilder = (typeof classBuilder)["~state"];
 		type ClassColumn = typeof classColumn;
@@ -63,10 +62,7 @@ describe(custom.name, () => {
 			from: CustomClass.fromIdb,
 			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
-		const classColumn = classBuilder["~build"](
-			createTableMock(),
-			"custom_person",
-		);
+		const classColumn = classBuilder["~build"]("mock", "custom_person");
 
 		type classBuilder = (typeof classBuilder)["~state"];
 		type classColumn = typeof classColumn;
@@ -98,7 +94,7 @@ describe(custom.name, () => {
 				to: (val) => val.toIdb(),
 			})
 				.nullable()
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -120,7 +116,7 @@ describe(custom.name, () => {
 			})
 				.nullable()
 				.default(new CustomClass())
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -142,7 +138,7 @@ describe(custom.name, () => {
 				to: (val) => val.toIdb(),
 			})
 				.default(new CustomClass())
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: CustomClass }>();
@@ -159,7 +155,7 @@ describe(custom.name, () => {
 				to: (val) => val.toIdb(),
 			})
 				.readonly()
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();
@@ -176,7 +172,7 @@ describe(custom.name, () => {
 				to: (val) => val.toIdb(),
 			})
 				.update(new CustomClass("x", 1))
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();

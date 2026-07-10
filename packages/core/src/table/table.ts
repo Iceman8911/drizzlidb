@@ -3,14 +3,13 @@
 
 import type {
 	StorageAdapter,
-	StorageSchemaColumnType,
 	StorageSchemaIndexLikeOptions,
 	StorageTable,
 	StorageTransaction,
 } from "@repo/adapter/base";
-import { RESERVED_ROW_METADATA_IDENTIFIER } from "@repo/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { ColumnTypeEnum } from "@repo/shared/column";
+import { SerialColumn } from "../../../column/serial";
 import type { Column, ColumnBuilder, ColumnId } from "./../column/base";
 import { NumberColumn } from "./../column/number";
 import { ColumnIndexTypeEnum } from "../column/shared/enum";
@@ -19,28 +18,33 @@ import {
 	MigrationBuilder,
 } from "./../migration/builder";
 import type { executeMigrations } from "./../migration/executor";
-import { createReservedIdentifierError } from "../shared/error";
+import { createInvalidSchemaError } from "../shared/error";
 import type {
 	InferTableColumnRecordType,
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./../table/shared/column";
-import { IDX_BUILDER_INITIALIZERS, type IdxBuilder } from "./index-builder";
+import {
+	IDX_BUILDER_INITIALIZERS,
+	type IdxBuilder,
+	type IdxBuilderResult,
+	IdxBuilderTypeEnum,
+	type PrimaryKeyBuilderResult,
+} from "./index-builder";
+
+type IdxBuilders = readonly [IdxBuilder, ...IdxBuilder[]];
 
 // todo, find a way to make autoIncrement number builders optional in inserts tldr. make a `serial()` column type
-type IdxBuilderCb<TColumns extends TableColumnRecord> = (
+type IdxBuilderCb<TColumns extends TableColumnRecord = TableColumnRecord> = (
 	columns: TColumns,
 	builders: typeof IDX_BUILDER_INITIALIZERS,
-) => readonly [IdxBuilder, ...IdxBuilder[]];
-
-type ColumnToCompositeIndexMap = Map<
-	ColumnId,
-	ReadonlyArray<TableCompositeIdxObject>
->;
+) => IdxBuilders;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
+
+/** Stores the static schema for a table; the columns, indexes and migrations that add or drop either */
 export class Table<
 	const TColumnBuilders extends TableColumnBuilderRecord = any,
 > {
@@ -60,124 +64,48 @@ export class Table<
 	>;
 
 	/** Solely to reduce type repetition */
-	private declare _type: {
+	private declare _: {
 		cols: MapBuilderRecordToColumns<TColumnBuilders>;
 	};
 
-	#intialCompositeIdxs: ReadonlyArray<TableCompositeIdxObject> = [];
+	#columnRecord: TableColumnRecord;
+	#idxBuilderResult: ReadonlyArray<IdxBuilderResult>;
+
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
 	/** This is an array of promises so i can lazyload the migration builder code */
 	#migrations: MigrationAnyColumnOperations[] = [];
 
-	// Intialize to an empty object since it will be filled up in the constructor
-	/** Table columns */
-	columns: typeof this._type.cols = {} as never;
-	/** For easily getting all composite indexes that include a given column. */
-	readonly "~compositeIdxMap": ColumnToCompositeIndexMap = new Map();
+	#primaryKey: PrimaryKeyBuilderResult;
 
 	constructor(
 		public readonly name: string,
-		columnBuilders: TColumnBuilders,
-		idxCb?: IdxBuilderCb<typeof this._type.cols>,
+		columnBuilders: TableColumnBuilderRecord,
+		idxCb?: IdxBuilderCb,
 	) {
-		if (RESERVED_ROW_METADATA_IDENTIFIER in columnBuilders)
-			throw createReservedIdentifierError(RESERVED_ROW_METADATA_IDENTIFIER);
+		const cols = this.#processColumnBuilders(columnBuilders);
 
-		let existingPrimaryIdx:
-			| {
-					name: string;
-					type: ColumnTypeEnum;
-			  }
-			| undefined;
+		this.#columnRecord = cols;
 
-		for (const key in columnBuilders) {
-			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be null>
-			const column = columnBuilders[key]!["~build"](this, key);
+		const idxBuilders = idxCb?.(cols, IDX_BUILDER_INITIALIZERS) ?? [];
 
-			const hasPrimaryIdx = column["~hasIdxType"](ColumnIndexTypeEnum.Primary);
+		const { idxs, pk } = this.#processIndexesAndConstraints(idxBuilders);
 
-			if (hasPrimaryIdx) {
-				// Enforce a maximum of 1 primary keys
-				if (existingPrimaryIdx) {
-					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.ConstraintViolation,
-						details: {
-							columns: [column.name, existingPrimaryIdx.name],
-							kind: "primary-key",
-							table: this.name,
-						},
-						message: `Cannot have more than a single primary key constraint in ${this.name}. Tried to replace column '${existingPrimaryIdx.name}'.`,
-					});
-				}
-
-				existingPrimaryIdx = {
-					name: column.name,
-					type: column["~cfg"].type.column,
-				};
-			}
-
-			//@ts-expect-error converting column builders to their respective types
-			this.columns[key] = column;
-		}
-
-		const idxs = idxCb?.(this.columns, IDX_BUILDER_INITIALIZERS) ?? [];
-
-		const compositePrimaryIdxs = idxs.filter(
-			(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
-		);
-
-		// Enforce a maximum of 1 composite primary key, since multiple composite primary keys on the same table would conflict with each other and indexedDB semantics
-		if (compositePrimaryIdxs.length > 1) {
-			const [firstCompositePrimaryIdx = [], ...otherCompositePrimaryIdxs] =
-				compositePrimaryIdxs.map((idx) =>
-					idx.columns.map((col) => col.column.name),
-				);
-
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.ConstraintViolation,
-				details: {
-					columns: otherCompositePrimaryIdxs
-						.map((cols) => cols.join(", "))
-						.concat(firstCompositePrimaryIdx.join(", ")),
-					kind: "primary-key",
-					table: this.name,
-				},
-				message:
-					"Multiple composite primary keys defined. Only a single primary key constraint is allowed per table.",
-			});
-		}
-
-		// Ensure that a if a composite primary key is created, a non-composite primary key doesn't exist before hand
-		if (compositePrimaryIdxs.length === 1 && existingPrimaryIdx) {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.ConstraintViolation,
-				details: {
-					// biome-ignore lint/style/noNonNullAssertion: <This can never be nullish since it's checked in the if statement>
-					columns: compositePrimaryIdxs[0]!.columns
-						.map((col) => col.column.name)
-						.concat(existingPrimaryIdx.name),
-					kind: "primary-key",
-					table: this.name,
-				},
-				message: `Pre-existing primary key in ${this.name} conflicts with composite key creation.`,
-			});
-		}
-
-		this.#intialCompositeIdxs = idxs;
-
-		// Populate the private-ish map for use elsewhere
-		for (const compositeIdx of idxs) {
-			for (const { column } of compositeIdx.columns) {
-				const arr = this["~compositeIdxMap"].get(column.id) ?? [];
-
-				this["~compositeIdxMap"].set(column.id, arr.concat(compositeIdx));
-			}
-		}
+		this.#idxBuilderResult = idxs;
+		this.#primaryKey = pk;
 	}
 
-	get c(): typeof this._type.cols {
-		return this.columns;
+	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations
+	 *
+	 * Alias of `columns`
+	 */
+	get c(): typeof this._.cols {
+		return this.#getColumns();
+	}
+
+	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
+	get columns(): typeof this._.cols {
+		return this.#getColumns();
 	}
 
 	/** Returns the intended version number based off the amount of migrations */
@@ -213,194 +141,94 @@ export class Table<
 		// TODO
 	}
 
-	/** Initializes the indexes for the table in the adapter (if needed) */
-	async #ensureAdapterIndexes(
-		adapter: StorageAdapter,
-		trx: StorageTransaction,
-	): Promise<void> {
-		// Process single column indexes
-		for (const column of this.#iterableCols()) {
-			const { idxs, type: columnType } = column["~cfg"];
-
-			for (const idx of idxs ?? []) {
-				const { name, path: idxPath, type } = idx;
-
-				await adapter.schema.createIndex({
-					name,
-					options: {
-						keyPath: idxPath ? `${column.name}.${idxPath}` : column.name,
-						kind: "single",
-						multiEntry: type === ColumnIndexTypeEnum.MultiEntry,
-						type: columnType,
-						unique:
-							type === ColumnIndexTypeEnum.Unique ||
-							type === ColumnIndexTypeEnum.Primary,
-					},
-					table: this.name,
-					trx,
-				});
-			}
-		}
-
-		// Process composite indexes
-		for (const idx of this.#intialCompositeIdxs) {
-			switch (idx.type) {
-				case ColumnIndexTypeEnum.CompositeUnique:
-				case ColumnIndexTypeEnum.CompositeIndex: {
-					const keyPaths: string[] = [];
-					const types: StorageSchemaColumnType[] = [];
-
-					for (const colLike of idx.columns) {
-						keyPaths.push(
-							colLike.type === "col"
-								? colLike.column.name
-								: `${colLike.column.name}.${colLike.path}`,
-						);
-
-						types.push(colLike.column["~cfg"].type);
-					}
-
-					await adapter.schema.createIndex({
-						name: idx.name,
-						options: {
-							keyPath: keyPaths,
-							kind: "composite",
-							type: types,
-							unique: idx.type === ColumnIndexTypeEnum.CompositeUnique,
-						},
-						table: this.name,
-						trx,
-					});
-
-					break;
-				}
-
-				case ColumnIndexTypeEnum.CompositePrimary:
-					break;
-
-				default:
-					throw DrizzlidbError.fromNever(idx.type);
-			}
-		}
+	#getColumns(): typeof this._.cols;
+	#getColumns() {
+		return this.#columnRecord;
 	}
 
-	/** Intializes the underlying table in the adapter (if needed) and returns it */
-	async #ensureAdapterTableExists(
-		adapter: StorageAdapter,
-		trx: StorageTransaction,
-	): Promise<void> {
-		if (
-			await adapter.schema.hasTable({
-				name: this.name,
-				trx,
-			})
-		) {
-			return;
-		}
+	#processColumnBuilders(
+		builders: TableColumnBuilderRecord,
+	): TableColumnRecord {
+		const builtColumns: TableColumnRecord = {};
 
-		const pkConstraint = this.#getPkConstraint();
+		let foundSerialPkColumn: SerialColumn | undefined;
 
-		const isCompositeConstraint = Array.isArray(pkConstraint);
+		for (const key in builders) {
+			// biome-ignore lint/style/noNonNullAssertion: <Bounded iteration so cannot be undefined>
+			const builtColumn = builders[key]!["~build"](this.name, key);
 
-		// Auto increment is only valid for a single non-composite numeric primary key
-		const isAutoIncrement = !!(
-			!isCompositeConstraint &&
-			pkConstraint.column instanceof NumberColumn &&
-			pkConstraint.column["~cfg"].isAutoIncrementing
-		);
+			if (builtColumn instanceof SerialColumn) {
+				if (foundSerialPkColumn)
+					throw createInvalidSchemaError(
+						`Cannot have more than one serial column since it serves as a primary key. Already have '${foundSerialPkColumn.name}'. Got '${builtColumn.name}'`,
+					);
 
-		let otherOptions: StorageSchemaIndexLikeOptions;
-
-		if (isCompositeConstraint) {
-			const keyPaths: string[] = [];
-			const types: StorageSchemaColumnType[] = [];
-
-			for (const {
-				column: { name, "~cfg": config },
-				path,
-			} of pkConstraint) {
-				keyPaths.push(path ? `${name}.${path}` : name);
-				types.push(config.type);
+				foundSerialPkColumn = builtColumn;
 			}
 
-			otherOptions = {
-				keyPath: keyPaths,
-				kind: "composite",
-				type: types,
-			};
-		} else {
-			otherOptions = {
-				keyPath: pkConstraint.path
-					? `${pkConstraint.column.name}.${pkConstraint.path}`
-					: pkConstraint.column.name,
-				kind: "single",
-				type: pkConstraint.column["~cfg"].type,
-			};
+			builtColumns[key] = builtColumn;
 		}
 
-		await adapter.schema.createTable({
-			name: this.name,
-			options: {
-				autoIncrement: isAutoIncrement,
-				...otherOptions,
-			},
-			trx,
-		});
+		return builtColumns;
 	}
 
-	/**
-	 * @returns the primary key column(s) of the table
-	 */
-	#getPkConstraint(): PrimaryColumnAndPath | PrimaryColumnAndPath[] {
-		for (const column of this.#iterableCols()) {
-			const columnConfig = column["~cfg"];
-
-			const primaryIdxData = columnConfig.idxs?.find(
-				(idx) => idx.type === ColumnIndexTypeEnum.Primary,
-			);
-
-			if (primaryIdxData) {
-				return { column, path: primaryIdxData.path };
-			}
-		}
-
-		let primaryIdx: TableCompositeIdxObject | undefined;
-
-		for (const idxs of this["~compositeIdxMap"].values()) {
-			const found = idxs.find(
-				(idx) => idx.type === ColumnIndexTypeEnum.CompositePrimary,
-			);
-			if (found) {
-				primaryIdx = found;
-				break;
-			}
-		}
-
-		if (primaryIdx) {
-			return primaryIdx.columns.map((resolvedCol) => ({
-				column: resolvedCol.column,
-				path: resolvedCol.type === "path" ? resolvedCol.path : undefined,
-			}));
-		}
-
-		throw new DrizzlidbError({
+	#createConstraintViolationError(
+		message: string,
+		baseCols: ReadonlyArray<Column>,
+		conflictingCols: ReadonlyArray<Column>,
+	) {
+		return new DrizzlidbError({
 			code: DrizzlidbErrorCodeEnum.ConstraintViolation,
-			message: `No primary key constraint found for table ${this.name}. Every table must have a single primary key constraint.`,
+			details: {
+				column: {
+					base: baseCols.map(String),
+					conflicts: conflictingCols.map(String),
+				},
+				kind: "primary-key",
+				table: this.name,
+			},
+			message,
 		});
 	}
 
-	*#iterableCols() {
-		for (const key in this.columns) {
-			// biome-ignore lint/style/noNonNullAssertion: <This is bounded and can never be nullish>
-			yield this.columns[key]!;
+	#processIndexesAndConstraints(idxs: ReadonlyArray<IdxBuilder>): {
+		idxs: ReadonlyArray<IdxBuilderResult>;
+		pk: PrimaryKeyBuilderResult;
+	} {
+		let existingPkConstraint: PrimaryKeyBuilderResult | undefined;
+
+		const results: IdxBuilderResult[] = [];
+
+		for (const idx of idxs) {
+			const builtIdxData = idx["~build"]();
+
+			if (builtIdxData.type === IdxBuilderTypeEnum.PK) {
+				if (existingPkConstraint)
+					throw createInvalidSchemaError(
+						`Cannot have more than one primary key. Already have '${existingPkConstraint.columnLikes.join(", ")}'. Got '${builtIdxData.columnLikes.join(", ")}'`,
+					);
+
+				existingPkConstraint = { ...builtIdxData, type: IdxBuilderTypeEnum.PK };
+			}
+
+			results.push(builtIdxData);
 		}
+
+		if (!existingPkConstraint)
+			throw createInvalidSchemaError(
+				"A primary key was no supplied but is required",
+			);
+
+		return { idxs: results, pk: existingPkConstraint };
 	}
 
 	/** Returns the underlying table in the adapter
 	 *
+	 * @internal
+	 *
 	 * @throws if the underlying table representation in the adapter doesn't exist. Likely if the table's `~init()` method hasn't been called.
 	 */
-	"~table"(trx: StorageTransaction): StorageTable<this["$infer"]["select"]> {
+	"~table"(trx: StorageTransaction): StorageTable<this["$inferSelect"]> {
 		return trx.table(this.name);
 	}
 
@@ -463,28 +291,19 @@ export class Table<
 
 		return this.#initPromise;
 	}
-
-	/** The key-path(s) of the table's primary key, as resolved at table creation.
-	 *  - length 1 ⇒ single PK
-	 *  - length N ⇒ composite PK; row's PK is the array of each path's value
-	 *
-	 * NOTE: each key path starts with the column name
-	 */
-	"~getPkKeyPaths"(): readonly [string, ...string[]] {
-		const c = this.#getPkConstraint();
-		return Array.isArray(c)
-			? (c.map(({ column: { name }, path }) =>
-					path ? `${name}.${path}` : name,
-				) as [string, ...string[]])
-			: [c.path ? `${c.column.name}.${c.path}` : c.column.name];
-	}
 }
 
-export const createTable = <
+export function createTable<
 	const TColumnBuilders extends Record<string, ColumnBuilder>,
 >(
 	name: string,
 	columnBuilders: TColumnBuilders,
 	idxCb?: IdxBuilderCb<MapBuilderRecordToColumns<TColumnBuilders>>,
-): Table<TColumnBuilders> =>
-	new Table<TColumnBuilders>(name, columnBuilders, idxCb);
+): Table<TColumnBuilders>;
+export function createTable(
+	name: string,
+	columnBuilders: TableColumnBuilderRecord,
+	idxCb?: IdxBuilderCb,
+): Table {
+	return new Table(name, columnBuilders, idxCb);
+}

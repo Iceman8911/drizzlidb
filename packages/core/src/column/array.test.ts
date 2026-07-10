@@ -1,40 +1,25 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { ColumnTypeEnum } from "@repo/shared/column";
 import { array } from "./array";
 import { ColumnBuilder } from "./base";
-import { createTableMock } from "./shared/test";
 
 describe(array.name, () => {
-	it("should infer types from a single nested type", () => {
-		const arr1 = array(ColumnTypeEnum.String);
-		type arr1 = (typeof arr1)["~state"];
-		expectTypeOf<arr1["inputType"] & arr1["outputType"]>().toEqualTypeOf<
-			string[]
-		>();
-	});
+	it("should infer the right type from generics", () => {
+		const stringArr = array<string>();
+		type stringArr = (typeof stringArr)["~state"];
+		expectTypeOf<
+			stringArr["inputType"] & stringArr["outputType"]
+		>().toEqualTypeOf<string[]>();
 
-	it("should infer types from a union of nested types", () => {
-		const arr2 = array(ColumnTypeEnum.Number, ColumnTypeEnum.Boolean);
-		type arr2 = (typeof arr2)["~state"];
-		expectTypeOf<arr2["inputType"] & arr2["outputType"]>().toEqualTypeOf<
-			(number | boolean)[]
-		>();
-
-		const arr3 = array(
-			ColumnTypeEnum.Date,
-			ColumnTypeEnum.Bigint,
-			ColumnTypeEnum.Number,
-			ColumnTypeEnum.String,
-		);
-		type arr3 = (typeof arr3)["~state"];
-		expectTypeOf<arr3["inputType"] & arr3["outputType"]>().toEqualTypeOf<
-			(Date | bigint | number | string)[]
-		>();
+		const numberArr = array<number>();
+		type numberArr = (typeof numberArr)["~state"];
+		expectTypeOf<
+			numberArr["inputType"] & numberArr["outputType"]
+		>().toEqualTypeOf<number[]>();
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = array(ColumnTypeEnum.String)["~build"](createTableMock(), "x");
+		const col = array<string>()["~build"]("table", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string[] }>();
@@ -46,7 +31,7 @@ describe(array.name, () => {
 		it("should produce correct insert type with value form", () => {
 			const col = array(ColumnTypeEnum.String)
 				.default(["a"])
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: string[] }>();
@@ -60,7 +45,7 @@ describe(array.name, () => {
 		it("should produce correct nullable column surface", () => {
 			const col = array(ColumnTypeEnum.String)
 				.nullable()
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -79,7 +64,7 @@ describe(array.name, () => {
 			const col = array(ColumnTypeEnum.String)
 				.nullable()
 				.default(["a"])
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -98,7 +83,7 @@ describe(array.name, () => {
 		it("should produce correct readonly column surface", () => {
 			const col = array(ColumnTypeEnum.String)
 				.readonly()
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string[] }>();
@@ -112,7 +97,7 @@ describe(array.name, () => {
 		it("should produce correct update type with value form", () => {
 			const col = array(ColumnTypeEnum.String)
 				.update(["b"])
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string[] }>();

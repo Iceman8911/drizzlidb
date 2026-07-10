@@ -1,13 +1,12 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for empty object assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { BlobColumnBuilder, blob } from "./blob";
-import { createTableMock } from "./shared/test";
 
 describe(blob.name, () => {
 	it("should preserve chained blob and file types and built column surfaces", () => {
 		const blobBuilder = blob(Blob).nullable();
 		type blobBuilder = (typeof blobBuilder)["~state"];
-		const blobColumn = blobBuilder["~build"](createTableMock(), "payload");
+		const blobColumn = blobBuilder["~build"]("mock", "payload");
 		type blobColumn = typeof blobColumn;
 
 		expectTypeOf<
@@ -25,7 +24,7 @@ describe(blob.name, () => {
 
 		const fileBuilder = blob(File).default(new File([], "foo.txt"));
 		type fileBuilder = (typeof fileBuilder)["~state"];
-		const fileColumn = fileBuilder["~build"](createTableMock(), "payload");
+		const fileColumn = fileBuilder["~build"]("mock", "payload");
 		type fileColumn = typeof fileColumn;
 
 		expectTypeOf<
@@ -43,7 +42,7 @@ describe(blob.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = blob(Blob)["~build"](createTableMock(), "x");
+		const col = blob(Blob)["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();
@@ -53,7 +52,7 @@ describe(blob.name, () => {
 
 	describe(BlobColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = blob(Blob).nullable()["~build"](createTableMock(), "x");
+			const col = blob(Blob).nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob | null }>();
@@ -68,7 +67,7 @@ describe(blob.name, () => {
 			const col = blob(Blob)
 				.nullable()
 				.default(new Blob([]))
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Blob | null }>();
@@ -81,9 +80,7 @@ describe(blob.name, () => {
 
 	describe(BlobColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = blob(Blob)
-				.default(new Blob([]))
-				["~build"](createTableMock(), "x");
+			const col = blob(Blob).default(new Blob([]))["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Blob }>();
@@ -95,7 +92,7 @@ describe(blob.name, () => {
 
 	describe(BlobColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = blob(Blob).readonly()["~build"](createTableMock(), "x");
+			const col = blob(Blob).readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();

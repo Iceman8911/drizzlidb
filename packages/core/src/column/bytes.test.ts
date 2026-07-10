@@ -1,13 +1,12 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { bytes } from "./bytes";
-import { createTableMock } from "./shared/test";
 
 describe(bytes.name, () => {
 	it("should preserve chained binary types and built column surfaces", () => {
 		const uint8Builder = bytes(Uint8Array).nullable();
 		type uint8Builder = (typeof uint8Builder)["~state"];
-		const uint8Column = uint8Builder["~build"](createTableMock(), "payload");
+		const uint8Column = uint8Builder["~build"]("mock", "payload");
 		type uint8Column = typeof uint8Column;
 
 		expectTypeOf<
@@ -25,7 +24,7 @@ describe(bytes.name, () => {
 
 		const bufferBuilder = bytes(ArrayBuffer).default(new ArrayBuffer(0));
 		type bufferBuilder = (typeof bufferBuilder)["~state"];
-		const bufferColumn = bufferBuilder["~build"](createTableMock(), "buffer");
+		const bufferColumn = bufferBuilder["~build"]("mock", "buffer");
 		type bufferColumn = typeof bufferColumn;
 
 		expectTypeOf<
@@ -43,7 +42,7 @@ describe(bytes.name, () => {
 
 		const dataViewBuilder = bytes(DataView).nullable();
 		type dataViewBuilder = (typeof dataViewBuilder)["~state"];
-		const dataViewColumn = dataViewBuilder["~build"](createTableMock(), "view");
+		const dataViewColumn = dataViewBuilder["~build"]("mock", "view");
 		type dataViewColumn = typeof dataViewColumn;
 
 		expectTypeOf<
@@ -61,7 +60,7 @@ describe(bytes.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = bytes(Uint8Array)["~build"](createTableMock(), "x");
+		const col = bytes(Uint8Array)["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
@@ -71,9 +70,7 @@ describe(bytes.name, () => {
 
 	describe(bytes.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = bytes(Uint8Array)
-				.nullable()
-				["~build"](createTableMock(), "x");
+			const col = bytes(Uint8Array).nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -92,7 +89,7 @@ describe(bytes.name, () => {
 			const col = bytes(Uint8Array)
 				.nullable()
 				.default(new Uint8Array(0))
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -111,7 +108,7 @@ describe(bytes.name, () => {
 		it("should produce correct insert type with value form", () => {
 			const col = bytes(Uint8Array)
 				.default(new Uint8Array(0))
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Uint8Array }>();
@@ -123,9 +120,7 @@ describe(bytes.name, () => {
 
 	describe(bytes.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = bytes(Uint8Array)
-				.readonly()
-				["~build"](createTableMock(), "x");
+			const col = bytes(Uint8Array).readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
@@ -139,7 +134,7 @@ describe(bytes.name, () => {
 		it("should produce correct update type with value form", () => {
 			const col = bytes(Uint8Array)
 				.update(new Uint8Array(0))
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();

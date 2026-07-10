@@ -5,13 +5,12 @@ import { expectToThrowDrizzlidbError } from "@repo/error/test";
 import { ColumnTypeEnum } from "@repo/shared/column";
 import { ColumnBuilder } from "./base";
 import { boolean } from "./boolean";
-import { createTableMock } from "./shared/test";
 
 describe(boolean.name, () => {
 	it("should preserve nullable boolean chains and built column surfaces", () => {
 		const flagBuilder = boolean().nullable();
 		type flagBuilder = (typeof flagBuilder)["~state"];
-		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
+		const flagColumn = flagBuilder["~build"]("mock", "flag");
 		type flagColumn = typeof flagColumn;
 
 		expectTypeOf<
@@ -31,7 +30,7 @@ describe(boolean.name, () => {
 	it("should preserve default and readonly boolean chains and built column surfaces", () => {
 		const flagBuilder = boolean().default(true).readonly();
 		type flagBuilder = (typeof flagBuilder)["~state"];
-		const flagColumn = flagBuilder["~build"](createTableMock(), "flag");
+		const flagColumn = flagBuilder["~build"]("mock", "flag");
 		type flagColumn = typeof flagColumn;
 
 		expect(flagBuilder["~cfg"].defaultVal).toStrictEqual({
@@ -52,7 +51,7 @@ describe(boolean.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = boolean()["~build"](createTableMock(), "x");
+		const col = boolean()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: boolean }>();
@@ -63,7 +62,7 @@ describe(boolean.name, () => {
 
 	describe(ColumnBuilder.prototype.nullable.name, () => {
 		it("should produce correct nullable column surface", () => {
-			const col = boolean().nullable()["~build"](createTableMock(), "x");
+			const col = boolean().nullable()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -79,10 +78,7 @@ describe(boolean.name, () => {
 		});
 
 		it("should combine nullable with default", () => {
-			const col = boolean()
-				.nullable()
-				.default(true)
-				["~build"](createTableMock(), "x");
+			const col = boolean().nullable().default(true)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
@@ -99,7 +95,7 @@ describe(boolean.name, () => {
 
 	describe(ColumnBuilder.prototype.default.name, () => {
 		it("should produce correct insert type with value form", () => {
-			const col = boolean().default(true)["~build"](createTableMock(), "x");
+			const col = boolean().default(true)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: boolean }>();
@@ -111,7 +107,7 @@ describe(boolean.name, () => {
 		it("should produce correct insert type with callback form", () => {
 			const col = boolean()
 				.default(() => true)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: boolean }>();
@@ -123,7 +119,7 @@ describe(boolean.name, () => {
 
 	describe(ColumnBuilder.prototype.readonly.name, () => {
 		it("should produce correct readonly column surface", () => {
-			const col = boolean().readonly()["~build"](createTableMock(), "x");
+			const col = boolean().readonly()["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: boolean }>();
@@ -135,7 +131,7 @@ describe(boolean.name, () => {
 
 	describe(ColumnBuilder.prototype.update.name, () => {
 		it("should produce correct update type with value form", () => {
-			const col = boolean().update(false)["~build"](createTableMock(), "x");
+			const col = boolean().update(false)["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: boolean }>();
@@ -147,7 +143,7 @@ describe(boolean.name, () => {
 		it("should produce correct update type with callback form", () => {
 			const col = boolean()
 				.update(() => false)
-				["~build"](createTableMock(), "x");
+				["~build"]("mock", "x");
 			type col = typeof col;
 
 			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: boolean }>();

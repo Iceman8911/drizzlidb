@@ -218,7 +218,7 @@ export abstract class ColumnBuilder<
 		return this;
 	}
 
-	/** Uses the given table reference to intializ
+	/** Uses the given table reference to intialize
 	 *
 	 * @param tableRef Reference to the table instance needed to build the column
 	 * @param key Prop name of the column from the table
@@ -252,15 +252,9 @@ export abstract class Column<
 > {
 	readonly id: ColumnId;
 
-	declare $inferInsert: InferColumnInsertTypeAsObject<
-		Column<typeof this.name, TState>
-	>;
-	declare $inferSelect: InferColumnSelectTypeAsObject<
-		Column<typeof this.name, TState>
-	>;
-	declare $inferUpdate: InferColumnUpdateTypeAsObject<
-		Column<typeof this.name, TState>
-	>;
+	declare $inferInsert: InferColumnInsertTypeAsObject<this>;
+	declare $inferSelect: InferColumnSelectTypeAsObject<this>;
+	declare $inferUpdate: InferColumnUpdateTypeAsObject<this>;
 
 	/** @internal */
 	declare "~state": TState;
