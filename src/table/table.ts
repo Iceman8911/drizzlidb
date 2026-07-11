@@ -47,7 +47,9 @@ type IdxBuilderCb<TColumns extends TableColumnRecord = TableColumnRecord> = (
 
 /** Stores the static schema for a table; the columns, indexes and migrations that add or drop either */
 export class Table<
-	const TColumnBuilders extends TableColumnBuilderRecord = any,
+	const TName extends string = string,
+	const TColumnBuilders extends
+		TableColumnBuilderRecord = TableColumnBuilderRecord,
 > {
 	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
@@ -59,15 +61,18 @@ export class Table<
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
 	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
+	#name: TName;
 	#pendingMigrations: MigrationAnyColumnOperations[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
 	#version = 1;
 
 	constructor(
-		public readonly name: string,
+		name: TName,
 		columnBuilders: TableColumnBuilderRecord,
 		idxCb?: IdxBuilderCb,
 	) {
+		this.#name = name;
+
 		const cols = this.#processColumnBuilders(columnBuilders);
 
 		this.#columnRecord = cols;
@@ -93,7 +98,11 @@ export class Table<
 		return this.#getColumns();
 	}
 
-	get version() {
+	get name(): TName {
+		return this.#name;
+	}
+
+	get version(): number {
 		return this.#version;
 	}
 
@@ -110,8 +119,8 @@ export class Table<
 			/** Chained builder for ergonomically adding or dropping columns. */
 			migrator: MigrationBuilder<TColumnBuilders>,
 		) => MigrationBuilder<TMigratedBuilders>,
-	): Table<TMigratedBuilders>;
-	migrate(migrator: (migrator: MigrationBuilder) => MigrationBuilder): Table {
+	): Table<TName, TMigratedBuilders>;
+	migrate(migrator: (migrator: MigrationBuilder) => MigrationBuilder) {
 		const migration = migrator(new MigrationBuilder());
 
 		this.#pendingMigrations.push(migration["~build"]());
@@ -338,12 +347,13 @@ export class Table<
 }
 
 export function createTable<
+	const TName extends string,
 	const TColumnBuilders extends Record<string, ColumnBuilder>,
 >(
-	name: string,
+	name: TName,
 	columnBuilders: TColumnBuilders,
 	idxCb?: IdxBuilderCb<MapBuilderRecordToColumns<TColumnBuilders>>,
-): Table<TColumnBuilders>;
+): Table<TName, TColumnBuilders>;
 export function createTable(
 	name: string,
 	columnBuilders: TableColumnBuilderRecord,
