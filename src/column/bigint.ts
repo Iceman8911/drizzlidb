@@ -1,6 +1,8 @@
+import type { AdapterValidKey } from "@/adapter/shared";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
+import type { ColumnCodec } from "./shared/codec";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
 	applyGeneratedStateToColumnBuilder,
@@ -11,9 +13,75 @@ import {
 	type GeneratedColumnState,
 } from "./shared/generated";
 
+type Sign = -1 | 0 | 1;
+
+type SortableBigIntKey = Satisfies<
+	[sign: 1 | -1, byteLength: number, magnitude: Uint8Array] | [sign: 0],
+	AdapterValidKey
+>;
+
 interface BigIntColumnState extends GeneratedColumnState {}
 
-interface BigIntColumnConfig extends GeneratedColumnConfig {}
+interface BigIntColumnConfig extends GeneratedColumnConfig {
+	readonly codec: ColumnCodec<bigint, SortableBigIntKey>;
+}
+
+const BYTE_MASK = 0xffn;
+const BIT_SHIFT_OFFSET = 8n;
+
+const getSignFromBigInt = (bint: bigint): Sign =>
+	bint < 0n ? -1 : bint > 0n ? 1 : 0;
+
+/** Splits up a bigint value byte by byte */
+const getMagnitudeFromBigInt = (bint: bigint, sign: Sign): Uint8Array => {
+	let absoluteBint = sign >= 0 ? bint : -bint;
+
+	const byteArr: number[] = [];
+
+	while (absoluteBint) {
+		const byte = absoluteBint & BYTE_MASK;
+
+		// Invert the magnitudes if negative
+		byteArr.push(Number(sign >= 0 ? byte : BYTE_MASK ^ byte));
+
+		// Discard the byte we've pushed
+		absoluteBint >>= BIT_SHIFT_OFFSET;
+	}
+
+	// big endian order
+	return new Uint8Array(byteArr.reverse());
+};
+
+const getSortableFromBigInt = (bint: bigint): SortableBigIntKey => {
+	const sign = getSignFromBigInt(bint);
+
+	if (!sign) return [0];
+
+	const magnitude = getMagnitudeFromBigInt(bint, sign);
+	const byteLength = magnitude.length;
+
+	return [sign, byteLength * sign, magnitude];
+};
+
+const getBigintFromSortable = (sortable: SortableBigIntKey): bigint => {
+	let value = 0n;
+
+	if (!sortable[0]) return value;
+
+	const [sign, _, magnitude] = sortable;
+
+	for (const byte of magnitude) {
+		const bigByte = BigInt(byte);
+
+		value =
+			// Shift left for more space to add the other bytes
+			(value << BIT_SHIFT_OFFSET) |
+			// Un-invert magnitudes if negative
+			(sign === 1 ? bigByte : BYTE_MASK ^ bigByte);
+	}
+
+	return value * BigInt(sign);
+};
 
 const getRandomBigInt = (): bigint => {
 	const time = BigInt(Date.now());
@@ -33,7 +101,13 @@ export class BigIntColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BigIntColumnConfig = {};
+	override readonly "~cfg": BigIntColumnConfig = {
+		codec: {
+			from: getBigintFromSortable,
+			isIndexedCodecOnly: true,
+			to: getSortableFromBigInt,
+		},
+	};
 	readonly "~column": BigIntColumn;
 
 	generated<
@@ -86,6 +160,9 @@ type BigIntColumnDefaultState = Satisfies<
 	BigIntColumnState
 >;
 
-/** Creates a bigint column builder. */
+/** Creates a bigint column builder.
+ *
+ * While bigints aren't directly indexable, this builder than an internal codec for seamless converssion effectively providing indexability support
+ */
 export const bigint = (): BigIntColumnBuilder<BigIntColumnDefaultState> =>
 	new BigIntColumnBuilder();

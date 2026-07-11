@@ -1,17 +1,26 @@
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
+import type { ColumnCodec } from "./shared/codec";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 interface BooleanColumnState extends ColumnState {}
 
-interface BooleanColumnConfig extends ColumnConfig {}
+interface BooleanColumnConfig extends ColumnConfig {
+	readonly codec: ColumnCodec<boolean, number>;
+}
 
 export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BooleanColumnConfig = {};
+	override readonly "~cfg": BooleanColumnConfig = {
+		codec: {
+			from: Boolean,
+			isIndexedCodecOnly: true,
+			to: Number,
+		},
+	};
 	readonly "~column": BooleanColumn;
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
@@ -46,6 +55,9 @@ type BooleanColumnDefaultState = Satisfies<
 	BooleanColumnState
 >;
 
-/** Creates a boolean column builder. */
+/** Creates a boolean column builder.
+ *
+ * While booleans aren't directly indexable, this builder than an internal codec for seamless converssion effectively providing indexability support
+ */
 export const boolean = (): BooleanColumnBuilder<BooleanColumnDefaultState> =>
 	new BooleanColumnBuilder();

@@ -1,10 +1,11 @@
 // biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { compareAdapterKeys } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { bigint } from "./bigint";
 
-describe(bigint.name, () => {
+describe(bigint, () => {
 	it("should preserve the builder type", () => {
 		const builder = bigint();
 
@@ -90,5 +91,123 @@ describe(bigint.name, () => {
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
+	});
+});
+
+describe("codec", () => {
+	const { codec } = bigint()["~cfg"];
+
+	/**
+	 * Exhaustive sorted value vector — covers 1/2/3+ byte boundaries,
+	 * zero, and equal-magnitude opposite-sign pairs. Ascending order
+	 * is the ground truth the codec must preserve.
+	 */
+	const VALUES = [
+		// Huge
+		-(2n ** 256n + 1n),
+		-(2n ** 256n),
+		-(2n ** 256n - 1n),
+
+		-(2n ** 128n + 1n),
+		-(2n ** 128n),
+		-(2n ** 128n - 1n),
+
+		-(2n ** 64n + 1n),
+		-(2n ** 64n),
+		-(2n ** 64n - 1n),
+
+		// 3-byte boundary
+		-65_537n,
+		-65_536n,
+		-65_535n,
+		-65_534n,
+
+		// 2-byte boundary
+		-257n,
+		-256n,
+		-255n,
+		-254n,
+
+		// 1-byte signed-ish boundary
+		-129n,
+		-128n,
+		-127n,
+
+		// Small
+		-50n,
+		-30n,
+		-3n,
+		-2n,
+		-1n,
+
+		0n,
+
+		1n,
+		2n,
+		3n,
+		30n,
+		50n,
+
+		// 1-byte signed-ish boundary
+		127n,
+		128n,
+		129n,
+
+		// 2-byte boundary
+		254n,
+		255n,
+		256n,
+		257n,
+
+		500n,
+
+		// 3-byte boundary
+		65_534n,
+		65_535n,
+		65_536n,
+		65_537n,
+
+		// Large powers
+		2n ** 64n - 1n,
+		2n ** 64n,
+		2n ** 64n + 1n,
+
+		2n ** 128n - 1n,
+		2n ** 128n,
+		2n ** 128n + 1n,
+
+		2n ** 256n - 1n,
+		2n ** 256n,
+		2n ** 256n + 1n,
+	] as const;
+
+	it("should preserve ascending input order in encoded output", () => {
+		const encoded = VALUES.map((v) => codec.to(v));
+
+		for (let i = 1; i < encoded.length; i += 1) {
+			const prev = encoded[i - 1];
+			const curr = encoded[i];
+
+			if (prev == null || curr == null) {
+				throw new Error("unreachable");
+			}
+
+			expect(compareAdapterKeys(prev, curr)).toBeLessThan(0);
+		}
+	});
+
+	it("should produce byte-identical encodings for the same input (determinism)", () => {
+		for (const value of VALUES) {
+			const a = codec.to(value);
+			const b = codec.to(value);
+			expect(compareAdapterKeys(a, b)).toBe(0);
+			expect(a.length).toBe(b.length);
+		}
+	});
+
+	it("should round-trip every value back to the original bigint", () => {
+		for (const value of VALUES) {
+			expect(codec.from(codec.to(value))).toBe(value);
+		}
 	});
 });
