@@ -9,6 +9,7 @@ import {
 import { SerialColumn } from "../column/serial";
 import type { ColumnLike } from "../column/shared/keypath";
 import { createInvalidSchemaError } from "../shared/error";
+import type { TableColumnRecord } from "./shared/column";
 
 export type IdxName = Tagged<string, "idx-name">;
 
@@ -58,6 +59,13 @@ export type SecondaryKeyBuilderResult =
 export type AnyIdxBuilderResult =
 	| PrimaryKeyBuilderResult
 	| SecondaryKeyBuilderResult;
+
+export type IdxBuilderCallback<
+	TColumns extends TableColumnRecord = TableColumnRecord,
+> = (
+	columns: TColumns,
+	builders: typeof IDX_BUILDER_INITIALIZERS,
+) => readonly [IdxBuilder, ...IdxBuilder[]];
 
 export abstract class IdxBuilder {
 	protected abstract readonly "~type": IdxBuilderTypeEnum;

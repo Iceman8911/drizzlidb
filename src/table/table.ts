@@ -28,19 +28,12 @@ import type {
 import {
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
+	type IdxBuilderCallback,
 	IdxBuilderTypeEnum,
 	type IdxName,
 	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
-
-type IdxBuilders = readonly [IdxBuilder, ...IdxBuilder[]];
-
-// todo, find a way to make autoIncrement number builders optional in inserts tldr. make a `serial()` column type
-type IdxBuilderCb<TColumns extends TableColumnRecord = TableColumnRecord> = (
-	columns: TColumns,
-	builders: typeof IDX_BUILDER_INITIALIZERS,
-) => IdxBuilders;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -69,7 +62,7 @@ export class Table<
 	constructor(
 		name: TName,
 		columnBuilders: TableColumnBuilderRecord,
-		idxCb?: IdxBuilderCb,
+		idxCb?: IdxBuilderCallback,
 	) {
 		this.#name = name;
 
@@ -352,12 +345,12 @@ export function createTable<
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	idxCb?: IdxBuilderCb<MapBuilderRecordToColumns<TColumnBuilders>>,
+	idxCb?: IdxBuilderCallback<MapBuilderRecordToColumns<TColumnBuilders>>,
 ): Table<TName, TColumnBuilders>;
 export function createTable(
 	name: string,
 	columnBuilders: TableColumnBuilderRecord,
-	idxCb?: IdxBuilderCb,
+	idxCb?: IdxBuilderCallback,
 ): Table {
 	return new Table(name, columnBuilders, idxCb);
 }
