@@ -1,12 +1,18 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
+import type { Tagged } from "type-fest";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import type { ArrayColumn } from "../column/array";
-import { getColumnFromColumnLike, getPathFromColumnLike } from "../column/base";
+import {
+	getColumnFromColumnLike,
+	getFullKeyPathFromColumnLike,
+} from "../column/base";
 import { SerialColumn } from "../column/serial";
 import type { ColumnLike } from "../column/shared/keypath";
 import { createInvalidSchemaError } from "../shared/error";
 
-type AtLeastOneColumnLike = [ColumnLike, ...ColumnLike[]];
+export type IdxName = Tagged<string, "idx-name">;
+
+type AtLeastOneColumnLike = readonly [ColumnLike, ...ColumnLike[]];
 
 type IdxBuilderInitializer = (idxName?: string) => IdxBuilder;
 
@@ -19,11 +25,39 @@ export const IdxBuilderTypeEnum = MinimalEnumBuilder.new()
 
 export type IdxBuilderTypeEnum = typeof IdxBuilderTypeEnum.$.infer.values;
 
-export interface IdxBuilderResult {
+interface SharedIdxBuilderResult {
 	readonly columnLikes: AtLeastOneColumnLike;
-	readonly name: string;
 	readonly type: IdxBuilderTypeEnum;
 }
+
+interface HasName {
+	readonly name: IdxName;
+}
+
+interface RegularIdxBuilderResult extends SharedIdxBuilderResult, HasName {
+	readonly type: typeof IdxBuilderTypeEnum.Idx;
+}
+
+interface UniqueIdxBuilderResult extends SharedIdxBuilderResult, HasName {
+	readonly type: typeof IdxBuilderTypeEnum.Uniq;
+}
+
+interface MultiEntryIdxBuilderResult extends SharedIdxBuilderResult, HasName {
+	readonly type: typeof IdxBuilderTypeEnum.MultiEntry;
+}
+
+export interface PrimaryKeyBuilderResult extends SharedIdxBuilderResult {
+	readonly type: typeof IdxBuilderTypeEnum.PK;
+}
+
+export type SecondaryKeyBuilderResult =
+	| RegularIdxBuilderResult
+	| UniqueIdxBuilderResult
+	| MultiEntryIdxBuilderResult;
+
+export type AnyIdxBuilderResult =
+	| PrimaryKeyBuilderResult
+	| SecondaryKeyBuilderResult;
 
 export abstract class IdxBuilder {
 	protected abstract readonly "~type": IdxBuilderTypeEnum;
@@ -48,37 +82,32 @@ export abstract class IdxBuilder {
 	}
 
 	/** @internal */
-	"~build"(): IdxBuilderResult {
+	"~build"(): AnyIdxBuilderResult {
 		const type = this["~type"];
-		const columnLikes = this["~columnLikes"];
-		const firstColumnLike = columnLikes[0];
+		const _columnLikes = this["~columnLikes"];
+		const firstColumnLike = _columnLikes[0];
 
 		if (!firstColumnLike)
 			throw createInvalidSchemaError(
 				"No columns assigned to index. Did you forget to call '.on()'?",
 			);
 
-		const name =
-			this["~name"] ??
-			`${getColumnFromColumnLike(firstColumnLike).table}_${columnLikes
-				.map((columnLike) => {
-					const path = getPathFromColumnLike(columnLike);
+		const columnLikes = [firstColumnLike, ..._columnLikes.slice(1)] as const;
 
-					const { name } = getColumnFromColumnLike(columnLike);
-
-					return path ? `${name}-${path}` : name;
-				})
-				.join("_")}_${type}_idx`;
+		if (type === IdxBuilderTypeEnum.PK) return { columnLikes, type };
 
 		return {
-			columnLikes: [firstColumnLike, ...columnLikes.slice(1)],
-			name,
+			columnLikes,
+			name: (this["~name"] ??
+				`${getColumnFromColumnLike(firstColumnLike).table}_${columnLikes
+					.map(getFullKeyPathFromColumnLike)
+					.join("_")}_${type}_idx`) as IdxName,
 			type,
 		};
 	}
 }
 
-export class RegularIdxBuilder extends IdxBuilder {
+class RegularIdxBuilder extends IdxBuilder {
 	protected readonly "~type": IdxBuilderTypeEnum = IdxBuilderTypeEnum.Idx;
 
 	override on(...columnLikes: AtLeastOneColumnLike): this {
@@ -97,11 +126,11 @@ export class RegularIdxBuilder extends IdxBuilder {
 	}
 }
 
-export class UniqueIdxBuilder extends RegularIdxBuilder {
+class UniqueIdxBuilder extends RegularIdxBuilder {
 	protected override readonly "~type" = IdxBuilderTypeEnum.Uniq;
 }
 
-export class MultiEntryIdxBuilder extends RegularIdxBuilder {
+class MultiEntryIdxBuilder extends RegularIdxBuilder {
 	protected override "~columnLikes": ArrayColumn[] = [];
 
 	protected override readonly "~type" = IdxBuilderTypeEnum.MultiEntry;
@@ -117,7 +146,7 @@ type EnsureZeroSerialColumns<TColumns extends AtLeastOneColumnLike> = {
 		: TColumns[K];
 };
 
-export class PrimaryIdxBuilder extends RegularIdxBuilder {
+class PrimaryIdxBuilder extends RegularIdxBuilder {
 	protected override readonly "~type" = IdxBuilderTypeEnum.PK;
 
 	override on(serialColumn: SerialColumn): this;
@@ -151,8 +180,8 @@ const createUniqueIdxBuilder = ((idxName?: string) =>
 	new UniqueIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
 const createMultiEntryIdxBuilder = ((idxName?: string) =>
 	new MultiEntryIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
-const createPrimaryIdxBuilder = ((idxName?: string) =>
-	new PrimaryIdxBuilder(idxName)) satisfies IdxBuilderInitializer;
+const createPrimaryIdxBuilder = (() =>
+	new PrimaryIdxBuilder()) satisfies IdxBuilderInitializer;
 
 export const IDX_BUILDER_INITIALIZERS = {
 	/**

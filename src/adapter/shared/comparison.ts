@@ -54,7 +54,7 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 	}
 };
 
-export const compareArrays = (
+const compareArrays = (
 	a: AdapterValidKey[],
 	b: AdapterValidKey[],
 ): ComparisonResult => {
@@ -69,10 +69,7 @@ export const compareArrays = (
 	return al === bl ? 0 : al < bl ? -1 : 1;
 };
 
-export const compareUint8Arrays = (
-	a: Uint8Array,
-	b: Uint8Array,
-): ComparisonResult => {
+const compareUint8Arrays = (a: Uint8Array, b: Uint8Array): ComparisonResult => {
 	const al = a.length;
 	const bl = b.length;
 	const l = al < bl ? al : bl;

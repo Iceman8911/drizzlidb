@@ -3,16 +3,16 @@
 
 import type {
 	StorageAdapter,
-	StorageSchemaIndexLikeOptions,
 	StorageTable,
 	StorageTransaction,
 } from "@/adapter/base";
+import { SerialColumn } from "@/column/serial";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { ColumnTypeEnum } from "@/shared/column";
-import { SerialColumn } from "../../../column/serial";
-import type { Column, ColumnBuilder, ColumnId } from "./../column/base";
-import { NumberColumn } from "./../column/number";
-import { ColumnIndexTypeEnum } from "../column/shared/enum";
+import {
+	type ColumnBuilder,
+	getColumnFromColumnLike,
+	getFullKeyPathFromColumnLike,
+} from "./../column/base";
 import {
 	type MigrationAnyColumnOperations,
 	MigrationBuilder,
@@ -28,9 +28,10 @@ import type {
 import {
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
-	type IdxBuilderResult,
 	IdxBuilderTypeEnum,
+	type IdxName,
 	type PrimaryKeyBuilderResult,
+	type SecondaryKeyBuilderResult,
 } from "./index-builder";
 
 type IdxBuilders = readonly [IdxBuilder, ...IdxBuilder[]];
@@ -48,35 +49,19 @@ type IdxBuilderCb<TColumns extends TableColumnRecord = TableColumnRecord> = (
 export class Table<
 	const TColumnBuilders extends TableColumnBuilderRecord = any,
 > {
-	declare $inferInsert: InferTableColumnRecordType<
-		MapBuilderRecordToColumns<TColumnBuilders>,
-		"insert"
-	>;
+	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
-	declare $inferSelect: InferTableColumnRecordType<
-		MapBuilderRecordToColumns<TColumnBuilders>,
-		"select"
-	>;
+	declare $inferSelect: InferTableColumnRecordType<this["columns"], "select">;
 
-	declare $inferUpdate: InferTableColumnRecordType<
-		MapBuilderRecordToColumns<TColumnBuilders>,
-		"update"
-	>;
-
-	/** Solely to reduce type repetition */
-	private declare _: {
-		cols: MapBuilderRecordToColumns<TColumnBuilders>;
-	};
+	declare $inferUpdate: InferTableColumnRecordType<this["columns"], "update">;
 
 	#columnRecord: TableColumnRecord;
-	#idxBuilderResult: ReadonlyArray<IdxBuilderResult>;
-
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	/** This is an array of promises so i can lazyload the migration builder code */
-	#migrations: MigrationAnyColumnOperations[] = [];
-
+	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
+	#pendingMigrations: MigrationAnyColumnOperations[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
+	#version = 1;
 
 	constructor(
 		public readonly name: string,
@@ -89,9 +74,9 @@ export class Table<
 
 		const idxBuilders = idxCb?.(cols, IDX_BUILDER_INITIALIZERS) ?? [];
 
-		const { idxs, pk } = this.#processIndexesAndConstraints(idxBuilders);
+		const { sks, pk } = this.#processIndexesAndConstraints(idxBuilders);
 
-		this.#idxBuilderResult = idxs;
+		this.#secondaryKeys = sks;
 		this.#primaryKey = pk;
 	}
 
@@ -99,18 +84,17 @@ export class Table<
 	 *
 	 * Alias of `columns`
 	 */
-	get c(): typeof this._.cols {
+	get c(): this["columns"] {
 		return this.#getColumns();
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
-	get columns(): typeof this._.cols {
+	get columns(): MapBuilderRecordToColumns<TColumnBuilders> {
 		return this.#getColumns();
 	}
 
-	/** Returns the intended version number based off the amount of migrations */
 	get version() {
-		return this.#migrations.length + 1;
+		return this.#version;
 	}
 
 	/** Chainable migrations.
@@ -126,12 +110,15 @@ export class Table<
 			/** Chained builder for ergonomically adding or dropping columns. */
 			migrator: MigrationBuilder<TColumnBuilders>,
 		) => MigrationBuilder<TMigratedBuilders>,
-	): Table<TMigratedBuilders> {
-		const migration = migrator(new MigrationBuilder<TColumnBuilders>());
+	): Table<TMigratedBuilders>;
+	migrate(migrator: (migrator: MigrationBuilder) => MigrationBuilder): Table {
+		const migration = migrator(new MigrationBuilder());
 
-		this.#migrations.push(migration["~build"]());
+		this.#pendingMigrations.push(migration["~build"]());
 
-		return this as Table;
+		this.#version++;
+
+		return this;
 	}
 
 	/**
@@ -141,7 +128,73 @@ export class Table<
 		// TODO
 	}
 
-	#getColumns(): typeof this._.cols;
+	async #ensureIndexesAndConstraintsExist(
+		adapter: StorageAdapter,
+		trx: StorageTransaction,
+	): Promise<void> {
+		const idxCreationPromises: Promise<void>[] = [];
+
+		for (const {
+			columnLikes: [firstColumnLike, ...otherColumnLikes],
+			name: idxName,
+			type,
+		} of this.#secondaryKeys.values()) {
+			const doesIdxExist = await adapter.schema.hasIndex({
+				name: idxName,
+				table: this.name,
+				trx,
+			});
+
+			if (!doesIdxExist) {
+				idxCreationPromises.push(
+					adapter.schema.createIndex({
+						name: idxName,
+						options: {
+							multiEntry: type === IdxBuilderTypeEnum.MultiEntry,
+							pathData: [
+								getFullKeyPathFromColumnLike(firstColumnLike),
+								...otherColumnLikes.map(getFullKeyPathFromColumnLike),
+							],
+							unique: type === IdxBuilderTypeEnum.Uniq,
+						},
+						table: this.name,
+						trx,
+					}),
+				);
+			}
+		}
+
+		await Promise.all(idxCreationPromises);
+	}
+
+	async #ensureTableSchemaExists(
+		adapter: StorageAdapter,
+		trx: StorageTransaction,
+	): Promise<void> {
+		if (await adapter.schema.hasTable({ name: this.name, trx })) return;
+
+		const [firstColumnLike, ...otherColumnLikes] = this.#primaryKey.columnLikes;
+
+		const isCompositePk = !!otherColumnLikes.length;
+
+		const shouldAutoIncrementPk =
+			!isCompositePk &&
+			getColumnFromColumnLike(firstColumnLike) instanceof SerialColumn;
+
+		await adapter.schema.createTable({
+			name: this.name,
+			options: {
+				autoIncrement: shouldAutoIncrementPk,
+				pathData: [
+					getFullKeyPathFromColumnLike(firstColumnLike),
+					...otherColumnLikes.map(getFullKeyPathFromColumnLike),
+				],
+			},
+			trx,
+		});
+	}
+
+	#getColumns(): MapBuilderRecordToColumns<TColumnBuilders>;
 	#getColumns() {
 		return this.#columnRecord;
 	}
@@ -172,32 +225,13 @@ export class Table<
 		return builtColumns;
 	}
 
-	#createConstraintViolationError(
-		message: string,
-		baseCols: ReadonlyArray<Column>,
-		conflictingCols: ReadonlyArray<Column>,
-	) {
-		return new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.ConstraintViolation,
-			details: {
-				column: {
-					base: baseCols.map(String),
-					conflicts: conflictingCols.map(String),
-				},
-				kind: "primary-key",
-				table: this.name,
-			},
-			message,
-		});
-	}
-
 	#processIndexesAndConstraints(idxs: ReadonlyArray<IdxBuilder>): {
-		idxs: ReadonlyArray<IdxBuilderResult>;
+		sks: Map<IdxName, SecondaryKeyBuilderResult>;
 		pk: PrimaryKeyBuilderResult;
 	} {
 		let existingPkConstraint: PrimaryKeyBuilderResult | undefined;
 
-		const results: IdxBuilderResult[] = [];
+		const secondaryKeys = new Map<IdxName, SecondaryKeyBuilderResult>();
 
 		for (const idx of idxs) {
 			const builtIdxData = idx["~build"]();
@@ -209,9 +243,20 @@ export class Table<
 					);
 
 				existingPkConstraint = { ...builtIdxData, type: IdxBuilderTypeEnum.PK };
-			}
+			} else {
+				if (
+					builtIdxData.columnLikes.some(
+						(columnLike, _, arr) =>
+							getColumnFromColumnLike(columnLike) instanceof SerialColumn &&
+							arr.length > 1,
+					)
+				)
+					throw createInvalidSchemaError(
+						"Serial columns are not allowed in composite schemas",
+					);
 
-			results.push(builtIdxData);
+				secondaryKeys.set(builtIdxData.name, builtIdxData);
+			}
 		}
 
 		if (!existingPkConstraint)
@@ -219,7 +264,7 @@ export class Table<
 				"A primary key was no supplied but is required",
 			);
 
-		return { idxs: results, pk: existingPkConstraint };
+		return { pk: existingPkConstraint, sks: secondaryKeys };
 	}
 
 	/** Returns the underlying table in the adapter
@@ -253,31 +298,30 @@ export class Table<
 		this.#initPromise = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					await this.#ensureAdapterTableExists(adapter, trx);
+					await this.#ensureTableSchemaExists(adapter, trx);
 
-					await this.#ensureAdapterIndexes(adapter, trx);
+					await this.#ensureIndexesAndConstraintsExist(adapter, trx);
 
 					// If no migrations are used, no point in pulling in the migration code.
-					if (this.#migrations.length) {
+					if (this.#pendingMigrations.length) {
 						if (!migrationExecutor)
 							throw new DrizzlidbError({
 								code: DrizzlidbErrorCodeEnum.InternalError,
 								message: "Migration executor required but missing",
 							});
 
-						const migratedColumnRecord: TableColumnRecord =
-							await migrationExecutor({
-								adapter,
-								migrations: this.#migrations,
-								table: this,
-								trx,
-							});
+						const migratedColumnRecord = await migrationExecutor({
+							adapter,
+							migrations: this.#pendingMigrations,
+							table: this,
+							trx,
+						});
 
 						// Replace the table's columns
-						this.columns = migratedColumnRecord as never;
+						this.#columnRecord = migratedColumnRecord;
 
-						// After a successful migration, we can update the version number of the table and get rid of the migration operations to free up memory since they are no longer needed.
-						this.#migrations = [];
+						// After a successful migration, no need for keeping the migration details
+						this.#pendingMigrations = [];
 					}
 
 					this.#isInitialized = true;
