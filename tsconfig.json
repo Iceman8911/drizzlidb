@@ -1,27 +1,29 @@
 {
 	"compilerOptions": {
 		"allowImportingTsExtensions": true,
+		"baseUrl": ".",
+		"ignoreDeprecations": "6.0",
 		"jsx": "react-jsx",
-		// Environment setup & latest features
-		"lib": ["ES2020"],
+		"lib": ["ES2020", "DOM"],
 		"module": "Preserve",
 		"moduleDetection": "force",
-		// Bundler mode
 		"moduleResolution": "bundler",
 		"noEmit": true,
-		// "noErrorTruncation": true,
 		"noFallthroughCasesInSwitch": true,
 		"noImplicitOverride": true,
 		"noPropertyAccessFromIndexSignature": false,
 		"noUncheckedIndexedAccess": true,
-		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
 		"noUnusedParameters": false,
+		"paths": {
+			"@/*": ["./src/*"]
+		},
 		"skipLibCheck": true,
-		// Best practices
 		"strict": true,
 		"target": "es2020",
 		"types": ["bun"],
 		"verbatimModuleSyntax": true
-	}
+	},
+	"exclude": ["node_modules", "dist"],
+	"include": ["src/**/*"]
 }
