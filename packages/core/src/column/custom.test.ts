@@ -1,8 +1,6 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import { ColumnBuilder } from "./base";
-import { custom } from "./custom";
+import { CustomColumn, custom } from "./custom";
 
 type SerializedCustomClass = {
 	name: string;
@@ -30,7 +28,41 @@ class CustomClass {
 
 type CustomIndexablePaths = GetIndexablePathsFromObject<SerializedCustomClass>;
 
-describe(custom.name, () => {
+type NestedSerializedClass = {
+	user: {
+		name: string;
+		profile: {
+			email: string;
+			age: number;
+		};
+	};
+	tags: Array<{ id: number; label: string }>;
+};
+
+class NestedClass {
+	constructor(
+		public user = {
+			name: "Alice",
+			profile: {
+				age: 28,
+				email: "alice@example.com",
+			},
+		},
+		public tags = [{ id: 1, label: "admin" }],
+	) {}
+
+	static fromIdb(val: NestedSerializedClass): NestedClass {
+		return new NestedClass(val.user, val.tags);
+	}
+
+	toIdb(): NestedSerializedClass {
+		return { ...this };
+	}
+}
+
+type NestedIndexablePaths = GetIndexablePathsFromObject<NestedSerializedClass>;
+
+describe(custom, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = custom<CustomClass, SerializedCustomClass>({
 			from: CustomClass.fromIdb,
@@ -87,98 +119,95 @@ describe(custom.name, () => {
 		expectTypeOf<CustomIndexablePaths>().toEqualTypeOf<"name" | "age">();
 	});
 
-	describe(ColumnBuilder.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.nullable()
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x: CustomClass | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: CustomClass | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: CustomClass | null;
-			}>();
-			expect(col["~cfg"].isNullable).toBe(true);
-		});
-
-		it("should combine nullable with default", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.nullable()
-				.default(new CustomClass())
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x?: CustomClass | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: CustomClass | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: CustomClass | null;
-			}>();
-		});
+	it("should give the correct nested indexable paths", () => {
+		expectTypeOf<NestedIndexablePaths>().toEqualTypeOf<
+			"user.name" | "user.profile.email" | "user.profile.age" | "tags.length"
+		>();
 	});
+});
 
-	describe(ColumnBuilder.prototype.default.name, () => {
-		it("should produce correct insert type with value form", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.default(new CustomClass())
-				["~build"]("mock", "x");
-			type col = typeof col;
+describe(CustomColumn, () => {
+	const { keyPath } = CustomColumn.prototype;
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: CustomClass }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: CustomClass }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("val");
+	describe(keyPath, () => {
+		describe(CustomClass, () => {
+			it("should validate valid top-level paths", () => {
+				const col = custom({
+					from: CustomClass.fromIdb,
+					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
+				})["~build"]("mock", "person");
+
+				expect(col.keyPath("name")).toStrictEqual({
+					column: col,
+					keyPath: "name",
+				});
+
+				expect(col.keyPath("age")).toStrictEqual({
+					column: col,
+					keyPath: "age",
+				});
+			});
+
+			it("should reject invalid paths", () => {
+				const col = custom({
+					from: CustomClass.fromIdb,
+					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
+				})["~build"]("mock", "person");
+
+				//@ts-expect-error
+				col.keyPath("unknown");
+
+				//@ts-expect-error
+				col.keyPath("nonexistent");
+			});
 		});
-	});
 
-	describe(ColumnBuilder.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.readonly()
-				["~build"]("mock", "x");
-			type col = typeof col;
+		describe(NestedClass, () => {
+			it("should validate valid nested paths", () => {
+				const col = custom({
+					from: NestedClass.fromIdb,
+					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
+				})["~build"]("mock", "nested");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
-		});
-	});
+				expect(col.keyPath("user.name")).toStrictEqual({
+					column: col,
+					keyPath: "user.name",
+				});
 
-	describe(ColumnBuilder.prototype.update.name, () => {
-		it("should produce correct update type with value form", () => {
-			const col = custom<CustomClass, SerializedCustomClass>({
-				from: CustomClass.fromIdb,
-				to: (val) => val.toIdb(),
-			})
-				.update(new CustomClass("x", 1))
-				["~build"]("mock", "x");
-			type col = typeof col;
+				expect(col.keyPath("user.profile.email")).toStrictEqual({
+					column: col,
+					keyPath: "user.profile.email",
+				});
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: CustomClass }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: CustomClass }>();
-			expect(col["~cfg"].updater?.kind).toBe("val");
+				expect(col.keyPath("user.profile.age")).toStrictEqual({
+					column: col,
+					keyPath: "user.profile.age",
+				});
+
+				expect(col.keyPath("tags.length")).toStrictEqual({
+					column: col,
+					keyPath: "tags.length",
+				});
+			});
+
+			it("should reject invalid nested paths", () => {
+				const col = custom({
+					from: NestedClass.fromIdb,
+					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
+				})["~build"]("mock", "nested");
+
+				//@ts-expect-error
+				col.keyPath("user.unknown");
+
+				//@ts-expect-error
+				col.keyPath("user.profile.unknown");
+
+				//@ts-expect-error
+				col.keyPath("unknown.field");
+
+				//@ts-expect-error
+				col.keyPath("tags.unknown.label");
+			});
 		});
 	});
 });

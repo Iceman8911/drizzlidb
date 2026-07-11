@@ -1,8 +1,7 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { type DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
+import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { SerialColumnBuilder, serial } from "./serial";
+import { serial } from "./serial";
 
 describe(serial.name, () => {
 	it("should produce correct bare column surface", () => {
@@ -15,12 +14,12 @@ describe(serial.name, () => {
 		expect(col["~cfg"].validators).toHaveLength(1);
 	});
 
-	describe("rejection: unsupported builder methods", () => {
+	describe("rejection", () => {
 		it("should throw when .brand() is called", () => {
 			const err = expectToThrowDrizzlidbError(
 				() => serial().brand(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
-			) as DrizzlidbError;
+			);
 			expect(err.message).toContain(".brand()");
 		});
 
@@ -28,7 +27,7 @@ describe(serial.name, () => {
 			const err = expectToThrowDrizzlidbError(
 				() => serial().computed(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
-			) as DrizzlidbError;
+			);
 			expect(err.message).toContain(".computed()");
 		});
 
@@ -36,7 +35,7 @@ describe(serial.name, () => {
 			const err = expectToThrowDrizzlidbError(
 				() => serial().default(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
-			) as DrizzlidbError;
+			);
 			expect(err.message).toContain(".default()");
 		});
 
@@ -44,7 +43,7 @@ describe(serial.name, () => {
 			const err = expectToThrowDrizzlidbError(
 				() => serial().nullable(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
-			) as DrizzlidbError;
+			);
 			expect(err.message).toContain(".nullable()");
 		});
 
@@ -52,23 +51,21 @@ describe(serial.name, () => {
 			const err = expectToThrowDrizzlidbError(
 				() => serial().update(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
-			) as DrizzlidbError;
+			);
 			expect(err.message).toContain(".update()");
 		});
 	});
 
-	describe(SerialColumnBuilder.prototype.validate.name, () => {
-		it("should reject non-integer values via the built-in validator", () => {
-			const col = serial()["~build"]("mock", "x");
-			const validate = col["~cfg"].validators?.[0];
+	it("should reject non-integer values via the built-in validator", () => {
+		const col = serial()["~build"]("mock", "x");
+		const validate = col["~cfg"].validators?.[0];
 
-			expect(validate).toBeTypeOf("function");
-			expect(validate?.(1)).toBe(true);
-			expect(validate?.(Number.MAX_SAFE_INTEGER)).toBe(true);
-			expect(validate?.(-5)).toBe(true);
-			expect(validate?.(1.5)).toBe(false);
-			expect(validate?.(NaN)).toBe(false);
-			expect(validate?.(Infinity)).toBe(false);
-		});
+		expect(validate).toBeTypeOf("function");
+		expect(validate?.(1)).toBe(true);
+		expect(validate?.(Number.MAX_SAFE_INTEGER)).toBe(true);
+		expect(validate?.(-5)).toBe(true);
+		expect(validate?.(1.5)).toBe(false);
+		expect(validate?.(NaN)).toBe(false);
+		expect(validate?.(Infinity)).toBe(false);
 	});
 });

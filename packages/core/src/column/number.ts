@@ -38,14 +38,8 @@ export class NumberColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": NumberColumnConfig;
-	readonly "~column": NumberColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": NumberColumnConfig = {};
+	readonly "~column": NumberColumn;
 
 	generated<
 		TSelf extends NumberColumnBuilder,
@@ -84,11 +78,6 @@ type NumberColumnDefaultState = Satisfies<
 	NumberColumnState
 >;
 
-/** Don't try indexing a column that may have the value of NaN */
-export function number() {
-	return new NumberColumnBuilder<NumberColumnDefaultState>();
-}
-
 export class NumberColumn<
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
@@ -100,3 +89,10 @@ export class NumberColumn<
 		this["~cfg"] = config;
 	}
 }
+
+/** Creates a number column builder.
+ *
+ * If you want an auto-incrementing primary key, see `serial()`.
+ */
+export const number = (): NumberColumnBuilder<NumberColumnDefaultState> =>
+	new NumberColumnBuilder();

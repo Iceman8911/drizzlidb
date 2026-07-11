@@ -15,14 +15,8 @@ export class DateColumnBuilder<
 	const TState extends DateColumnState = DateColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": DateColumnConfig;
-	readonly "~column": DateColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": DateColumnConfig = {};
+	readonly "~column": DateColumn;
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends DateColumnBuilder>(
@@ -78,7 +72,6 @@ type DateColumnDefaultState = Satisfies<
 	DateColumnState
 >;
 
-export function date() {
-	return new DateColumnBuilder<DateColumnDefaultState>();
-}
-export namespace date {}
+/** Creates a date column builder. */
+export const date = (): DateColumnBuilder<DateColumnDefaultState> =>
+	new DateColumnBuilder();

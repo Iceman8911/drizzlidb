@@ -98,4 +98,7 @@ export type InferCombinedSelectTypeFromColumns<
 export type InferBuiltColumnType<
 	TBuilder extends ColumnBuilder,
 	TColumnKey extends string,
-> = Omit<TBuilder["~column"], "name"> & { name: TColumnKey };
+> = Omit<TBuilder["~column"], "name" | "~state"> & {
+	name: TColumnKey;
+	"~state": TBuilder["~state"];
+};

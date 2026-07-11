@@ -8,11 +8,10 @@ import type { ColumnState } from "./shared/types/column-shape";
 
 type BytesLike = TypedArray | DataView | ArrayBuffer;
 
-interface BytesConstructor {
-	prototype: BytesLike;
+interface BytesColumnState extends ColumnState {
+	inputType: BytesLike;
+	outputType: BytesLike;
 }
-
-interface BytesColumnState extends ColumnState {}
 
 interface BytesColumnConfig extends ColumnConfig {}
 
@@ -20,14 +19,8 @@ export class BytesColumnBuilder<
 	const TState extends BytesColumnState = BytesColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BytesColumnConfig;
-	readonly "~column": BytesColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": BytesColumnConfig = {};
+	readonly "~column": BytesColumn;
 
 	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
 		this: TSelf,
@@ -68,7 +61,11 @@ type BytesColumnDefaultState<TType extends BytesLike> = Satisfies<
 	BytesColumnState
 >;
 
-/** Pass the constructor of the appropriate typed array / array buffer / data view for proper typing */
-export function bytes<TCtor extends BytesConstructor>(_ctor: TCtor) {
-	return new BytesColumnBuilder<BytesColumnDefaultState<TCtor["prototype"]>>();
-}
+/** Creates a bytes column for typed arrays, data views, or array buffers.
+ *
+ * If you want blob or file support, check out `blob()`.
+ */
+export const bytes = <
+	TBytesLike extends BytesLike = BytesLike,
+>(): BytesColumnBuilder<BytesColumnDefaultState<TBytesLike>> =>
+	new BytesColumnBuilder();

@@ -1,10 +1,10 @@
+import type { AdapterValidKey } from "@repo/adapter/shared";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
-import type { AdapterValidKey } from "@repo/adapter/shared";
 
 interface ArrayColumnState extends ColumnState {
 	inputType: AdapterValidKey[];
@@ -17,13 +17,14 @@ export class ArrayColumnBuilder<
 	const TState extends ArrayColumnState = ArrayColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": ArrayColumnConfig;
-	readonly "~column": ArrayColumn<string, (typeof this)["~state"]>;
+	override readonly "~cfg": ArrayColumnConfig = {};
+	readonly "~column": ArrayColumn;
 
-	"~build"<TKey extends string>(
+	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
+		this: TSelf,
 		table: string,
 		key: TKey,
-	): ArrayColumn<TKey, this["~state"]> {
+	): ArrayColumn<TKey, TSelf["~state"]> {
 		return new ArrayColumn(table, key, this["~cfg"]);
 	}
 }

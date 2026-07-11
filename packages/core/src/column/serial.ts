@@ -19,16 +19,10 @@ export class SerialColumnBuilder<
 	const TState extends SerialColumnState = SerialColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": SerialColumnConfig;
-	readonly "~column": SerialColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {
-			validators: [Number.isInteger],
-		};
-	}
+	override readonly "~cfg": SerialColumnConfig = {
+		validators: [Number.isInteger],
+	};
+	readonly "~column": SerialColumn;
 
 	/** Unsupported by serial column builders */
 	override brand(): never {
@@ -91,6 +85,5 @@ export class SerialColumn<
  *
  * NOTE: The mere presence of this builder does not create a primary key, you have to declare that constraint on the table as a primary key e.g `(columns, { pk }) => [pk("id_primary_key").on(columns.id)]`
  */
-export function serial(): SerialColumnBuilder<SerialColumnDefaultState> {
-	return new SerialColumnBuilder();
-}
+export const serial = (): SerialColumnBuilder<SerialColumnDefaultState> =>
+	new SerialColumnBuilder();

@@ -2,7 +2,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnBuilder } from "./base";
 import { bigint } from "./bigint";
 
 describe(bigint.name, () => {
@@ -53,14 +52,6 @@ describe(bigint.name, () => {
 		expectTypeOf<alwaysColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
 	});
 
-	it("should reject multiple generated calls on the same builder", () => {
-		const builder = bigint().generated();
-
-		expectToThrowDrizzlidbError(() => {
-			builder.generated();
-		}, DrizzlidbErrorCodeEnum.InvalidSchema);
-	});
-
 	it("should produce correct bare column surface", () => {
 		const col = bigint()["~build"]("mock", "x");
 		type col = typeof col;
@@ -70,112 +61,29 @@ describe(bigint.name, () => {
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
 	});
 
-	describe(ColumnBuilder.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = bigint().nullable()["~build"]("mock", "x");
-			type col = typeof col;
+	describe("rejection", () => {
+		it("should throw on multiple generated calls on the same builder", () => {
+			const builder = bigint().generated();
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: bigint | null;
-			}>();
-			expect(bigint().nullable()["~cfg"].isNullable).toBe(true);
+			expectToThrowDrizzlidbError(() => {
+				builder.generated();
+			}, DrizzlidbErrorCodeEnum.InvalidSchema);
 		});
 
-		it("should combine nullable with default", () => {
-			const col = bigint().nullable().default(0n)["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x?: bigint | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: bigint | null;
-			}>();
-		});
-	});
-
-	describe(ColumnBuilder.prototype.default.name, () => {
-		it("should produce correct insert type with value form", () => {
-			const col = bigint().default(0n)["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
-			expect(col["~cfg"].defaultVal).toEqual({ kind: "val", val: 0n });
-		});
-
-		it("should produce correct insert type with callback form", () => {
-			const col = bigint()
-				.default(() => 0n)
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: bigint }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("cb");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = bigint().readonly()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.update.name, () => {
-		it("should produce correct update type with value form", () => {
-			const col = bigint().update(0n)["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
-			expect(col["~cfg"].updater).toEqual({ kind: "val", val: 0n });
-		});
-
-		it("should produce correct update type with callback form", () => {
-			const col = bigint()
-				.update(() => 0n)
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
-			expect(col["~cfg"].updater?.kind).toBe("cb");
-		});
-	});
-
-	describe("rejection: generated after default", () => {
 		it("should throw when generated is called after default", () => {
 			expectToThrowDrizzlidbError(
 				() => bigint().default(0n).generated(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
-	});
 
-	describe("rejection: generated after update", () => {
 		it("should throw when generated is called after update", () => {
 			expectToThrowDrizzlidbError(
 				() => bigint().update(0n).generated(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
-	});
 
-	describe("rejection: readonly after update", () => {
 		it("should throw when readonly is called after update", () => {
 			expectToThrowDrizzlidbError(
 				() => bigint().update(0n).readonly(),

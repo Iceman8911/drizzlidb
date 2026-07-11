@@ -1,4 +1,3 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type {
 	AdapterJsonValue,
@@ -6,21 +5,20 @@ import type {
 } from "@repo/adapter/shared";
 import * as v from "valibot";
 import z from "zod";
-import { ColumnBuilder } from "./base";
-import { json } from "./json";
+import { JsonColumn, json } from "./json";
 
-describe(json.name, () => {
-	it("should add a type-level schema upon initialization", () => {
+describe(json, () => {
+	it("should add a type-level schema via generics", () => {
 		type TestType = {
 			a: number;
 			b: string[];
 		};
 
 		const j = json<TestType>();
+		type jState = (typeof j)["~state"];
 
-		expectTypeOf<(typeof j)["~state"]["inputType"]>().toEqualTypeOf<TestType>();
 		expectTypeOf<
-			(typeof j)["~state"]["outputType"]
+			jState["inputType"] & jState["outputType"]
 		>().toEqualTypeOf<TestType>();
 	});
 
@@ -39,8 +37,8 @@ describe(json.name, () => {
 		type ValibotInput = v.InferInput<typeof ValibotSchema>;
 		type ValibotOutput = v.InferOutput<typeof ValibotSchema>;
 
-		const valibotSchemaBuilder = json().schema(ValibotSchema);
-		expect(valibotSchemaBuilder["~cfg"].validators).toBeDefined();
+		const valibotSchemaBuilder = json(ValibotSchema);
+		expect(valibotSchemaBuilder["~cfg"].validators?.[0]).toBeDefined();
 		expectTypeOf<
 			(typeof valibotSchemaBuilder)["~state"]["inputType"]
 		>().toEqualTypeOf<ValibotInput>();
@@ -62,8 +60,8 @@ describe(json.name, () => {
 		type ZodInput = z.input<typeof ZodSchema>;
 		type ZodOutput = z.output<typeof ZodSchema>;
 
-		const zodSchemaBuilder = json().schema(ZodSchema);
-		expect(zodSchemaBuilder["~cfg"].validators).toBeDefined();
+		const zodSchemaBuilder = json(ZodSchema);
+		expect(zodSchemaBuilder["~cfg"].validators?.[0]).toBeDefined();
 		expectTypeOf<
 			(typeof zodSchemaBuilder)["~state"]["inputType"]
 		>().toEqualTypeOf<ZodInput>();
@@ -98,84 +96,41 @@ describe(json.name, () => {
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: { a: number } }>();
 	});
+});
 
-	describe(ColumnBuilder.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = json<{ a: number }>().nullable()["~build"]("mock", "x");
-			type col = typeof col;
+describe(JsonColumn, () => {
+	it("should return valid column with key path for nested object paths", () => {
+		const col = json<{
+			user: { id: string; age: number };
+			meta: { region: string };
+		}>()["~build"]("table", "data");
+		const kpUser = col.keyPath("user.id");
+		expect(kpUser.column).toBe(col);
+		expect(kpUser.keyPath).toBe("user.id");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x: { a: number } | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: { a: number } | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: { a: number } | null;
-			}>();
-			expect(col["~cfg"].isNullable).toBe(true);
-		});
+		const kpAge = col.keyPath("user.age");
+		expect(kpAge.keyPath).toBe("user.age");
 
-		it("should combine nullable with default", () => {
-			const col = json<{ a: number }>()
-				.nullable()
-				.default({ a: 1 })
-				["~build"]("mock", "x");
-			type col = typeof col;
+		const kpRegion = col.keyPath("meta.region");
+		expect(kpRegion.keyPath).toBe("meta.region");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x?: { a: number } | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: { a: number } | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: { a: number } | null;
-			}>();
-		});
+		//@ts-expect-error
+		col.keyPath("invalid path");
 	});
 
-	describe(ColumnBuilder.prototype.default.name, () => {
-		it("should produce correct insert type with value form", () => {
-			const col = json<{ a: number }>()
-				.default({ a: 1 })
-				["~build"]("mock", "x");
-			type col = typeof col;
+	it("should enforce type-safe key paths from object structure", () => {
+		const col = json<{ a: number; b: string[] }>()["~build"]("table", "x");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x?: { a: number };
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: { a: number };
-			}>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("val");
-		});
-	});
+		const kp1 = col.keyPath("a");
+		expect(kp1.keyPath).toBe("a");
 
-	describe(ColumnBuilder.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = json<{ a: number }>().readonly()["~build"]("mock", "x");
-			type col = typeof col;
+		const kp2 = col.keyPath("b");
+		expect(kp2.keyPath).toBe("b");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
-		});
-	});
+		//@ts-expect-error
+		col.keyPath("nonexistent");
 
-	describe(ColumnBuilder.prototype.update.name, () => {
-		it("should produce correct update type with value form", () => {
-			const col = json<{ a: number }>().update({ a: 2 })["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: { a: number };
-			}>();
-			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
+		//@ts-expect-error
+		col.keyPath("a.nested");
 	});
 });

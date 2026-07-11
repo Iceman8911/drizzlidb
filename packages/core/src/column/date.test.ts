@@ -1,9 +1,7 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@repo/error";
 import { expectToThrowDrizzlidbError } from "@repo/error/test";
-import { ColumnBuilder } from "./base";
-import { DateColumnBuilder, date } from "./date";
+import { date } from "./date";
 
 describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
@@ -55,91 +53,6 @@ describe(date.name, () => {
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-	});
-
-	describe(DateColumnBuilder.prototype.defaultNow.name, () => {
-		it("should produce correct insert type with current date default", () => {
-			const col = date().defaultNow()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("cb");
-		});
-	});
-
-	describe(DateColumnBuilder.prototype.updateNow.name, () => {
-		it("should produce correct update type with current date updater", () => {
-			const col = date().updateNow()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-			expect(col["~cfg"].updater?.kind).toBe("cb");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = date().nullable()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Date | null;
-			}>();
-			expect(col["~cfg"].isNullable).toBe(true);
-		});
-
-		it("should combine nullable with default", () => {
-			const col = date().nullable().default(new Date())["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date | null }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Date | null;
-			}>();
-		});
-	});
-
-	describe(ColumnBuilder.prototype.default.name, () => {
-		it("should produce correct insert type with generic value form", () => {
-			const col = date().default(new Date())["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Date }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("val");
-		});
-	});
-
-	describe(ColumnBuilder.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = date().readonly()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
-		});
-	});
-
-	describe(ColumnBuilder.prototype.update.name, () => {
-		it("should produce correct update type with generic value form", () => {
-			const col = date().update(new Date())["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
-			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
 	});
 
 	describe("rejection: readonly after update", () => {

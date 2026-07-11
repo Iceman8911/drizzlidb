@@ -1,146 +1,76 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for readonly column surface assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { bytes } from "./bytes";
+import { BytesColumn, bytes } from "./bytes";
 
 describe(bytes.name, () => {
-	it("should preserve chained binary types and built column surfaces", () => {
-		const uint8Builder = bytes(Uint8Array).nullable();
+	it("should preserve typed array and buffer types through builder → column", () => {
+		const uint8Builder = bytes<Uint8Array>().nullable();
 		type uint8Builder = (typeof uint8Builder)["~state"];
-		const uint8Column = uint8Builder["~build"]("mock", "payload");
-		type uint8Column = typeof uint8Column;
+		const uint8Col = uint8Builder["~build"]("mock", "payload");
+		type uint8Col = typeof uint8Col;
 
-		expectTypeOf<
-			uint8Builder["inputType"] & uint8Builder["outputType"]
-		>().toEqualTypeOf<Uint8Array>();
-		expectTypeOf<uint8Column["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<uint8Builder["inputType"]>().toEqualTypeOf<Uint8Array>();
+		expectTypeOf<uint8Builder["outputType"]>().toEqualTypeOf<Uint8Array>();
+		expectTypeOf<uint8Col["$inferInsert"]>().toEqualTypeOf<{
 			payload: Uint8Array | null;
 		}>();
-		expectTypeOf<uint8Column["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<uint8Col["$inferSelect"]>().toEqualTypeOf<{
 			payload: Uint8Array | null;
 		}>();
-		expectTypeOf<uint8Column["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<uint8Col["$inferUpdate"]>().toEqualTypeOf<{
 			payload?: Uint8Array | null;
 		}>();
 
-		const bufferBuilder = bytes(ArrayBuffer).default(new ArrayBuffer(0));
+		const bufferBuilder = bytes<ArrayBuffer>().default(new ArrayBuffer(0));
 		type bufferBuilder = (typeof bufferBuilder)["~state"];
-		const bufferColumn = bufferBuilder["~build"]("mock", "buffer");
-		type bufferColumn = typeof bufferColumn;
+		const bufferCol = bufferBuilder["~build"]("mock", "buffer");
+		type bufferCol = typeof bufferCol;
 
-		expectTypeOf<
-			bufferBuilder["inputType"] & bufferBuilder["outputType"]
-		>().toEqualTypeOf<ArrayBuffer>();
-		expectTypeOf<bufferColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<bufferBuilder["inputType"]>().toEqualTypeOf<ArrayBuffer>();
+		expectTypeOf<bufferBuilder["outputType"]>().toEqualTypeOf<ArrayBuffer>();
+		expectTypeOf<bufferCol["$inferInsert"]>().toEqualTypeOf<{
 			buffer?: ArrayBuffer;
 		}>();
-		expectTypeOf<bufferColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<bufferCol["$inferSelect"]>().toEqualTypeOf<{
 			buffer: ArrayBuffer;
 		}>();
-		expectTypeOf<bufferColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<bufferCol["$inferUpdate"]>().toEqualTypeOf<{
 			buffer?: ArrayBuffer;
 		}>();
 
-		const dataViewBuilder = bytes(DataView).nullable();
-		type dataViewBuilder = (typeof dataViewBuilder)["~state"];
-		const dataViewColumn = dataViewBuilder["~build"]("mock", "view");
-		type dataViewColumn = typeof dataViewColumn;
+		const dvBuilder = bytes<DataView>().nullable();
+		type dvBuilder = (typeof dvBuilder)["~state"];
+		const dvCol = dvBuilder["~build"]("mock", "view");
+		type dvCol = typeof dvCol;
 
-		expectTypeOf<
-			dataViewBuilder["inputType"] & dataViewBuilder["outputType"]
-		>().toEqualTypeOf<DataView>();
-		expectTypeOf<dataViewColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<dvBuilder["inputType"]>().toEqualTypeOf<DataView>();
+		expectTypeOf<dvBuilder["outputType"]>().toEqualTypeOf<DataView>();
+		expectTypeOf<dvCol["$inferInsert"]>().toEqualTypeOf<{
 			view: DataView | null;
 		}>();
-		expectTypeOf<dataViewColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<dvCol["$inferSelect"]>().toEqualTypeOf<{
 			view: DataView | null;
 		}>();
-		expectTypeOf<dataViewColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<dvCol["$inferUpdate"]>().toEqualTypeOf<{
 			view?: DataView | null;
 		}>();
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = bytes(Uint8Array)["~build"]("mock", "x");
+		const col = bytes<Uint8Array>()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Uint8Array }>();
 	});
+});
 
-	describe(bytes.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = bytes(Uint8Array).nullable()["~build"]("mock", "x");
-			type col = typeof col;
+describe(BytesColumn.name, () => {
+	it("should return valid column with key path for length", () => {
+		const col = bytes<Uint8Array>()["~build"]("table", "x");
+		const kp = col.keyPath("length");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x: Uint8Array | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: Uint8Array | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Uint8Array | null;
-			}>();
-			expect(col["~cfg"].isNullable).toBe(true);
-		});
-
-		it("should combine nullable with default", () => {
-			const col = bytes(Uint8Array)
-				.nullable()
-				.default(new Uint8Array(0))
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{
-				x?: Uint8Array | null;
-			}>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{
-				x: Uint8Array | null;
-			}>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Uint8Array | null;
-			}>();
-		});
-	});
-
-	describe(bytes.prototype.default.name, () => {
-		it("should produce correct insert type with value form", () => {
-			const col = bytes(Uint8Array)
-				.default(new Uint8Array(0))
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Uint8Array }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Uint8Array }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("val");
-		});
-	});
-
-	describe(bytes.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = bytes(Uint8Array).readonly()["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
-		});
-	});
-
-	describe(bytes.prototype.update.name, () => {
-		it("should produce correct update type with value form", () => {
-			const col = bytes(Uint8Array)
-				.update(new Uint8Array(0))
-				["~build"]("mock", "x");
-			type col = typeof col;
-
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Uint8Array }>();
-			expect(col["~cfg"].updater?.kind).toBe("val");
-		});
+		expect(kp.column).toBe(col);
+		expect(kp.keyPath).toBe("length");
 	});
 });

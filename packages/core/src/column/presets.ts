@@ -1,7 +1,9 @@
 import { number } from "./number";
 import { string } from "./string";
 
-export const integer = () => number().validate((v) => Number.isInteger(v));
+const { isInteger } = Number;
+
+export const integer = () => number().validate(isInteger);
 
 /** Number within an inclusive range. */
 export const numberBetween = (min: number, max: number) =>
@@ -12,8 +14,7 @@ export const positiveNumber = () => number().validate((v) => v > 0);
 export const nonNegativeNumber = () => number().validate((v) => v >= 0);
 
 /** Epoch-ms timestamp stored as a number. */
-export const timestamp = () =>
-	number().validate((v) => v >= 0 && Number.isInteger(v));
+export const timestamp = () => number().validate((v) => v >= 0 && isInteger(v));
 
 const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

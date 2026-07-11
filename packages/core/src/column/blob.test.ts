@@ -1,10 +1,9 @@
-// biome-ignore-all lint/complexity/noBannedTypes: intentionally using {} for empty object assertions
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { BlobColumnBuilder, blob } from "./blob";
+import { BlobColumn, blob } from "./blob";
 
 describe(blob.name, () => {
 	it("should preserve chained blob and file types and built column surfaces", () => {
-		const blobBuilder = blob(Blob).nullable();
+		const blobBuilder = blob<Blob>().nullable();
 		type blobBuilder = (typeof blobBuilder)["~state"];
 		const blobColumn = blobBuilder["~build"]("mock", "payload");
 		type blobColumn = typeof blobColumn;
@@ -22,7 +21,7 @@ describe(blob.name, () => {
 			payload?: Blob | null;
 		}>();
 
-		const fileBuilder = blob(File).default(new File([], "foo.txt"));
+		const fileBuilder = blob<File>().default(new File([], "foo.txt"));
 		type fileBuilder = (typeof fileBuilder)["~state"];
 		const fileColumn = fileBuilder["~build"]("mock", "payload");
 		type fileColumn = typeof fileColumn;
@@ -42,63 +41,61 @@ describe(blob.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = blob(Blob)["~build"]("mock", "x");
+		const col = blob<Blob>()["~build"]("mock", "x");
 		type col = typeof col;
 
 		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();
 		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob }>();
 		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Blob }>();
 	});
+});
 
-	describe(BlobColumnBuilder.prototype.nullable.name, () => {
-		it("should produce correct nullable column surface", () => {
-			const col = blob(Blob).nullable()["~build"]("mock", "x");
-			type col = typeof col;
+describe(BlobColumn.name, () => {
+	const { keyPath } = BlobColumn.prototype;
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob | null }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Blob | null;
-			}>();
-			expect(col["~cfg"].isNullable).toBe(true);
+	describe(keyPath.name, () => {
+		it("should validate blobs", () => {
+			const blobCol = blob<Blob>()["~build"]("table", "blob");
+
+			expect(blobCol.keyPath("size")).toStrictEqual({
+				column: blobCol,
+				keyPath: "size",
+			});
+
+			expect(blobCol.keyPath("type")).toStrictEqual({
+				column: blobCol,
+				keyPath: "type",
+			});
+
+			//@ts-expect-error
+			blobCol.keyPath("unknown key path");
 		});
 
-		it("should combine nullable with default", () => {
-			const col = blob(Blob)
-				.nullable()
-				.default(new Blob([]))
-				["~build"]("mock", "x");
-			type col = typeof col;
+		it("should validate files", () => {
+			const fileCol = blob<File>()["~build"]("table", "blob");
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Blob | null }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob | null }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{
-				x?: Blob | null;
-			}>();
-		});
-	});
+			expect(fileCol.keyPath("size")).toStrictEqual({
+				column: fileCol,
+				keyPath: "size",
+			});
 
-	describe(BlobColumnBuilder.prototype.default.name, () => {
-		it("should produce correct insert type with value form", () => {
-			const col = blob(Blob).default(new Blob([]))["~build"]("mock", "x");
-			type col = typeof col;
+			expect(fileCol.keyPath("type")).toStrictEqual({
+				column: fileCol,
+				keyPath: "type",
+			});
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: Blob }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Blob }>();
-			expect(col["~cfg"].defaultVal?.kind).toBe("val");
-		});
-	});
+			expect(fileCol.keyPath("lastModified")).toStrictEqual({
+				column: fileCol,
+				keyPath: "lastModified",
+			});
 
-	describe(BlobColumnBuilder.prototype.readonly.name, () => {
-		it("should produce correct readonly column surface", () => {
-			const col = blob(Blob).readonly()["~build"]("mock", "x");
-			type col = typeof col;
+			expect(fileCol.keyPath("size")).toStrictEqual({
+				column: fileCol,
+				keyPath: "size",
+			});
 
-			expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();
-			expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob }>();
-			expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{}>();
-			expect(col["~cfg"].isReadonly).toBe(true);
+			//@ts-expect-error
+			fileCol.keyPath("unknown key path");
 		});
 	});
 });

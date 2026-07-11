@@ -9,12 +9,6 @@ import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
-export type InferColumnDbType<TColumn extends Column> =
-	TColumn extends CustomColumn
-		? TColumn["~state"]["dbType"]
-		: // fallback to output type for non-custom columns
-			TColumn["~state"]["outputType"];
-
 interface CustomColumnState extends ColumnState {
 	/** Database value.
 	 *
@@ -39,7 +33,7 @@ export class CustomColumnBuilder<
 > extends ColumnBuilder<TState> {
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
-	readonly "~column": CustomColumn<string, (typeof this)["~state"]>;
+	readonly "~column": CustomColumn;
 
 	constructor(codec: ColumnCodec) {
 		super();
@@ -95,12 +89,11 @@ type CustomColumnDefaultState<
 >;
 
 /**
+ * Creates a custom column builder for arbitrary data.
  *
  * @param codec Defines how custom data should be converted into and from types compatible with the adapter. Useful for custom data types like user-defined classes.
- * @param keyPathTypes A record of key paths and their data types. Including this is only required if you intend to access it's key path on the column.
  */
-export function custom<TType, TDbType extends AdapterCompatibleValue>(
+export const custom = <TType, TDbType extends AdapterCompatibleValue>(
 	codec: ColumnCodec<TType, TDbType>,
-): CustomColumnBuilder<CustomColumnDefaultState<TType, TDbType>> {
-	return new CustomColumnBuilder(codec);
-}
+): CustomColumnBuilder<CustomColumnDefaultState<TType, TDbType>> =>
+	new CustomColumnBuilder(codec);

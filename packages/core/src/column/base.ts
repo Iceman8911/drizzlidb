@@ -252,9 +252,15 @@ export abstract class Column<
 > {
 	readonly id: ColumnId;
 
-	declare $inferInsert: InferColumnInsertTypeAsObject<this>;
-	declare $inferSelect: InferColumnSelectTypeAsObject<this>;
-	declare $inferUpdate: InferColumnUpdateTypeAsObject<this>;
+	declare $inferInsert: InferColumnInsertTypeAsObject<
+		Column<this["name"], this["~state"]>
+	>;
+	declare $inferSelect: InferColumnSelectTypeAsObject<
+		Column<this["name"], this["~state"]>
+	>;
+	declare $inferUpdate: InferColumnUpdateTypeAsObject<
+		Column<this["name"], this["~state"]>
+	>;
 
 	/** @internal */
 	declare "~state": TState;

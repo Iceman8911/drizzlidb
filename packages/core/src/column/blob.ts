@@ -1,5 +1,4 @@
 import type { GetIndexablePathsFromObject } from "@repo/adapter/shared";
-import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
@@ -7,10 +6,6 @@ import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 type BlobLike = Blob | File;
-
-interface BlobConstructor {
-	prototype: BlobLike;
-}
 
 interface BlobColumnState extends ColumnState {
 	inputType: BlobLike;
@@ -23,14 +18,8 @@ export class BlobColumnBuilder<
 	const TState extends BlobColumnState = BlobColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BlobColumnConfig;
-	readonly "~column": BlobColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": BlobColumnConfig = {};
+	readonly "~column": BlobColumn;
 
 	"~build"<TSelf extends BlobColumnBuilder, TKey extends string>(
 		this: TSelf,
@@ -58,24 +47,6 @@ export class BlobColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
 	): ColumnWithKeyPath {
-		let isValid: boolean;
-
-		switch (keyPath) {
-			case "size":
-			case "lastModified":
-			case "type":
-			case "name":
-				isValid = true;
-				break;
-			default:
-				isValid = false;
-		}
-
-		if (!isValid)
-			throw createInvalidSchemaError(
-				`Unsupported key path. Got '${keyPath}'. Blob columns only support valid key paths available on 'Blob' and 'File' types`,
-			);
-
 		return { column: this, keyPath: keyPath };
 	}
 }
@@ -91,8 +62,10 @@ type BlobColumnDefaultState<TType extends BlobLike> = Satisfies<
 	BlobColumnState
 >;
 
-/** Pass the constructor of either a `Blob` or `File` for proper typing */
-export function blob<TCtor extends BlobConstructor>(_ctor: TCtor) {
-	return new BlobColumnBuilder<BlobColumnDefaultState<TCtor["prototype"]>>();
-}
-export namespace blob {}
+/** Creates a blob column builder capable of storing either blobs, files, or anything extending them.
+ *
+ * For typed arrays and buffers, see `bytes()`.
+ */
+export const blob = <TBlobLike extends BlobLike>(): BlobColumnBuilder<
+	BlobColumnDefaultState<TBlobLike>
+> => new BlobColumnBuilder();

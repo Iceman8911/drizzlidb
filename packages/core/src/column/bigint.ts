@@ -33,14 +33,8 @@ export class BigIntColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BigIntColumnConfig;
-	readonly "~column": BigIntColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": BigIntColumnConfig = {};
+	readonly "~column": BigIntColumn;
 
 	generated<
 		TSelf extends BigIntColumnBuilder,
@@ -92,6 +86,6 @@ type BigIntColumnDefaultState = Satisfies<
 	BigIntColumnState
 >;
 
-export function bigint() {
-	return new BigIntColumnBuilder<BigIntColumnDefaultState>();
-}
+/** Creates a bigint column builder. */
+export const bigint = (): BigIntColumnBuilder<BigIntColumnDefaultState> =>
+	new BigIntColumnBuilder();

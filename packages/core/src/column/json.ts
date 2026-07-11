@@ -3,7 +3,6 @@ import type {
 	AdapterJsonValue,
 	GetIndexablePathsFromObject,
 } from "@repo/adapter/shared";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@repo/error";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
@@ -16,6 +15,7 @@ import type { ColumnState } from "./shared/types/column-shape";
 interface JsonColumnState extends ColumnState {}
 
 interface JsonColumnConfig extends ColumnConfig {
+	/** Useful for scenarios where the input and output types are different, so given inputs need to be converted. */
 	schema?: (val: unknown) => AdapterCompatibleValue;
 }
 
@@ -36,10 +36,7 @@ const runSchemaValidation = (
 	const res = schema["~standard"].validate(data);
 
 	if (res instanceof Promise)
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidSchema,
-			message: "Async schemas are not supported",
-		});
+		throw createInvalidSchemaError("Async schemas are not supported");
 
 	return res;
 };
@@ -48,33 +45,32 @@ export class JsonColumnBuilder<
 	const TState extends JsonColumnState = JsonColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": JsonColumnConfig;
-	readonly "~column": JsonColumn<string, (typeof this)["~state"]>;
+	override readonly "~cfg": JsonColumnConfig = {};
+	readonly "~column": JsonColumn;
 
 	constructor(schema?: StandardSchemaV1) {
 		super();
 
-		this["~cfg"] = {};
-
 		if (schema) {
-			this["~cfg"].schema = (val) => {
-				const res = runSchemaValidation(val, schema);
-
-				if ("value" in res) return res.value as AdapterCompatibleValue;
-
-				this["~throw"]("Schema validation failed");
-
-				// Will never execute but I have to make ts happy
-				return "";
-			};
-
-			this["~cfg"].validators = (this["~cfg"].validators ?? []).concat(
-				(val) => {
+			this["~cfg"] = {
+				schema: (val) => {
 					const res = runSchemaValidation(val, schema);
 
-					return "issues" in res ? res.issues?.join("\n\n") || false : true;
+					if ("value" in res) return res.value as AdapterCompatibleValue;
+
+					this["~throw"]("Schema validation failed");
+
+					// Will never execute but I have to make ts happy
+					return "";
 				},
-			);
+				validators: [
+					(val) => {
+						const res = runSchemaValidation(val, schema);
+
+						return "issues" in res ? res.issues?.join("\n\n") || false : true;
+					},
+				],
+			};
 		}
 	}
 
@@ -103,7 +99,6 @@ type JsonColumnDefaultState<
 export function json<TType extends AdapterJsonValue>(): JsonColumnBuilder<
 	JsonColumnDefaultState<TType>
 >;
-
 export function json<TSchema extends StandardSchemaV1>(
 	schema: TSchema,
 ): PatchColumnBuilderState<
@@ -114,7 +109,6 @@ export function json<TSchema extends StandardSchemaV1>(
 	},
 	JsonColumnState
 >;
-
 export function json(
 	schema?: StandardSchemaV1,
 ): JsonColumnBuilder<JsonColumnDefaultState> {

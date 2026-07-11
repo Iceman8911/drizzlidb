@@ -24,14 +24,8 @@ export class StringColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": StringColumnConfig;
-	readonly "~column": StringColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": StringColumnConfig = {};
+	readonly "~column": StringColumn;
 
 	/** Narrow string type to a union of literal values. */
 	enum<
@@ -66,7 +60,6 @@ export class StringColumnBuilder<
 		this: TSelf,
 		mode?: TMode,
 	): ApplyGeneratedStateToColumnBuilder<TSelf, TMode>;
-
 	generated(mode?: GeneratedColumnMode) {
 		return applyGeneratedStateToColumnBuilder({
 			builder: this,
@@ -107,6 +100,6 @@ export class StringColumn<
 		this["~cfg"] = config;
 	}
 }
-export function string() {
-	return new StringColumnBuilder<StringColumnDefaultState>();
-}
+
+/** Creates a string column builder. */
+export const string = () => new StringColumnBuilder<StringColumnDefaultState>();

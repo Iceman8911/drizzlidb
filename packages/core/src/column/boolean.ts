@@ -1,5 +1,4 @@
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -12,14 +11,8 @@ export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BooleanColumnConfig;
-	readonly "~column": BooleanColumn<string, (typeof this)["~state"]>;
-
-	constructor() {
-		super();
-
-		this["~cfg"] = {};
-	}
+	override readonly "~cfg": BooleanColumnConfig = {};
+	readonly "~column": BooleanColumn;
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,
@@ -53,6 +46,6 @@ type BooleanColumnDefaultState = Satisfies<
 	BooleanColumnState
 >;
 
-export function boolean() {
-	return new BooleanColumnBuilder<BooleanColumnDefaultState>();
-}
+/** Creates a boolean column builder. */
+export const boolean = (): BooleanColumnBuilder<BooleanColumnDefaultState> =>
+	new BooleanColumnBuilder();
