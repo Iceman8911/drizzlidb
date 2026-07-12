@@ -2,18 +2,18 @@
 
 import type { ValueOf } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { Column, ColumnBuilder } from "../column/base";
+import type { Column, ColumnBuilder } from "../../column/base";
 import type {
 	InferBuiltColumnType,
 	InferCombinedSelectTypeFromColumns,
-} from "../column/shared/types/column-helpers";
-import { isNotUndefined } from "../shared/util";
-import type { TableIdxCallback } from "../table/index-builder";
+} from "../../column/shared/types/column-helpers";
+import { isNotUndefined } from "../../shared/util";
 import type {
 	MapBuilderRecordToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
-} from "../table/shared/column";
+} from "../shared/column";
+import type { IdxBuilderCallback } from "@/table/index-builder";
 
 type ColumnReadonlyArray = ReadonlyArray<Column>;
 
@@ -23,7 +23,7 @@ type ConvertColumnRecordToReadonlyArray<TColumns extends TableColumnRecord> =
 type MigrationInsertValue<
 	TBuilderName extends string,
 	TBuilder extends ColumnBuilder,
-> = ValueOf<InferBuiltColumnType<TBuilder, TBuilderName>["$infer"]["insert"]>;
+> = ValueOf<InferBuiltColumnType<TBuilder, TBuilderName>["$inferInsert"]>;
 
 /** Due to typescript limitations a helper must be used to preserve inference between sibling props */
 type MigrationFromObject<
@@ -112,8 +112,8 @@ export type MigrationAnyColumnOperation =
 	  }
 	| {
 			type: "index";
-			/** Composite indexes to create */
-			op: TableIdxCallback;
+			/** Indexes to create */
+			op: IdxBuilderCallback;
 	  };
 
 export type MigrationAnyColumnOperations = MigrationAnyColumnOperation[];
@@ -207,7 +207,8 @@ type MigrationAddColumnBuilderCanBuild<
 
 /** For proper type safety when adding columns since typescript sucks at object prop sibling inference. */
 class MigrationAddColumnBuilder<
-	const TPreviousBuilders extends TableColumnBuilderRecord,
+	const TPreviousBuilders extends
+		TableColumnBuilderRecord = TableColumnBuilderRecord,
 	const TState extends
 		MigrationAddColumnBuilderState<TPreviousBuilders> = MigrationAddColumnBuilderInitialState<TPreviousBuilders>,
 > {
@@ -341,7 +342,7 @@ export class MigrationBuilder<
 		const TColumnName extends string,
 		const TBuilderToAdd extends ColumnBuilder,
 	>(
-		cb: (
+		op: (
 			cols: typeof this._type.columns,
 			columnAdderBuilder: MigrationAddColumnBuilder<TColumnBuilders>,
 		) => MigrationAddColumnReturnObject<TColumnName, TBuilderToAdd>,
@@ -349,20 +350,19 @@ export class MigrationBuilder<
 		TColumnBuilders,
 		TColumnName,
 		TBuilderToAdd
-	> {
-		// Inject a flimsy helper for the sake of type safety :p
-		const _cb = (cols: typeof this._type.columns) =>
-			cb(
-				cols,
-				new MigrationAddColumnBuilder<
-					TColumnBuilders,
-					MigrationAddColumnBuilderInitialState<TColumnBuilders>
-				>(),
-			);
+	>;
+	add(
+		op: (
+			cols: TableColumnRecord,
+			columnAdderBuilder: MigrationAddColumnBuilder,
+		) => MigrationAddColumnReturnObject,
+	): this {
+		this.#operations.push({
+			op: (cols) => op(cols, new MigrationAddColumnBuilder()),
+			type: "add",
+		});
 
-		this.#operations.push({ op: _cb as never, type: "add" });
-
-		return this as never;
+		return this;
 	}
 
 	drop<
@@ -370,18 +370,20 @@ export class MigrationBuilder<
 			typeof this._type.columns
 		>,
 	>(
-		cb: (sourceColumns: typeof this._type.columns) => TColumnsToDrop,
-	): DropColumnBuildersFromMigrationBuilder<TColumnBuilders, TColumnsToDrop> {
-		this.#operations.push({ op: cb as never, type: "drop" });
+		op: (sourceColumns: typeof this._type.columns) => TColumnsToDrop,
+	): DropColumnBuildersFromMigrationBuilder<TColumnBuilders, TColumnsToDrop>;
+	drop(op: (sourceColumns: TableColumnRecord) => Column[]): this {
+		this.#operations.push({ op, type: "drop" });
 
-		return this as never;
+		return this;
 	}
 
-	/** Add composite indexes */
-	index(compositeIdxCb: TableIdxCallback<typeof this._type.columns>): this {
-		this.#operations.push({ op: compositeIdxCb as never, type: "index" });
+	/** Add indexes */
+	index(op: IdxBuilderCallback<typeof this._type.columns>): this;
+	index(op: IdxBuilderCallback): this {
+		this.#operations.push({ op, type: "index" });
 
-		return this as never;
+		return this;
 	}
 
 	"~build"(): MigrationAnyColumnOperations {

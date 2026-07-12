@@ -1,25 +1,25 @@
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { Column } from "../column/base";
-import { CustomColumnBuilder } from "../column/custom";
-import { JsonColumnBuilder } from "../column/json";
-import { ColumnIndexTypeEnum } from "../column/shared/enum";
-import type { GenericObject } from "../shared/types/util";
+import type { Column } from "../../column/base";
+import { CustomColumnBuilder } from "../../column/custom";
+import { JsonColumnBuilder } from "../../column/json";
+import { ColumnIndexTypeEnum } from "../../column/shared/enum";
+import type { GenericObject } from "../../shared/types/util";
 import {
 	executeCallbackWithResolvedDeps,
 	isNotUndefined,
-} from "../shared/util";
+} from "../../shared/util";
 import {
 	makeTableCompositeIdxMethods,
 	type TableCompositeIdxObject,
-} from "../table/index-builder";
-import { TableMetatable } from "../table/metadata";
+} from "../index-builder";
+import { TableMetatable } from "../metadata";
 import type {
 	ReadonlyTableColumnRecord,
 	TableColumnRecord,
-} from "../table/shared/column";
-import type { Table } from "../table/table";
+} from "../shared/column";
+import type { Table } from "../table";
 import type {
 	MigrationAddColumnOperation,
 	MigrationAnyColumnOperation,

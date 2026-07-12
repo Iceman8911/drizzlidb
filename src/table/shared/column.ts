@@ -1,6 +1,6 @@
+import type { ColumnBuilder, Column } from "@/column/base";
+import type { InferBuiltColumnType } from "@/column/shared/types/column-helpers";
 import type { Simplify, UnionToIntersection } from "type-fest";
-import type { Column, ColumnBuilder } from "../../../../column/base";
-import type { InferBuiltColumnType } from "../../../../column/shared/types/column-helpers";
 
 export type TableColumnBuilderRecord = Record<string, ColumnBuilder>;
 export type ReadonlyTableColumnBuilderRecord =

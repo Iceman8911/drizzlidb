@@ -95,10 +95,18 @@ export type InferCombinedSelectTypeFromColumns<
 	readonly [K in keyof TDeps]: InferColumnSelectType<TDeps[K]>;
 };
 
-export type InferBuiltColumnType<
+type _InferBuiltColumnType<
 	TBuilder extends ColumnBuilder,
 	TColumnKey extends string,
 > = Omit<TBuilder["~column"], "name" | "~state"> & {
 	name: TColumnKey;
 	"~state": TBuilder["~state"];
 };
+
+export type InferBuiltColumnType<
+	TBuilder extends ColumnBuilder,
+	TColumnKey extends string,
+> =
+	_InferBuiltColumnType<TBuilder, TColumnKey> extends Column
+		? _InferBuiltColumnType<TBuilder, TColumnKey>
+		: never;

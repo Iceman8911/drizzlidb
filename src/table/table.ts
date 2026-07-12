@@ -16,8 +16,8 @@ import {
 import {
 	type MigrationAnyColumnOperations,
 	MigrationBuilder,
-} from "./../migration/builder";
-import type { executeMigrations } from "./../migration/executor";
+} from "./migration/builder";
+import type { executeMigrations } from "./migration/executor";
 import { createInvalidSchemaError } from "../shared/error";
 import type {
 	InferTableColumnRecordType,
