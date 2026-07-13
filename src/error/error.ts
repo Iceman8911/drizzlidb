@@ -139,7 +139,7 @@ export class DrizzlidbError<
 }
 
 export type CreateDrizzlidbErrorMessage<Message extends string> =
-	`⛔ ${Message} ⛔`;
+	`⛔ Drizzlidb Error: \`${Message}\` ⛔`;
 
 export type DrizzlidbErrorResult<
 	TSuccess = unknown,
