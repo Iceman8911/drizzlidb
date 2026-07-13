@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { BytesColumn, bytes } from "./bytes";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(bytes.name, () => {
 	it("should preserve typed array and buffer types through builder → column", () => {
@@ -10,13 +11,13 @@ describe(bytes.name, () => {
 
 		expectTypeOf<uint8Builder["inputType"]>().toEqualTypeOf<Uint8Array>();
 		expectTypeOf<uint8Builder["outputType"]>().toEqualTypeOf<Uint8Array>();
-		expectTypeOf<uint8Col["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<uint8Col, "insert">>().toEqualTypeOf<{
 			payload: Uint8Array | null;
 		}>();
-		expectTypeOf<uint8Col["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<uint8Col, "select">>().toEqualTypeOf<{
 			payload: Uint8Array | null;
 		}>();
-		expectTypeOf<uint8Col["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<uint8Col, "update">>().toEqualTypeOf<{
 			payload?: Uint8Array | null;
 		}>();
 
@@ -27,13 +28,13 @@ describe(bytes.name, () => {
 
 		expectTypeOf<bufferBuilder["inputType"]>().toEqualTypeOf<ArrayBuffer>();
 		expectTypeOf<bufferBuilder["outputType"]>().toEqualTypeOf<ArrayBuffer>();
-		expectTypeOf<bufferCol["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<bufferCol, "insert">>().toEqualTypeOf<{
 			buffer?: ArrayBuffer;
 		}>();
-		expectTypeOf<bufferCol["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<bufferCol, "select">>().toEqualTypeOf<{
 			buffer: ArrayBuffer;
 		}>();
-		expectTypeOf<bufferCol["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<bufferCol, "update">>().toEqualTypeOf<{
 			buffer?: ArrayBuffer;
 		}>();
 
@@ -44,13 +45,13 @@ describe(bytes.name, () => {
 
 		expectTypeOf<dvBuilder["inputType"]>().toEqualTypeOf<DataView>();
 		expectTypeOf<dvBuilder["outputType"]>().toEqualTypeOf<DataView>();
-		expectTypeOf<dvCol["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<dvCol, "insert">>().toEqualTypeOf<{
 			view: DataView | null;
 		}>();
-		expectTypeOf<dvCol["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<dvCol, "select">>().toEqualTypeOf<{
 			view: DataView | null;
 		}>();
-		expectTypeOf<dvCol["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<dvCol, "update">>().toEqualTypeOf<{
 			view?: DataView | null;
 		}>();
 	});
@@ -59,9 +60,15 @@ describe(bytes.name, () => {
 		const col = bytes<Uint8Array>()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Uint8Array }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Uint8Array }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Uint8Array }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: Uint8Array;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: Uint8Array;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: Uint8Array;
+		}>();
 	});
 });
 

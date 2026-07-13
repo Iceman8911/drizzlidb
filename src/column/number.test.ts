@@ -3,15 +3,22 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { number } from "./number";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(number, () => {
 	it("should produce correct bare column surface", () => {
 		const col = number()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: number }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: number }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: number }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: number;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: number;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: number;
+		}>();
 	});
 
 	it("should allow generated number columns and preserve generated state", () => {
@@ -38,18 +45,30 @@ describe(number, () => {
 
 		expectTypeOf<insert["insertMode"]>().toEqualTypeOf<"absent">();
 		expectTypeOf<always["updateMode"]>().toEqualTypeOf<"absent">();
-		expectTypeOf<insertColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<insertColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "select">
+		>().toEqualTypeOf<{
 			inserted_id: number;
 		}>();
-		expectTypeOf<insertColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "update">
+		>().toEqualTypeOf<{
 			inserted_id?: number;
 		}>();
-		expectTypeOf<alwaysColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<alwaysColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "select">
+		>().toEqualTypeOf<{
 			updated_id: number;
 		}>();
-		expectTypeOf<alwaysColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "update">
+		>().toEqualTypeOf<{}>();
 	});
 
 	it("should reject generated after a default value", () => {

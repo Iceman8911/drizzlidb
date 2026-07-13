@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@/adapter/shared";
 import { CustomColumn, custom } from "./custom";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 type SerializedCustomClass = {
 	name: string;
@@ -78,13 +79,19 @@ describe(custom, () => {
 		expectTypeOf<
 			ClassBuilder["dbType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
-		expectTypeOf<ClassColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<ClassColumn, "insert">
+		>().toEqualTypeOf<{
 			person: CustomClass;
 		}>();
-		expectTypeOf<ClassColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<ClassColumn, "select">
+		>().toEqualTypeOf<{
 			person: CustomClass;
 		}>();
-		expectTypeOf<ClassColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<ClassColumn, "update">
+		>().toEqualTypeOf<{
 			person?: CustomClass;
 		}>();
 	});
@@ -104,13 +111,19 @@ describe(custom, () => {
 		expectTypeOf<
 			classBuilder["dbType"]
 		>().toEqualTypeOf<SerializedCustomClass>();
-		expectTypeOf<classColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<classColumn, "insert">
+		>().toEqualTypeOf<{
 			custom_person: CustomClass;
 		}>();
-		expectTypeOf<classColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<classColumn, "select">
+		>().toEqualTypeOf<{
 			custom_person: CustomClass;
 		}>();
-		expectTypeOf<classColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<classColumn, "update">
+		>().toEqualTypeOf<{
 			custom_person?: CustomClass;
 		}>();
 	});

@@ -1,14 +1,21 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { boolean } from "./boolean";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(boolean, () => {
 	it("should produce correct bare column surface", () => {
 		const col = boolean()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: boolean }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: boolean }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: boolean }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: boolean;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: boolean;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: boolean;
+		}>();
 	});
 });
 

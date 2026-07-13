@@ -2,6 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 import { string } from "./string";
 
 describe(string.name, () => {
@@ -16,13 +17,13 @@ describe(string.name, () => {
 		expectTypeOf<
 			strBuilderState["inputType"] & strBuilderState["outputType"]
 		>().toEqualTypeOf<"a" | "b">();
-		expectTypeOf<strColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<strColumn, "insert">>().toEqualTypeOf<{
 			status: "a" | "b";
 		}>();
-		expectTypeOf<strColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<strColumn, "select">>().toEqualTypeOf<{
 			status: "a" | "b";
 		}>();
-		expectTypeOf<strColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<InferColumnTypeAsObject<strColumn, "update">>().toEqualTypeOf<{
 			status?: "a" | "b";
 		}>();
 	});
@@ -52,18 +53,30 @@ describe(string.name, () => {
 		expectTypeOf<
 			alwaysColumn["~state"]["updateMode"]
 		>().toEqualTypeOf<"absent">();
-		expectTypeOf<insertColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<insertColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "select">
+		>().toEqualTypeOf<{
 			inserted_status: "draft" | "published";
 		}>();
-		expectTypeOf<insertColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<insertColumn, "update">
+		>().toEqualTypeOf<{
 			inserted_status?: "draft" | "published";
 		}>();
-		expectTypeOf<alwaysColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<alwaysColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "select">
+		>().toEqualTypeOf<{
 			updated_status: "draft" | "published";
 		}>();
-		expectTypeOf<alwaysColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "update">
+		>().toEqualTypeOf<{}>();
 	});
 
 	it("should type-level reject generated after a default value", () => {
@@ -84,8 +97,14 @@ describe(string.name, () => {
 		const col = string()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: string }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: string }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: string;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: string;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: string;
+		}>();
 	});
 });

@@ -2,6 +2,7 @@
 
 import type { ValueOf } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import type { IdxBuilderCallback } from "@/table/index-builder";
 import type { Column, ColumnBuilder } from "../../column/base";
 import type {
 	InferBuiltColumnType,
@@ -9,11 +10,10 @@ import type {
 } from "../../column/shared/types/column-helpers";
 import { isNotUndefined } from "../../shared/util";
 import type {
-	MapBuilderRecordToColumns,
+	MapColumnBuilderToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "../shared/column";
-import type { IdxBuilderCallback } from "@/table/index-builder";
 
 type ColumnReadonlyArray = ReadonlyArray<Column>;
 
@@ -65,7 +65,7 @@ type MigrationAddColumnBuilderInitialState<
 > = {
 	builder: ColumnBuilder;
 	deps: ConvertColumnRecordToReadonlyArray<
-		MapBuilderRecordToColumns<TBuilders>
+		MapColumnBuilderToColumns<TBuilders>
 	>;
 	name: string;
 
@@ -123,7 +123,7 @@ interface MigrationAddColumnBuilderState<
 > {
 	builder: ColumnBuilder;
 	deps: ConvertColumnRecordToReadonlyArray<
-		MapBuilderRecordToColumns<TBuilders>
+		MapColumnBuilderToColumns<TBuilders>
 	>;
 	name: string;
 
@@ -250,7 +250,7 @@ class MigrationAddColumnBuilder<
 	/** Declare it's dependencies if need be */
 	from<
 		const TDependencies extends ConvertColumnRecordToReadonlyArray<
-			MapBuilderRecordToColumns<TPreviousBuilders>
+			MapColumnBuilderToColumns<TPreviousBuilders>
 		>,
 	>(
 		// `from` should only be available when the column's name and builder haven been added, the method itself nor `map` have been called before, and the column can accept inserts.
@@ -331,7 +331,7 @@ export class MigrationBuilder<
 	#operations: MigrationAnyColumnOperation[] = [];
 
 	declare _type: {
-		columns: MapBuilderRecordToColumns<TColumnBuilders>;
+		columns: MapColumnBuilderToColumns<TColumnBuilders>;
 	};
 
 	/** Add a new column.

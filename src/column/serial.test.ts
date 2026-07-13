@@ -2,15 +2,22 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { serial } from "./serial";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(serial.name, () => {
 	it("should produce correct bare column surface", () => {
 		const col = serial()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x?: number }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: number }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: number }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x?: number;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: number;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: number;
+		}>();
 		expect(col["~cfg"].validators).toHaveLength(1);
 	});
 

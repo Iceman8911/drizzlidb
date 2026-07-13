@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { ArrayColumn, array } from "./array";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(array.name, () => {
 	it("should infer the right type from generics", () => {
@@ -26,9 +27,15 @@ describe(array.name, () => {
 		const col = array<string>()["~build"]("table", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: string[] }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: string[] }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: string[] }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: string[];
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: string[];
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: string[];
+		}>();
 	});
 });
 

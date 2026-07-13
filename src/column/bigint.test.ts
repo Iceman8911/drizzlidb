@@ -4,6 +4,7 @@ import { compareAdapterKeys } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { bigint } from "./bigint";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(bigint, () => {
 	it("should preserve the builder type", () => {
@@ -38,28 +39,46 @@ describe(bigint, () => {
 		type onInsertColumn = typeof onInsertColumn;
 		type alwaysColumn = typeof alwaysColumn;
 
-		expectTypeOf<onInsertColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<onInsertColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<onInsertColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<onInsertColumn, "select">
+		>().toEqualTypeOf<{
 			inserted_id: bigint;
 		}>();
-		expectTypeOf<onInsertColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<onInsertColumn, "update">
+		>().toEqualTypeOf<{
 			inserted_id?: bigint;
 		}>();
 
-		expectTypeOf<alwaysColumn["$inferInsert"]>().toEqualTypeOf<{}>();
-		expectTypeOf<alwaysColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "insert">
+		>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "select">
+		>().toEqualTypeOf<{
 			updated_id: bigint;
 		}>();
-		expectTypeOf<alwaysColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<alwaysColumn, "update">
+		>().toEqualTypeOf<{}>();
 	});
 
 	it("should produce correct bare column surface", () => {
 		const col = bigint()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: bigint }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: bigint }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: bigint }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: bigint;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: bigint;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: bigint;
+		}>();
 	});
 
 	describe("rejection", () => {

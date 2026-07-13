@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { date } from "./date";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
@@ -14,13 +15,19 @@ describe(date.name, () => {
 		expectTypeOf<
 			createdBuilder["inputType"] & createdBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
-		expectTypeOf<createdColumn["$inferInsert"]>().toEqualTypeOf<{
-			created?: Date;
-		}>();
-		expectTypeOf<createdColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<createdColumn, "insert">
+		>().toEqualTypeOf<{
 			created: Date;
 		}>();
-		expectTypeOf<createdColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<createdColumn, "select">
+		>().toEqualTypeOf<{
+			created: Date;
+		}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<createdColumn, "update">
+		>().toEqualTypeOf<{
 			created?: Date;
 		}>();
 	});
@@ -35,13 +42,19 @@ describe(date.name, () => {
 		expectTypeOf<
 			updatedBuilder["inputType"] & updatedBuilder["outputType"]
 		>().toEqualTypeOf<Date>();
-		expectTypeOf<updatedColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<updatedColumn, "insert">
+		>().toEqualTypeOf<{
 			updated: Date;
 		}>();
-		expectTypeOf<updatedColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<updatedColumn, "select">
+		>().toEqualTypeOf<{
 			updated: Date;
 		}>();
-		expectTypeOf<updatedColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<updatedColumn, "update">
+		>().toEqualTypeOf<{
 			updated?: Date;
 		}>();
 	});
@@ -50,9 +63,15 @@ describe(date.name, () => {
 		const col = date()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Date }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Date }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Date }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: Date;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: Date;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: Date;
+		}>();
 	});
 
 	describe("rejection: readonly after update", () => {

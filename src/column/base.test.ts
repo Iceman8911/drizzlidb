@@ -8,6 +8,7 @@ import type { Satisfies } from "../shared/types/util";
 import { createTable } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
 import { number } from "./number";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 import type { ColumnState } from "./shared/types/column-shape";
 import { string } from "./string";
 
@@ -168,13 +169,19 @@ describe(ColumnBuilder.name, () => {
 		const nullableColumn = nullableBuilder["~build"]("mock", "nickname");
 		type nullableColumn = typeof nullableColumn;
 
-		expectTypeOf<nullableColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableColumn, "insert">
+		>().toEqualTypeOf<{
 			nickname: string | null;
 		}>();
-		expectTypeOf<nullableColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableColumn, "select">
+		>().toEqualTypeOf<{
 			nickname: string | null;
 		}>();
-		expectTypeOf<nullableColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableColumn, "update">
+		>().toEqualTypeOf<{
 			nickname?: string | null;
 		}>();
 
@@ -183,13 +190,19 @@ describe(ColumnBuilder.name, () => {
 			["~build"]("mock", "status");
 		type defaultColumn = typeof defaultColumn;
 
-		expectTypeOf<defaultColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultColumn, "insert">
+		>().toEqualTypeOf<{
 			status?: string;
 		}>();
-		expectTypeOf<defaultColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultColumn, "select">
+		>().toEqualTypeOf<{
 			status: string;
 		}>();
-		expectTypeOf<defaultColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultColumn, "update">
+		>().toEqualTypeOf<{
 			status?: string;
 		}>();
 
@@ -198,13 +211,19 @@ describe(ColumnBuilder.name, () => {
 			["~build"]("mock", "updated_at");
 		type readonlyColumn = typeof readonlyColumn;
 
-		expectTypeOf<readonlyColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyColumn, "insert">
+		>().toEqualTypeOf<{
 			updated_at: string;
 		}>();
-		expectTypeOf<readonlyColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyColumn, "select">
+		>().toEqualTypeOf<{
 			updated_at: string;
 		}>();
-		expectTypeOf<readonlyColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyColumn, "update">
+		>().toEqualTypeOf<{}>();
 	});
 });
 
@@ -239,63 +258,93 @@ describe(Column.name, () => {
 	type readonlyStringColumn = typeof readonlyStringColumn;
 
 	it("should properly type inserts", () => {
-		expectTypeOf<regularStringColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<regularStringColumn, "insert">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 
-		expectTypeOf<computedStringColumn["$inferInsert"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<computedStringColumn, "insert">
+		>().toEqualTypeOf<{}>();
 
-		expectTypeOf<defaultStringColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultStringColumn, "insert">
+		>().toEqualTypeOf<{
 			foo?: string;
 		}>();
 
-		expectTypeOf<nullableStringColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableStringColumn, "insert">
+		>().toEqualTypeOf<{
 			foo: string | null;
 		}>();
 
-		expectTypeOf<readonlyStringColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyStringColumn, "insert">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 	});
 
 	it("should properly type selects", () => {
-		expectTypeOf<regularStringColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<regularStringColumn, "select">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 
-		expectTypeOf<computedStringColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<computedStringColumn, "select">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 
-		expectTypeOf<defaultStringColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultStringColumn, "select">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 
-		expectTypeOf<nullableStringColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableStringColumn, "select">
+		>().toEqualTypeOf<{
 			foo: string | null;
 		}>();
 
-		expectTypeOf<readonlyStringColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyStringColumn, "select">
+		>().toEqualTypeOf<{
 			foo: string;
 		}>();
 	});
 
 	it("should properly type updates", () => {
-		expectTypeOf<regularStringColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<regularStringColumn, "update">
+		>().toEqualTypeOf<{
 			foo?: string;
 		}>();
 
-		expectTypeOf<computedStringColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<computedStringColumn, "update">
+		>().toEqualTypeOf<{}>();
 
-		expectTypeOf<defaultStringColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<defaultStringColumn, "update">
+		>().toEqualTypeOf<{
 			foo?: string;
 		}>();
 
-		expectTypeOf<nullableStringColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<nullableStringColumn, "update">
+		>().toEqualTypeOf<{
 			foo?: string | null;
 		}>();
 
-		expectTypeOf<readonlyStringColumn["$inferUpdate"]>().toEqualTypeOf<{}>();
+		expectTypeOf<
+			InferColumnTypeAsObject<readonlyStringColumn, "update">
+		>().toEqualTypeOf<{}>();
 	});
 
 	describe("Column string coercion", () => {

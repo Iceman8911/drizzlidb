@@ -2,9 +2,11 @@
 
 import type { ValueOf } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import type { IdxBuilderCallback } from "@/table/index-builder";
 import type { Column, ColumnBuilder } from "../../column/base";
 import type {
 	InferBuiltColumnType,
+	InferColumnInsertType,
 	InferCombinedSelectTypeFromColumns,
 } from "../../column/shared/types/column-helpers";
 import { isNotUndefined } from "../../shared/util";
@@ -13,7 +15,6 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "../shared/column";
-import type { IdxBuilderCallback } from "@/table/index-builder";
 
 type ColumnReadonlyArray = ReadonlyArray<Column>;
 
@@ -23,7 +24,7 @@ type ConvertColumnRecordToReadonlyArray<TColumns extends TableColumnRecord> =
 type MigrationInsertValue<
 	TBuilderName extends string,
 	TBuilder extends ColumnBuilder,
-> = ValueOf<InferBuiltColumnType<TBuilder, TBuilderName>["$inferInsert"]>;
+> = InferColumnInsertType<InferBuiltColumnType<TBuilder, TBuilderName>>;
 
 /** Due to typescript limitations a helper must be used to preserve inference between sibling props */
 type MigrationFromObject<

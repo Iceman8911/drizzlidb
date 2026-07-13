@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { BlobColumn, blob } from "./blob";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(blob.name, () => {
 	it("should preserve chained blob and file types and built column surfaces", () => {
@@ -11,13 +12,19 @@ describe(blob.name, () => {
 		expectTypeOf<
 			blobBuilder["inputType"] & blobBuilder["outputType"]
 		>().toEqualTypeOf<Blob>();
-		expectTypeOf<blobColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<blobColumn, "insert">
+		>().toEqualTypeOf<{
 			payload: Blob | null;
 		}>();
-		expectTypeOf<blobColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<blobColumn, "select">
+		>().toEqualTypeOf<{
 			payload: Blob | null;
 		}>();
-		expectTypeOf<blobColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<blobColumn, "update">
+		>().toEqualTypeOf<{
 			payload?: Blob | null;
 		}>();
 
@@ -29,13 +36,19 @@ describe(blob.name, () => {
 		expectTypeOf<
 			fileBuilder["inputType"] & fileBuilder["outputType"]
 		>().toEqualTypeOf<File>();
-		expectTypeOf<fileColumn["$inferInsert"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<fileColumn, "insert">
+		>().toEqualTypeOf<{
 			payload?: File | undefined;
 		}>();
-		expectTypeOf<fileColumn["$inferSelect"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<fileColumn, "select">
+		>().toEqualTypeOf<{
 			payload: File;
 		}>();
-		expectTypeOf<fileColumn["$inferUpdate"]>().toEqualTypeOf<{
+		expectTypeOf<
+			InferColumnTypeAsObject<fileColumn, "update">
+		>().toEqualTypeOf<{
 			payload?: File | undefined;
 		}>();
 	});
@@ -44,9 +57,15 @@ describe(blob.name, () => {
 		const col = blob<Blob>()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: Blob }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: Blob }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: Blob }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: Blob;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: Blob;
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: Blob;
+		}>();
 	});
 });
 

@@ -6,6 +6,7 @@ import type {
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
 import { JsonColumn, json } from "./json";
+import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(json, () => {
 	it("should add a type-level schema via generics", () => {
@@ -92,9 +93,15 @@ describe(json, () => {
 		const col = json<{ a: number }>()["~build"]("mock", "x");
 		type col = typeof col;
 
-		expectTypeOf<col["$inferInsert"]>().toEqualTypeOf<{ x: { a: number } }>();
-		expectTypeOf<col["$inferSelect"]>().toEqualTypeOf<{ x: { a: number } }>();
-		expectTypeOf<col["$inferUpdate"]>().toEqualTypeOf<{ x?: { a: number } }>();
+		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
+			x: { a: number };
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "select">>().toEqualTypeOf<{
+			x: { a: number };
+		}>();
+		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
+			x?: { a: number };
+		}>();
 	});
 });
 

@@ -5,11 +5,6 @@ import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
 import type { ColumnLike } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
-import type {
-	InferColumnInsertTypeAsObject,
-	InferColumnSelectTypeAsObject,
-	InferColumnUpdateTypeAsObject,
-} from "./shared/types/column-helpers";
 import type { ColumnState } from "./shared/types/column-shape";
 
 type InferInputType<TState extends ColumnState> =
@@ -251,16 +246,6 @@ export abstract class Column<
 	TState extends ColumnState = ColumnState,
 > {
 	readonly id: ColumnId;
-
-	declare $inferInsert: InferColumnInsertTypeAsObject<
-		Column<this["name"], this["~state"]>
-	>;
-	declare $inferSelect: InferColumnSelectTypeAsObject<
-		Column<this["name"], this["~state"]>
-	>;
-	declare $inferUpdate: InferColumnUpdateTypeAsObject<
-		Column<this["name"], this["~state"]>
-	>;
 
 	/** @internal */
 	declare "~state": TState;
