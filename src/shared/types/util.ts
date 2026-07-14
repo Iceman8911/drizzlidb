@@ -24,3 +24,4 @@ export type DeepPartial<T extends object> = {
 export type GenericObject = Record<string, unknown>;
 
 export type Patch<TState, TPatch> = Omit<TState, keyof TPatch> & TPatch;
+export type AtLeastOne<T> = readonly [T, ...T[]];

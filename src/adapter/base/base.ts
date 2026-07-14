@@ -1,8 +1,6 @@
 import type { Promisable } from "type-fest";
-import type { GenericObject } from "@/shared/types/util";
+import type { AtLeastOne, GenericObject } from "@/shared/types/util";
 import type { AdapterValidKey } from "../shared/types/adapter";
-
-type AtLeastOne<T> = readonly [T, ...T[]];
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
