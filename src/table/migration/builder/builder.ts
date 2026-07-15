@@ -1,13 +1,6 @@
-// There are 5 types of operations in a migration; column creation, column deletion, column renaming, index creation, and index deletion
-
-import type { Column, ColumnBuilder } from "@/column/base";
+import type { ColumnBuilder } from "@/column/base";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
-import type {
-	AtLeastOne,
-	JoinUnion,
-	Patch,
-	Satisfies,
-} from "@/shared/types/util";
+import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
 import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
 import type {
 	MapColumnBuilderToColumns,
@@ -18,16 +11,40 @@ import {
 	type MigrationAddColumnResult,
 } from "./add-column";
 
-export type MigrationOperation = Satisfies<
-	| { type: "addColumn"; op: MigrationAddColumnResult }
-	| { type: "dropColumn"; op: ReadonlyArray<Column> }
-	| { type: "addIndex"; op: IdxBuilderCallback }
-	| { type: "dropIndex"; op: ReadonlyArray<IdxName> }
-	| {
-			type: "renameColumn";
-			op: { column: Column; newName: string };
-	  },
-	{ type: keyof MigrationBuilder; op: unknown }
+export interface MigrationAddColumnOperation {
+	op: MigrationAddColumnResult;
+	type: "addColumn";
+}
+
+export interface MigrationDropColumnOperation {
+	op: AtLeastOne<string>;
+	type: "dropColumn";
+}
+
+export interface MigrationAddIndexOperation {
+	op: IdxBuilderCallback;
+	type: "addIndex";
+}
+
+export interface MigrationDropIndexOperation {
+	op: ReadonlyArray<IdxName>;
+	type: "dropIndex";
+}
+
+export interface MigrationRenameColumnOperation {
+	op: { columnName: string; newName: string };
+	type: "renameColumn";
+}
+
+export type MigrationOperation =
+	| MigrationAddColumnOperation
+	| MigrationDropColumnOperation
+	| MigrationAddIndexOperation
+	| MigrationDropIndexOperation
+	| MigrationRenameColumnOperation;
+
+type AtLeastOneColumnName<TColumnRecord extends TableColumnRecord> = AtLeastOne<
+	keyof TColumnRecord & string
 >;
 
 type AddColumnBuilderFactory<
@@ -40,20 +57,23 @@ type AddBuilderToColumnRecord<
 	TRecordToAppendTo extends TableColumnRecord,
 > = TRecordToAppendTo & MapColumnBuilderToColumns<{ [K in TName]: TBuilder }>;
 
-type CanColumnsBeRemoved<
-	TColumns extends AtLeastOne<Column>,
-	TColumnRecord extends TableColumnRecord,
-> = TColumns[number]["name"] extends keyof TColumnRecord ? true : false;
+type CanColumnsBeDropped<
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TColumnNames extends
+		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+> = TColumnNames[number] extends keyof TColumnRecord ? true : false;
 
-type RemoveColumnsFromColumnRecord<
-	TColumns extends AtLeastOne<Column>,
-	TColumnRecord extends TableColumnRecord,
-> = Omit<TColumnRecord, TColumns[number]["name"]>;
+type DropColumnsFromColumnRecord<
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TColumnNames extends
+		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+> = Omit<TColumnRecord, TColumnNames[number]>;
 
 type CreateUnableToDropNonExistentColumnErrorMessage<
-	TColumnsToDrop extends AtLeastOne<Column>,
-	TColumnRecord extends TableColumnRecord,
-> = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnsToDrop[number]["name"], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TColumnNames extends
+		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+> = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnNames[number], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
 
 type IsNewColumnNameUnique<
 	TNewName extends string,
@@ -61,21 +81,21 @@ type IsNewColumnNameUnique<
 > = TNewName extends keyof TColumnRecord ? false : true;
 
 type RenameColumnInColumnRecord<
-	TColumn extends Column,
-	TNewName extends string,
 	TColumnRecord extends TableColumnRecord,
-> = Omit<TColumnRecord, TColumn["name"]> & {
+	TColumnName extends keyof TColumnRecord,
+	TNewName extends string,
+> = Omit<TColumnRecord, TColumnName> & {
 	[K in TNewName]: Patch<
-		TColumnRecord[TColumn["name"]],
+		TColumnRecord[TColumnName],
 		{ readonly name: TNewName }
 	>;
 };
 
 type CreateUnableToRenameColumnErrorMessage<
-	TColumn extends Column,
-	TConflictingName extends string,
 	TColumnRecord extends TableColumnRecord,
-> = CreateDrizzlidbErrorMessage<`Cannot rename column '${TColumn["name"]}' to '${TConflictingName}' because a it conflicts with a pre-existing column in '${JoinUnion<keyof TColumnRecord>}'`>;
+	TColumnName extends keyof TColumnRecord,
+	TConflictingName extends string,
+> = CreateDrizzlidbErrorMessage<`Cannot rename column '${TColumnName & string}' to '${TConflictingName}' because a it conflicts with a pre-existing column in '${JoinUnion<keyof TColumnRecord>}'`>;
 
 export class MigrationBuilder<
 	TColumnRecord extends TableColumnRecord = TableColumnRecord,
@@ -112,20 +132,23 @@ export class MigrationBuilder<
 	}
 
 	/** Indexes of columns to be dropped with automatically be deleted. */
-	dropColumn<TColumnsToDrop extends AtLeastOne<Column>>(
-		this: CanColumnsBeRemoved<TColumnsToDrop, TColumnRecord> extends true
+	dropColumn<TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
+		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
 			? this
 			: CreateUnableToDropNonExistentColumnErrorMessage<
-					TColumnsToDrop,
-					TColumnRecord
+					TColumnRecord,
+					TColumnNames
 				>,
-		...columns: TColumnsToDrop
+		...columnNames: TColumnNames
 	): MigrationBuilder<
-		RemoveColumnsFromColumnRecord<TColumnsToDrop, TColumnRecord>
+		DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>
 	> {
 		// To appease typescript
 		if (this instanceof MigrationBuilder)
-			this.#operations.push({ op: columns, type: "dropColumn" });
+			this.#operations.push({
+				op: columnNames,
+				type: "dropColumn",
+			});
 
 		return this as never;
 	}
@@ -136,23 +159,26 @@ export class MigrationBuilder<
 		return this;
 	}
 
-	renameColumn<TColumn extends Column, TNewName extends string>(
+	renameColumn<
+		TColumnName extends keyof TColumnRecord & string,
+		TNewName extends string,
+	>(
 		this: IsNewColumnNameUnique<TNewName, TColumnRecord> extends true
 			? this
 			: CreateUnableToRenameColumnErrorMessage<
-					TColumn,
-					TNewName,
-					TColumnRecord
+					TColumnRecord,
+					TColumnName,
+					TNewName
 				>,
-		column: TColumn,
+		columnName: TColumnName,
 		newName: TNewName,
 	): MigrationBuilder<
-		RenameColumnInColumnRecord<TColumn, TNewName, TColumnRecord>
+		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>
 	> {
 		// To appease typescript
 		if (this instanceof MigrationBuilder)
 			this.#operations.push({
-				op: { column, newName },
+				op: { columnName, newName },
 				type: "renameColumn",
 			});
 
