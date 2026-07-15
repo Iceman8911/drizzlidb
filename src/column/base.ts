@@ -247,6 +247,9 @@ export abstract class Column<
 > {
 	readonly id: ColumnId;
 
+	// To prevent any instance that a column implmentation may non-explictly extend another structure-wise
+	abstract "~builder": ColumnBuilder;
+
 	/** @internal */
 	declare "~state": TState;
 

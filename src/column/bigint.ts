@@ -141,6 +141,7 @@ export class BigIntColumn<
 	TName extends string = string,
 	TState extends BigIntColumnState = BigIntColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": BigIntColumnBuilder<TState>;
 	override "~cfg": BigIntColumnConfig;
 
 	constructor(table: string, name: TName, config: BigIntColumnConfig) {

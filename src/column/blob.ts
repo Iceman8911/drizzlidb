@@ -37,6 +37,7 @@ export class BlobColumn<
 	extends Column<TName, TState>
 	implements KeyPathableColumn
 {
+	declare "~builder": BlobColumnBuilder<TState>;
 	override "~cfg": BlobColumnConfig;
 
 	constructor(table: string, name: TName, config: BlobColumnConfig) {

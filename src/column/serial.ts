@@ -73,6 +73,7 @@ export class SerialColumn<
 	TName extends string = string,
 	TState extends SerialColumnState = SerialColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": SerialColumnBuilder<TState>;
 	override "~cfg": SerialColumnConfig;
 
 	constructor(table: string, name: TName, config: SerialColumnConfig) {

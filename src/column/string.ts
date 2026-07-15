@@ -93,6 +93,7 @@ export class StringColumn<
 	const TName extends string = string,
 	TState extends StringColumnState = StringColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
 
 	constructor(table: string, name: TName, config: StringColumnConfig) {

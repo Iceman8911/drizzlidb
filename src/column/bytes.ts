@@ -38,6 +38,7 @@ export class BytesColumn<
 	extends Column<TName, TState>
 	implements KeyPathableColumn
 {
+	declare "~builder": BytesColumnBuilder<TState>;
 	override "~cfg": BytesColumnConfig;
 
 	constructor(table: string, name: TName, config: BytesColumnConfig) {

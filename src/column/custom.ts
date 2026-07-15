@@ -59,6 +59,7 @@ export class CustomColumn<
 	extends Column<TName, TState>
 	implements KeyPathableColumn
 {
+	declare "~builder": CustomColumnBuilder<TState>;
 	override "~cfg": CustomColumnConfig;
 
 	constructor(table: string, name: TName, config: CustomColumnConfig) {

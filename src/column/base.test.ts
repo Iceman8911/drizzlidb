@@ -46,7 +46,9 @@ class TestColumnBuilder<
 class TestColumn<
 	TName extends string = string,
 	const TState extends ColumnState = ColumnState,
-> extends Column<TName, TState> {}
+> extends Column<TName, TState> {
+	declare "~builder": TestColumnBuilder;
+}
 
 const TestTable = createTable("Test", {
 	bar: number(),

@@ -82,6 +82,7 @@ export class NumberColumn<
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": NumberColumnBuilder<TState>;
 	override "~cfg": NumberColumnConfig;
 
 	constructor(table: string, name: TName, config: NumberColumnConfig) {

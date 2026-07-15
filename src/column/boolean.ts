@@ -36,6 +36,7 @@ export class BooleanColumn<
 	TName extends string = string,
 	TState extends BooleanColumnState = BooleanColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
 
 	constructor(table: string, name: TName, config: BooleanColumnConfig) {

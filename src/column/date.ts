@@ -53,6 +53,7 @@ export class DateColumn<
 	TName extends string = string,
 	TState extends DateColumnState = DateColumnState,
 > extends Column<TName, TState> {
+	declare "~builder": DateColumnBuilder<TState>;
 	override "~cfg": DateColumnConfig;
 
 	constructor(table: string, name: TName, config: DateColumnConfig) {

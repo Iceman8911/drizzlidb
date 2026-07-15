@@ -122,6 +122,7 @@ export class JsonColumn<
 	extends Column<TName, TState>
 	implements KeyPathableColumn
 {
+	declare "~builder": JsonColumnBuilder<TState>;
 	override "~cfg": JsonColumnConfig;
 
 	constructor(table: string, name: TName, config: JsonColumnConfig) {

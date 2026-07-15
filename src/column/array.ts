@@ -36,6 +36,7 @@ export class ArrayColumn<
 	extends Column<TName, TState>
 	implements KeyPathableColumn
 {
+	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
 
 	constructor(table: string, name: TName, config: ArrayColumnConfig) {
