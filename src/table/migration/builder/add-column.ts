@@ -8,6 +8,10 @@ import type {
 	InferTableColumnRecordType,
 	TableColumnRecord,
 } from "@/table/shared/column";
+import {
+	type CreateUnsupportedSerialColumnErrorMessage,
+	createUnsupportedSerialColumnErrorMessageString,
+} from "./shared";
 
 interface MigrationAddColumnState {
 	builder: ColumnBuilder;
@@ -109,16 +113,6 @@ type CreateDuplicateErrorMessage<
 
 type IsAddingSerialColumn<TBuilder extends ColumnBuilder> =
 	TBuilder extends SerialColumnBuilder ? true : false;
-
-type CreateUnsupportedSerialColumnErrorMessage<TName extends string> =
-	CreateDrizzlidbErrorMessage<
-		ReturnType<typeof createUnsupportedSerialColumnErrorMessageString<TName>>
-	>;
-
-const createUnsupportedSerialColumnErrorMessageString = <TName extends string>(
-	name: TName,
-) =>
-	`Serial column '${name}' is unsupported. Serial columns are meant to be primary keys, however primary key constraints cannot be altered during migrations. Prefer calling '.recreate()' on the table instance.` as const;
 
 type AddColumnFactory<TSourceColumns extends TableColumnRecord> = <
 	TName extends string,

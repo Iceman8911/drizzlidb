@@ -190,6 +190,11 @@ describe(MigrationBuilder, () => {
 				f("copy", number()).backfill((row) => row.age),
 			);
 		});
+
+		it("rejects dropping a serial column at the type level", () => {
+			// @ts-expect-error — id is a serial column
+			new MigrationBuilder<UsersColumns>().dropColumn("id");
+		});
 	});
 
 	describe(dropIndex, () => {
@@ -296,6 +301,11 @@ describe(MigrationBuilder, () => {
 		it("rejects renaming to a name that already exists in the record", () => {
 			// @ts-expect-error — lastName already exists in the record
 			new MigrationBuilder<UsersColumns>().renameColumn("email", "lastName");
+		});
+
+		it("rejects renaming a serial column at the type level", () => {
+			// @ts-expect-error — id is a serial column
+			new MigrationBuilder<UsersColumns>().renameColumn("id", "newId");
 		});
 
 		it("allows chaining multiple renames on different columns", () => {

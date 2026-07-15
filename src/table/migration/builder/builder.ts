@@ -10,6 +10,7 @@ import {
 	createMigrationAddColumnBuilder,
 	type MigrationAddColumnResult,
 } from "./add-column";
+import type { CreateUnsupportedSerialColumnErrorMessage } from "./shared";
 
 export interface MigrationAddColumnOperation {
 	op: MigrationAddColumnResult;
@@ -75,6 +76,11 @@ type CreateUnableToDropNonExistentColumnErrorMessage<
 		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
 > = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnNames[number], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
 
+type IsColumnSerial<
+	TColumnRecord extends TableColumnRecord,
+	TColumnName extends keyof TColumnRecord & string,
+> = TColumnRecord[TColumnName] extends { "~serial": true } ? true : false;
+
 type IsNewColumnNameUnique<
 	TNewName extends string,
 	TColumnRecord extends TableColumnRecord,
@@ -134,7 +140,11 @@ export class MigrationBuilder<
 	/** Indexes of columns to be dropped with automatically be deleted. */
 	dropColumn<TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
 		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
-			? this
+			? true extends IsColumnSerial<TColumnRecord, TColumnNames[number]>
+				? CreateUnsupportedSerialColumnErrorMessage<
+						JoinUnion<TColumnNames[number]>
+					>
+				: this
 			: CreateUnableToDropNonExistentColumnErrorMessage<
 					TColumnRecord,
 					TColumnNames
@@ -164,7 +174,9 @@ export class MigrationBuilder<
 		TNewName extends string,
 	>(
 		this: IsNewColumnNameUnique<TNewName, TColumnRecord> extends true
-			? this
+			? true extends IsColumnSerial<TColumnRecord, TColumnName>
+				? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
+				: this
 			: CreateUnableToRenameColumnErrorMessage<
 					TColumnRecord,
 					TColumnName,
