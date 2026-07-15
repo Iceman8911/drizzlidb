@@ -1,9 +1,9 @@
-import type { Join, UnionToTuple } from "type-fest";
 import type { ColumnBuilder } from "@/column/base";
 import { SerialColumnBuilder } from "@/column/serial";
 import type { ColumnState } from "@/column/shared/types/column-shape";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import { createInvalidSchemaError } from "@/shared/error";
+import type { JoinUnion } from "@/shared/types/util";
 import type {
 	InferTableColumnRecordType,
 	TableColumnRecord,
@@ -105,7 +105,7 @@ type IsAddingDuplicateColumn<
 type CreateDuplicateErrorMessage<
 	TName extends string,
 	TColumnRecord extends TableColumnRecord,
-> = CreateDrizzlidbErrorMessage<`Duplicate column '${TName}'. Existing columns: '${Join<UnionToTuple<keyof TColumnRecord> extends string[] ? UnionToTuple<keyof TColumnRecord> : [], ", ">}'.`>;
+> = CreateDrizzlidbErrorMessage<`Duplicate column '${TName}'. Existing columns: '${JoinUnion<keyof TColumnRecord>}'.`>;
 
 type IsAddingSerialColumn<TBuilder extends ColumnBuilder> =
 	TBuilder extends SerialColumnBuilder ? true : false;
