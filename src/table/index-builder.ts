@@ -109,7 +109,7 @@ export abstract class IdxBuilder {
 			name: (this["~name"] ??
 				`${getColumnFromColumnLike(firstColumnLike).table}_${columnLikes
 					.map(getFullKeyPathFromColumnLike)
-					.join("_")}_${type}_idx`) as IdxName,
+					.join("_")}_${type}`) as IdxName,
 			type,
 		};
 	}
