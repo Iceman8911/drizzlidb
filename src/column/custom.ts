@@ -33,7 +33,7 @@ export class CustomColumnBuilder<
 > extends ColumnBuilder<TState> {
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
-	readonly "~column": CustomColumn;
+	readonly "~column": CustomColumn<string, this["~state"]>;
 
 	constructor(codec: ColumnCodec) {
 		super();
@@ -68,7 +68,7 @@ export class CustomColumn<
 	}
 
 	keyPath(
-		keyPath: GetIndexablePathsFromObject<TState["dbType"]>,
+		keyPath: GetIndexablePathsFromObject<this["~state"]["dbType"]>,
 	): ColumnWithKeyPath {
 		return { column: this, keyPath: keyPath };
 	}

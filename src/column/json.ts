@@ -46,7 +46,7 @@ export class JsonColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": JsonColumnConfig = {};
-	readonly "~column": JsonColumn;
+	readonly "~column": JsonColumn<string, this["~state"]>;
 
 	constructor(schema?: StandardSchemaV1) {
 		super();
@@ -131,7 +131,7 @@ export class JsonColumn<
 	}
 
 	keyPath(
-		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
+		keyPath: GetIndexablePathsFromObject<this["~state"]["outputType"]>,
 	): ColumnWithKeyPath {
 		return { column: this, keyPath: keyPath };
 	}
