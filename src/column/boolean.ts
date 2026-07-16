@@ -21,7 +21,7 @@ export class BooleanColumnBuilder<
 			to: Number,
 		},
 	};
-	readonly "~column": BooleanColumn;
+	readonly "~column": BooleanColumn<string, TState>;
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,

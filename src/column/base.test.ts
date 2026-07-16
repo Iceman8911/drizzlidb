@@ -27,7 +27,7 @@ type TestColumnState = Satisfies<
 class TestColumnBuilder<
 	const TState extends TestColumnState = TestColumnState,
 > extends ColumnBuilder<TState> {
-	readonly "~column": TestColumn;
+	readonly "~column": TestColumn<string, TState>;
 
 	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
 		this: TSelf,

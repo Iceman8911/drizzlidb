@@ -16,7 +16,7 @@ export class DateColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": DateColumnConfig = {};
-	readonly "~column": DateColumn;
+	readonly "~column": DateColumn<string, TState>;
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends DateColumnBuilder>(

@@ -33,7 +33,7 @@ export class CustomColumnBuilder<
 > extends ColumnBuilder<TState> {
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
-	readonly "~column": CustomColumn<string, this["~state"]>;
+	readonly "~column": CustomColumn<string, TState>;
 
 	constructor(codec: ColumnCodec) {
 		super();

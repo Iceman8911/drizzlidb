@@ -20,7 +20,7 @@ export class BytesColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BytesColumnConfig = {};
-	readonly "~column": BytesColumn;
+	readonly "~column": BytesColumn<string, TState>;
 
 	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
 		this: TSelf,

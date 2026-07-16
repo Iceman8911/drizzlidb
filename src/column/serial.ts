@@ -22,7 +22,7 @@ export class SerialColumnBuilder<
 	override readonly "~cfg": SerialColumnConfig = {
 		validators: [Number.isInteger],
 	};
-	readonly "~column": SerialColumn;
+	readonly "~column": SerialColumn<string, TState>;
 
 	/** Unsupported by serial column builders */
 	override brand(): never {

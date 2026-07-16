@@ -25,7 +25,7 @@ export class StringColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": StringColumnConfig = {};
-	readonly "~column": StringColumn;
+	readonly "~column": StringColumn<string, TState>;
 
 	/** Narrow string type to a union of literal values. */
 	enum<

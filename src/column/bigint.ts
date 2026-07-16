@@ -108,7 +108,7 @@ export class BigIntColumnBuilder<
 			to: getSortableFromBigInt,
 		},
 	};
-	readonly "~column": BigIntColumn;
+	readonly "~column": BigIntColumn<string, TState>;
 
 	generated<
 		TSelf extends BigIntColumnBuilder,

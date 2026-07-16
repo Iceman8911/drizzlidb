@@ -19,7 +19,7 @@ export class BlobColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BlobColumnConfig = {};
-	readonly "~column": BlobColumn;
+	readonly "~column": BlobColumn<string, TState>;
 
 	"~build"<TSelf extends BlobColumnBuilder, TKey extends string>(
 		this: TSelf,

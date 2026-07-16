@@ -18,7 +18,7 @@ export class ArrayColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": ArrayColumnConfig = {};
-	readonly "~column": ArrayColumn;
+	readonly "~column": ArrayColumn<string, TState>;
 
 	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
