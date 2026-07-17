@@ -1,4 +1,5 @@
 import type { ColumnBuilder } from "@/column/base";
+import type { SerialColumn } from "@/column/serial";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
 import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
@@ -79,7 +80,7 @@ type CreateUnableToDropNonExistentColumnErrorMessage<
 type IsColumnSerial<
 	TColumnRecord extends TableColumnRecord,
 	TColumnName extends keyof TColumnRecord & string,
-> = TColumnRecord[TColumnName] extends { "~serial": true } ? true : false;
+> = TColumnRecord[TColumnName] extends SerialColumn ? true : false;
 
 type IsNewColumnNameUnique<
 	TNewName extends string,
