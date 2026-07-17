@@ -1,9 +1,15 @@
 import type { ColumnBuilder } from "@/column/base";
 import type { SerialColumn } from "@/column/serial";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
-import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
+import type {
+	AtLeastOne,
+	GenericObject,
+	JoinUnion,
+	Patch,
+} from "@/shared/types/util";
 import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
 import type {
+	InferTableColumnRecordType,
 	MapColumnBuilderToColumns,
 	TableColumnRecord,
 } from "@/table/shared/column";
@@ -38,12 +44,18 @@ export interface MigrationRenameColumnOperation {
 	type: "renameColumn";
 }
 
+export interface MigrationTransformRowsOperation {
+	op: (row: GenericObject) => GenericObject;
+	type: "transformRows";
+}
+
 export type MigrationOperation =
 	| MigrationAddColumnOperation
 	| MigrationDropColumnOperation
 	| MigrationAddIndexOperation
 	| MigrationDropIndexOperation
-	| MigrationRenameColumnOperation;
+	| MigrationRenameColumnOperation
+	| MigrationTransformRowsOperation;
 
 type AtLeastOneColumnName<TColumnRecord extends TableColumnRecord> = AtLeastOne<
 	keyof TColumnRecord & string
@@ -196,6 +208,20 @@ export class MigrationBuilder<
 			});
 
 		return this as never;
+	}
+
+	/** For arbitrary transformations on each row in the table.
+	 *
+	 *  This is more of an escape hatch, so try to use this sparingly.
+	 */
+	transformRow(
+		cb: (
+			row: InferTableColumnRecordType<TColumnRecord, "select">,
+		) => InferTableColumnRecordType<TColumnRecord, "select">,
+	): this {
+		this.#operations.push({ op: cb as never, type: "transformRows" });
+
+		return this;
 	}
 
 	"~build"(): ReadonlyArray<MigrationOperation> {

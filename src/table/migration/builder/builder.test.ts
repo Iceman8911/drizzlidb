@@ -36,8 +36,14 @@ describe(MigrationBuilder, () => {
 		});
 	});
 
-	const { addColumn, addIndex, dropColumn, dropIndex, renameColumn } =
-		MigrationBuilder.prototype;
+	const {
+		addColumn,
+		addIndex,
+		dropColumn,
+		dropIndex,
+		renameColumn,
+		transformRow,
+	} = MigrationBuilder.prototype;
 
 	describe(addColumn, () => {
 		it("appends one 'addColumn' operation", () => {
@@ -328,6 +334,108 @@ describe(MigrationBuilder, () => {
 
 			// rename(1) + drop(1) = 2
 			expect(m["~build"]()).toHaveLength(2);
+		});
+	});
+
+	describe(transformRow, () => {
+		it("appends one 'transformRows' operation", () => {
+			const m = new MigrationBuilder<UsersColumns>().transformRow((row) => row);
+
+			const ops = m["~build"]();
+			expect(ops).toHaveLength(1);
+			expect(ops[0]?.type).toBe("transformRows");
+		});
+
+		it("stores the callback in the operation op", () => {
+			type UserSelectRow = {
+				age: number;
+				email: string;
+				firstName: string;
+				id: number;
+				lastName: string;
+			};
+
+			const cb = (row: UserSelectRow): UserSelectRow => ({
+				age: row.age,
+				email: row.email,
+				firstName: row.firstName.toUpperCase(),
+				id: row.id,
+				lastName: row.lastName,
+			});
+
+			const m = new MigrationBuilder<UsersColumns>().transformRow(cb);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "transformRows")
+				throw new Error("expected transformRows");
+
+			// `op.op` is typed as a type-erased `(row: GenericObject) => GenericObject`,
+			// so cast back to the original signature to exercise the stored function.
+			expect(op.op).toBe(cb as never);
+			expect(
+				op.op({
+					age: 1,
+					email: "a@b.com",
+					firstName: "john",
+					id: 0,
+					lastName: "doe",
+				}),
+			).toStrictEqual({
+				age: 1,
+				email: "a@b.com",
+				firstName: "JOHN",
+				id: 0,
+				lastName: "doe",
+			});
+		});
+
+		it("types the row argument as the inferred select type of the record", () => {
+			new MigrationBuilder<UsersColumns>().transformRow((row) => {
+				expectTypeOf(row).toEqualTypeOf<{
+					age: number;
+					email: string;
+					firstName: string;
+					id: number;
+					lastName: string;
+				}>();
+				return row;
+			});
+		});
+
+		it("lets a later transformRow see the new row shape after a rename", () => {
+			const m = new MigrationBuilder<UsersColumns>()
+				.renameColumn("email", "emailAddress")
+				.transformRow((row) => ({
+					age: row.age,
+					emailAddress: row.emailAddress,
+					firstName: row.firstName,
+					id: row.id,
+					lastName: row.lastName,
+				}));
+
+			const ops = m["~build"]();
+			expect(ops.map((o) => o.type)).toStrictEqual([
+				"renameColumn",
+				"transformRows",
+			]);
+		});
+
+		it("can be chained after an addColumn that changed the record shape", () => {
+			const m = new MigrationBuilder<UsersColumns>()
+				.addColumn((f) => f("fullName", string()).backfill(() => "x"))
+				.transformRow((row) => ({
+					age: row.age,
+					email: row.email,
+					firstName: row.firstName,
+					fullName: row.fullName,
+					id: row.id,
+					lastName: row.lastName,
+				}));
+
+			expect(m["~build"]().map((o) => o.type)).toStrictEqual([
+				"addColumn",
+				"transformRows",
+			]);
 		});
 	});
 
