@@ -104,6 +104,7 @@ export class BigIntColumnBuilder<
 	override readonly "~cfg": BigIntColumnConfig = {
 		codec: {
 			from: getBigintFromSortable,
+			isDecoded: (val) => typeof val === "bigint",
 			isIndexedCodecOnly: true,
 			to: getSortableFromBigInt,
 		},

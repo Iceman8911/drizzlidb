@@ -67,6 +67,7 @@ describe(custom, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = custom<CustomClass, SerializedCustomClass>({
 			from: CustomClass.fromIdb,
+			isDecoded: (val) => val instanceof CustomClass,
 			to: (val) => val.toIdb(),
 		});
 		const classColumn = classBuilder["~build"]("mock", "person");
@@ -99,6 +100,7 @@ describe(custom, () => {
 	it("should strongly type itself with factory `custom()`", () => {
 		const classBuilder = custom({
 			from: CustomClass.fromIdb,
+			isDecoded: (val) => val instanceof CustomClass,
 			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
 		const classColumn = classBuilder["~build"]("mock", "custom_person");
@@ -147,6 +149,7 @@ describe(CustomColumn, () => {
 			it("should validate valid top-level paths", () => {
 				const col = custom({
 					from: CustomClass.fromIdb,
+					isDecoded: (val) => val instanceof CustomClass,
 					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 				})["~build"]("mock", "person");
 
@@ -164,6 +167,7 @@ describe(CustomColumn, () => {
 			it("should reject invalid paths", () => {
 				const col = custom({
 					from: CustomClass.fromIdb,
+					isDecoded: (val) => val instanceof CustomClass,
 					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 				})["~build"]("mock", "person");
 
@@ -179,6 +183,7 @@ describe(CustomColumn, () => {
 			it("should validate valid nested paths", () => {
 				const col = custom({
 					from: NestedClass.fromIdb,
+					isDecoded: (val) => val instanceof NestedClass,
 					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 				})["~build"]("mock", "nested");
 
@@ -206,6 +211,7 @@ describe(CustomColumn, () => {
 			it("should reject invalid nested paths", () => {
 				const col = custom({
 					from: NestedClass.fromIdb,
+					isDecoded: (val) => val instanceof NestedClass,
 					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 				})["~build"]("mock", "nested");
 

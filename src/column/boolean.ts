@@ -17,6 +17,7 @@ export class BooleanColumnBuilder<
 	override readonly "~cfg": BooleanColumnConfig = {
 		codec: {
 			from: Boolean,
+			isDecoded: (val) => typeof val === "boolean",
 			isIndexedCodecOnly: true,
 			to: Number,
 		},
