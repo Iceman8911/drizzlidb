@@ -1,4 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { bigint } from "@/column/bigint";
 import { number } from "@/column/number";
 import { serial } from "@/column/serial";
 import { string } from "@/column/string";
@@ -258,7 +259,7 @@ describe(MigrationBuilder, () => {
 			const op = m["~build"]()[0];
 			if (op?.type !== "renameColumn") throw new Error("expected renameColumn");
 			expect(op.op.newName).toBe("emailAddress");
-			expect(op.op.columnName).toBe("email");
+			expect(op.op.oldName).toBe("email");
 		});
 
 		it("removes the old name and adds the new name to the record", () => {
@@ -334,6 +335,190 @@ describe(MigrationBuilder, () => {
 
 			// rename(1) + drop(1) = 2
 			expect(m["~build"]()).toHaveLength(2);
+		});
+	});
+
+	describe("alterColumn", () => {
+		it("appends one 'alterColumn' operation", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				number().nullable(),
+			);
+
+			const ops = m["~build"]();
+			expect(ops).toHaveLength(1);
+			expect(ops[0]?.type).toBe("alterColumn");
+		});
+
+		it("stores columnName, builder, and undefined transform when no transformer is passed", () => {
+			const newBuilder = number().nullable();
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				newBuilder,
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
+
+			expect(op.op.name).toBe("age");
+			expect(op.op.builder).toBe(newBuilder);
+			expect(op.op.transform).toBeUndefined();
+		});
+
+		it("stores the data transformer function in the operation op", () => {
+			const transformer = (old: number) => BigInt(old);
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				bigint(),
+				transformer,
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
+
+			expect(op.op.transform).toBe(transformer as never);
+			expect(op.op.transform?.(5)).toBe(5n);
+		});
+
+		it("does not require a transformer when widening the column to nullable (select-compatible widening)", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				number().nullable(),
+			);
+
+			expect(m["~build"]()).toHaveLength(1);
+		});
+
+		it("accepts an optional transformer even when the select shape is compatible", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				number(),
+				(n) => n * 2,
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
+			expect(op.op.transform).toBeDefined();
+		});
+
+		it("requires a transformer when changing the column's base type", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				bigint(),
+				(old) => BigInt(old),
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
+			expect(op.op.name).toBe("age");
+		});
+
+		it("accepts a column with a narrowed input type via enum", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"email",
+				string().enum("a", "b"),
+				(old) => (old === "a" ? "a" : "b"),
+			);
+
+			expect(m["~build"]()).toHaveLength(1);
+		});
+
+		it("does not require a transformer when altering to a generated/absent-insert column", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				number().generated("insert"),
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
+			expect(op.op.transform).toBeUndefined();
+		});
+
+		it("does not accept a transformer when altering to a generated/absent-insert column", () => {
+			new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				number().generated("insert"),
+				// @ts-expect-error — generated columns have no insert shape, so the transformer is rejected
+				() => 0,
+			);
+		});
+
+		it("updates the column-record type parameter to reflect the new column", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				bigint(),
+				(n) => BigInt(n),
+			);
+
+			// A subsequent transformRow must see `age` as `bigint`, not `number`.
+			m.transformRow((row) => {
+				expectTypeOf(row.age).toEqualTypeOf<bigint>();
+				return row;
+			});
+
+			expect(m["~build"]()).toHaveLength(2);
+		});
+
+		it("makes the altered column's new shape visible to later transformRow (nullable case)", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"email",
+				string().nullable(),
+			);
+
+			m.transformRow((row) => {
+				expectTypeOf(row.email).toEqualTypeOf<string | null>();
+				return row;
+			});
+
+			expect(m["~build"]()).toHaveLength(2);
+		});
+
+		it("lets a subsequent addColumn backfiller reference the altered column", () => {
+			const m = new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				bigint(),
+				(n) => BigInt(n),
+			);
+
+			m.addColumn((f) =>
+				f("doubled", bigint()).backfill((row) => row.age * 2n),
+			);
+
+			expect(m["~build"]()).toHaveLength(2);
+		});
+
+		it("supports chaining alterColumn on different columns", () => {
+			const m = new MigrationBuilder<UsersColumns>()
+				.alterColumn("age", bigint(), (n) => BigInt(n))
+				.alterColumn("email", string().nullable());
+
+			const ops = m["~build"]();
+			expect(ops).toHaveLength(2);
+			expect(ops.every((o) => o.type === "alterColumn")).toBe(true);
+		});
+
+		it("rejects altering a non-existent column at the type level", () => {
+			// @ts-expect-error — "foo" is not a column in UsersColumns
+			new MigrationBuilder<UsersColumns>().alterColumn("foo", number());
+		});
+
+		it("rejects altering a serial column at the type level", () => {
+			// @ts-expect-error — id is a serial column
+			new MigrationBuilder<UsersColumns>().alterColumn("id", number());
+		});
+
+		it("rejects omitting the transformer when changing the column's base type", () => {
+			// @ts-expect-error — number → bigint requires a data transformer
+			new MigrationBuilder<UsersColumns>().alterColumn("age", bigint());
+		});
+
+		it("rejects a transformer that returns an incompatible value type", () => {
+			new MigrationBuilder<UsersColumns>().alterColumn(
+				"age",
+				bigint(),
+				// @ts-expect-error — bigint column expects bigint input, not string
+				() => "not a bigint",
+			);
 		});
 	});
 

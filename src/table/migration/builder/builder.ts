@@ -1,5 +1,10 @@
-import type { ColumnBuilder } from "@/column/base";
+import type { Column, ColumnBuilder } from "@/column/base";
 import type { SerialColumn } from "@/column/serial";
+import type {
+	InferBuiltColumnType,
+	InferColumnTypeAsObject,
+	InferColumnTypeAsValue,
+} from "@/column/shared/types/column-helpers";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import type {
 	AtLeastOne,
@@ -39,8 +44,19 @@ export interface MigrationDropIndexOperation {
 	type: "dropIndex";
 }
 
+export interface MigrationAlterColumnOperation {
+	op: {
+		name: string;
+		builder: ColumnBuilder;
+
+		/** For optionally porting the data present in the column. The returned data is processed by the given column shape */
+		transform?: (column: unknown) => unknown;
+	};
+	type: "alterColumn";
+}
+
 export interface MigrationRenameColumnOperation {
-	op: { columnName: string; newName: string };
+	op: { oldName: string; newName: string };
 	type: "renameColumn";
 }
 
@@ -54,6 +70,7 @@ export type MigrationOperation =
 	| MigrationDropColumnOperation
 	| MigrationAddIndexOperation
 	| MigrationDropIndexOperation
+	| MigrationAlterColumnOperation
 	| MigrationRenameColumnOperation
 	| MigrationTransformRowsOperation;
 
@@ -71,10 +88,34 @@ type AddBuilderToColumnRecord<
 	TRecordToAppendTo extends TableColumnRecord,
 > = TRecordToAppendTo & MapColumnBuilderToColumns<{ [K in TName]: TBuilder }>;
 
+type AlterExistingColumnInColumnRecord<
+	TColumnRecord extends TableColumnRecord,
+	TColumnName extends keyof TColumnRecord,
+	TNewColumn extends Column,
+> = Patch<TColumnRecord, { [K in TColumnName]: TNewColumn }>;
+
+/**
+ * `true` when the altered column rejects all user input (computed or generated
+ * columns whose `insertMode` is `"absent"`). In that case the present data may
+ * be discarded, so no `dataTransformer` is accepted either.
+ */
+type DoesAlteredColumnBlockInput<TAlteredColumn extends Column> =
+	"absent" extends TAlteredColumn["~state"]["insertMode"] ? true : false;
+
+type DoesAlteredColumnRequireDataTransformation<
+	TOriginalColumn extends Column,
+	TAlteredColumn extends Column,
+> = // e.g { foo: number } extends { foo: number | null }, A column can become nullable / optional / etc without requiring a data transformation, but not vice versa
+	InferColumnTypeAsObject<
+		TOriginalColumn,
+		"select"
+	> extends InferColumnTypeAsObject<TAlteredColumn, "select">
+		? false
+		: true;
+
 type CanColumnsBeDropped<
-	TColumnRecord extends TableColumnRecord = TableColumnRecord,
-	TColumnNames extends
-		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+	TColumnRecord extends TableColumnRecord,
+	TColumnNames extends AtLeastOneColumnName<TColumnRecord>,
 > = TColumnNames[number] extends keyof TColumnRecord ? true : false;
 
 type DropColumnsFromColumnRecord<
@@ -89,7 +130,7 @@ type CreateUnableToDropNonExistentColumnErrorMessage<
 		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
 > = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnNames[number], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
 
-type IsColumnSerial<
+type IsSerialColumn<
 	TColumnRecord extends TableColumnRecord,
 	TColumnName extends keyof TColumnRecord & string,
 > = TColumnRecord[TColumnName] extends SerialColumn ? true : false;
@@ -141,6 +182,68 @@ export class MigrationBuilder<
 		return this as never;
 	}
 
+	alterColumn<
+		TColumnName extends keyof TColumnRecord & string,
+		TNewBuilderToUse extends ColumnBuilder,
+		TNewColumnToUse extends Column = InferBuiltColumnType<
+			TNewBuilderToUse,
+			TColumnName
+		>,
+	>(
+		this: IsSerialColumn<TColumnRecord, TColumnName> extends true
+			? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
+			: this,
+		...args: DoesAlteredColumnBlockInput<TNewColumnToUse> extends true
+			? [column: TColumnName, newBuilder: TNewBuilderToUse]
+			: DoesAlteredColumnRequireDataTransformation<
+						TColumnRecord[TColumnName],
+						TNewColumnToUse
+					> extends true
+				? [
+						column: TColumnName,
+						newBuilder: TNewBuilderToUse,
+						dataTransformer: (
+							oldColumnData: InferColumnTypeAsValue<
+								TColumnRecord[TColumnName],
+								"select"
+							>,
+						) => InferColumnTypeAsValue<TNewColumnToUse, "insert">,
+					]
+				: [
+						column: TColumnName,
+						newBuilder: TNewBuilderToUse,
+						dataTransformer?: (
+							oldColumnData: InferColumnTypeAsValue<
+								TColumnRecord[TColumnName],
+								"select"
+							>,
+						) => InferColumnTypeAsValue<TNewColumnToUse, "insert">,
+					]
+	): MigrationBuilder<
+		AlterExistingColumnInColumnRecord<
+			TColumnRecord,
+			TColumnName,
+			TNewColumnToUse
+		>
+	>;
+
+	alterColumn(
+		columnName: string,
+		newBuilder: ColumnBuilder,
+		dataTransformer?: (oldColumnData: never) => unknown,
+	) {
+		this.#operations.push({
+			op: {
+				builder: newBuilder,
+				name: columnName,
+				transform: dataTransformer as never,
+			},
+			type: "alterColumn",
+		});
+
+		return this as never;
+	}
+
 	addIndex(cb: IdxBuilderCallback<TColumnRecord>): this {
 		this.#operations.push({
 			op: cb as IdxBuilderCallback,
@@ -153,7 +256,7 @@ export class MigrationBuilder<
 	/** Indexes of columns to be dropped with automatically be deleted. */
 	dropColumn<TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
 		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
-			? true extends IsColumnSerial<TColumnRecord, TColumnNames[number]>
+			? true extends IsSerialColumn<TColumnRecord, TColumnNames[number]>
 				? CreateUnsupportedSerialColumnErrorMessage<
 						JoinUnion<TColumnNames[number]>
 					>
@@ -187,7 +290,7 @@ export class MigrationBuilder<
 		TNewName extends string,
 	>(
 		this: IsNewColumnNameUnique<TNewName, TColumnRecord> extends true
-			? true extends IsColumnSerial<TColumnRecord, TColumnName>
+			? true extends IsSerialColumn<TColumnRecord, TColumnName>
 				? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
 				: this
 			: CreateUnableToRenameColumnErrorMessage<
@@ -203,14 +306,14 @@ export class MigrationBuilder<
 		// To appease typescript
 		if (this instanceof MigrationBuilder)
 			this.#operations.push({
-				op: { columnName, newName },
+				op: { newName, oldName: columnName },
 				type: "renameColumn",
 			});
 
 		return this as never;
 	}
 
-	/** For arbitrary transformations on each row in the table.
+	/** For arbitrary transformations on each row in the table. Returned data is inserted intot the row as-is without further validation or processing.
 	 *
 	 *  This is more of an escape hatch, so try to use this sparingly.
 	 */
