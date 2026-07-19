@@ -1,392 +1,436 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-
-import type { ValueOf } from "type-fest";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { IdxBuilderCallback } from "@/table/index-builder";
-import type { Column, ColumnBuilder } from "../../column/base";
+import type { Column, ColumnBuilder } from "@/column/base";
+import { type SerialColumn, SerialColumnBuilder } from "@/column/serial";
 import type {
 	InferBuiltColumnType,
-	InferCombinedSelectTypeFromColumns,
-} from "../../column/shared/types/column-helpers";
-import { isNotUndefined } from "../../shared/util";
+	InferColumnTypeAsObject,
+	InferColumnTypeAsValue,
+} from "@/column/shared/types/column-helpers";
+import type { CreateDrizzlidbErrorMessage } from "@/error";
+import { createInvalidSchemaError } from "@/shared/error";
 import type {
-	MapColumnBuilderToColumns,
-	TableColumnBuilderRecord,
+	AtLeastOne,
+	GenericObject,
+	JoinUnion,
+	Patch,
+} from "@/shared/types/util";
+import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
+import type {
+	InferTableColumnRecordType,
 	TableColumnRecord,
-} from "../shared/column";
+} from "@/table/shared/column";
 
-type ColumnReadonlyArray = ReadonlyArray<Column>;
+// General utils
 
-type ConvertColumnRecordToReadonlyArray<TColumns extends TableColumnRecord> =
-	ReadonlyArray<ValueOf<TColumns>>;
+type DoesColumnBlockInput<TBuilder extends Column | ColumnBuilder> =
+	"absent" extends TBuilder["~state"]["insertMode"] ? true : false;
 
-type MigrationInsertValue<
-	TBuilderName extends string,
-	TBuilder extends ColumnBuilder,
-> = ValueOf<InferBuiltColumnType<TBuilder, TBuilderName>["$inferInsert"]>;
+type DoesColumnHaveDefault<TBuilder extends Column | ColumnBuilder> =
+	"optional" extends TBuilder["~state"]["insertMode"] ? true : false;
 
-/** Due to typescript limitations a helper must be used to preserve inference between sibling props */
-type MigrationFromObject<
-	TBuilderName extends string = string,
-	TBuilder extends ColumnBuilder = ColumnBuilder,
-	TSourceColumns extends TableColumnRecord = TableColumnRecord,
-	TDeps extends
-		ConvertColumnRecordToReadonlyArray<TSourceColumns> = ConvertColumnRecordToReadonlyArray<TSourceColumns>,
-> = {
-	/** Column dependencies whose underlying values are needed to intialize the added column. */
-	deps?: TDeps;
+type AtLeastOneColumnName<TColumnRecord extends TableColumnRecord> = AtLeastOne<
+	keyof TColumnRecord & string
+>;
 
-	/** Mapper method that produces the actual initial column value based off the given dependencies (if available).
-	 */
-	map: (
-		...values: InferCombinedSelectTypeFromColumns<TDeps>
-	) => MigrationInsertValue<TBuilderName, TBuilder>;
-};
+type AtLeastOneIdxName = AtLeastOne<IdxName>;
 
-interface MigrationAddColumnReturnObject<
-	TColumnName extends string = string,
-	TBuilder extends ColumnBuilder = ColumnBuilder,
-> {
-	builder: TBuilder;
-	from?: MigrationFromObject;
-	name: TColumnName;
-}
-
-export type MigrationAddColumnOperation = (
-	sourceColums: TableColumnRecord,
-) => MigrationAddColumnReturnObject;
-
-export type MigrationDropColumnOperation = (
-	sourceColumns: TableColumnRecord,
-) => ReadonlyArray<Column>;
-
-type MigrationAddColumnBuilderInitialState<
-	TBuilders extends TableColumnBuilderRecord,
-> = {
-	builder: ColumnBuilder;
-	deps: ConvertColumnRecordToReadonlyArray<
-		MapColumnBuilderToColumns<TBuilders>
-	>;
-	name: string;
-
-	/** Whether a builder method has been called already */
-	used: {
-		add: false;
-		from: false;
-		map: false;
-	};
-};
-/** For columns where inserts are removed (generated, computed, etc.) */
-type IsColumnBuilderNoInsert<TBuilder extends ColumnBuilder> =
-	TBuilder["~state"]["insertMode"] extends "absent" ? true : false;
-
-/** For columns that have a default insert value of some kind. */
-type IsColumnBuilderOptionalInsert<TBuilder extends ColumnBuilder> =
-	TBuilder["~state"]["insertMode"] extends "optional" ? true : false;
-
-/** For columns that require a value on insert. */
-type IsColumnBuilderRequiredInsert<TBuilder extends ColumnBuilder> =
-	TBuilder["~state"]["insertMode"] extends "required" ? true : false;
-
-type AddColumnBuildersToMigrationBuilder<
-	TColumnBuilders extends TableColumnBuilderRecord,
-	TColumnName extends string,
-	TBuilderToAdd extends ColumnBuilder,
-> = MigrationBuilder<TColumnBuilders & Record<TColumnName, TBuilderToAdd>>;
-
-type DropColumnBuildersFromMigrationBuilder<
-	TColumnBuilders extends TableColumnBuilderRecord,
-	TColumns extends ColumnReadonlyArray,
-> = MigrationBuilder<Omit<TColumnBuilders, TColumns[number]["name"]>>;
-
-export type MigrationAnyColumnOperation =
-	| {
-			type: "add";
-			/** Column to add */
-			op: MigrationAddColumnOperation;
-	  }
-	| {
-			type: "drop";
-			/** Columns to drop */
-			op: MigrationDropColumnOperation;
-	  }
-	| {
-			type: "index";
-			/** Indexes to create */
-			op: IdxBuilderCallback;
-	  };
-
-export type MigrationAnyColumnOperations = MigrationAnyColumnOperation[];
-
-interface MigrationAddColumnBuilderState<
-	TBuilders extends TableColumnBuilderRecord,
-> {
-	builder: ColumnBuilder;
-	deps: ConvertColumnRecordToReadonlyArray<
-		MapColumnBuilderToColumns<TBuilders>
-	>;
-	name: string;
-
-	/** Whether a builder method has been called already */
-	used: {
-		add: boolean;
-		from: boolean;
-		map: boolean;
-	};
-}
-
-type MigrationAddColumnBuilderCanAdd<
-	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
-	TColumnName extends string,
-> = TState["used"]["add"] extends true
-	? false
-	: TState["used"]["from"] extends true
+type IsColumnNameInUse<
+	TName extends string,
+	TColumnRecord extends TableColumnRecord,
+> = TName extends keyof TColumnRecord
+	? // Don't flag generic objects since they're escape hatches
+		string extends keyof TColumnRecord
 		? false
-		: TState["used"]["map"] extends true
-			? false
-			: TColumnName extends keyof TPreviousBuilders
-				? false
-				: true;
+		: true
+	: false;
 
-type MigrationAddColumnBuilderCanFrom<
-	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
-> = TState["used"]["from"] extends true
-	? false
-	: TState["used"]["map"] extends true
-		? false
-		: TState["used"]["add"] extends true
-			? true extends IsColumnBuilderNoInsert<TState["builder"]>
-				? false
-				: true
-			: false;
+type IsSerialColumn<TColumn extends Column> = TColumn extends SerialColumn
+	? true
+	: false;
 
-type MigrationAddColumnBuilderCanMap<
-	TPreviousBuilders extends TableColumnBuilderRecord,
-	TState extends MigrationAddColumnBuilderState<TPreviousBuilders>,
-> = TState["used"]["map"] extends true
-	? false
-	: TState["used"]["add"] extends true
-		? true extends IsColumnBuilderNoInsert<TState["builder"]>
-			? false
-			: true
-		: false;
+type CreateUnsupportedSerialColumnErrorMessage<TName extends string> =
+	CreateDrizzlidbErrorMessage<
+		ReturnType<typeof createUnsupportedSerialColumnErrorMessageString<TName>>
+	>;
 
-type MigrationAddColumnBuilderCanBuild<
-	TState extends {
-		builder: ColumnBuilder;
-		used: {
-			add: boolean;
-			from: boolean;
-			map: boolean;
-		};
-	},
+const createUnsupportedSerialColumnErrorMessageString = <TName extends string>(
+	name: TName,
+) =>
+	`Serial column '${name}' is unsupported. Serial columns are meant to be primary keys, however primary key constraints cannot be altered during migrations. Prefer calling '.recreate()' on the table instance.` as const;
+
+// Add column
+
+type AddColumnToColumnRecord<
+	TName extends string,
+	TColumn extends Column,
+	TRecordToAppendTo extends TableColumnRecord,
+> = TRecordToAppendTo & { [K in TName]: TColumn };
+
+type AddColumnBackfillCallback<
+	TColumn extends Column = Column,
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+> = (
+	sourceRow: InferTableColumnRecordType<TColumnRecord, "select">,
+) => InferColumnTypeAsValue<TColumn, "insert">;
+
+type AddColumnBackfillValue<TColumn extends Column = Column> =
+	InferColumnTypeAsValue<TColumn, "insert">;
+
+type AddColumnBackfillInput<
+	TColumn extends Column = Column,
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
 > =
-	true extends IsColumnBuilderOptionalInsert<TState["builder"]>
-		? TState["used"]["add"] extends true
-			? true
-			: false
-		: true extends IsColumnBuilderNoInsert<TState["builder"]>
-			? TState["used"]["add"] extends true
-				? TState["used"]["from"] extends false
-					? TState["used"]["map"] extends false
-						? true
-						: false
-					: false
-				: false
-			: true extends IsColumnBuilderRequiredInsert<TState["builder"]>
-				? TState["used"]["add"] extends true
-					? TState["used"]["from"] extends true
-						? TState["used"]["map"] extends true
-							? true
-							: false
-						: false
-					: false
-				: false;
+	| AddColumnBackfillCallback<TColumn, TColumnRecord>
+	| AddColumnBackfillValue<TColumn>;
 
-/** For proper type safety when adding columns since typescript sucks at object prop sibling inference. */
-class MigrationAddColumnBuilder<
-	const TPreviousBuilders extends
-		TableColumnBuilderRecord = TableColumnBuilderRecord,
-	const TState extends
-		MigrationAddColumnBuilderState<TPreviousBuilders> = MigrationAddColumnBuilderInitialState<TPreviousBuilders>,
+type CreateDuplicateColumnErrorMessage<
+	TColumnName extends string,
+	TColumnRecord extends TableColumnRecord,
+> = CreateDrizzlidbErrorMessage<`Duplicate column '${TColumnName}'. Existing columns: '${JoinUnion<keyof TColumnRecord>}'.`>;
+
+// Alter column
+
+type AlterExistingColumnInColumnRecord<
+	TColumnRecord extends TableColumnRecord,
+	TColumnName extends keyof TColumnRecord,
+	TNewColumn extends Column,
+> = Patch<TColumnRecord, { [K in TColumnName]: TNewColumn }>;
+
+type DoesAlteredColumnRequireDataTransformation<
+	TOriginalColumn extends Column,
+	TAlteredColumn extends Column,
+> = // e.g { foo: number } extends { foo: number | null }, A column can become nullable / optional / etc without requiring a data transformation, but not vice versa
+	InferColumnTypeAsObject<
+		TOriginalColumn,
+		"select"
+	> extends InferColumnTypeAsObject<TAlteredColumn, "select">
+		? false
+		: true;
+
+// Drop column
+
+type CanColumnsBeDropped<
+	TColumnRecord extends TableColumnRecord,
+	TColumnNames extends AtLeastOneColumnName<TColumnRecord>,
+> = TColumnNames[number] extends keyof TColumnRecord ? true : false;
+
+type DropColumnsFromColumnRecord<
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TColumnNames extends
+		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+> = Omit<TColumnRecord, TColumnNames[number]>;
+
+type CreateUnableToDropNonExistentColumnErrorMessage<
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TColumnNames extends
+		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+> = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnNames[number], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
+
+// Rename column
+
+type RenameColumnInColumnRecord<
+	TColumnRecord extends TableColumnRecord,
+	TColumnName extends keyof TColumnRecord,
+	TNewName extends string,
+> = Omit<TColumnRecord, TColumnName> & {
+	[K in TNewName]: Patch<
+		TColumnRecord[TColumnName],
+		{ readonly name: TNewName }
+	>;
+};
+
+type CreateUnableToRenameColumnErrorMessage<
+	TColumnRecord extends TableColumnRecord,
+	TColumnName extends keyof TColumnRecord,
+	TConflictingName extends string,
+> = CreateDrizzlidbErrorMessage<`Cannot rename column '${TColumnName & string}' to '${TConflictingName}' because a it conflicts with a pre-existing column in '${JoinUnion<keyof TColumnRecord>}'`>;
+
+// Operation interfaces
+
+export interface MigrationAddColumnOperation {
+	op: {
+		name: string;
+		builder: ColumnBuilder;
+
+		/** The callback or value that will be used to backfill the initialization value of the column */
+		backfiller:
+			| { cb: AddColumnBackfillCallback; type: "cb" }
+			| {
+					type: "val";
+					/** If `undefined`, the given builder MUST have a way of supplying a default value. */
+					val: AddColumnBackfillValue;
+			  };
+	};
+	type: "addColumn";
+}
+
+export interface MigrationDropColumnOperation {
+	op: AtLeastOne<string>;
+	type: "dropColumn";
+}
+
+export interface MigrationAddIndexOperation {
+	op: IdxBuilderCallback;
+	type: "addIndex";
+}
+
+export interface MigrationDropIndexOperation {
+	op: AtLeastOneIdxName;
+	type: "dropIndex";
+}
+
+export interface MigrationAlterColumnOperation {
+	op: {
+		name: string;
+		builder: ColumnBuilder;
+
+		/** For optionally porting the data present in the column. The returned data is processed by the given column shape */
+		transform?: (column: unknown) => unknown;
+	};
+	type: "alterColumn";
+}
+
+export interface MigrationRenameColumnOperation {
+	op: { oldName: string; newName: string };
+	type: "renameColumn";
+}
+
+export interface MigrationTransformRowsOperation {
+	op: (row: GenericObject) => GenericObject;
+	type: "transformRows";
+}
+
+export type MigrationOperation =
+	| MigrationAddColumnOperation
+	| MigrationDropColumnOperation
+	| MigrationAddIndexOperation
+	| MigrationDropIndexOperation
+	| MigrationAlterColumnOperation
+	| MigrationRenameColumnOperation
+	| MigrationTransformRowsOperation;
+
+export type Migration = ReadonlyArray<MigrationOperation>;
+
+export class MigrationBuilder<
+	TColumnRecord extends TableColumnRecord = TableColumnRecord,
 > {
-	#name: string | undefined;
-	#builder: ColumnBuilder | undefined;
-	#deps: ColumnReadonlyArray | undefined;
-	#cb: ((...deps: any[]) => never) | undefined;
+	#operations: MigrationOperation[] = [];
+	#pkColumnNames: ReadonlySet<string>;
 
-	/** Set the column name and builder */
-	column<
-		const TColumnName extends string,
-		const TColumnBuilder extends ColumnBuilder,
-	>(
-		// This should be the first method to be called
-		this: true extends MigrationAddColumnBuilderCanAdd<
-			TPreviousBuilders,
-			TState,
-			TColumnName
-		>
-			? this
-			: never,
-		name: TColumnName,
-		builder: TColumnBuilder,
-	): MigrationAddColumnBuilder<
-		TPreviousBuilders,
-		{
-			name: TColumnName;
-			builder: TColumnBuilder;
-			deps: TState["deps"];
-			used: { add: true; from: false; map: false };
-		}
-	> {
-		this.#name = name;
-		this.#builder = builder;
-
-		return this as never;
+	constructor(pkColumnNames?: ReadonlySet<string>) {
+		this.#pkColumnNames = pkColumnNames ?? new Set();
 	}
 
-	/** Declare it's dependencies if need be */
-	from<
-		const TDependencies extends ConvertColumnRecordToReadonlyArray<
-			MapColumnBuilderToColumns<TPreviousBuilders>
+	addColumn<
+		TColumnName extends string,
+		TColumnBuilder extends ColumnBuilder,
+		// Cached alias to reduce repetition
+		TColumnToAdd extends Column = InferBuiltColumnType<
+			TColumnBuilder,
+			TColumnName
 		>,
 	>(
-		// `from` should only be available when the column's name and builder haven been added, the method itself nor `map` have been called before, and the column can accept inserts.
-		this: true extends MigrationAddColumnBuilderCanFrom<
-			TPreviousBuilders,
-			TState
-		>
-			? this
-			: never,
-		...deps: TDependencies
-	): MigrationAddColumnBuilder<
-		TPreviousBuilders,
-		{
-			builder: TState["builder"];
-			deps: TDependencies;
-			name: TState["name"];
-			used: { add: true; from: true; map: false };
-		}
-	> {
-		this.#deps = deps;
-
-		return this as never;
-	}
-
-	/** Add the callback that will be ran to produce the required value */
-	map(
-		// `map` should only be available when the column's name and builder have been added and the method itself hasn't been called before, and the column can accept inserts
-		this: true extends MigrationAddColumnBuilderCanMap<
-			TPreviousBuilders,
-			TState
-		>
-			? this
-			: never,
-		cb: (
-			...deps: InferCombinedSelectTypeFromColumns<TState["deps"]>
-		) => MigrationInsertValue<TState["name"], TState["builder"]>,
-	): MigrationAddColumnBuilder<
-		TPreviousBuilders,
-		{
-			builder: TState["builder"];
-			deps: TState["deps"];
-			name: TState["name"];
-			used: { add: true; from: TState["used"]["from"]; map: true };
-		}
-	> {
-		this.#cb = cb as never;
-
-		return this as never;
-	}
-
-	/** Get the actual migration object based off the builder */
-	build(
-		this: true extends MigrationAddColumnBuilderCanBuild<TState> ? this : never,
-	): MigrationAddColumnReturnObject<TState["name"], TState["builder"]> {
-		if (!isNotUndefined(this.#builder) || !isNotUndefined(this.#name))
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidSchema,
-				message:
-					"Missing name or builder when trying to add a column. Try calling `.add(name, builder)` first.",
-			});
-
-		return {
-			builder: this.#builder,
-			from: this.#cb ? { deps: this.#deps, map: this.#cb } : undefined,
-			name: this.#name,
-		};
-	}
-}
-
-/** To make migrations more ergonomic.
- *
- * Migration operations are stored in order of insertion.
- */
-export class MigrationBuilder<
-	const TColumnBuilders extends
-		TableColumnBuilderRecord = TableColumnBuilderRecord,
-> {
-	#operations: MigrationAnyColumnOperation[] = [];
-
-	declare _type: {
-		columns: MapColumnBuilderToColumns<TColumnBuilders>;
-	};
-
-	/** Add a new column.
-	 *
-	 * NOTE: Don't try to overwrite a column directly. Instead, drop it first and re-add it, or if you need it's data, create a new dummy column based off the old one, drop the old one, and re-add it with using the dummy one's data.
-	 */
-	add<
-		const TColumnName extends string,
-		const TBuilderToAdd extends ColumnBuilder,
-	>(
-		op: (
-			cols: typeof this._type.columns,
-			columnAdderBuilder: MigrationAddColumnBuilder<TColumnBuilders>,
-		) => MigrationAddColumnReturnObject<TColumnName, TBuilderToAdd>,
-	): AddColumnBuildersToMigrationBuilder<
-		TColumnBuilders,
-		TColumnName,
-		TBuilderToAdd
+		this: IsColumnNameInUse<TColumnName, TColumnRecord> extends true
+			? CreateDuplicateColumnErrorMessage<TColumnName, TColumnRecord>
+			: IsSerialColumn<TColumnToAdd> extends true
+				? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
+				: this,
+		...args: DoesColumnBlockInput<TColumnBuilder> extends true
+			? [column: TColumnName, newBuilder: TColumnBuilder]
+			: DoesColumnHaveDefault<TColumnBuilder> extends true
+				? [
+						column: TColumnName,
+						newBuilder: TColumnBuilder,
+						backfiller?: AddColumnBackfillInput<TColumnToAdd, TColumnRecord>,
+					]
+				: [
+						column: TColumnName,
+						newBuilder: TColumnBuilder,
+						backfiller: AddColumnBackfillInput<TColumnToAdd, TColumnRecord>,
+					]
+	): MigrationBuilder<
+		AddColumnToColumnRecord<TColumnName, TColumnToAdd, TColumnRecord>
 	>;
-	add(
-		op: (
-			cols: TableColumnRecord,
-			columnAdderBuilder: MigrationAddColumnBuilder,
-		) => MigrationAddColumnReturnObject,
-	): this {
+
+	addColumn(
+		columnName: string,
+		builder: ColumnBuilder,
+		backfiller?: AddColumnBackfillInput,
+	) {
+		if (builder instanceof SerialColumnBuilder)
+			throw createInvalidSchemaError(
+				createUnsupportedSerialColumnErrorMessageString(columnName),
+			);
+
 		this.#operations.push({
-			op: (cols) => op(cols, new MigrationAddColumnBuilder()),
-			type: "add",
+			op: {
+				backfiller:
+					typeof backfiller === "function"
+						? { cb: backfiller as AddColumnBackfillCallback, type: "cb" }
+						: { type: "val", val: backfiller as AddColumnBackfillValue },
+				builder,
+				name: columnName,
+			},
+			type: "addColumn",
 		});
 
 		return this;
 	}
 
-	drop<
-		const TColumnsToDrop extends ConvertColumnRecordToReadonlyArray<
-			typeof this._type.columns
+	alterColumn<
+		TColumnName extends keyof TColumnRecord & string,
+		TNewBuilderToUse extends ColumnBuilder,
+		// Cached aliases to reduce repetition
+		TOriginalColumn extends Column = TColumnRecord[TColumnName],
+		TNewColumnToUse extends Column = InferBuiltColumnType<
+			TNewBuilderToUse,
+			TColumnName
 		>,
 	>(
-		op: (sourceColumns: typeof this._type.columns) => TColumnsToDrop,
-	): DropColumnBuildersFromMigrationBuilder<TColumnBuilders, TColumnsToDrop>;
-	drop(op: (sourceColumns: TableColumnRecord) => Column[]): this {
-		this.#operations.push({ op, type: "drop" });
+		this: IsSerialColumn<TOriginalColumn> extends true
+			? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
+			: this,
+		...args: DoesColumnBlockInput<TNewColumnToUse> extends true
+			? [column: TColumnName, newBuilder: TNewBuilderToUse]
+			: DoesAlteredColumnRequireDataTransformation<
+						TOriginalColumn,
+						TNewColumnToUse
+					> extends true
+				? [
+						column: TColumnName,
+						newBuilder: TNewBuilderToUse,
+						dataTransformer: (
+							oldColumnData: InferColumnTypeAsValue<TOriginalColumn, "select">,
+						) => InferColumnTypeAsValue<TNewColumnToUse, "insert">,
+					]
+				: [
+						column: TColumnName,
+						newBuilder: TNewBuilderToUse,
+						dataTransformer?: (
+							oldColumnData: InferColumnTypeAsValue<TOriginalColumn, "select">,
+						) => InferColumnTypeAsValue<TNewColumnToUse, "insert">,
+					]
+	): MigrationBuilder<
+		AlterExistingColumnInColumnRecord<
+			TColumnRecord,
+			TColumnName,
+			TNewColumnToUse
+		>
+	>;
+
+	alterColumn(
+		columnName: string,
+		newBuilder: ColumnBuilder,
+		dataTransformer?: (oldColumnData: never) => unknown,
+	) {
+		if (newBuilder instanceof SerialColumnBuilder)
+			throw createInvalidSchemaError(
+				createUnsupportedSerialColumnErrorMessageString(columnName),
+			);
+
+		this.#operations.push({
+			op: {
+				builder: newBuilder,
+				name: columnName,
+				transform: dataTransformer as never,
+			},
+			type: "alterColumn",
+		});
+
+		return this as never;
+	}
+
+	addIndex(cb: IdxBuilderCallback<TColumnRecord>): this {
+		this.#operations.push({
+			op: cb as IdxBuilderCallback,
+			type: "addIndex",
+		});
 
 		return this;
 	}
 
-	/** Add indexes */
-	index(op: IdxBuilderCallback<typeof this._type.columns>): this;
-	index(op: IdxBuilderCallback): this {
-		this.#operations.push({ op, type: "index" });
+	/** Indexes of columns to be dropped with automatically be deleted. */
+	dropColumn<TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
+		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
+			? true extends IsSerialColumn<TColumnRecord[TColumnNames[number]]>
+				? CreateUnsupportedSerialColumnErrorMessage<
+						JoinUnion<TColumnNames[number]>
+					>
+				: this
+			: CreateUnableToDropNonExistentColumnErrorMessage<
+					TColumnRecord,
+					TColumnNames
+				>,
+		...columnNames: TColumnNames
+	): MigrationBuilder<DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>>;
+	dropColumn(...columnNames: AtLeastOne<string>) {
+		for (const name of columnNames) {
+			if (this.#pkColumnNames.has(name))
+				throw createInvalidSchemaError(
+					`Column '${name}' is part of a primary key constraint and cannot be dropped in migrations. See '.recreate()' instead.`,
+				);
+		}
+
+		this.#operations.push({
+			op: columnNames,
+			type: "dropColumn",
+		});
+
+		return this as never;
+	}
+
+	dropIndex(...names: AtLeastOneIdxName): this {
+		this.#operations.push({ op: names, type: "dropIndex" });
 
 		return this;
 	}
 
-	"~build"(): MigrationAnyColumnOperations {
+	renameColumn<
+		TColumnName extends keyof TColumnRecord & string,
+		TNewName extends string,
+	>(
+		this: IsColumnNameInUse<TNewName, TColumnRecord> extends false
+			? IsSerialColumn<TColumnRecord[TColumnName]> extends true
+				? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
+				: this
+			: CreateUnableToRenameColumnErrorMessage<
+					TColumnRecord,
+					TColumnName,
+					TNewName
+				>,
+		columnName: TColumnName,
+		newName: TNewName,
+	): MigrationBuilder<
+		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>
+	>;
+	renameColumn(columnName: string, newName: string) {
+		if (this.#pkColumnNames.has(columnName))
+			throw createInvalidSchemaError(
+				createUnsupportedSerialColumnErrorMessageString(columnName),
+			);
+
+		this.#operations.push({
+			op: { newName, oldName: columnName },
+			type: "renameColumn",
+		});
+
+		return this as never;
+	}
+
+	/** For arbitrary transformations on each row in the table. Returned data is inserted intot the row as-is without further validation or processing.
+	 *
+	 *  This is more of an escape hatch, so try to use this sparingly.
+	 */
+	transformRow(
+		cb: (
+			row: InferTableColumnRecordType<TColumnRecord, "select">,
+		) => InferTableColumnRecordType<TColumnRecord, "select">,
+	): this {
+		this.#operations.push({ op: cb as never, type: "transformRows" });
+
+		return this;
+	}
+
+	"~build"(): ReadonlyArray<MigrationOperation> {
 		return this.#operations;
 	}
 }

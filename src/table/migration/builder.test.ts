@@ -4,6 +4,8 @@ import { number } from "@/column/number";
 import { serial } from "@/column/serial";
 import { string } from "@/column/string";
 import { createTable } from "@/entrypoints";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import type { IdxName } from "@/table/index-builder";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
 
@@ -35,6 +37,46 @@ describe(MigrationBuilder, () => {
 			type Built = ReturnType<MigrationBuilder<UsersColumns>["~build"]>;
 			expectTypeOf<Built>().toEqualTypeOf<ReadonlyArray<MigrationOperation>>();
 		});
+
+		it("starts with an empty PK set when no argument is passed", () => {
+			const m = new MigrationBuilder<UsersColumns>();
+			m.dropColumn("age");
+			expect(m["~build"]()).toHaveLength(1);
+		});
+
+		it("rejects dropping a column that is in the PK set", () => {
+			const pkNames = new Set(["id"]);
+			const m = new MigrationBuilder<UsersColumns>(pkNames);
+
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — this: guard on addColumn bleeds to dropColumn calls
+				() => m.dropColumn("id"),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects dropping any column from a composite PK set", () => {
+			const pkNames = new Set(["id", "email"]);
+			const m = new MigrationBuilder<UsersColumns>(pkNames);
+
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — this: guard on addColumn bleeds to dropColumn calls
+				() => m.dropColumn("id"),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+			expectToThrowDrizzlidbError(
+				() => m.dropColumn("email"),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("allows dropping non-PK columns when PK set is provided", () => {
+			const pkNames = new Set(["id"]);
+			const m = new MigrationBuilder<UsersColumns>(pkNames);
+
+			m.dropColumn("age");
+			expect(m["~build"]()).toHaveLength(1);
+		});
 	});
 
 	const {
@@ -48,8 +90,10 @@ describe(MigrationBuilder, () => {
 
 	describe(addColumn, () => {
 		it("appends one 'addColumn' operation", () => {
-			const m = new MigrationBuilder<UsersColumns>().addColumn((f) =>
-				f("fullName", string()).backfill(() => "x"),
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"fullName",
+				string(),
+				() => "x",
 			);
 
 			expect(m["~build"]()).toHaveLength(1);
@@ -57,10 +101,10 @@ describe(MigrationBuilder, () => {
 		});
 
 		it("preserves builder, name, and backfiller in the operation", () => {
-			const m = new MigrationBuilder<UsersColumns>().addColumn((f) =>
-				f("fullName", string()).backfill(
-					(row) => `${row.firstName} ${row.lastName}`,
-				),
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"fullName",
+				string(),
+				(row) => `${row.firstName} ${row.lastName}`,
 			);
 
 			const op = m["~build"]()[0];
@@ -77,46 +121,175 @@ describe(MigrationBuilder, () => {
 					id: 2,
 					lastName: "B",
 				}),
-			).toBe("A B");
+			).toBe("A B" as never);
 		});
 
 		it("adds the new column to the type parameter", () => {
-			const m = new MigrationBuilder<UsersColumns>().addColumn((f) =>
-				f("fullName", string()).backfill(() => "x"),
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"fullName",
+				string(),
+				() => "x",
 			);
 
-			// The next addColumn call can reference the newly-added column.
-			m.addColumn((f) =>
-				f("greeting", string()).backfill((row) => row.fullName),
-			);
+			m.addColumn("greeting", string(), (row) => row.fullName);
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
 
 		it("lets a second addColumn reference the first added column", () => {
 			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn((f) => f("fullName", string()).backfill(() => "x"))
-				.addColumn((f) =>
-					f("upper", string()).backfill((row) => row.fullName.toUpperCase()),
-				);
+				.addColumn("fullName", string(), () => "x")
+				.addColumn("upper", string(), (row) => row.fullName.toUpperCase());
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
 
 		it("rejects duplicate column names at the type level", () => {
+			// @ts-expect-error — "email" already exists in UsersColumns
 			new MigrationBuilder<UsersColumns>().addColumn(
-				// @ts-expect-error — "email" already exists in UsersColumns
-				(f) => f("email", string()).backfill(() => "x"),
+				"email",
+				string(),
+				() => "x",
 			);
 		});
 
-		it("rejects serial column builders at runtime (delegated to factory)", () => {
-			expect(() =>
-				new MigrationBuilder<UsersColumns>().addColumn((f) =>
+		it("rejects serial column builders at runtime", () => {
+			expectToThrowDrizzlidbError(
+				() =>
 					// @ts-expect-error — serial columns are unsupported in migrations
-					f("bad", serial()).backfill(),
-				),
-			).toThrow();
+					new MigrationBuilder<UsersColumns>().addColumn(
+						"bad",
+						serial(),
+						() => 0,
+					),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("requires a backfiller for required (non-default) columns", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"name",
+				string(),
+				() => "x",
+			);
+		});
+
+		it("rejects omitting the backfiller for required columns", () => {
+			// @ts-expect-error — required column needs a backfiller argument
+			new MigrationBuilder<UsersColumns>().addColumn("name", string());
+		});
+
+		it("makes the backfiller optional for columns with a default", () => {
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"name",
+				string().default("anon"),
+			);
+
+			expect(m["~build"]()).toHaveLength(1);
+		});
+
+		it("still accepts a backfiller for columns with a default", () => {
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"name",
+				string().default("anon"),
+				"explicit",
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "addColumn") throw new Error("expected addColumn");
+			if (op.op.backfiller.type !== "val") throw new Error("expected val");
+			expect(op.op.backfiller.val).toBe("explicit" as never);
+		});
+
+		it("makes the backfiller optional for generated columns", () => {
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"autoId",
+				number().generated("insert"),
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "addColumn") throw new Error("expected addColumn");
+			if (op.op.backfiller.type !== "val") throw new Error("expected val");
+			expect(op.op.backfiller.val).toBeUndefined();
+		});
+
+		it("rejects a backfiller for generated columns", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"autoId",
+				number().generated("insert"),
+				// @ts-expect-error — generated columns have no insert shape
+				() => 0,
+			);
+		});
+
+		it("accepts a static null backfiller for nullable columns", () => {
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"maybe",
+				string().nullable(),
+				null,
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "addColumn") throw new Error("expected addColumn");
+			if (op.op.backfiller.type !== "val") throw new Error("expected val");
+			expect(op.op.backfiller.val).toBeNull();
+		});
+
+		it("rejects a null backfiller for non-nullable columns", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"name",
+				string(),
+				// @ts-expect-error — non-nullable column cannot accept null
+				null,
+			);
+		});
+
+		it("rejects a backfiller of the wrong value type", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"count",
+				number(),
+				// @ts-expect-error — number column cannot accept string
+				"not a number",
+			);
+		});
+
+		it("types the source row of a callback backfiller as the select type", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"label",
+				string(),
+				(row) => {
+					expectTypeOf(row).toEqualTypeOf<{
+						age: number;
+						email: string;
+						firstName: string;
+						id: number;
+						lastName: string;
+					}>();
+					return row.firstName;
+				},
+			);
+		});
+
+		it("stores a numeric value backfiller correctly", () => {
+			const m = new MigrationBuilder<UsersColumns>().addColumn(
+				"score",
+				number(),
+				42,
+			);
+
+			const op = m["~build"]()[0];
+			if (op?.type !== "addColumn") throw new Error("expected addColumn");
+			if (op.op.backfiller.type !== "val") throw new Error("expected val");
+			expect(op.op.backfiller.val).toBe(42 as never);
+		});
+
+		it("rejects a numeric value backfiller of wrong type", () => {
+			new MigrationBuilder<UsersColumns>().addColumn(
+				"score",
+				number(),
+				// @ts-expect-error — number column expects number, not boolean
+				true,
+			);
 		});
 	});
 
@@ -135,8 +308,6 @@ describe(MigrationBuilder, () => {
 			const m = new MigrationBuilder<UsersColumns>();
 			const after = m.addIndex((cols, { uniq }) => [uniq().on(cols.email)]);
 
-			// `this` return — same column record, so dropColumn should still
-			// accept all original columns.
 			after.dropColumn("age");
 			expect(m["~build"]()).toHaveLength(2);
 		});
@@ -146,6 +317,16 @@ describe(MigrationBuilder, () => {
 				expectTypeOf(cols).toEqualTypeOf<UsersColumns>();
 				return [idx().on(cols.email)];
 			});
+		});
+
+		it("supports composite index on multiple columns", () => {
+			const m = new MigrationBuilder<UsersColumns>().addIndex(
+				(cols, { uniq }) => [uniq().on(cols.firstName, cols.lastName)],
+			);
+
+			const ops = m["~build"]();
+			expect(ops).toHaveLength(1);
+			expect(ops[0]?.type).toBe("addIndex");
 		});
 	});
 
@@ -171,7 +352,6 @@ describe(MigrationBuilder, () => {
 		it("removes the dropped column from the next call's type parameter (single)", () => {
 			const m = new MigrationBuilder<UsersColumns>().dropColumn("age");
 
-			// `age` was removed from the record, so re-dropping is a type error.
 			// @ts-expect-error — age was already dropped
 			m.dropColumn("age");
 		});
@@ -179,10 +359,8 @@ describe(MigrationBuilder, () => {
 		it("removes all dropped columns from the next call's type parameter (multi)", () => {
 			const m = new MigrationBuilder<UsersColumns>().dropColumn("age", "email");
 
-			// `firstName` should still be droppable.
 			m.dropColumn("firstName");
 
-			// `email` should no longer be droppable.
 			// @ts-expect-error — email was already dropped
 			m.dropColumn("email");
 
@@ -192,15 +370,22 @@ describe(MigrationBuilder, () => {
 		it("blocks addColumn backfillers from referencing a dropped column", () => {
 			const m = new MigrationBuilder<UsersColumns>().dropColumn("age");
 
-			m.addColumn((f) =>
+			m.addColumn(
+				"copy",
+				number(),
 				// @ts-expect-error — age was dropped above
-				f("copy", number()).backfill((row) => row.age),
+				(row) => row.age,
 			);
 		});
 
 		it("rejects dropping a serial column at the type level", () => {
 			// @ts-expect-error — id is a serial column
 			new MigrationBuilder<UsersColumns>().dropColumn("id");
+		});
+
+		it("rejects dropping a non-existent column at the type level", () => {
+			// @ts-expect-error — "nonexistent" is not a column in UsersColumns
+			new MigrationBuilder<UsersColumns>().dropColumn("nonexistent");
 		});
 	});
 
@@ -268,16 +453,11 @@ describe(MigrationBuilder, () => {
 				"givenName",
 			);
 
-			// `firstName` should no longer be droppable under the old name.
 			// @ts-expect-error — firstName was renamed away
 			m.dropColumn("firstName");
 
-			// The new name should be referenceable in a subsequent addColumn.
-			m.addColumn((f) =>
-				f("derived", string()).backfill((row) => row.givenName),
-			);
+			m.addColumn("derived", string(), (row) => row.givenName);
 
-			// rename(1) + the type-erred-but-runtime-executed drop(1) + addColumn(1) = 3
 			expect(m["~build"]()).toHaveLength(3);
 		});
 
@@ -287,9 +467,11 @@ describe(MigrationBuilder, () => {
 				"emailAddress",
 			);
 
-			m.addColumn((f) =>
+			m.addColumn(
+				"dup",
+				string(),
 				// @ts-expect-error — email is gone; renamed to emailAddress
-				f("dup", string()).backfill((row) => row.email),
+				(row) => row.email,
 			);
 		});
 
@@ -299,10 +481,7 @@ describe(MigrationBuilder, () => {
 				"yearsOld",
 			);
 
-			// backfiller should see `yearsOld` as a `number`, not `number | null`.
-			m.addColumn((f) =>
-				f("doubled", number()).backfill((row) => row.yearsOld * 2),
-			);
+			m.addColumn("doubled", number(), (row) => row.yearsOld * 2);
 		});
 
 		it("rejects renaming to a name that already exists in the record", () => {
@@ -327,13 +506,10 @@ describe(MigrationBuilder, () => {
 		});
 
 		it("lets a later rename reference the old name of an earlier rename", () => {
-			// After renaming email→emailAddress, the evolved record has
-			// emailAddress, so dropColumn("emailAddress") works.
 			const m = new MigrationBuilder<UsersColumns>()
 				.renameColumn("email", "emailAddress")
 				.dropColumn("emailAddress");
 
-			// rename(1) + drop(1) = 2
 			expect(m["~build"]()).toHaveLength(2);
 		});
 	});
@@ -450,7 +626,6 @@ describe(MigrationBuilder, () => {
 				(n) => BigInt(n),
 			);
 
-			// A subsequent transformRow must see `age` as `bigint`, not `number`.
 			m.transformRow((row) => {
 				expectTypeOf(row.age).toEqualTypeOf<bigint>();
 				return row;
@@ -480,9 +655,7 @@ describe(MigrationBuilder, () => {
 				(n) => BigInt(n),
 			);
 
-			m.addColumn((f) =>
-				f("doubled", bigint()).backfill((row) => row.age * 2n),
-			);
+			m.addColumn("doubled", bigint(), (row) => row.age * 2n);
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
@@ -505,6 +678,15 @@ describe(MigrationBuilder, () => {
 		it("rejects altering a serial column at the type level", () => {
 			// @ts-expect-error — id is a serial column
 			new MigrationBuilder<UsersColumns>().alterColumn("id", number());
+		});
+
+		it("rejects altering a column into a serial column at runtime", () => {
+			const m = new MigrationBuilder<UsersColumns>();
+
+			expectToThrowDrizzlidbError(
+				() => m.alterColumn("age", serial()),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
 		});
 
 		it("rejects omitting the transformer when changing the column's base type", () => {
@@ -554,8 +736,6 @@ describe(MigrationBuilder, () => {
 			if (op?.type !== "transformRows")
 				throw new Error("expected transformRows");
 
-			// `op.op` is typed as a type-erased `(row: GenericObject) => GenericObject`,
-			// so cast back to the original signature to exercise the stored function.
 			expect(op.op).toBe(cb as never);
 			expect(
 				op.op({
@@ -607,7 +787,7 @@ describe(MigrationBuilder, () => {
 
 		it("can be chained after an addColumn that changed the record shape", () => {
 			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn((f) => f("fullName", string()).backfill(() => "x"))
+				.addColumn("fullName", string(), () => "x")
 				.transformRow((row) => ({
 					age: row.age,
 					email: row.email,
@@ -622,12 +802,24 @@ describe(MigrationBuilder, () => {
 				"transformRows",
 			]);
 		});
+
+		it("does not change the column-record type parameter", () => {
+			const m = new MigrationBuilder<UsersColumns>().transformRow((row) => ({
+				...row,
+				upperName: row.firstName.toUpperCase(),
+			}));
+
+			// transformRow doesn't modify the column record, so addColumn still
+			// sees the original columns.
+			m.addColumn("derived", string(), (row) => row.firstName);
+			expect(m["~build"]()).toHaveLength(2);
+		});
 	});
 
 	describe("mixed chaining", () => {
 		it("preserves operation order across mixed operations", () => {
 			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn((f) => f("fullName", string()).backfill(() => "x"))
+				.addColumn("fullName", string(), () => "x")
 				.dropColumn("age")
 				.renameColumn("email", "emailAddress")
 				.addIndex((cols, { idx }) => [idx().on(cols.firstName)])
@@ -645,9 +837,9 @@ describe(MigrationBuilder, () => {
 
 		it("lets addColumn reference columns added earlier in the chain", () => {
 			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn((f) => f("a", number()).backfill(() => 1))
-				.addColumn((f) => f("b", number()).backfill((row) => row.a + 1))
-				.addColumn((f) => f("c", number()).backfill((row) => row.a + row.b));
+				.addColumn("a", number(), () => 1)
+				.addColumn("b", number(), (row) => row.a + 1)
+				.addColumn("c", number(), (row) => row.a + row.b);
 
 			const ops = m["~build"]();
 			expect(ops).toHaveLength(3);
@@ -667,16 +859,14 @@ describe(MigrationBuilder, () => {
 		it("allows addColumn to reference a renamed column's new name", () => {
 			const m = new MigrationBuilder<UsersColumns>()
 				.renameColumn("email", "emailAddress")
-				.addColumn((f) =>
-					f("emailCopy", string()).backfill((row) => row.emailAddress),
-				);
+				.addColumn("emailCopy", string(), (row) => row.emailAddress);
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
 
 		it("preserves each operation's payload shape after chaining", () => {
 			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn((f) => f("x", string()).backfill(() => ""))
+				.addColumn("x", string(), () => "")
 				.dropColumn("age");
 
 			const [add, drop] = m["~build"]();
@@ -700,7 +890,7 @@ describe(MigrationBuilder, () => {
 			const m = new MigrationBuilder<UsersColumns>().dropColumn("age");
 
 			const ops = m["~build"]();
-			expectTypeOf(ops).toEqualTypeOf<ReadonlyArray<MigrationOperation>>;
+			expectTypeOf(ops).toEqualTypeOf<ReadonlyArray<MigrationOperation>>();
 		});
 
 		it("returns the same underlying array reference each call", () => {

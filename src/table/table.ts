@@ -13,15 +13,10 @@ import {
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
 } from "./../column/base";
-import {
-	type MigrationAnyColumnOperations,
-	MigrationBuilder,
-} from "./migration/builder";
-import type { executeMigrations } from "./migration/executor";
 import { createInvalidSchemaError } from "../shared/error";
 import type {
 	InferTableColumnRecordType,
-	MapBuilderRecordToColumns,
+	MapColumnBuilderToColumns,
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./../table/shared/column";
@@ -34,6 +29,7 @@ import {
 	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
+import type { executeMigrations } from "./migration/executor";
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -87,7 +83,7 @@ export class Table<
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
-	get columns(): MapBuilderRecordToColumns<TColumnBuilders> {
+	get columns(): MapColumnBuilderToColumns<TColumnBuilders> {
 		return this.#getColumns();
 	}
 
@@ -114,7 +110,13 @@ export class Table<
 		) => MigrationBuilder<TMigratedBuilders>,
 	): Table<TName, TMigratedBuilders>;
 	migrate(migrator: (migrator: MigrationBuilder) => MigrationBuilder) {
-		const migration = migrator(new MigrationBuilder());
+		const pkColumnNames = new Set<string>();
+
+		for (const columnLike of this.#primaryKey.columnLikes) {
+			pkColumnNames.add(getColumnFromColumnLike(columnLike).name);
+		}
+
+		const migration = migrator(new MigrationBuilder(pkColumnNames));
 
 		this.#pendingMigrations.push(migration["~build"]());
 
@@ -196,7 +198,7 @@ export class Table<
 		});
 	}
 
-	#getColumns(): MapBuilderRecordToColumns<TColumnBuilders>;
+	#getColumns(): MapColumnBuilderToColumns<TColumnBuilders>;
 	#getColumns() {
 		return this.#columnRecord;
 	}
@@ -345,7 +347,7 @@ export function createTable<
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	idxCb?: IdxBuilderCallback<MapBuilderRecordToColumns<TColumnBuilders>>,
+	idxCb?: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
 ): Table<TName, TColumnBuilders>;
 export function createTable(
 	name: string,
