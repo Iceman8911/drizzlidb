@@ -89,13 +89,6 @@ export type InferColumnUpdateType<TColumn extends Column> = ValueOf<
 	InferColumnUpdateTypeAsObject<TColumn>
 >;
 
-/**
- * Unified mode-switching inference for a single column.
- *
- * Replaces the need to import three separate `InferColumn*TypeAsObject` helpers
- * when you only need one mode.  This is the primary inference API for column tests
- * and any code that needs to compute a per-mode type from a `Column` value.
- */
 export type InferColumnTypeAsObject<
 	TColumn extends Column,
 	TMode extends "insert" | "select" | "update",
@@ -104,6 +97,11 @@ export type InferColumnTypeAsObject<
 	: TMode extends "select"
 		? InferColumnSelectTypeAsObject<TColumn>
 		: InferColumnUpdateTypeAsObject<TColumn>;
+
+export type InferColumnTypeAsValue<
+	TColumn extends Column,
+	TMode extends "insert" | "select" | "update",
+> = ValueOf<InferColumnTypeAsObject<TColumn, TMode>>;
 
 export type InferCombinedSelectTypeFromColumns<
 	TDeps extends ReadonlyArray<Column>,
