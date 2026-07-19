@@ -5,6 +5,14 @@ type ValueOrCallback =
 	| { kind: "val"; val: unknown }
 	| { kind: "cb"; cb: () => unknown };
 
+export interface ColumnConfigComputation {
+	/** Callback that is executed to get the column's value. */
+	cb: (...depValues: unknown[]) => unknown;
+
+	/** Dependent columns to derive values with */
+	deps: ReadonlyArray<Column>;
+}
+
 export interface ColumnConfig {
 	/** An object of functions dictating data type transformations.
 	 *
@@ -12,13 +20,7 @@ export interface ColumnConfig {
 	 */
 	codec?: ColumnCodec;
 
-	computation?: () => {
-		/** Dependent columns to derive values with */
-		deps: ReadonlyArray<Column>;
-
-		/** Callback that is executed to get the column's value. */
-		cb: (...depValues: unknown[]) => unknown;
-	};
+	computation?: ColumnConfigComputation;
 
 	defaultVal?: ValueOrCallback;
 

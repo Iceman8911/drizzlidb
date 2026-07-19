@@ -1,12 +1,10 @@
 import type { Promisable } from "type-fest";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import type { Column } from "../base";
-import type { ColumnConfig } from "./types/column-config";
+import type { ColumnConfigComputation } from "./types/column-config";
 import type { InferCombinedSelectTypeFromColumns } from "./types/column-helpers";
 
 type ColumnArr = ReadonlyArray<Column>;
-
-type Computation = ReturnType<NonNullable<ColumnConfig["computation"]>>;
 
 /** For ergonomically creating type-safe computations. */
 export class ColumnBuilderComputedCallbackArgBuilder<
@@ -17,7 +15,9 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 	#cb: ((...deps: unknown[]) => unknown) | undefined;
 
 	/** For manually building the computation to work around ts recursive issues when returning the builder instance as result of `columnBuilder().computed(builder => builder.from(Table.cols.foo).map(foo => foo +2))` since that blows up :p */
-	static build(builder: ColumnBuilderComputedCallbackArgBuilder): Computation {
+	static build(
+		builder: ColumnBuilderComputedCallbackArgBuilder,
+	): ColumnConfigComputation {
 		if (!builder.#cb)
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InternalError,

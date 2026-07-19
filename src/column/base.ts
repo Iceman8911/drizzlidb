@@ -93,15 +93,12 @@ export abstract class ColumnBuilder<
 			this["~throw"]("Builders cannot have both computations and updaters");
 
 		// To combat ts issues, we obtain the computation from the mutated internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
-		const fn = () => {
-			const builder = new ColumnBuilderComputedCallbackArgBuilder();
+		const builder = new ColumnBuilderComputedCallbackArgBuilder();
 
-			arg(builder);
+		arg(builder);
 
-			return ColumnBuilderComputedCallbackArgBuilder.build(builder);
-		};
-
-		this["~cfg"].computation = fn;
+		this["~cfg"].computation =
+			ColumnBuilderComputedCallbackArgBuilder.build(builder);
 		this["~cfg"].isReadonly = true;
 
 		return this;
