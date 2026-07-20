@@ -2,25 +2,27 @@ import { custom, number, string } from "./../column";
 import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
 import { createTable } from "./table";
 
-export const TableMetatable = createTable(TableMetatableName, {
-	/** Table name */
-	name: string().primary(),
-	/** Table version */
-	version: number(),
-});
-export type TableMetatable = typeof TableMetatable.$infer;
+export const TableMetatable = createTable(
+	TableMetatableName,
+	{
+		/** Table name */
+		name: string(),
+		/** Table version */
+		version: number(),
+	},
+	({ name }, { pk }) => [pk().on(name)],
+);
 
 export const ColumnMetatable = createTable(
 	ColumnMetatableName,
 	{
 		columnName: string(),
 		/** Set of index names that include the column */
-		indexes: custom<Set<string>, Set<string>>().codec({
-			from: (val) => val,
-			to: (val) => val,
+		indexes: custom<Set<string>, Set<string>>({
+			decode: (val) => val,
+			encode: (val) => val,
 		}),
 		tableName: string(),
 	},
-	(columns, { primary }) => [primary(columns.tableName, columns.columnName)],
+	({ columnName, tableName }, { pk }) => [pk().on(tableName, columnName)],
 );
-export type ColumnMetatable = typeof ColumnMetatable.$infer;
