@@ -1,4 +1,8 @@
-import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
+import type {
+	StorageAdapter,
+	StorageTable,
+	StorageTransaction,
+} from "@/adapter/base";
 import { DrizzlidbError } from "@/error";
 import { createInternalError, createInvalidSchemaError } from "@/shared/error";
 import {
@@ -10,6 +14,7 @@ import { ensureIndexesAndConstraintsExist } from "@/table/shared";
 import type { TableColumnRecord } from "@/table/shared/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
 import type { Migration, MigrationOperation } from "../builder";
+import { executeTransformRowsMigrationOperation } from "./transform-rows";
 
 interface MigrationContext {
 	adapter: StorageAdapter;
@@ -160,6 +165,39 @@ const performPreliminaryWork = async ({
 	return { evolvedColumns: evolvingColumnRecord, opSnapshots };
 };
 
+/** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
+const runMigrationOperationsOnTable = async (
+	table: StorageTable,
+	opSnapshots: ReadonlyArray<OperationSnapshot>,
+): Promise<void> => {
+	for await (const { primaryKey, value: row } of table.scan()) {
+		// We can freely mutate this since it's cloned from the table anyway
+		let migratedRow = row;
+
+		for (const { columns: columnRecordSnapshot, op } of opSnapshots) {
+			switch (op.type) {
+				case "addColumn":
+				case "dropColumn":
+				case "alterColumn":
+				case "renameColumn":
+					break;
+				case "transformRows":
+					migratedRow = executeTransformRowsMigrationOperation(
+						op,
+						migratedRow,
+						columnRecordSnapshot,
+					);
+					break;
+
+				default:
+					throw DrizzlidbError.fromNever(op);
+			}
+		}
+
+		await table.put(migratedRow, primaryKey);
+	}
+};
+
 interface MigrationExecutionResult {
 	columns: TableColumnRecord;
 	version: number;
@@ -171,11 +209,11 @@ export const executeMigrations = async ({
 	table,
 	trx,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
-	const { version: currentVersion } = table;
+	const { name: tableName, version: currentVersion } = table;
 
 	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
 
-	// No need to execute older irrelevant migrations
+	// No need to execute older migrations
 	const pendingMigrations = migrations.slice(
 		currentVersion - MIN_TABLE_VERSION,
 	);
@@ -187,19 +225,7 @@ export const executeMigrations = async ({
 		trx,
 	});
 
-	for (const { columns, op } of opSnapshots) {
-		switch (op.type) {
-			case "addColumn":
-			case "dropColumn":
-			case "alterColumn":
-			case "renameColumn":
-			case "transformRows":
-				break;
-
-			default:
-				throw DrizzlidbError.fromNever(op);
-		}
-	}
+	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
 
 	return { columns: evolvedColumns, version: versionToMigrateTo };
 };
