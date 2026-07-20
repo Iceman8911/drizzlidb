@@ -30,6 +30,7 @@ import {
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
 import type { executeMigrations } from "./migration/executor";
+import { ensureIndexesAndConstraintsExist } from "./shared";
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -130,45 +131,6 @@ export class Table<
 	 */
 	recreate() {
 		// TODO
-	}
-
-	async #ensureIndexesAndConstraintsExist(
-		adapter: StorageAdapter,
-		trx: StorageTransaction,
-	): Promise<void> {
-		const idxCreationPromises: Promise<void>[] = [];
-
-		for (const {
-			columnLikes: [firstColumnLike, ...otherColumnLikes],
-			name: idxName,
-			type,
-		} of this.#secondaryKeys.values()) {
-			const doesIdxExist = await adapter.schema.hasIndex({
-				name: idxName,
-				table: this.name,
-				trx,
-			});
-
-			if (!doesIdxExist) {
-				idxCreationPromises.push(
-					adapter.schema.createIndex({
-						name: idxName,
-						options: {
-							multiEntry: type === IdxBuilderTypeEnum.MultiEntry,
-							pathData: [
-								getFullKeyPathFromColumnLike(firstColumnLike),
-								...otherColumnLikes.map(getFullKeyPathFromColumnLike),
-							],
-							unique: type === IdxBuilderTypeEnum.Uniq,
-						},
-						table: this.name,
-						trx,
-					}),
-				);
-			}
-		}
-
-		await Promise.all(idxCreationPromises);
 	}
 
 	async #ensureTableSchemaExists(
@@ -304,7 +266,12 @@ export class Table<
 				try {
 					await this.#ensureTableSchemaExists(adapter, trx);
 
-					await this.#ensureIndexesAndConstraintsExist(adapter, trx);
+					await ensureIndexesAndConstraintsExist({
+						adapter,
+						secondaryKeys: this.#secondaryKeys.values(),
+						table: this.#name,
+						trx,
+					});
 
 					// If no migrations are used, no point in pulling in the migration code.
 					if (this.#pendingMigrations.length) {
