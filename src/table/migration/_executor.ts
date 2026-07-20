@@ -6,14 +6,8 @@ import { CustomColumnBuilder } from "../../column/custom";
 import { JsonColumnBuilder } from "../../column/json";
 import { ColumnIndexTypeEnum } from "../../column/shared/enum";
 import type { GenericObject } from "../../shared/types/util";
-import {
-	executeCallbackWithResolvedDeps,
-	isNotUndefined,
-} from "../../shared/util";
-import {
-	makeTableCompositeIdxMethods,
-	type TableCompositeIdxObject,
-} from "../index-builder";
+import { isNotUndefined } from "../../shared/util";
+
 import { TableMetatable } from "../metadata";
 import type {
 	ReadonlyTableColumnRecord,
@@ -22,8 +16,6 @@ import type {
 import type { Table } from "../table";
 import type {
 	MigrationAddColumnOperation,
-	MigrationAnyColumnOperation,
-	MigrationAnyColumnOperations,
 	MigrationDropColumnOperation,
 } from "./builder";
 
@@ -442,7 +434,7 @@ const addColumnData = async ({
 					(resolvedDefault as AdapterCompatibleValue);
 			else if (columnBuilder instanceof CustomColumnBuilder)
 				resolvedInsertionValue =
-					columnBuilder["~cfg"].codec?.to(resolvedDefault) ??
+					columnBuilder["~cfg"].codec?.encode(resolvedDefault) ??
 					// Custom columns without codec transformers are assummed to store a compatible value as is. If not, the underlying adapter will throw anyway
 					(resolvedDefault as AdapterCompatibleValue);
 			else

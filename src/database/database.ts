@@ -6,9 +6,9 @@ import type {
 	StorageTransactionMode,
 } from "@/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { executeMigrations } from "../table/migration/executor";
 import { QueryBuilderContext } from "../query-builder/context";
 import { ColumnMetatable, TableMetatable } from "../table/metadata";
+import type { executeMigrations } from "../table/migration/_executor";
 import type { Table } from "../table/table";
 
 const METADATA_TABLES = [TableMetatable, ColumnMetatable] as const;
@@ -163,7 +163,7 @@ export class DrizzlidbDatabase<
 			(async () => {
 				/** NOTE: The reason why we don't dynamically import this within the table's initialization code is because, for idb adapters as of May 2026, unrelated awaits in transactions cause them to auto commit, so we have to move the import before the upgrade method is called */
 				const migrationExecutor = this.#shouldDynamicallyImportMigrationCode()
-					? (await import("../table/migration/executor")).executeMigrations
+					? (await import("../table/migration/_executor")).executeMigrations
 					: undefined;
 
 				this.#driver
