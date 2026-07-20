@@ -201,7 +201,7 @@ describe("codec", () => {
 	] as const;
 
 	it("should preserve ascending input order in encoded output", () => {
-		const encoded = VALUES.map((v) => codec.to(v));
+		const encoded = VALUES.map((v) => codec.encode(v));
 
 		for (let i = 1; i < encoded.length; i += 1) {
 			const prev = encoded[i - 1];
@@ -217,8 +217,8 @@ describe("codec", () => {
 
 	it("should produce byte-identical encodings for the same input (determinism)", () => {
 		for (const value of VALUES) {
-			const a = codec.to(value);
-			const b = codec.to(value);
+			const a = codec.encode(value);
+			const b = codec.encode(value);
 			expect(compareAdapterKeys(a, b)).toBe(0);
 			expect(a.length).toBe(b.length);
 		}
@@ -226,7 +226,7 @@ describe("codec", () => {
 
 	it("should round-trip every value back to the original bigint", () => {
 		for (const value of VALUES) {
-			expect(codec.from(codec.to(value))).toBe(value);
+			expect(codec.decode(codec.encode(value))).toBe(value);
 		}
 	});
 });

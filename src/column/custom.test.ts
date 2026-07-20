@@ -66,9 +66,9 @@ type NestedIndexablePaths = GetIndexablePathsFromObject<NestedSerializedClass>;
 describe(custom, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = custom<CustomClass, SerializedCustomClass>({
-			from: CustomClass.fromIdb,
+			decode: CustomClass.fromIdb,
+			encode: (val) => val.toIdb(),
 			isDecoded: (val) => val instanceof CustomClass,
-			to: (val) => val.toIdb(),
 		});
 		const classColumn = classBuilder["~build"]("mock", "person");
 
@@ -99,9 +99,9 @@ describe(custom, () => {
 
 	it("should strongly type itself with factory `custom()`", () => {
 		const classBuilder = custom({
-			from: CustomClass.fromIdb,
+			decode: CustomClass.fromIdb,
+			encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 			isDecoded: (val) => val instanceof CustomClass,
-			to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 		});
 		const classColumn = classBuilder["~build"]("mock", "custom_person");
 
@@ -148,9 +148,9 @@ describe(CustomColumn, () => {
 		describe(CustomClass, () => {
 			it("should validate valid top-level paths", () => {
 				const col = custom({
-					from: CustomClass.fromIdb,
+					decode: CustomClass.fromIdb,
+					encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 					isDecoded: (val) => val instanceof CustomClass,
-					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 				})["~build"]("mock", "person");
 
 				expect(col.keyPath("name")).toStrictEqual({
@@ -166,9 +166,9 @@ describe(CustomColumn, () => {
 
 			it("should reject invalid paths", () => {
 				const col = custom({
-					from: CustomClass.fromIdb,
+					decode: CustomClass.fromIdb,
+					encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 					isDecoded: (val) => val instanceof CustomClass,
-					to: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 				})["~build"]("mock", "person");
 
 				//@ts-expect-error
@@ -182,9 +182,9 @@ describe(CustomColumn, () => {
 		describe(NestedClass, () => {
 			it("should validate valid nested paths", () => {
 				const col = custom({
-					from: NestedClass.fromIdb,
+					decode: NestedClass.fromIdb,
+					encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 					isDecoded: (val) => val instanceof NestedClass,
-					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 				})["~build"]("mock", "nested");
 
 				expect(col.keyPath("user.name")).toStrictEqual({
@@ -210,9 +210,9 @@ describe(CustomColumn, () => {
 
 			it("should reject invalid nested paths", () => {
 				const col = custom({
-					from: NestedClass.fromIdb,
+					decode: NestedClass.fromIdb,
+					encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 					isDecoded: (val) => val instanceof NestedClass,
-					to: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 				})["~build"]("mock", "nested");
 
 				//@ts-expect-error

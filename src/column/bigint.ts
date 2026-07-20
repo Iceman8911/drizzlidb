@@ -103,10 +103,10 @@ export class BigIntColumnBuilder<
 	declare readonly "~state": TState;
 	override readonly "~cfg": BigIntColumnConfig = {
 		codec: {
-			from: getBigintFromSortable,
+			decode: getBigintFromSortable,
+			encode: getSortableFromBigInt,
+			indexedOnly: true,
 			isDecoded: (val) => typeof val === "bigint",
-			isIndexedCodecOnly: true,
-			to: getSortableFromBigInt,
 		},
 	};
 	readonly "~column": BigIntColumn<string, TState>;

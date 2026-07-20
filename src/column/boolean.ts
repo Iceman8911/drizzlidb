@@ -16,10 +16,10 @@ export class BooleanColumnBuilder<
 	declare readonly "~state": TState;
 	override readonly "~cfg": BooleanColumnConfig = {
 		codec: {
-			from: Boolean,
+			decode: Boolean,
+			encode: Number,
+			indexedOnly: true,
 			isDecoded: (val) => typeof val === "boolean",
-			isIndexedCodecOnly: true,
-			to: Number,
 		},
 	};
 	readonly "~column": BooleanColumn<string, TState>;

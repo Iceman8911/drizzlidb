@@ -23,7 +23,7 @@ describe("codec", () => {
 	const VALUES = [false, true] as const;
 
 	it("should encode booleans to IDB-sortable numbers", () => {
-		const encoder = boolean()["~cfg"].codec.to;
+		const encoder = boolean()["~cfg"].codec.encode;
 
 		const falseEncoded = encoder(false);
 		const trueEncoded = encoder(true);
@@ -35,7 +35,7 @@ describe("codec", () => {
 	});
 
 	it("should preserve ascending input order in encoded output", () => {
-		const encoder = boolean()["~cfg"].codec.to;
+		const encoder = boolean()["~cfg"].codec.encode;
 
 		const encoded = VALUES.map((v) => encoder(v));
 
@@ -46,7 +46,7 @@ describe("codec", () => {
 		const codec = boolean()["~cfg"].codec;
 
 		for (const value of VALUES) {
-			expect(codec.from(codec.to(value))).toBe(value);
+			expect(codec.decode(codec.encode(value))).toBe(value);
 		}
 	});
 });
