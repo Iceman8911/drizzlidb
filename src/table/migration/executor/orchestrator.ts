@@ -13,7 +13,12 @@ import {
 import { ensureIndexesAndConstraintsExist } from "@/table/shared";
 import type { TableColumnRecord } from "@/table/shared/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
-import type { Migration, MigrationOperation } from "../builder";
+import type {
+	Migration,
+	MigrationAddIndexOperation,
+	MigrationDropIndexOperation,
+	MigrationOperation,
+} from "../builder";
 import { executeTransformRowsMigrationOperation } from "./transform-rows";
 
 interface MigrationContext {
@@ -88,6 +93,53 @@ interface PreliminaryWorkResult {
 	opSnapshots: ReadonlyArray<OperationSnapshot>;
 }
 
+interface IndexOperationContext {
+	adapter: StorageAdapter;
+	table: string;
+	trx: StorageTransaction;
+}
+
+const addIndexesDuringMigration = async (
+	{ op }: MigrationAddIndexOperation,
+	{ adapter, table: tableName, trx }: IndexOperationContext,
+	columns: TableColumnRecord,
+): Promise<void> => {
+	const secondaryKeys: SecondaryKeyBuilderResult[] = [];
+
+	for (const idxBuilder of op(columns, IDX_BUILDER_INITIALIZERS)) {
+		const builtIdx = idxBuilder["~build"]();
+
+		if (builtIdx.type === IdxBuilderTypeEnum.PK)
+			throw createInvalidSchemaError(
+				`Primary key constraint with columns '${builtIdx.columnLikes.join(", ")}' cannot be added during migrations. See '.recreate()'`,
+			);
+
+		secondaryKeys.push(builtIdx);
+	}
+
+	await ensureIndexesAndConstraintsExist({
+		adapter,
+		secondaryKeys,
+		table: tableName,
+		trx,
+	});
+};
+
+const dropIndexesDuringMigration = async (
+	{ op }: MigrationDropIndexOperation,
+	{ adapter, table: tableName, trx }: IndexOperationContext,
+): Promise<void> => {
+	await Promise.all(
+		op.map((idxName) =>
+			adapter.schema.deleteIndex({
+				name: idxName,
+				table: tableName,
+				trx,
+			}),
+		),
+	);
+};
+
 /** Do migration work that is independent of rows such as indexes, and return a list of other operations that must be run per row. */
 const performPreliminaryWork = async ({
 	adapter,
@@ -101,42 +153,19 @@ const performPreliminaryWork = async ({
 	for (const migration of migrations) {
 		for (const operation of migration) {
 			switch (operation.type) {
-				case "addIndex": {
-					const secondaryKeys: SecondaryKeyBuilderResult[] = [];
-
-					for (const idxBuilder of operation.op(
+				case "addIndex":
+					await addIndexesDuringMigration(
+						operation,
+						{ adapter, table: tableName, trx },
 						evolvingColumnRecord,
-						IDX_BUILDER_INITIALIZERS,
-					)) {
-						const builtIdx = idxBuilder["~build"]();
-
-						if (builtIdx.type === IdxBuilderTypeEnum.PK)
-							throw createInvalidSchemaError(
-								`Primary key constraint with columns '${builtIdx.columnLikes.join(", ")}' cannot be added during migrations. See '.recreate()'`,
-							);
-
-						secondaryKeys.push(builtIdx);
-					}
-
-					await ensureIndexesAndConstraintsExist({
+					);
+					break;
+				case "dropIndex":
+					await dropIndexesDuringMigration(operation, {
 						adapter,
-						secondaryKeys,
 						table: tableName,
 						trx,
 					});
-
-					break;
-				}
-				case "dropIndex":
-					await Promise.all(
-						operation.op.map((idxName) =>
-							adapter.schema.deleteIndex({
-								name: idxName,
-								table: tableName,
-								trx,
-							}),
-						),
-					);
 					break;
 
 				case "addColumn":
