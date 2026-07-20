@@ -1,0 +1,205 @@
+import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
+import { DrizzlidbError } from "@/error";
+import { createInternalError, createInvalidSchemaError } from "@/shared/error";
+import {
+	IDX_BUILDER_INITIALIZERS,
+	IdxBuilderTypeEnum,
+	type SecondaryKeyBuilderResult,
+} from "@/table/index-builder";
+import { ensureIndexesAndConstraintsExist } from "@/table/shared";
+import type { TableColumnRecord } from "@/table/shared/column";
+import { MIN_TABLE_VERSION, type Table } from "@/table/table";
+import type { Migration, MigrationOperation } from "../builder";
+
+interface MigrationContext {
+	adapter: StorageAdapter;
+	migrations: ReadonlyArray<Migration>;
+	table: Table;
+	trx: StorageTransaction;
+}
+
+type RowDependentMigrationOperation = Exclude<
+	MigrationOperation,
+	{ type: "addIndex" | "dropIndex" }
+>;
+
+// This doesn't do any validation
+const evolveColumnRecordFromOperation = (
+	columnRecord: Readonly<TableColumnRecord>,
+	{ op, type }: RowDependentMigrationOperation,
+	table: string,
+): TableColumnRecord => {
+	switch (type) {
+		case "addColumn":
+		case "alterColumn": {
+			const { builder, name: builderName } = op;
+
+			return {
+				...columnRecord,
+				[builderName]: builder["~build"](table, builderName),
+			};
+		}
+		case "dropColumn": {
+			const clone = { ...columnRecord };
+
+			for (const columnName of op) {
+				delete clone[columnName];
+			}
+
+			return clone;
+		}
+		case "renameColumn": {
+			const { newName, oldName } = op;
+
+			const { [oldName]: column, ...otherColumns } = columnRecord;
+
+			if (!column)
+				throw createInternalError(
+					`Column '${oldName}' is missing in its schema. Existing columns are ${Object.keys(otherColumns)}`,
+				);
+
+			return { ...otherColumns, [newName]: column };
+		}
+
+		case "transformRows":
+			return columnRecord;
+		default:
+			throw DrizzlidbError.fromNever(type);
+	}
+};
+
+interface PreliminaryWorkContext extends MigrationContext {}
+
+interface OperationSnapshot {
+	columns: TableColumnRecord;
+	op: RowDependentMigrationOperation;
+}
+
+interface PreliminaryWorkResult {
+	/** The final column record schema as result of successfully completing all migrations */
+	evolvedColumns: TableColumnRecord;
+
+	/** An array of pairs of operations and the associated column record schema to work on */
+	opSnapshots: ReadonlyArray<OperationSnapshot>;
+}
+
+/** Do migration work that is independent of rows such as indexes, and return a list of other operations that must be run per row. */
+const performPreliminaryWork = async ({
+	adapter,
+	migrations,
+	table: { name: tableName, c: columns },
+	trx,
+}: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
+	const opSnapshots: OperationSnapshot[] = [];
+	let evolvingColumnRecord: TableColumnRecord = { ...columns };
+
+	for (const migration of migrations) {
+		for (const operation of migration) {
+			switch (operation.type) {
+				case "addIndex": {
+					const secondaryKeys: SecondaryKeyBuilderResult[] = [];
+
+					for (const idxBuilder of operation.op(
+						evolvingColumnRecord,
+						IDX_BUILDER_INITIALIZERS,
+					)) {
+						const builtIdx = idxBuilder["~build"]();
+
+						if (builtIdx.type === IdxBuilderTypeEnum.PK)
+							throw createInvalidSchemaError(
+								`Primary key constraint with columns '${builtIdx.columnLikes.join(", ")}' cannot be added during migrations. See '.recreate()'`,
+							);
+
+						secondaryKeys.push(builtIdx);
+					}
+
+					await ensureIndexesAndConstraintsExist({
+						adapter,
+						secondaryKeys,
+						table: tableName,
+						trx,
+					});
+
+					break;
+				}
+				case "dropIndex":
+					await Promise.all(
+						operation.op.map((idxName) =>
+							adapter.schema.deleteIndex({
+								name: idxName,
+								table: tableName,
+								trx,
+							}),
+						),
+					);
+					break;
+
+				case "addColumn":
+				case "dropColumn":
+				case "alterColumn":
+				case "renameColumn":
+				case "transformRows":
+					opSnapshots.push({
+						columns: evolvingColumnRecord,
+						op: operation,
+					});
+
+					evolvingColumnRecord = evolveColumnRecordFromOperation(
+						evolvingColumnRecord,
+						operation,
+						tableName,
+					);
+					break;
+
+				default:
+					throw DrizzlidbError.fromNever(operation);
+			}
+		}
+	}
+
+	return { evolvedColumns: evolvingColumnRecord, opSnapshots };
+};
+
+interface MigrationExecutionResult {
+	columns: TableColumnRecord;
+	version: number;
+}
+
+export const executeMigrations = async ({
+	adapter,
+	migrations,
+	table,
+	trx,
+}: MigrationContext): Promise<MigrationExecutionResult> => {
+	const { version: currentVersion } = table;
+
+	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
+
+	// No need to execute older irrelevant migrations
+	const pendingMigrations = migrations.slice(
+		currentVersion - MIN_TABLE_VERSION,
+	);
+
+	const { evolvedColumns, opSnapshots } = await performPreliminaryWork({
+		adapter,
+		migrations: pendingMigrations,
+		table,
+		trx,
+	});
+
+	for (const { columns, op } of opSnapshots) {
+		switch (op.type) {
+			case "addColumn":
+			case "dropColumn":
+			case "alterColumn":
+			case "renameColumn":
+			case "transformRows":
+				break;
+
+			default:
+				throw DrizzlidbError.fromNever(op);
+		}
+	}
+
+	return { columns: evolvedColumns, version: versionToMigrateTo };
+};
