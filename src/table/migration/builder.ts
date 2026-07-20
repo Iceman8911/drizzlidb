@@ -1,3 +1,4 @@
+import type { StorageTableRow } from "@/adapter/base";
 import type { Column, ColumnBuilder } from "@/column/base";
 import { type SerialColumn, SerialColumnBuilder } from "@/column/serial";
 import type {
@@ -7,12 +8,7 @@ import type {
 } from "@/column/shared/types/column-helpers";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import { createInvalidSchemaError } from "@/shared/error";
-import type {
-	AtLeastOne,
-	GenericObject,
-	JoinUnion,
-	Patch,
-} from "@/shared/types/util";
+import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
 import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
 import type {
 	InferTableColumnRecordType,
@@ -195,7 +191,7 @@ export interface MigrationRenameColumnOperation {
 }
 
 export interface MigrationTransformRowsOperation {
-	op: (row: GenericObject) => GenericObject;
+	op: (row: StorageTableRow) => StorageTableRow;
 	type: "transformRows";
 }
 
