@@ -29,8 +29,11 @@ import {
 	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
-import type { executeMigrations } from "./migration/executor";
+import type { executeMigrations } from "./migration/_executor";
+import { MigrationBuilder, type MigrationOperation } from "./migration/builder";
 import { ensureIndexesAndConstraintsExist } from "./shared";
+
+export const MIN_TABLE_VERSION = 1;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -52,9 +55,9 @@ export class Table<
 	#isInitialized = false;
 	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
 	#name: TName;
-	#pendingMigrations: MigrationAnyColumnOperations[] = [];
+	#pendingMigrations: MigrationOperation[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
-	#version = 1;
+	#version = MIN_TABLE_VERSION;
 
 	constructor(
 		name: TName,
