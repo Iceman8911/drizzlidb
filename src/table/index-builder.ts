@@ -61,7 +61,7 @@ export type AnyIdxBuilderResult =
 	| SecondaryKeyBuilderResult;
 
 export type IdxBuilderCallback<
-	TColumns extends TableColumnRecord = TableColumnRecord,
+	TColumns extends Readonly<TableColumnRecord> = Readonly<TableColumnRecord>,
 > = (
 	columns: TColumns,
 	builders: typeof IDX_BUILDER_INITIALIZERS,
