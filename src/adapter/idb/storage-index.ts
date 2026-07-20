@@ -1,11 +1,9 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
-
-import type { GenericObject } from "@/shared/types/util";
 import type {
 	StorageIndex,
 	StorageKeyRange,
 	StorageRecord,
 	StorageScanOptions,
+	StorageTableRow,
 } from "../base/base";
 import type { AdapterValidKey } from "../shared";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
@@ -16,7 +14,7 @@ import {
 } from "./shared/key-range";
 import { promisifyIdbRequest } from "./shared/promisify";
 
-export class IdbStorageIndex<T extends GenericObject = GenericObject>
+export class IdbStorageIndex<T extends StorageTableRow = StorageTableRow>
 	implements StorageIndex<T>
 {
 	readonly keyPath: string | readonly string[];

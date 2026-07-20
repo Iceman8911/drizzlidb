@@ -1,8 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { GenericObject } from "@/shared/types/util";
-import type { StorageTransaction, StorageTransactionMode } from "../base";
+import type {
+	StorageTableRow,
+	StorageTransaction,
+	StorageTransactionMode,
+} from "../base";
 import type { IdbStorageAdapter } from "./storage-adapter";
 import { IdbStorageTable } from "./storage-table";
 
@@ -64,7 +67,7 @@ export class IdbStorageTransaction implements StorageTransaction {
 		});
 	}
 
-	table<T extends GenericObject = GenericObject>(
+	table<T extends StorageTableRow = StorageTableRow>(
 		name: string,
 	): IdbStorageTable<T> {
 		return new IdbStorageTable<T>(this.#trx.objectStore(name));

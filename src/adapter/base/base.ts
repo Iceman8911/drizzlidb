@@ -1,6 +1,11 @@
 import type { Promisable } from "type-fest";
-import type { AtLeastOne, GenericObject } from "@/shared/types/util";
-import type { AdapterValidKey } from "../shared/types/adapter";
+import type { AtLeastOne } from "@/shared/types/util";
+import type {
+	AdapterCompatibleValue,
+	AdapterValidKey,
+} from "../shared/types/adapter";
+
+export type StorageTableRow = Record<string, AdapterCompatibleValue>;
 
 /**
  * Key type compatible with IndexedDB structured clone keys.
@@ -105,7 +110,7 @@ export interface StorageScanOptions<TKeysOnly extends boolean = false> {
  * `value` may be omitted for key-only scans.
  */
 export type StorageRecord<
-	T extends GenericObject,
+	T extends StorageTableRow,
 	TKeysOnly extends boolean,
 > = {
 	/** The scanned key, or the index key when iterating an index. */
@@ -131,7 +136,7 @@ export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
  *
  * This is the main read/write access point for a logical collection.
  */
-export interface StorageTable<T extends GenericObject = GenericObject> {
+export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	/**
 	 * Inserts a row if the key does not already exist.
 	 *
@@ -215,7 +220,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
 	 *
 	 * @throws if the index doesn't exist
 	 */
-	index<TIndex extends GenericObject = T>(name: string): StorageIndex<TIndex>;
+	index<TIndex extends StorageTableRow = T>(name: string): StorageIndex<TIndex>;
 
 	/**
 	 * Table name.
@@ -253,7 +258,7 @@ export interface StorageTable<T extends GenericObject = GenericObject> {
  *
  * This exposes a similar query shape as tables, but keyed by the index key.
  */
-export interface StorageIndex<T extends GenericObject = GenericObject> {
+export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
 	/**
 	 * Counts records that match the provided range.
 	 */
@@ -334,7 +339,9 @@ export interface StorageTransaction {
 	 *
 	 * @throws if the table is not in scope for the transaction.
 	 */
-	table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
+	table<T extends StorageTableRow = StorageTableRow>(
+		name: string,
+	): StorageTable<T>;
 
 	/** For implementations that have uncontrollable auto-commiting transactions like indexedDB. Otherwise, the promise should be returned as-is.
 	 *
@@ -599,7 +606,7 @@ export interface StorageAdapter {
 	//  *
 	//  * Creates a new table or returns an existing one.
 	//  */
-	// table<T extends GenericObject = GenericObject>(name: string): StorageTable<T>;
+	// table<T extends StorageTableRow = StorageTableRow>(name: string): StorageTable<T>;
 
 	/**
 	 * Executes a transactional block across multiple tables.

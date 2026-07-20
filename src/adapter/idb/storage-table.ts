@@ -1,12 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import type { GenericObject } from "@/shared/types/util";
-import { isNotUndefined } from "@/shared/util";
 import type {
 	StorageKeyRange,
 	StorageRecord,
 	StorageScanOptions,
 	StorageTable,
+	StorageTableRow,
 } from "../base/base";
 import { catchAndRethrowSynchronousErrors } from "../shared/error";
 import type { AdapterValidKey } from "../shared/types/adapter";
@@ -18,7 +17,7 @@ import {
 import { promisifyIdbRequest } from "./shared/promisify";
 import { IdbStorageIndex } from "./storage-index";
 
-export class IdbStorageTable<T extends GenericObject = GenericObject>
+export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	implements StorageTable<T>
 {
 	readonly name: string;
@@ -121,7 +120,7 @@ export class IdbStorageTable<T extends GenericObject = GenericObject>
 		return !!(await this.count({ only: key }));
 	}
 
-	index<TIndex extends GenericObject = T>(
+	index<TIndex extends StorageTableRow = T>(
 		name: string,
 	): IdbStorageIndex<TIndex> {
 		return new IdbStorageIndex(this.#objectStore.index(name));
