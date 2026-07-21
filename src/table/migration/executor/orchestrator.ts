@@ -23,7 +23,6 @@ import type {
 	MigrationDropIndexOperation,
 	MigrationOperation,
 } from "../builder";
-import { executeTransformRowsMigrationOperation } from "./transform-rows";
 
 interface MigrationContext {
 	adapter: StorageAdapter;
@@ -41,16 +40,15 @@ type RowDependentMigrationOperation = Exclude<
 const evolveColumnRecordFromOperation = (
 	columnRecord: Readonly<TableColumnRecord>,
 	{ op, type }: RowDependentMigrationOperation,
-	table: string,
 ): TableColumnRecord => {
 	switch (type) {
 		case "addColumn":
 		case "alterColumn": {
-			const { builder, name: builderName } = op;
+			const { column } = op;
 
 			return {
 				...columnRecord,
-				[builderName]: builder["~build"](table, builderName),
+				[column.name]: column,
 			};
 		}
 		case "dropColumn": {
@@ -74,9 +72,6 @@ const evolveColumnRecordFromOperation = (
 
 			return { ...otherColumns, [newName]: column };
 		}
-
-		case "transformRows":
-			return columnRecord;
 		default:
 			throw DrizzlidbError.fromNever(type);
 	}
@@ -176,7 +171,6 @@ const performPreliminaryWork = async ({
 				case "dropColumn":
 				case "alterColumn":
 				case "renameColumn":
-				case "transformRows":
 					opSnapshots.push({
 						columns: evolvingColumnRecord,
 						op: operation,
@@ -185,7 +179,6 @@ const performPreliminaryWork = async ({
 					evolvingColumnRecord = evolveColumnRecordFromOperation(
 						evolvingColumnRecord,
 						operation,
-						tableName,
 					);
 					break;
 
@@ -205,7 +198,7 @@ const runMigrationOperationsOnTable = async (
 ): Promise<void> => {
 	for await (const { primaryKey, value: row } of table.scan()) {
 		// We can freely mutate this since it's cloned from the table anyway
-		let migratedRow = row;
+		const migratedRow = row;
 
 		for (const { columns, op } of opSnapshots) {
 			const tableName = table.name;
@@ -215,14 +208,6 @@ const runMigrationOperationsOnTable = async (
 				case "dropColumn":
 				case "alterColumn":
 				case "renameColumn":
-					break;
-				case "transformRows":
-					migratedRow = executeTransformRowsMigrationOperation({
-						columns,
-						op,
-						row,
-						table: tableName,
-					});
 					break;
 
 				default:

@@ -1,4 +1,3 @@
-import type { StorageTableRow } from "@/adapter/base";
 import type { Column, ColumnBuilder } from "@/column/base";
 import { type SerialColumn, SerialColumnBuilder } from "@/column/serial";
 import type {
@@ -190,19 +189,13 @@ export interface MigrationRenameColumnOperation {
 	type: "renameColumn";
 }
 
-export interface MigrationTransformRowsOperation {
-	op: (row: StorageTableRow) => StorageTableRow;
-	type: "transformRows";
-}
-
 export type MigrationOperation =
 	| MigrationAddColumnOperation
 	| MigrationDropColumnOperation
 	| MigrationAddIndexOperation
 	| MigrationDropIndexOperation
 	| MigrationAlterColumnOperation
-	| MigrationRenameColumnOperation
-	| MigrationTransformRowsOperation;
+	| MigrationRenameColumnOperation;
 
 export type Migration = ReadonlyArray<MigrationOperation>;
 
@@ -410,22 +403,6 @@ export class MigrationBuilder<
 		});
 
 		return this as never;
-	}
-
-	/** For arbitrary transformations on each row in the table. Returned data is inserted intot the row as-is without further validation or processing.
-	 *
-	 *  This is more of an escape hatch, so try to use this sparingly.
-	 *
-	 * NOTE: Do NOT alter data for columns part of the table's primary key constraint to avoid databse inconsistencies
-	 */
-	transformRow(
-		cb: (
-			row: InferTableColumnRecordType<TColumnRecord, "select">,
-		) => InferTableColumnRecordType<TColumnRecord, "select">,
-	): this {
-		this.#operations.push({ op: cb as never, type: "transformRows" });
-
-		return this;
 	}
 
 	"~build"(): ReadonlyArray<MigrationOperation> {

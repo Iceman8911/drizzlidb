@@ -79,14 +79,8 @@ describe(MigrationBuilder, () => {
 		});
 	});
 
-	const {
-		addColumn,
-		addIndex,
-		dropColumn,
-		dropIndex,
-		renameColumn,
-		transformRow,
-	} = MigrationBuilder.prototype;
+	const { addColumn, addIndex, dropColumn, dropIndex, renameColumn } =
+		MigrationBuilder.prototype;
 
 	describe(addColumn, () => {
 		it("appends one 'addColumn' operation", () => {
@@ -626,24 +620,18 @@ describe(MigrationBuilder, () => {
 				(n) => BigInt(n),
 			);
 
-			m.transformRow((row) => {
-				expectTypeOf(row.age).toEqualTypeOf<bigint>();
-				return row;
-			});
+			m.addColumn("doubled", bigint(), (row) => row.age * 2n);
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
 
-		it("makes the altered column's new shape visible to later transformRow (nullable case)", () => {
+		it("makes the altered column's new shape visible to later addColumn backfiller (nullable case)", () => {
 			const m = new MigrationBuilder<UsersColumns>().alterColumn(
 				"email",
 				string().nullable(),
 			);
 
-			m.transformRow((row) => {
-				expectTypeOf(row.email).toEqualTypeOf<string | null>();
-				return row;
-			});
+			m.addColumn("copy", string().nullable(), (row) => row.email);
 
 			expect(m["~build"]()).toHaveLength(2);
 		});
@@ -704,115 +692,17 @@ describe(MigrationBuilder, () => {
 		});
 	});
 
-	describe(transformRow, () => {
-		it("appends one 'transformRows' operation", () => {
-			const m = new MigrationBuilder<UsersColumns>().transformRow((row) => row);
-
-			const ops = m["~build"]();
-			expect(ops).toHaveLength(1);
-			expect(ops[0]?.type).toBe("transformRows");
-		});
-
-		it("stores the callback in the operation op", () => {
-			type UserSelectRow = {
-				age: number;
-				email: string;
-				firstName: string;
-				id: number;
-				lastName: string;
-			};
-
-			const cb = (row: UserSelectRow): UserSelectRow => ({
-				age: row.age,
-				email: row.email,
-				firstName: row.firstName.toUpperCase(),
-				id: row.id,
-				lastName: row.lastName,
-			});
-
-			const m = new MigrationBuilder<UsersColumns>().transformRow(cb);
-
-			const op = m["~build"]()[0];
-			if (op?.type !== "transformRows")
-				throw new Error("expected transformRows");
-
-			expect(op.op).toBe(cb as never);
-			expect(
-				op.op({
-					age: 1,
-					email: "a@b.com",
-					firstName: "john",
-					id: 0,
-					lastName: "doe",
-				}),
-			).toStrictEqual({
-				age: 1,
-				email: "a@b.com",
-				firstName: "JOHN",
-				id: 0,
-				lastName: "doe",
-			});
-		});
-
-		it("types the row argument as the inferred select type of the record", () => {
-			new MigrationBuilder<UsersColumns>().transformRow((row) => {
-				expectTypeOf(row).toEqualTypeOf<{
-					age: number;
-					email: string;
-					firstName: string;
-					id: number;
-					lastName: string;
-				}>();
-				return row;
-			});
-		});
-
-		it("lets a later transformRow see the new row shape after a rename", () => {
+	describe("renameColumn legacy coverage", () => {
+		it("lets a later addColumn backfiller see the new row shape after a rename", () => {
 			const m = new MigrationBuilder<UsersColumns>()
 				.renameColumn("email", "emailAddress")
-				.transformRow((row) => ({
-					age: row.age,
-					emailAddress: row.emailAddress,
-					firstName: row.firstName,
-					id: row.id,
-					lastName: row.lastName,
-				}));
+				.addColumn("copy", string(), (row) => row.emailAddress);
 
 			const ops = m["~build"]();
 			expect(ops.map((o) => o.type)).toStrictEqual([
 				"renameColumn",
-				"transformRows",
-			]);
-		});
-
-		it("can be chained after an addColumn that changed the record shape", () => {
-			const m = new MigrationBuilder<UsersColumns>()
-				.addColumn("fullName", string(), () => "x")
-				.transformRow((row) => ({
-					age: row.age,
-					email: row.email,
-					firstName: row.firstName,
-					fullName: row.fullName,
-					id: row.id,
-					lastName: row.lastName,
-				}));
-
-			expect(m["~build"]().map((o) => o.type)).toStrictEqual([
 				"addColumn",
-				"transformRows",
 			]);
-		});
-
-		it("does not change the column-record type parameter", () => {
-			const m = new MigrationBuilder<UsersColumns>().transformRow((row) => ({
-				...row,
-				upperName: row.firstName.toUpperCase(),
-			}));
-
-			// transformRow doesn't modify the column record, so addColumn still
-			// sees the original columns.
-			m.addColumn("derived", string(), (row) => row.firstName);
-			expect(m["~build"]()).toHaveLength(2);
 		});
 	});
 
