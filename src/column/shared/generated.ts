@@ -1,3 +1,4 @@
+import { createInvalidSchemaError } from "@/shared/error";
 import { isNotUndefined } from "../../shared/util";
 import type { ColumnBuilder } from "../base";
 import type { PatchColumnBuilderState } from "./types/column-build";
@@ -59,7 +60,7 @@ export const applyGeneratedStateToColumnBuilder = <
 		isNotUndefined(updater) ||
 		isNotUndefined(computation)
 	)
-		builder["~throw"](err);
+		throw createInvalidSchemaError(err);
 
 	const cbVal = { cb, kind: "cb" } as const;
 

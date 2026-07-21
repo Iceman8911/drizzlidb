@@ -58,10 +58,7 @@ export class JsonColumnBuilder<
 
 					if ("value" in res) return res.value as AdapterCompatibleValue;
 
-					this["~throw"]("Schema validation failed");
-
-					// Will never execute but I have to make ts happy
-					return "";
+					throw createInvalidSchemaError("Schema validation failed");
 				},
 				validators: [
 					(val) => {

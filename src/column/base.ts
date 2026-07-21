@@ -1,5 +1,9 @@
 import type { Tagged } from "type-fest";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import {
+	createInternalError,
+	createInvalidSchemaError,
+	createValidationError,
+} from "@/shared/error";
 import { isNotUndefined } from "../shared/util";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
 import type { ColumnLike } from "./shared/keypath";
@@ -84,13 +88,18 @@ export abstract class ColumnBuilder<
 	computed(arg: (builder: ColumnBuilderComputedCallbackArgBuilder) => void) {
 		const { computation } = this["~cfg"];
 
-		if (computation) this["~throw"]("Builder already has a computation");
+		if (computation)
+			throw createInvalidSchemaError("Builder already has a computation");
 
 		if (this["~cfg"].defaultVal)
-			this["~throw"]("Builders cannot have both computations and defaults");
+			throw createInvalidSchemaError(
+				"Builders cannot have both computations and defaults",
+			);
 
 		if (this["~cfg"].updater)
-			this["~throw"]("Builders cannot have both computations and updaters");
+			throw createInvalidSchemaError(
+				"Builders cannot have both computations and updaters",
+			);
 
 		// To combat ts issues, we obtain the computation from the mutated internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
 		const builder = new ColumnBuilderComputedCallbackArgBuilder();
@@ -121,10 +130,12 @@ export abstract class ColumnBuilder<
 		const { computation, defaultVal } = this["~cfg"];
 
 		if (isNotUndefined(computation))
-			this["~throw"]("Cannot set a default for columns with computations");
+			throw createInvalidSchemaError(
+				"Cannot set a default for columns with computations",
+			);
 
 		if (isNotUndefined(defaultVal))
-			this["~throw"]("Builder already has a default");
+			throw createInvalidSchemaError("Builder already has a default");
 
 		this["~cfg"].defaultVal =
 			typeof cbOrVal === "function"
@@ -139,7 +150,8 @@ export abstract class ColumnBuilder<
 		this: TSelf,
 	): PatchColumnBuilderState<TSelf, { isNullable: true }>;
 	nullable() {
-		if (this["~cfg"].isNullable) this["~throw"]("Builder is already nullable");
+		if (this["~cfg"].isNullable)
+			throw createInvalidSchemaError("Builder is already nullable");
 
 		this["~cfg"].isNullable = true;
 
@@ -155,9 +167,12 @@ export abstract class ColumnBuilder<
 	): PatchColumnBuilderState<TSelf, { updateMode: "absent" }>;
 	readonly() {
 		if (this["~cfg"].updater)
-			this["~throw"]("Builders with updaters cannot be readonly");
+			throw createInvalidSchemaError(
+				"Builders with updaters cannot be readonly",
+			);
 
-		if (this["~cfg"].isReadonly) this["~throw"]("Builder is already readonly");
+		if (this["~cfg"].isReadonly)
+			throw createInvalidSchemaError("Builder is already readonly");
 
 		this["~cfg"].isReadonly = true;
 
@@ -178,13 +193,17 @@ export abstract class ColumnBuilder<
 	): PatchColumnBuilderState<TSelf, { updateMode: "optional" }>;
 	update(cbOrVal: unknown | (() => unknown)) {
 		if (this["~cfg"].isReadonly)
-			this["~throw"]("Cannot add updater to readonly builder");
+			throw createInvalidSchemaError("Cannot add updater to readonly builder");
 
 		if (this["~cfg"].computation)
-			this["~throw"]("Cannot add updater when a computation exists");
+			throw createInvalidSchemaError(
+				"Cannot add updater when a computation exists",
+			);
 
 		if (this["~cfg"].updater)
-			this["~throw"]("Cannot add updater when one already exists");
+			throw createInvalidSchemaError(
+				"Cannot add updater when one already exists",
+			);
 
 		this["~cfg"].updater =
 			typeof cbOrVal === "function"
@@ -222,14 +241,6 @@ export abstract class ColumnBuilder<
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
 	Column;
-
-	/** @internal */
-	"~throw"(err: string) {
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidSchema,
-			message: err,
-		});
-	}
 }
 
 export type ColumnId = Tagged<string, "column-id">;
@@ -270,10 +281,7 @@ export abstract class Column<
 	[Symbol.toPrimitive](hint: string) {
 		switch (hint) {
 			case "number":
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InternalError,
-					message: "A column cannot be converted to a number.",
-				});
+				throw createInternalError("A column cannot be converted to a number.");
 
 			// for "string" and "default"
 			default:

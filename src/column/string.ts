@@ -1,3 +1,4 @@
+import { createInvalidSchemaError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
 
@@ -42,7 +43,7 @@ export class StringColumnBuilder<
 
 	enum(...values: ReadonlyArray<string>) {
 		if (values.length === 0)
-			this["~throw"]("Enum values must be a non-empty array");
+			throw createInvalidSchemaError("Enum values must be a non-empty array");
 
 		this["~cfg"].validators = (this["~cfg"].validators ?? []).concat(
 			(v) =>
