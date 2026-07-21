@@ -1,7 +1,13 @@
 import type { TypedArray } from "type-fest";
 import type { ColumnTypeEnum } from "@/shared/column";
 
-export type AdapterPrimitiveValue = number | string | boolean | null | bigint;
+export type AdapterPrimitiveValue =
+	| number
+	| string
+	| boolean
+	| null
+	| bigint
+	| undefined;
 
 export type AdapterBinaryValue = ArrayBuffer | TypedArray | Blob | File;
 
