@@ -56,7 +56,10 @@ export type DrizzlidbErrorDetailsMap = {
 	[DrizzlidbErrorCodeEnum.TransactionError]: {
 		reason: "inactive" | "aborted";
 	};
-	[DrizzlidbErrorCodeEnum.CodecError]: { operation: "encode" | "decode" };
+	[DrizzlidbErrorCodeEnum.CodecError]: {
+		/** operation */
+		op: "encode" | "decode";
+	};
 	[DrizzlidbErrorCodeEnum.MigrationError]: {
 		table: string;
 		operation: "add" | "drop";
