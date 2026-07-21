@@ -4,7 +4,11 @@ import type {
 	StorageTransaction,
 } from "@/adapter/base";
 import { DrizzlidbError } from "@/error";
-import { createInternalError, createInvalidSchemaError } from "@/shared/error";
+import {
+	createInternalError,
+	createInvalidSchemaError,
+	createMigrationError,
+} from "@/shared/error";
 import {
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilderTypeEnum,
@@ -238,9 +242,21 @@ export const executeMigrations = async ({
 	table,
 	trx,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
-	const { name: tableName, version: currentVersion } = table;
+	const {
+		columns: originalColumns,
+		name: tableName,
+		version: currentVersion,
+	} = table;
 
 	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
+
+	if (versionToMigrateTo === currentVersion)
+		return { columns: originalColumns, version: currentVersion };
+
+	if (currentVersion > versionToMigrateTo)
+		throw createMigrationError(
+			`Current table version (${currentVersion}) exceeds the migration version (${versionToMigrateTo}). Previous migrations may have been removed. Restore them before opening the database.`,
+		);
 
 	// No need to execute older migrations
 	const pendingMigrations = migrations.slice(
