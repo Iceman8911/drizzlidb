@@ -12,7 +12,7 @@ import { TableMetatable } from "../metadata";
 import type {
 	ReadonlyTableColumnRecord,
 	TableColumnRecord,
-} from "../shared/column";
+} from "../shared/types/column";
 import type { Table } from "../table";
 import type {
 	MigrationAddColumnOperation,

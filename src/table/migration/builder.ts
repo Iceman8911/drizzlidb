@@ -12,7 +12,7 @@ import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
 import type {
 	InferTableColumnRecordType,
 	TableColumnRecord,
-} from "@/table/shared/column";
+} from "@/table/shared/types/column";
 
 // General utils
 

@@ -14,12 +14,6 @@ import {
 	getFullKeyPathFromColumnLike,
 } from "./../column/base";
 import { createInvalidSchemaError } from "../shared/error";
-import type {
-	InferTableColumnRecordType,
-	MapColumnBuilderToColumns,
-	TableColumnBuilderRecord,
-	TableColumnRecord,
-} from "./../table/shared/column";
 import {
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
@@ -32,6 +26,12 @@ import {
 import type { executeMigrations } from "./migration/_executor";
 import { MigrationBuilder, type MigrationOperation } from "./migration/builder";
 import { ensureIndexesAndConstraintsExist } from "./shared";
+import type {
+	InferTableColumnRecordType,
+	MapColumnBuilderToColumns,
+	TableColumnBuilderRecord,
+	TableColumnRecord,
+} from "./shared/types/column";
 
 export const MIN_TABLE_VERSION = 1;
 

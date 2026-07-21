@@ -9,7 +9,7 @@ import {
 import { SerialColumn } from "../column/serial";
 import type { ColumnLike } from "../column/shared/keypath";
 import { createInvalidSchemaError } from "../shared/error";
-import type { TableColumnRecord } from "./shared/column";
+import type { TableColumnRecord } from "./shared/types/column";
 
 export type IdxName = Tagged<string, "idx-name">;
 

@@ -15,7 +15,7 @@ import {
 	type SecondaryKeyBuilderResult,
 } from "@/table/index-builder";
 import { ensureIndexesAndConstraintsExist } from "@/table/shared";
-import type { TableColumnRecord } from "@/table/shared/column";
+import type { TableColumnRecord } from "@/table/shared/types/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
 import type {
 	Migration,

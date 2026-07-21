@@ -4,7 +4,7 @@ import type { ColumnConfigComputation } from "@/column/shared/types/column-confi
 import { createInternalError } from "@/shared/error";
 import type { GenericObject } from "@/shared/types/util";
 import { isNotUndefined } from "@/shared/util";
-import type { TableColumnRecord } from "./column";
+import type { TableColumnRecord } from "./types/column";
 
 type ReadonlyRawTableRow = Readonly<StorageTableRow>;
 

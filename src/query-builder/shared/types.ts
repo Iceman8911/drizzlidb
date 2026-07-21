@@ -1,6 +1,6 @@
 import type { ValueOf } from "type-fest";
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
-import type { TableColumnRecord } from "../../table/shared/column";
+import type { TableColumnRecord } from "../../table/shared/types/column";
 
 /** What specific columns to return?
  *

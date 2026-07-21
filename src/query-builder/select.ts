@@ -4,7 +4,7 @@ import {
 } from "../query/conditions/order-by";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
-import type { InferTableColumnRecordType } from "../table/shared/column";
+import type { InferTableColumnRecordType } from "../table/shared/types/column";
 import {
 	SharedQueryBuilder,
 	type SharedQueryBuilderState,
