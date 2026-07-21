@@ -4,4 +4,4 @@ import type { MigrationOperationExecutor } from "./shared";
 // TODO: add defensive checking to ensure primary constraints haven't been altered
 export const executeTransformRowsMigrationOperation: MigrationOperationExecutor<
 	MigrationTransformRowsOperation
-> = ({ op }, row) => op(row);
+> = ({ op: { op }, row }) => op(row);

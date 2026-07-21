@@ -207,7 +207,9 @@ const runMigrationOperationsOnTable = async (
 		// We can freely mutate this since it's cloned from the table anyway
 		let migratedRow = row;
 
-		for (const { columns: columnRecordSnapshot, op } of opSnapshots) {
+		for (const { columns, op } of opSnapshots) {
+			const tableName = table.name;
+
 			switch (op.type) {
 				case "addColumn":
 				case "dropColumn":
@@ -215,11 +217,12 @@ const runMigrationOperationsOnTable = async (
 				case "renameColumn":
 					break;
 				case "transformRows":
-					migratedRow = executeTransformRowsMigrationOperation(
+					migratedRow = executeTransformRowsMigrationOperation({
+						columns,
 						op,
-						migratedRow,
-						columnRecordSnapshot,
-					);
+						row,
+						table: tableName,
+					});
 					break;
 
 				default:
