@@ -415,6 +415,8 @@ export class MigrationBuilder<
 	/** For arbitrary transformations on each row in the table. Returned data is inserted intot the row as-is without further validation or processing.
 	 *
 	 *  This is more of an escape hatch, so try to use this sparingly.
+	 *
+	 * NOTE: Do NOT alter data for columns part of the table's primary key constraint to avoid databse inconsistencies
 	 */
 	transformRow(
 		cb: (
