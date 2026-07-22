@@ -18,7 +18,7 @@ describe(date.name, () => {
 		expectTypeOf<
 			InferColumnTypeAsObject<createdColumn, "insert">
 		>().toEqualTypeOf<{
-			created: Date;
+			created?: Date;
 		}>();
 		expectTypeOf<
 			InferColumnTypeAsObject<createdColumn, "select">
