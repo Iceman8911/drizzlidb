@@ -1,4 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { BytesColumn, bytes } from "./bytes";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -79,5 +81,25 @@ describe(BytesColumn.name, () => {
 
 		expect(kp.column).toBe(col);
 		expect(kp.keyPath).toBe("length");
+	});
+});
+
+describe(`${BytesColumn.name} ~check`, () => {
+	it("accepts ArrayBuffer, DataView, and TypedArray", () => {
+		const col = bytes()["~build"]("mock", "raw");
+		const buf = new ArrayBuffer(4);
+		const view = new DataView(buf);
+		const u8 = new Uint8Array([1, 2, 3]);
+		expect(col["~onInsert"](buf)).toBe(buf);
+		expect(col["~onInsert"](view)).toBe(view);
+		expect(col["~onInsert"](u8)).toBe(u8);
+	});
+
+	it("rejects non-bytes with the type tag", () => {
+		const err = expectToThrowDrizzlidbError(
+			() => bytes()["~build"]("mock", "raw")["~onInsert"]("foo"),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+		expect(err.message).toContain("String");
 	});
 });

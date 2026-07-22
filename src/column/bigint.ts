@@ -1,6 +1,6 @@
-import type { AdapterValidKey } from "@/adapter/shared";
+import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
 import {
@@ -148,6 +148,19 @@ export class BigIntColumn<
 	constructor(table: string, name: TName, config: BigIntColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (value !== null && typeof value !== "bigint")
+			throw createValidationError(
+				`Column '${this.name}' expects a bigint. Got ${typeof value}`,
+				this.name,
+			);
+
+		return super["~check"](value, isColumnIndexed);
 	}
 }
 

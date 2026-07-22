@@ -1,5 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
-import { boolean } from "./boolean";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
+import { BooleanColumn, boolean } from "./boolean";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(boolean, () => {
@@ -48,5 +50,20 @@ describe("codec", () => {
 		for (const value of VALUES) {
 			expect(codec.decode(codec.encode(value))).toBe(value);
 		}
+	});
+});
+
+describe(BooleanColumn.name, () => {
+	it("accepts booleans", () => {
+		const col = boolean()["~build"]("mock", "flag");
+		expect(col["~onInsert"](true)).toBe(true);
+		expect(col["~onInsert"](false)).toBe(false);
+	});
+
+	it("rejects non-booleans (no 0/1 coercion)", () => {
+		expectToThrowDrizzlidbError(
+			() => boolean()["~build"]("mock", "flag")["~onInsert"](1),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
 	});
 });

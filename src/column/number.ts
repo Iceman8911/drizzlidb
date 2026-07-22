@@ -1,3 +1,5 @@
+import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 
 import { Column, ColumnBuilder } from "./base";
@@ -88,6 +90,19 @@ export class NumberColumn<
 	constructor(table: string, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (value !== null && typeof value !== "number")
+			throw createValidationError(
+				`Column '${this.name}' expects a number. Got ${typeof value}`,
+				this.name,
+			);
+
+		return super["~check"](value, isColumnIndexed);
 	}
 }
 

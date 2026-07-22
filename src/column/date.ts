@@ -1,4 +1,7 @@
+import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
+import { getValueTypeName } from "../shared/util";
 
 import { Column, ColumnBuilder } from "./base";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
@@ -59,6 +62,28 @@ export class DateColumn<
 	constructor(table: string, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		const { name } = this;
+		if (value !== null) {
+			if (!(value instanceof Date))
+				throw createValidationError(
+					`Column '${name}' expects a Date instance. Got ${getValueTypeName(value)}`,
+					name,
+				);
+
+			if (Number.isNaN(value.getTime()))
+				throw createValidationError(
+					`Column '${name}' received an invalid Date`,
+					name,
+				);
+		}
+
+		return super["~check"](value, isColumnIndexed);
 	}
 }
 

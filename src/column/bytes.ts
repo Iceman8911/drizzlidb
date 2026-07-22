@@ -1,5 +1,8 @@
 import type { TypedArray } from "type-fest";
+import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
+import { getValueTypeName } from "../shared/util";
 
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
@@ -44,6 +47,24 @@ export class BytesColumn<
 	constructor(table: string, name: TName, config: BytesColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (
+			value !== null &&
+			!(value instanceof ArrayBuffer) &&
+			!(value instanceof DataView) &&
+			!ArrayBuffer.isView(value)
+		)
+			throw createValidationError(
+				`Column '${this.name}' expects a TypedArray, DataView, or ArrayBuffer. Got ${getValueTypeName(value)}`,
+				this.name,
+			);
+
+		return super["~check"](value, isColumnIndexed);
 	}
 
 	keyPath(keyPath: "length"): ColumnWithKeyPath {

@@ -1,4 +1,6 @@
 import type { Tagged } from "type-fest";
+import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import {
 	createInternalError,
 	createInvalidSchemaError,
@@ -15,8 +17,6 @@ type InferInputType<TState extends ColumnState> =
 	true extends TState["isNullable"]
 		? TState["inputType"] | null
 		: TState["inputType"];
-
-// TODO: add @throws jsdoc to the memebrs
 
 /** Do not add private or protected properties to this or it's sub classes since it messes up with inference.
  *
@@ -288,6 +288,131 @@ export abstract class Column<
 				return this.name;
 		}
 	}
+
+	/**
+	 * @internal
+	 * @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
+	"~onInsert"(value: unknown, isColumnIndexed = false): AdapterCompatibleValue {
+		const {
+			"~cfg": { computation, defaultVal },
+			name,
+		} = this;
+
+		if (computation) {
+			if (isNotUndefined(value))
+				throw createValidationError(
+					`Column '${name}' is computed and cannot receive insert values`,
+					name,
+				);
+			return;
+		}
+
+		const resolvedValue = isNotUndefined(value)
+			? value
+			: defaultVal
+				? defaultVal.kind === "cb"
+					? defaultVal.cb()
+					: defaultVal.val
+				: undefined;
+
+		if (!isNotUndefined(resolvedValue))
+			throw createValidationError(
+				`Column '${name}' must receive defined input`,
+				name,
+			);
+
+		return this["~check"](resolvedValue, isColumnIndexed);
+	}
+
+	/**
+	 *  @internal
+	 *  @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
+	"~onUpdate"(value: unknown, isColumnIndexed = false): AdapterCompatibleValue {
+		const {
+			"~cfg": { computation, isReadonly, updater },
+			name,
+		} = this;
+
+		if (computation) {
+			if (isNotUndefined(value))
+				throw createValidationError(
+					`Column '${name}' is computed and cannot receive update values`,
+					name,
+				);
+			return;
+		}
+
+		if (isReadonly)
+			throw createValidationError(`Column '${name}' is readonly`, name);
+
+		const resolvedValue = isNotUndefined(value)
+			? value
+			: updater
+				? updater.kind === "cb"
+					? updater.cb()
+					: updater.val
+				: undefined;
+
+		if (!isNotUndefined(resolvedValue)) return;
+
+		return this["~check"](resolvedValue, isColumnIndexed);
+	}
+
+	/** Validates then encodes a pre-resolved value (may be `null`).
+	 * @internal
+	 * @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
+	"~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		const {
+			"~cfg": { codec, isNullable, validators = [] },
+			name,
+			table,
+		} = this;
+
+		if (value === null)
+			if (!isNullable)
+				throw new DrizzlidbError({
+					code: DrizzlidbErrorCodeEnum.ConstraintViolation,
+					details: {
+						column: { base: [name], conflicts: [] },
+						kind: "nullability",
+						table,
+					},
+					message: `Column '${name}' is not nullable`,
+				});
+			else return null;
+
+		validators.forEach((validator, index) => {
+			const res = validator(value);
+
+			if (typeof res === "string") throw createValidationError(res, name);
+			if (!res)
+				throw createValidationError(
+					`Column '${name}' failed validator at index '${index}'`,
+					name,
+				);
+		});
+
+		if (codec) {
+			try {
+				const shouldEncode = isColumnIndexed || !codec.indexedOnly;
+				return shouldEncode ? codec.encode(value) : value;
+			} catch (e) {
+				throw new DrizzlidbError({
+					cause: e,
+					code: DrizzlidbErrorCodeEnum.CodecError,
+					details: { op: "encode" },
+					message: `Column '${name}' codec encoding failed`,
+				});
+			}
+		}
+
+		return value;
+	}
+
+	// TODO: subclasses should override `~check` for fine-grained validation
 }
 
 const isColumn = (arg: unknown): arg is Column => arg instanceof Column;

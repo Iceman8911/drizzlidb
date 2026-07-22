@@ -1,10 +1,8 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { ColumnTypeEnum } from "@/shared/column";
 import type { GenericObject } from "@/shared/types/util";
+import { getValueTypeName } from "@/shared/util";
 import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
-
-const getTypeTag = (value: unknown) =>
-	Object.prototype.toString.call(value).slice(8, -1);
 
 /** @returns the name of the key's type */
 export function getAdapterKeyType(value: AdapterValidKey): AdapterValidKeyEnum;
@@ -28,7 +26,7 @@ export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 	if (ArrayBuffer.isView(value)) return ColumnTypeEnum.Bytes;
 
 	// `instanceof` checks are not cross-realm safe so rely on the tag type from `Object.prototype.toString`
-	switch (getTypeTag(value)) {
+	switch (getValueTypeName(value)) {
 		case "Date":
 			return ColumnTypeEnum.Date;
 		case "ArrayBuffer":
@@ -61,7 +59,7 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	}
 
 	if (ArrayBuffer.isView(value)) {
-		return `typedArray:${getTypeTag(value)}:[${value.join(",")}]`;
+		return `typedArray:${getValueTypeName(value)}:[${value.join(",")}]`;
 	}
 
 	if (value instanceof ArrayBuffer) {

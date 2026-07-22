@@ -1,5 +1,8 @@
-import type { AdapterValidKey } from "@/adapter/shared";
+import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
+import { isValidAdapterKey } from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
+import { getValueTypeName } from "../shared/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
@@ -11,14 +14,30 @@ interface ArrayColumnState extends ColumnState {
 	outputType: AdapterValidKey[];
 }
 
-interface ArrayColumnConfig extends ColumnConfig {}
+/** Optional configuration for {@link array}. */
+interface ArrayColumnOptions {
+	/** Max number of elements validated per insert/update. Bounds O(n) check
+	 * on large arrays. Elements beyond this are trusted.
+	 * @default 16
+	 */
+	maxCheck?: number;
+}
+
+interface ArrayColumnConfig extends ColumnConfig, ArrayColumnOptions {}
+
+const DEFAULT_MAX_CHECK = 16;
 
 export class ArrayColumnBuilder<
 	const TState extends ArrayColumnState = ArrayColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": ArrayColumnConfig = {};
+	override readonly "~cfg": ArrayColumnConfig;
 	readonly "~column": ArrayColumn<string, TState>;
+
+	constructor(config: ArrayColumnConfig = {}) {
+		super();
+		this["~cfg"] = config;
+	}
 
 	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
@@ -44,6 +63,33 @@ export class ArrayColumn<
 		this["~cfg"] = config;
 	}
 
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (value !== null) {
+			const { name } = this;
+
+			if (!Array.isArray(value))
+				throw createValidationError(
+					`Column '${name}' expects an array. Got ${getValueTypeName(value)}`,
+					name,
+				);
+
+			const limit = this["~cfg"].maxCheck ?? DEFAULT_MAX_CHECK;
+
+			for (let i = 0; i < Math.min(value.length, limit); i++) {
+				if (!isValidAdapterKey(value[i]))
+					throw createValidationError(
+						`Column '${name}': element at index ${i} is not an adapter-valid key. Got type '${getValueTypeName(value[i])}'`,
+						name,
+					);
+			}
+		}
+
+		return super["~check"](value, isColumnIndexed);
+	}
+
 	keyPath(keyPath: "length"): ColumnWithKeyPath {
 		return { column: this, keyPath: keyPath };
 	}
@@ -67,11 +113,13 @@ type ArrayColumnDefaultState = Satisfies<
  *
  * Specify the type the
  */
-export function array<TType extends AdapterValidKey>(): PatchColumnBuilderState<
+export function array<TType extends AdapterValidKey>(
+	options?: ArrayColumnOptions,
+): PatchColumnBuilderState<
 	ArrayColumnBuilder<ArrayColumnDefaultState>,
 	{ inputType: TType[]; outputType: TType[] },
 	ArrayColumnState
 >;
-export function array() {
-	return new ArrayColumnBuilder();
+export function array(options?: ArrayColumnOptions): ArrayColumnBuilder {
+	return new ArrayColumnBuilder({ maxCheck: options?.maxCheck });
 }

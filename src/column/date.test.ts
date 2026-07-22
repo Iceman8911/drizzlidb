@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
-import { date } from "./date";
+import { DateColumn, date } from "./date";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(date.name, () => {
@@ -79,6 +79,28 @@ describe(date.name, () => {
 			expectToThrowDrizzlidbError(
 				() => date().update(new Date()).readonly(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
+
+	describe(DateColumn.name, () => {
+		it("accepts valid Date instances", () => {
+			const d = new Date("2024-01-01");
+			expect(date()["~build"]("mock", "at")["~onInsert"](d)).toBe(d);
+		});
+
+		it("rejects non-Date values", () => {
+			expectToThrowDrizzlidbError(
+				() => date()["~build"]("mock", "at")["~onInsert"]("2024-01-01"),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
+
+		it("rejects Invalid Date even though it's a Date instance", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					date()["~build"]("mock", "at")["~onInsert"](new Date("not-a-date")),
+				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 	});

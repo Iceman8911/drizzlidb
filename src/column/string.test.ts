@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
-import { string } from "./string";
+import { StringColumn, string } from "./string";
 
 describe(string.name, () => {
 	it("should have `.enum()` narrow type and add validator", () => {
@@ -106,5 +106,20 @@ describe(string.name, () => {
 		expectTypeOf<InferColumnTypeAsObject<col, "update">>().toEqualTypeOf<{
 			x?: string;
 		}>();
+	});
+	describe(StringColumn.name, () => {
+		it("accepts strings", () => {
+			expect(string()["~build"]("mock", "str")["~onInsert"]("hello")).toBe(
+				"hello",
+			);
+		});
+
+		it("rejects non-strings with the typeof tag in the message", () => {
+			const err = expectToThrowDrizzlidbError(
+				() => string()["~build"]("mock", "str")["~onInsert"](42),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+			expect(err.message).toContain("number");
+		});
 	});
 });

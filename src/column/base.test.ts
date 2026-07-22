@@ -377,4 +377,73 @@ describe(Column.name, () => {
 			);
 		});
 	});
+
+	describe("write-path: ~onInsert / ~onUpdate", () => {
+		it("should throw ConstraintViolation for null on a non-nullable column", () => {
+			expectToThrowDrizzlidbError(
+				() => string()["~build"]("mock", "str")["~onInsert"](null),
+				DrizzlidbErrorCodeEnum.ConstraintViolation,
+			);
+		});
+
+		it("should pass null through on a nullable column", () => {
+			const col = string().nullable()["~build"]("mock", "str");
+			expect(col["~onInsert"](null)).toBeNull();
+		});
+
+		it("should run registered validators and propagate custom messages", () => {
+			const col = string()
+				.validate((v) => v.startsWith("x") || "must start with x")
+				["~build"]("mock", "str");
+
+			expect(col["~onInsert"]("x9")).toBe("x9");
+
+			const err = expectToThrowDrizzlidbError(
+				() => col["~onInsert"]("nope"),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+			expect(err.message).toBe("must start with x");
+		});
+
+		it("should use defaultVal on insert when value is undefined", () => {
+			const col = string().default("fallback")["~build"]("mock", "str");
+			expect(col["~onInsert"](undefined)).toBe("fallback");
+			expect(col["~onInsert"]("explicit")).toBe("explicit");
+		});
+
+		it("should use callback defaultVal on insert", () => {
+			const col = number()
+				.default(() => 99)
+				["~build"]("mock", "n");
+			expect(col["~onInsert"](undefined)).toBe(99);
+		});
+
+		it("should throw on undefined insert for a required column with no default", () => {
+			expectToThrowDrizzlidbError(
+				() => string()["~build"]("mock", "str")["~onInsert"](undefined),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
+
+		it("should use updater on update when value is undefined", () => {
+			const col = number()
+				.update(() => 7)
+				["~build"]("mock", "n");
+			expect(col["~onUpdate"](undefined)).toBe(7);
+		});
+
+		it("should return undefined for absent update value with no updater (partial update no-op)", () => {
+			expect(
+				string()["~build"]("mock", "str")["~onUpdate"](undefined),
+			).toBeUndefined();
+		});
+
+		it("should throw ValidationError when updating a readonly column", () => {
+			const col = string().readonly()["~build"]("mock", "str");
+			expectToThrowDrizzlidbError(
+				() => col["~onUpdate"]("x"),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
+	});
 });

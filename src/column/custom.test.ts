@@ -1,5 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@/adapter/shared";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { CustomColumn, custom } from "./custom";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -228,5 +230,22 @@ describe(CustomColumn, () => {
 				col.keyPath("tags.unknown.label");
 			});
 		});
+	});
+});
+
+describe(`${CustomColumn.name} ~check`, () => {
+	it("wraps codec encode failures in CodecError", () => {
+		const col = custom<string, string>({
+			decode: (v) => v,
+			encode: () => {
+				throw new Error("boom");
+			},
+			isDecoded: (v) => typeof v === "string",
+		})["~build"]("mock", "c");
+
+		expectToThrowDrizzlidbError(
+			() => col["~onInsert"]("x"),
+			DrizzlidbErrorCodeEnum.CodecError,
+		);
 	});
 });

@@ -1,5 +1,10 @@
-import type { GetIndexablePathsFromObject } from "@/adapter/shared";
+import type {
+	AdapterCompatibleValue,
+	GetIndexablePathsFromObject,
+} from "@/adapter/shared";
+import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
+import { getValueTypeName } from "../shared/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -43,6 +48,19 @@ export class BlobColumn<
 	constructor(table: string, name: TName, config: BlobColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (value !== null && !(value instanceof Blob))
+			throw createValidationError(
+				`Column '${this.name}' expects a Blob or File. Got ${getValueTypeName(value)}`,
+				this.name,
+			);
+
+		return super["~check"](value, isColumnIndexed);
 	}
 
 	keyPath(

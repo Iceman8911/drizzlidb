@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { compareAdapterKeys } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
-import { bigint } from "./bigint";
+import { BigIntColumn, bigint } from "./bigint";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(bigint, () => {
@@ -228,5 +228,18 @@ describe("codec", () => {
 		for (const value of VALUES) {
 			expect(codec.decode(codec.encode(value))).toBe(value);
 		}
+	});
+
+	describe(BigIntColumn.name, () => {
+		it("accepts bigints", () => {
+			expect(bigint()["~build"]("mock", "big")["~onInsert"](1n)).toBe(1n);
+		});
+
+		it("rejects non-bigints", () => {
+			expectToThrowDrizzlidbError(
+				() => bigint()["~build"]("mock", "big")["~onInsert"](1),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
 	});
 });

@@ -1,4 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ArrayColumn, array } from "./array";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -45,5 +47,50 @@ describe(ArrayColumn.name, () => {
 		const kp = col.keyPath("length");
 		expect(kp.column).toBe(col);
 		expect(kp.keyPath).toBe("length");
+	});
+});
+
+describe(`${ArrayColumn.name} ~check`, () => {
+	it("accepts arrays of adapter-valid keys", () => {
+		const arr = [1, 2, 3];
+		expect(array()["~build"]("mock", "tags")["~onInsert"](arr)).toBe(arr);
+	});
+
+	it("rejects non-arrays with the type tag", () => {
+		const err = expectToThrowDrizzlidbError(
+			() => array()["~build"]("mock", "tags")["~onInsert"]("foo"),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+		expect(err.message).toContain("String");
+	});
+
+	it("rejects arrays with non-adapter-valid elements (within the check cap)", () => {
+		expectToThrowDrizzlidbError(
+			() =>
+				array()
+					["~build"]("mock", "tags")
+					["~onInsert"]([1, { nope: true }, 3]),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+	});
+
+	it("skips elements beyond default maxCheck (16)", () => {
+		const arr = Array.from({ length: 21 }, (_, i) => i);
+		// Place invalid value at index 20, past the cap, so it's trusted.
+		arr[20] = { invalid: true } as never;
+		expect(array()["~build"]("mock", "tags")["~onInsert"](arr)).toBe(arr);
+	});
+
+	it("respects a custom maxCheck via array() config", () => {
+		const col = array({ maxCheck: 2 })["~build"]("mock", "tags");
+		// indexes 0,1 valid; index 2 invalid but unchecked.
+		const arr = [1, 2, { bad: true }, { bad: true }];
+		expect(col["~onInsert"](arr)).toBe(arr);
+
+		// When the bad element is within the cap, it fails.
+		expectToThrowDrizzlidbError(
+			() => col["~onInsert"]([1, { bad: true }]),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
 	});
 });

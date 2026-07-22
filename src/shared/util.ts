@@ -12,6 +12,12 @@ export const clone = <T>(val: T, deep = false): T =>
 export const isNotUndefined = <T>(val: T): val is NonNullable<T> =>
 	val !== undefined;
 
+/** Returns the runtime type tag of `value` (e.g. `Number`, `String`, `Date`,
+ * `ArrayBuffer`, `Null`, `Undefined`). Cross-realm safe — uses
+ * `Object.prototype.toString` instead of `instanceof` or `constructor.name`. */
+export const getValueTypeName = (value: unknown): string =>
+	Object.prototype.toString.call(value).slice(8, -1);
+
 export const normalizeOptionalArray = <T extends ReadonlyArray<unknown>>(
 	arr: T | undefined,
 ): T => arr ?? ([] as unknown as T);

@@ -1,4 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { BlobColumn, blob } from "./blob";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -116,5 +118,21 @@ describe(BlobColumn.name, () => {
 			//@ts-expect-error
 			fileCol.keyPath("unknown key path");
 		});
+	});
+});
+
+describe(`${BlobColumn.name} ~check`, () => {
+	it("accepts Blob (and File via subclass)", () => {
+		const col = blob()["~build"]("mock", "payload");
+		const b = new Blob(["x"]);
+		expect(col["~onInsert"](b)).toBe(b);
+	});
+
+	it("rejects non-Blob values with the type tag", () => {
+		const err = expectToThrowDrizzlidbError(
+			() => blob()["~build"]("mock", "payload")["~onInsert"]("foo"),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+		expect(err.message).toContain("String");
 	});
 });

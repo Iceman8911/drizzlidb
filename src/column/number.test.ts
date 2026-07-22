@@ -2,7 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
-import { number } from "./number";
+import { NumberColumn, number } from "./number";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(number, () => {
@@ -83,5 +83,23 @@ describe(number, () => {
 			() => number().update(1).generated("always"),
 			DrizzlidbErrorCodeEnum.InvalidSchema,
 		);
+	});
+
+	describe(NumberColumn.name, () => {
+		it("accepts numbers (including NaN/Infinity per design)", () => {
+			const col = number()["~build"]("mock", "num");
+			expect(col["~onInsert"](5)).toBe(5);
+			expect(col["~onInsert"](Number.NaN)).toBeNaN();
+			expect(col["~onInsert"](Number.POSITIVE_INFINITY)).toBe(
+				Number.POSITIVE_INFINITY,
+			);
+		});
+
+		it("rejects non-numbers", () => {
+			expectToThrowDrizzlidbError(
+				() => number()["~build"]("mock", "num")["~onInsert"]("5"),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
 	});
 });

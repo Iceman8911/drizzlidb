@@ -1,4 +1,8 @@
-import { createInvalidSchemaError } from "@/shared/error";
+import type { AdapterCompatibleValue } from "@/adapter/shared";
+import {
+	createInvalidSchemaError,
+	createValidationError,
+} from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
 
@@ -100,6 +104,19 @@ export class StringColumn<
 	constructor(table: string, name: TName, config: StringColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
+	}
+
+	override "~check"(
+		value: NonNullable<unknown>,
+		isColumnIndexed: boolean,
+	): AdapterCompatibleValue {
+		if (value !== null && typeof value !== "string")
+			throw createValidationError(
+				`Column '${this.name}' expects a string. Got ${typeof value}`,
+				this.name,
+			);
+
+		return super["~check"](value, isColumnIndexed);
 	}
 }
 
