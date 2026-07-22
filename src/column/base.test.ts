@@ -50,10 +50,14 @@ class TestColumn<
 	declare "~builder": TestColumnBuilder;
 }
 
-const TestTable = createTable("Test", {
-	bar: number(),
-	foo: string(),
-});
+const TestTable = createTable(
+	"Test",
+	{
+		bar: number(),
+		foo: string(),
+	},
+	({ bar }, { pk }) => [pk().on(bar)],
+);
 
 describe(ColumnBuilder.name, () => {
 	it("should properly brand its type", () => {
