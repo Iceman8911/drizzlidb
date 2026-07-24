@@ -120,7 +120,7 @@ export class Table<
 			pkColumnNames.add(getColumnFromColumnLike(columnLike).name);
 		}
 
-		const migration = migrator(new MigrationBuilder(pkColumnNames));
+		const migration = migrator(new MigrationBuilder(this.#name, pkColumnNames));
 
 		this.#pendingMigrations.push(migration["~build"]());
 

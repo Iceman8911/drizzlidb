@@ -143,8 +143,7 @@ type CreateUnableToRenameColumnErrorMessage<
 
 export interface MigrationAddColumnOperation {
 	op: {
-		name: string;
-		builder: ColumnBuilder;
+		column: Column;
 
 		/** The callback or value that will be used to backfill the initialization value of the column */
 		backfiller:
@@ -175,8 +174,7 @@ export interface MigrationDropIndexOperation {
 
 export interface MigrationAlterColumnOperation {
 	op: {
-		name: string;
-		builder: ColumnBuilder;
+		column: Column;
 
 		/** For optionally porting the data present in the column. The returned data is processed by the given column shape */
 		transform?: (column: unknown) => unknown;
@@ -204,9 +202,11 @@ export class MigrationBuilder<
 > {
 	#operations: MigrationOperation[] = [];
 	#pkColumnNames: ReadonlySet<string>;
+	#table: string;
 
-	constructor(pkColumnNames?: ReadonlySet<string>) {
-		this.#pkColumnNames = pkColumnNames ?? new Set();
+	constructor(table: string, pkColumnNames: ReadonlySet<string> = new Set()) {
+		this.#pkColumnNames = pkColumnNames;
+		this.#table = table;
 	}
 
 	addColumn<
@@ -250,14 +250,15 @@ export class MigrationBuilder<
 				createUnsupportedSerialColumnErrorMessageString(columnName),
 			);
 
+		const column = builder["~build"](this.#table, columnName);
+
 		this.#operations.push({
 			op: {
 				backfiller:
 					typeof backfiller === "function"
 						? { cb: backfiller as AddColumnBackfillCallback, type: "cb" }
 						: { type: "val", val: backfiller as AddColumnBackfillValue },
-				builder,
-				name: columnName,
+				column,
 			},
 			type: "addColumn",
 		});
@@ -316,10 +317,11 @@ export class MigrationBuilder<
 				createUnsupportedSerialColumnErrorMessageString(columnName),
 			);
 
+		const column = newBuilder["~build"](this.#table, columnName);
+
 		this.#operations.push({
 			op: {
-				builder: newBuilder,
-				name: columnName,
+				column,
 				transform: dataTransformer as never,
 			},
 			type: "alterColumn",
