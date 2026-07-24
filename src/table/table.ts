@@ -24,7 +24,7 @@ import {
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
 import type { executeMigrations } from "./migration/_executor";
-import { MigrationBuilder, type MigrationOperation } from "./migration/builder";
+import { type Migration, MigrationBuilder } from "./migration/builder";
 import { ensureIndexesAndConstraintsExist } from "./shared";
 import type {
 	InferTableColumnRecordType,
@@ -43,6 +43,8 @@ export class Table<
 	const TName extends string = string,
 	const TColumnBuilders extends
 		TableColumnBuilderRecord = TableColumnBuilderRecord,
+	const TColumns extends
+		TableColumnRecord = MapColumnBuilderToColumns<TColumnBuilders>,
 > {
 	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
@@ -55,7 +57,7 @@ export class Table<
 	#isInitialized = false;
 	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
 	#name: TName;
-	#pendingMigrations: MigrationOperation[] = [];
+	#pendingMigrations: Migration[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
 	#version = MIN_TABLE_VERSION;
 
@@ -87,7 +89,7 @@ export class Table<
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
-	get columns(): MapColumnBuilderToColumns<TColumnBuilders> {
+	get columns(): TColumns {
 		return this.#getColumns();
 	}
 
@@ -107,13 +109,12 @@ export class Table<
 	 *
 	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
 	 */
-	migrate<const TMigratedBuilders extends TableColumnBuilderRecord>(
+	migrate<const TMigratedColumns extends TableColumnRecord>(
 		migrator: (
 			/** Chained builder for ergonomically adding or dropping columns. */
-			migrator: MigrationBuilder<TColumnBuilders>,
-		) => MigrationBuilder<TMigratedBuilders>,
-	): Table<TName, TMigratedBuilders>;
-	migrate(migrator: (migrator: MigrationBuilder) => MigrationBuilder) {
+			migrator: MigrationBuilder<TColumns>,
+		) => MigrationBuilder<TMigratedColumns>,
+	): Table<TName, TColumnBuilders, TMigratedColumns> {
 		const pkColumnNames = new Set<string>();
 
 		for (const columnLike of this.#primaryKey.columnLikes) {
@@ -126,7 +127,7 @@ export class Table<
 
 		this.#version++;
 
-		return this;
+		return this as never;
 	}
 
 	/**
@@ -163,7 +164,7 @@ export class Table<
 		});
 	}
 
-	#getColumns(): MapColumnBuilderToColumns<TColumnBuilders>;
+	#getColumns(): TColumns;
 	#getColumns() {
 		return this.#columnRecord;
 	}
