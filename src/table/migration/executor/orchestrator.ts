@@ -23,6 +23,7 @@ import type {
 	MigrationDropIndexOperation,
 	MigrationOperation,
 } from "../builder";
+import { migrationAddColumnOperationExecutor } from "./add-column";
 
 interface MigrationContext {
 	adapter: StorageAdapter;
@@ -198,13 +199,20 @@ const runMigrationOperationsOnTable = async (
 ): Promise<void> => {
 	for await (const { primaryKey, value: row } of table.scan()) {
 		// We can freely mutate this since it's cloned from the table anyway
-		const migratedRow = row;
+		let migratedRow = row;
 
 		for (const { columns, op } of opSnapshots) {
 			const tableName = table.name;
 
 			switch (op.type) {
 				case "addColumn":
+					migratedRow = migrationAddColumnOperationExecutor({
+						columns,
+						op,
+						row,
+						table: tableName,
+					});
+					break;
 				case "dropColumn":
 				case "alterColumn":
 				case "renameColumn":
