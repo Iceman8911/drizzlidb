@@ -158,7 +158,7 @@ export interface MigrationAddColumnOperation {
 }
 
 export interface MigrationDropColumnOperation {
-	op: AtLeastOne<string>;
+	op: Set<string>;
 	type: "dropColumn";
 }
 
@@ -362,7 +362,7 @@ export class MigrationBuilder<
 		}
 
 		this.#operations.push({
-			op: columnNames,
+			op: new Set(columnNames),
 			type: "dropColumn",
 		});
 

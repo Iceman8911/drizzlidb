@@ -371,7 +371,7 @@ describe(MigrationBuilder, () => {
 			expect(ops).toHaveLength(1);
 			expect(ops[0]?.type).toBe("dropColumn");
 			if (ops[0]?.type !== "dropColumn") throw new Error("expected dropColumn");
-			expect(ops[0].op).toEqual(["age"]);
+			expect(ops[0].op).toEqual(new Set(["age"]));
 		});
 
 		it("appends one 'dropColumn' operation with multiple columns", () => {
@@ -863,8 +863,7 @@ describe(MigrationBuilder, () => {
 			expect(add.op.column.name).toBe("x");
 
 			if (drop.type !== "dropColumn") throw new Error("expected dropColumn");
-			// dropColumn op is now a name tuple, not a callback.
-			expect(drop.op).toEqual(["age"]);
+			expect(drop.op).toEqual(new Set(["age"]));
 		});
 	});
 
