@@ -24,6 +24,7 @@ import type {
 	MigrationOperation,
 } from "../builder";
 import { migrationAddColumnOperationExecutor } from "./add-column";
+import { migrationDropColumnOperationExecutor } from "./drop-column";
 
 interface MigrationContext {
 	adapter: StorageAdapter;
@@ -214,6 +215,13 @@ const runMigrationOperationsOnTable = async (
 					});
 					break;
 				case "dropColumn":
+					migratedRow = migrationDropColumnOperationExecutor({
+						columns,
+						op,
+						row,
+						table: tableName,
+					});
+					break;
 				case "alterColumn":
 				case "renameColumn":
 					break;
