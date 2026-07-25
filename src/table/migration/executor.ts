@@ -2,6 +2,7 @@ import type { ReadonlyDeep } from "type-fest";
 import type {
 	StorageAdapter,
 	StorageTable,
+	StorageTableRow,
 	StorageTransaction,
 } from "@/adapter/base";
 import {
@@ -15,6 +16,7 @@ import {
 	createInvalidSchemaError,
 	createMigrationError,
 } from "@/shared/error";
+import { isNotUndefined } from "@/shared/util";
 import {
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilderTypeEnum,
@@ -27,12 +29,12 @@ import type { TableColumnRecord } from "@/table/shared/types/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
 import type {
 	Migration,
+	MigrationAddColumnOperation,
 	MigrationAddIndexOperation,
+	MigrationDropColumnOperation,
 	MigrationOperation,
 	MigrationRenameColumnOperation,
-} from "../builder";
-import { migrationAddColumnOperationExecutor } from "./add-column";
-import { migrationDropColumnOperationExecutor } from "./drop-column";
+} from "./builder";
 
 type SecondaryKeyBuilderResultMap = ReadonlyMap<
 	IdxName,
@@ -392,6 +394,61 @@ const performPreliminaryWork = async ({
 	};
 };
 
+/** Any function that executes an operation on a row, with the column record schema, to produce a migrated row */
+type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
+	op: Operation;
+	/** To minimize garbage, this can be mutated directly */
+	row: StorageTableRow;
+	columns: TableColumnRecord;
+	table: string;
+}) => StorageTableRow;
+
+const executeAddColumnOperation: RowOperationExecutor<
+	MigrationAddColumnOperation
+> = ({
+	op: {
+		op: { backfiller, column },
+	},
+	row,
+	table,
+}): StorageTableRow => {
+	const { name: columnName } = column;
+
+	if (columnName in row) {
+		throw createMigrationError(
+			`Column '${columnName}' already exists in row for table '${table}'. This implies a migration mismatch`,
+		);
+	}
+
+	const backfillValue =
+		backfiller.type === "cb" ? backfiller.cb(row) : backfiller.val;
+
+	const preparedInsertValue = column["~onInsert"](backfillValue);
+
+	if (isNotUndefined(preparedInsertValue)) {
+		row[columnName] = preparedInsertValue;
+
+		return row;
+	}
+
+	return row;
+};
+
+const executeDropColumnOperation: RowOperationExecutor<
+	MigrationDropColumnOperation
+> = ({ op: { op: columnNamesToDrop }, row }) => {
+	// `delete`ing data will tank perf in js
+	const newRow: StorageTableRow = {};
+
+	for (const columnName in row) {
+		if (!columnNamesToDrop.has(columnName)) {
+			newRow[columnName] = row[columnName];
+		}
+	}
+
+	return newRow;
+};
+
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
 const runMigrationOperationsOnTable = async (
 	table: StorageTable,
@@ -405,7 +462,7 @@ const runMigrationOperationsOnTable = async (
 		for (const { columns, op } of opSnapshots) {
 			switch (op.type) {
 				case "addColumn":
-					migratedRow = migrationAddColumnOperationExecutor({
+					migratedRow = executeAddColumnOperation({
 						columns,
 						op,
 						row,
@@ -413,7 +470,7 @@ const runMigrationOperationsOnTable = async (
 					});
 					break;
 				case "dropColumn":
-					migratedRow = migrationDropColumnOperationExecutor({
+					migratedRow = executeDropColumnOperation({
 						columns,
 						op,
 						row,

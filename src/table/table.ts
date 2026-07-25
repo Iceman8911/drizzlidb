@@ -26,7 +26,7 @@ import {
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
 import { type Migration, MigrationBuilder } from "./migration/builder";
-import type { executeMigrations } from "./migration/executor/orchestrator";
+import type { executeMigrations } from "./migration/executor";
 import { ensureIndexesAndConstraintsExist } from "./shared";
 import type {
 	InferTableColumnRecordType,
