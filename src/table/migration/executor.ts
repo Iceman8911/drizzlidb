@@ -31,6 +31,7 @@ import type {
 	Migration,
 	MigrationAddColumnOperation,
 	MigrationAddIndexOperation,
+	MigrationAlterColumnOperation,
 	MigrationDropColumnOperation,
 	MigrationOperation,
 	MigrationRenameColumnOperation,
@@ -449,6 +450,31 @@ const executeDropColumnOperation: RowOperationExecutor<
 	return newRow;
 };
 
+const executeAlterColumnOperation: RowOperationExecutor<
+	MigrationAlterColumnOperation
+> = ({
+	op: {
+		op: { column: newColumn, transform },
+	},
+	row,
+}) => {
+	const { name: columnName } = newColumn;
+
+	const { [columnName]: columnValue, ...rest } = row;
+
+	const transformedValue = transform?.(columnValue);
+
+	// Some column alterations may not have a transformation so defaulting to the original value works
+	const preparedInsertValue = isNotUndefined(transformedValue)
+		? newColumn["~onInsert"](transformedValue)
+		: columnValue;
+
+	if (isNotUndefined(preparedInsertValue))
+		rest[columnName] = preparedInsertValue;
+
+	return rest;
+};
+
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
 const runMigrationOperationsOnTable = async (
 	table: StorageTable,
@@ -478,6 +504,13 @@ const runMigrationOperationsOnTable = async (
 					});
 					break;
 				case "alterColumn":
+					migratedRow = executeAlterColumnOperation({
+						columns,
+						op,
+						row,
+						table: tableName,
+					});
+					break;
 				case "renameColumn":
 					break;
 
