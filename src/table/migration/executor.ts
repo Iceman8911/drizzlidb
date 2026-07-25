@@ -324,8 +324,8 @@ const migrateIndexesForOperation = async (
 			return dropIndexesForDroppedColumns(ctx, primaryKey, op.op);
 		case "renameColumn":
 			return rebuildIndexesForRenamedColumns(ctx, primaryKey, op.op);
-		case "addColumn":
 		case "alterColumn":
+		case "addColumn":
 			return ctx.secondaryKeyMap;
 		default:
 			throw DrizzlidbError.fromNever(op);
@@ -477,6 +477,7 @@ const executeAlterColumnOperation: RowOperationExecutor<
 	const transformedValue = transform ? transform(columnValue) : columnValue;
 
 	// Some column alterations may not have a transformation so defaulting to the original value works
+	// TODO: know whether this column is indexed so we can pass `true` as the second param
 	const preparedInsertValue = newColumn["~onInsert"](transformedValue);
 
 	if (isNotUndefined(preparedInsertValue))
