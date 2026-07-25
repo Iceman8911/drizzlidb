@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { GetIndexablePathsFromObject } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { CustomColumn, custom } from "./custom";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -247,5 +248,17 @@ describe(`${CustomColumn.name} ~check`, () => {
 			() => col["~onInsert"]("x"),
 			DrizzlidbErrorCodeEnum.CodecError,
 		);
+	});
+
+	it("should have Custom discriminant on built column", () => {
+		const col = custom<string, string>({
+			decode: (v) => v,
+			encode: (v) => v,
+			isDecoded: (v) => typeof v === "string",
+		})["~build"]("mock", "c");
+		expect(col.type).toBe(ColumnTypeEnum.Custom);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<
+			typeof ColumnTypeEnum.Custom
+		>();
 	});
 });

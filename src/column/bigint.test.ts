@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { compareAdapterKeys } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { BigIntColumn, bigint } from "./bigint";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -240,6 +241,14 @@ describe("codec", () => {
 				() => bigint()["~build"]("mock", "big")["~onInsert"](1),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
+		});
+
+		it("should have Bigint discriminant on built column", () => {
+			const col = bigint()["~build"]("mock", "big");
+			expect(col.type).toBe(ColumnTypeEnum.Bigint);
+			expectTypeOf<typeof col.type>().toEqualTypeOf<
+				typeof ColumnTypeEnum.Bigint
+			>();
 		});
 	});
 });

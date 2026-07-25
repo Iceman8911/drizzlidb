@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { serial } from "./serial";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -74,5 +75,13 @@ describe(serial.name, () => {
 		expect(validate?.(1.5)).toBe(false);
 		expect(validate?.(NaN)).toBe(false);
 		expect(validate?.(Infinity)).toBe(false);
+	});
+
+	it("should have Serial discriminant on built column", () => {
+		const col = serial()["~build"]("mock", "x");
+		expect(col.type).toBe(ColumnTypeEnum.Serial);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<
+			typeof ColumnTypeEnum.Serial
+		>();
 	});
 });

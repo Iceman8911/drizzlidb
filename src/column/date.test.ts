@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { DateColumn, date } from "./date";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -102,6 +103,14 @@ describe(date.name, () => {
 					date()["~build"]("mock", "at")["~onInsert"](new Date("not-a-date")),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
+		});
+
+		it("should have Date discriminant on built column", () => {
+			const col = date()["~build"]("mock", "at");
+			expect(col.type).toBe(ColumnTypeEnum.Date);
+			expectTypeOf<typeof col.type>().toEqualTypeOf<
+				typeof ColumnTypeEnum.Date
+			>();
 		});
 	});
 });

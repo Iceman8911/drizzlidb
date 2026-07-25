@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { BlobColumn, blob } from "./blob";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -134,5 +135,11 @@ describe(`${BlobColumn.name} ~check`, () => {
 			DrizzlidbErrorCodeEnum.ValidationError,
 		);
 		expect(err.message).toContain("String");
+	});
+
+	it("should have Blob discriminant on built column", () => {
+		const col = blob()["~build"]("mock", "payload");
+		expect(col.type).toBe(ColumnTypeEnum.Blob);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<typeof ColumnTypeEnum.Blob>();
 	});
 });

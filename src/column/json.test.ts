@@ -5,6 +5,7 @@ import type {
 	AdapterJsonValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { JsonColumn, json } from "./json";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -139,5 +140,11 @@ describe(JsonColumn, () => {
 
 		//@ts-expect-error
 		col.keyPath("a.nested");
+	});
+
+	it("should have Json discriminant on built column", () => {
+		const col = json()["~build"]("mock", "data");
+		expect(col.type).toBe(ColumnTypeEnum.Json);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<typeof ColumnTypeEnum.Json>();
 	});
 });

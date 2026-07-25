@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { ArrayColumn, array } from "./array";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -92,5 +93,13 @@ describe(`${ArrayColumn.name} ~check`, () => {
 			() => col["~onInsert"]([1, { bad: true }]),
 			DrizzlidbErrorCodeEnum.ValidationError,
 		);
+	});
+
+	it("should have Array discriminant on built column", () => {
+		const col = array()["~build"]("mock", "tags");
+		expect(col.type).toBe(ColumnTypeEnum.Array);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<
+			typeof ColumnTypeEnum.Array
+		>();
 	});
 });

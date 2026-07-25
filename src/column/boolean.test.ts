@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import { BooleanColumn, boolean } from "./boolean";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
@@ -65,5 +66,13 @@ describe(BooleanColumn.name, () => {
 			() => boolean()["~build"]("mock", "flag")["~onInsert"](1),
 			DrizzlidbErrorCodeEnum.ValidationError,
 		);
+	});
+
+	it("should have Boolean discriminant on built column", () => {
+		const col = boolean()["~build"]("mock", "flag");
+		expect(col.type).toBe(ColumnTypeEnum.Boolean);
+		expectTypeOf<typeof col.type>().toEqualTypeOf<
+			typeof ColumnTypeEnum.Boolean
+		>();
 	});
 });
