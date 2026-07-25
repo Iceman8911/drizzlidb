@@ -7,6 +7,7 @@ import type {
 	StorageTransaction,
 } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
+import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import {
 	type ColumnBuilder,
@@ -15,6 +16,7 @@ import {
 } from "./../column/base";
 import { createInvalidSchemaError } from "../shared/error";
 import {
+	type AnyIdxBuilderResult,
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
 	type IdxBuilderCallback,
@@ -23,8 +25,8 @@ import {
 	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
 } from "./index-builder";
-import type { executeMigrations } from "./migration/_executor";
 import { type Migration, MigrationBuilder } from "./migration/builder";
+import type { executeMigrations } from "./migration/executor/orchestrator";
 import { ensureIndexesAndConstraintsExist } from "./shared";
 import type {
 	InferTableColumnRecordType,
@@ -53,6 +55,8 @@ export class Table<
 	declare $inferUpdate: InferTableColumnRecordType<this["columns"], "update">;
 
 	#columnRecord: TableColumnRecord;
+	/** Keyed by the column name */
+	#columnToKeys: ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>>;
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
 	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
@@ -78,6 +82,8 @@ export class Table<
 
 		this.#secondaryKeys = sks;
 		this.#primaryKey = pk;
+
+		this.#columnToKeys = this.#getColumnToKeysMapping(pk, ...sks.values());
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations
@@ -97,8 +103,29 @@ export class Table<
 		return this.#name;
 	}
 
+	get pk(): PrimaryKeyBuilderResult {
+		return this.#primaryKey;
+	}
+
 	get version(): number {
 		return this.#version;
+	}
+
+	/**
+	 *
+	 * @param columnThing Either a column, column + key path, or the column name
+	 * @returns A readonly array containing all the indexes that said column is a part of
+	 */
+	keysFor(
+		columnThing: ColumnLike | string,
+	): ReadonlyArray<AnyIdxBuilderResult> {
+		// We normalize to a name over an id, since within a table, a column's name SHOULD be unique
+		const columnName =
+			typeof columnThing === "string"
+				? columnThing
+				: getColumnFromColumnLike(columnThing).name;
+
+		return this.#columnToKeys.get(columnName) ?? [];
 	}
 
 	/** Chainable migrations.
@@ -167,6 +194,22 @@ export class Table<
 	#getColumns(): TColumns;
 	#getColumns() {
 		return this.#columnRecord;
+	}
+
+	#getColumnToKeysMapping(
+		...idxs: ReadonlyArray<AnyIdxBuilderResult>
+	): ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>> {
+		const mapping = new Map<string, ReadonlyArray<AnyIdxBuilderResult>>();
+
+		for (const idx of idxs) {
+			for (const columnLike of idx.columnLikes) {
+				const columnName = getColumnFromColumnLike(columnLike).name;
+
+				mapping.set(columnName, (mapping.get(columnName) ?? []).concat(idx));
+			}
+		}
+
+		return mapping;
 	}
 
 	#processColumnBuilders(
@@ -285,15 +328,27 @@ export class Table<
 								message: "Migration executor required but missing",
 							});
 
-						const migratedColumnRecord = await migrationExecutor({
+						const {
+							columns: migratedColumnRecord,
+							sks: migratedSks,
+							version: updatedVersion,
+						} = await migrationExecutor({
 							adapter,
 							migrations: this.#pendingMigrations,
+							primaryKey: this.#primaryKey,
+							secondaryKeyMap: this.#secondaryKeys,
 							table: this,
 							trx,
 						});
 
-						// Replace the table's columns
+						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
 						this.#columnRecord = migratedColumnRecord;
+						this.#secondaryKeys = new Map(migratedSks);
+						this.#columnToKeys = this.#getColumnToKeysMapping(
+							this.#primaryKey,
+							...migratedSks.values(),
+						);
+						this.#version = updatedVersion;
 
 						// After a successful migration, no need for keeping the migration details
 						this.#pendingMigrations = [];

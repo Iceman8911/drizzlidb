@@ -168,7 +168,7 @@ export interface MigrationAddIndexOperation {
 }
 
 export interface MigrationDropIndexOperation {
-	op: AtLeastOneIdxName;
+	op: Set<IdxName>;
 	type: "dropIndex";
 }
 
@@ -370,7 +370,7 @@ export class MigrationBuilder<
 	}
 
 	dropIndex(...names: AtLeastOneIdxName): this {
-		this.#operations.push({ op: names, type: "dropIndex" });
+		this.#operations.push({ op: new Set(names), type: "dropIndex" });
 
 		return this;
 	}

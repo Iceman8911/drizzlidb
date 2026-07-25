@@ -445,7 +445,7 @@ describe(MigrationBuilder, () => {
 			expect(ops).toHaveLength(1);
 			expect(ops[0]?.type).toBe("dropIndex");
 			if (ops[0]?.type !== "dropIndex") throw new Error("expected dropIndex");
-			expect(ops[0].op).toEqual([name]);
+			expect(ops[0].op).toEqual(new Set([name]));
 		});
 
 		it("accepts multiple index names in a single call", () => {
@@ -458,7 +458,7 @@ describe(MigrationBuilder, () => {
 
 			const op = m["~build"]()[0];
 			if (op?.type !== "dropIndex") throw new Error("expected dropIndex");
-			expect(op.op).toEqual([a, b]);
+			expect(op.op).toEqual(new Set([a, b]));
 		});
 
 		it("does not change the column-record type parameter", () => {

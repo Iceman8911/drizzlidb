@@ -1,8 +1,10 @@
+import type { ReadonlyDeep } from "type-fest";
 import type {
 	StorageAdapter,
 	StorageTable,
 	StorageTransaction,
 } from "@/adapter/base";
+import { getColumnFromColumnLike } from "@/column/base";
 import { DrizzlidbError } from "@/error";
 import {
 	createInternalError,
@@ -12,6 +14,8 @@ import {
 import {
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilderTypeEnum,
+	type IdxName,
+	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
 } from "@/table/index-builder";
 import { ensureIndexesAndConstraintsExist } from "@/table/shared";
@@ -20,15 +24,23 @@ import { MIN_TABLE_VERSION, type Table } from "@/table/table";
 import type {
 	Migration,
 	MigrationAddIndexOperation,
+	MigrationDropColumnOperation,
 	MigrationDropIndexOperation,
 	MigrationOperation,
 } from "../builder";
 import { migrationAddColumnOperationExecutor } from "./add-column";
 import { migrationDropColumnOperationExecutor } from "./drop-column";
 
+type SecondaryKeyBuilderResultMap = ReadonlyMap<
+	IdxName,
+	ReadonlyDeep<SecondaryKeyBuilderResult>
+>;
+
 interface MigrationContext {
 	adapter: StorageAdapter;
 	migrations: ReadonlyArray<Migration>;
+	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>;
+	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	table: Table;
 	trx: StorageTransaction;
 }
@@ -90,22 +102,37 @@ interface PreliminaryWorkResult {
 	/** The final column record schema as result of successfully completing all migrations */
 	evolvedColumns: TableColumnRecord;
 
+	/** The finalized secodnary keys from adding / dropping indexes */
+	evolvedSecondaryKeyMap: SecondaryKeyBuilderResultMap;
+
 	/** An array of pairs of operations and the associated column record schema to work on */
 	opSnapshots: ReadonlyArray<OperationSnapshot>;
 }
 
-interface IndexOperationContext {
+type IndexOperationExecutor<
+	Operation extends MigrationOperation = MigrationOperation,
+> = (ctx: {
 	adapter: StorageAdapter;
+	columns: TableColumnRecord;
+	op: Operation;
+	primaryKey: PrimaryKeyBuilderResult;
+	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	table: string;
 	trx: StorageTransaction;
-}
+}) => Promise<SecondaryKeyBuilderResultMap>;
 
-const addIndexesDuringMigration = async (
-	{ op }: MigrationAddIndexOperation,
-	{ adapter, table: tableName, trx }: IndexOperationContext,
-	columns: TableColumnRecord,
-): Promise<void> => {
-	const secondaryKeys: SecondaryKeyBuilderResult[] = [];
+const addIndexesDuringMigration: IndexOperationExecutor<
+	MigrationAddIndexOperation
+> = async ({
+	adapter,
+	secondaryKeyMap: _secondaryKeyMap,
+	table,
+	trx,
+	columns,
+	op: { op },
+}) => {
+	const secondaryKeysToAdd: SecondaryKeyBuilderResult[] = [];
+	const secondaryKeyMap = new Map(_secondaryKeyMap);
 
 	for (const idxBuilder of op(columns, IDX_BUILDER_INITIALIZERS)) {
 		const builtIdx = idxBuilder["~build"]();
@@ -115,82 +142,177 @@ const addIndexesDuringMigration = async (
 				`Primary key constraint with columns '${builtIdx.columnLikes.join(", ")}' cannot be added during migrations. See '.recreate()'`,
 			);
 
-		secondaryKeys.push(builtIdx);
+		secondaryKeysToAdd.push(builtIdx);
+		secondaryKeyMap.set(builtIdx.name, builtIdx);
 	}
 
 	await ensureIndexesAndConstraintsExist({
 		adapter,
-		secondaryKeys,
-		table: tableName,
+		secondaryKeys: secondaryKeysToAdd,
+		table,
+		trx,
+	});
+
+	return secondaryKeyMap;
+};
+
+const dropIndexesDuringMigration: IndexOperationExecutor<
+	MigrationDropIndexOperation
+> = async ({
+	adapter,
+	secondaryKeyMap: _secondaryKeyMap,
+	table,
+	trx,
+	op: { op },
+}) => {
+	const sks = new Map(_secondaryKeyMap);
+
+	await Promise.all(
+		// Upgrade to iterator method code bruv
+		[...op].map(async (idxName) => {
+			sks.delete(idxName);
+
+			await adapter.schema.deleteIndex({
+				name: idxName,
+				table,
+				trx,
+			});
+		}),
+	);
+
+	return sks;
+};
+
+const dropIndexesFromColumnsDuringMigration: IndexOperationExecutor<
+	MigrationDropColumnOperation
+> = async ({
+	adapter,
+	columns,
+	primaryKey,
+	secondaryKeyMap,
+	table,
+	trx,
+	op: { op },
+}) => {
+	const indexNamesToDrop = new Set<IdxName>();
+	const { columnLikes: primaryKeyColumnLikes } = primaryKey;
+
+	// Optimize this later if need be
+	for (const columnName of op) {
+		if (
+			primaryKeyColumnLikes.some(
+				(columnLike) => getColumnFromColumnLike(columnLike).name === columnName,
+			)
+		)
+			throw createMigrationError(
+				`Primary key with columns '${primaryKeyColumnLikes.join(", ")}' cannot be dropped`,
+			);
+
+		for (const {
+			columnLikes: indexColumnLikes,
+			name: idxName,
+		} of secondaryKeyMap.values()) {
+			if (
+				indexColumnLikes.some(
+					(columnLike) =>
+						getColumnFromColumnLike(columnLike).name === columnName,
+				)
+			)
+				indexNamesToDrop.add(idxName);
+		}
+	}
+
+	return dropIndexesDuringMigration({
+		adapter,
+		columns,
+		op: { op: indexNamesToDrop, type: "dropIndex" },
+		primaryKey,
+		secondaryKeyMap: secondaryKeyMap,
+		table,
 		trx,
 	});
 };
 
-const dropIndexesDuringMigration = async (
-	{ op }: MigrationDropIndexOperation,
-	{ adapter, table: tableName, trx }: IndexOperationContext,
-): Promise<void> => {
-	await Promise.all(
-		op.map((idxName) =>
-			adapter.schema.deleteIndex({
-				name: idxName,
-				table: tableName,
-				trx,
-			}),
-		),
-	);
+const migrateIndexesForOperation: IndexOperationExecutor = async ({
+	op,
+	...rest
+}) => {
+	switch (op.type) {
+		case "dropColumn":
+			return dropIndexesFromColumnsDuringMigration({ ...rest, op });
+		case "addIndex":
+			return addIndexesDuringMigration({ ...rest, op });
+		case "dropIndex":
+			return dropIndexesDuringMigration({ ...rest, op });
+		case "alterColumn":
+		case "renameColumn":
+		case "addColumn":
+			return rest.secondaryKeyMap;
+		default:
+			throw DrizzlidbError.fromNever(op);
+	}
 };
 
 /** Do migration work that is independent of rows such as indexes, and return a list of other operations that must be run per row. */
 const performPreliminaryWork = async ({
 	adapter,
 	migrations,
-	table: { name: tableName, c: columns },
+	primaryKey,
+	secondaryKeyMap,
+	table,
 	trx,
 }: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
 	const opSnapshots: OperationSnapshot[] = [];
-	let evolvingColumnRecord: TableColumnRecord = { ...columns };
+	let evolvingColumnRecord: TableColumnRecord = { ...table.c };
+	let evolvingSecondaryKeys: SecondaryKeyBuilderResultMap = secondaryKeyMap;
 
 	for (const migration of migrations) {
-		for (const operation of migration) {
-			switch (operation.type) {
+		for (const op of migration) {
+			const columns = evolvingColumnRecord;
+
+			evolvingSecondaryKeys = await migrateIndexesForOperation({
+				adapter,
+				columns,
+				op,
+				primaryKey,
+				secondaryKeyMap: evolvingSecondaryKeys,
+				table: table.name,
+				trx,
+			});
+
+			// row-dependent columns will be added to the snapshot for further processing, since this preliminary scan only iterates once (not per row)
+			switch (op.type) {
 				case "addIndex":
-					await addIndexesDuringMigration(
-						operation,
-						{ adapter, table: tableName, trx },
-						evolvingColumnRecord,
-					);
-					break;
 				case "dropIndex":
-					await dropIndexesDuringMigration(operation, {
-						adapter,
-						table: tableName,
-						trx,
-					});
 					break;
 
-				case "addColumn":
 				case "dropColumn":
 				case "alterColumn":
-				case "renameColumn":
+				case "addColumn":
+				case "renameColumn": {
 					opSnapshots.push({
-						columns: evolvingColumnRecord,
-						op: operation,
+						columns,
+						op,
 					});
 
 					evolvingColumnRecord = evolveColumnRecordFromOperation(
 						evolvingColumnRecord,
-						operation,
+						op,
 					);
 					break;
+				}
 
 				default:
-					throw DrizzlidbError.fromNever(operation);
+					throw DrizzlidbError.fromNever(op);
 			}
 		}
 	}
 
-	return { evolvedColumns: evolvingColumnRecord, opSnapshots };
+	return {
+		evolvedColumns: evolvingColumnRecord,
+		evolvedSecondaryKeyMap: evolvingSecondaryKeys,
+		opSnapshots,
+	};
 };
 
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
@@ -237,12 +359,15 @@ const runMigrationOperationsOnTable = async (
 
 interface MigrationExecutionResult {
 	columns: TableColumnRecord;
+	sks: SecondaryKeyBuilderResultMap;
 	version: number;
 }
 
 export const executeMigrations = async ({
 	adapter,
 	migrations,
+	primaryKey,
+	secondaryKeyMap,
 	table,
 	trx,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
@@ -255,7 +380,11 @@ export const executeMigrations = async ({
 	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
 
 	if (versionToMigrateTo === currentVersion)
-		return { columns: originalColumns, version: currentVersion };
+		return {
+			columns: originalColumns,
+			sks: secondaryKeyMap,
+			version: currentVersion,
+		};
 
 	if (currentVersion > versionToMigrateTo)
 		throw createMigrationError(
@@ -267,14 +396,24 @@ export const executeMigrations = async ({
 		currentVersion - MIN_TABLE_VERSION,
 	);
 
-	const { evolvedColumns, opSnapshots } = await performPreliminaryWork({
+	const {
+		evolvedColumns,
+		evolvedSecondaryKeyMap: evolvedSks,
+		opSnapshots,
+	} = await performPreliminaryWork({
 		adapter,
 		migrations: pendingMigrations,
+		primaryKey,
+		secondaryKeyMap,
 		table,
 		trx,
 	});
 
 	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
 
-	return { columns: evolvedColumns, version: versionToMigrateTo };
+	return {
+		columns: evolvedColumns,
+		sks: evolvedSks,
+		version: versionToMigrateTo,
+	};
 };
