@@ -2,6 +2,7 @@ import type {
 	AdapterCompatibleValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
@@ -61,6 +62,7 @@ export class CustomColumn<
 {
 	declare "~builder": CustomColumnBuilder<TState>;
 	override "~cfg": CustomColumnConfig;
+	readonly type = ColumnTypeEnum.Custom;
 
 	constructor(table: string, name: TName, config: CustomColumnConfig) {
 		super(table, name, config);

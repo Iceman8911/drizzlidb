@@ -4,6 +4,7 @@ import type {
 	AdapterJsonValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -53,6 +54,7 @@ export class JsonColumnBuilder<
 
 		if (schema) {
 			this["~cfg"] = {
+				...this["~cfg"],
 				schema: (val) => {
 					const res = runSchemaValidation(val, schema);
 
@@ -121,6 +123,7 @@ export class JsonColumn<
 {
 	declare "~builder": JsonColumnBuilder<TState>;
 	override "~cfg": JsonColumnConfig;
+	readonly type = ColumnTypeEnum.Json;
 
 	constructor(table: string, name: TName, config: JsonColumnConfig) {
 		super(table, name, config);

@@ -1,6 +1,7 @@
 import type { Tagged } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import type { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInternalError,
 	createInvalidSchemaError,
@@ -255,6 +256,10 @@ export abstract class Column<
 > {
 	readonly id: ColumnId;
 
+	/** Discriminant indicating the concrete column implementation.
+	 */
+	abstract readonly type: ColumnTypeEnum;
+
 	// To prevent any instance that a column implmentation may non-explictly extend another structure-wise
 	abstract "~builder": ColumnBuilder;
 
@@ -437,6 +442,7 @@ export abstract class Column<
 
 // Solely for typecasting in the column cloner
 class DummyColumn extends Column {
+	declare readonly type: ColumnTypeEnum;
 	"~builder": ColumnBuilder;
 }
 

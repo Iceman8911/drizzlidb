@@ -1,4 +1,5 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInvalidSchemaError,
 	createValidationError,
@@ -100,6 +101,7 @@ export class StringColumn<
 > extends Column<TName, TState> {
 	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
+	readonly type = ColumnTypeEnum.String;
 
 	constructor(table: string, name: TName, config: StringColumnConfig) {
 		super(table, name, config);

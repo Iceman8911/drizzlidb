@@ -1,4 +1,5 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -41,6 +42,7 @@ export class BooleanColumn<
 > extends Column<TName, TState> {
 	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
+	readonly type = ColumnTypeEnum.Boolean;
 
 	constructor(table: string, name: TName, config: BooleanColumnConfig) {
 		super(table, name, config);

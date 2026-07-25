@@ -1,5 +1,6 @@
 import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
 import { isValidAdapterKey } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -57,6 +58,7 @@ export class ArrayColumn<
 {
 	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
+	readonly type = ColumnTypeEnum.Array;
 
 	constructor(table: string, name: TName, config: ArrayColumnConfig) {
 		super(table, name, config);

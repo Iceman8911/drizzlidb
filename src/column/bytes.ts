@@ -1,5 +1,6 @@
 import type { TypedArray } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -43,6 +44,7 @@ export class BytesColumn<
 {
 	declare "~builder": BytesColumnBuilder<TState>;
 	override "~cfg": BytesColumnConfig;
+	readonly type = ColumnTypeEnum.Bytes;
 
 	constructor(table: string, name: TName, config: BytesColumnConfig) {
 		super(table, name, config);

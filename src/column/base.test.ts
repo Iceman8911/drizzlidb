@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { Tagged } from "type-fest";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { createTable } from "../table/table";
 import { Column, ColumnBuilder } from "./base";
@@ -48,6 +49,7 @@ class TestColumn<
 	const TState extends ColumnState = ColumnState,
 > extends Column<TName, TState> {
 	declare "~builder": TestColumnBuilder;
+	readonly type = ColumnTypeEnum.String;
 }
 
 const TestTable = createTable(

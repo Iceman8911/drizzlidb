@@ -1,4 +1,5 @@
 import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -144,6 +145,7 @@ export class BigIntColumn<
 > extends Column<TName, TState> {
 	declare "~builder": BigIntColumnBuilder<TState>;
 	override "~cfg": BigIntColumnConfig;
+	readonly type = ColumnTypeEnum.Bigint;
 
 	constructor(table: string, name: TName, config: BigIntColumnConfig) {
 		super(table, name, config);

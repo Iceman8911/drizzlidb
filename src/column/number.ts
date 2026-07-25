@@ -1,4 +1,5 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 
@@ -86,6 +87,7 @@ export class NumberColumn<
 > extends Column<TName, TState> {
 	declare "~builder": NumberColumnBuilder<TState>;
 	override "~cfg": NumberColumnConfig;
+	readonly type = ColumnTypeEnum.Number;
 
 	constructor(table: string, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);

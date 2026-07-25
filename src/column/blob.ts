@@ -2,6 +2,7 @@ import type {
 	AdapterCompatibleValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -44,6 +45,7 @@ export class BlobColumn<
 {
 	declare "~builder": BlobColumnBuilder<TState>;
 	override "~cfg": BlobColumnConfig;
+	readonly type = ColumnTypeEnum.Blob;
 
 	constructor(table: string, name: TName, config: BlobColumnConfig) {
 		super(table, name, config);

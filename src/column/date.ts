@@ -1,4 +1,5 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
+import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -58,6 +59,7 @@ export class DateColumn<
 > extends Column<TName, TState> {
 	declare "~builder": DateColumnBuilder<TState>;
 	override "~cfg": DateColumnConfig;
+	readonly type = ColumnTypeEnum.Date;
 
 	constructor(table: string, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
