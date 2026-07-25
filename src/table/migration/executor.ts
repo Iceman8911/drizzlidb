@@ -475,6 +475,23 @@ const executeAlterColumnOperation: RowOperationExecutor<
 	return rest;
 };
 
+const executeRenameColumnOperation: RowOperationExecutor<
+	MigrationRenameColumnOperation
+> = ({
+	op: {
+		op: { newName, oldName },
+	},
+	row,
+}) => {
+	const { [oldName]: columnValue, ...rest } = row;
+
+	if (isNotUndefined(columnValue)) {
+		rest[newName] = columnValue;
+	}
+
+	return rest;
+};
+
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
 const runMigrationOperationsOnTable = async (
 	table: StorageTable,
@@ -512,6 +529,12 @@ const runMigrationOperationsOnTable = async (
 					});
 					break;
 				case "renameColumn":
+					migratedRow = executeRenameColumnOperation({
+						columns,
+						op,
+						row,
+						table: tableName,
+					});
 					break;
 
 				default:
