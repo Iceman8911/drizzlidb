@@ -428,8 +428,6 @@ const executeAddColumnOperation: RowOperationExecutor<
 
 	if (isNotUndefined(preparedInsertValue)) {
 		row[columnName] = preparedInsertValue;
-
-		return row;
 	}
 
 	return row;
