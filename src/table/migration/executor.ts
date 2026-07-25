@@ -558,7 +558,7 @@ const runMigrationOperationsOnTable = async (
 
 interface MigrationExecutionResult {
 	columns: TableColumnRecord;
-	sks: SecondaryKeyBuilderResultMap;
+	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	version: number;
 }
 
@@ -581,7 +581,7 @@ export const executeMigrations = async ({
 	if (versionToMigrateTo === currentVersion)
 		return {
 			columns: originalColumns,
-			sks: secondaryKeyMap,
+			secondaryKeyMap,
 			version: currentVersion,
 		};
 
@@ -595,24 +595,21 @@ export const executeMigrations = async ({
 		currentVersion - MIN_TABLE_VERSION,
 	);
 
-	const {
-		evolvedColumns,
-		evolvedSecondaryKeyMap: evolvedSks,
-		opSnapshots,
-	} = await performPreliminaryWork({
-		adapter,
-		migrations: pendingMigrations,
-		primaryKey,
-		secondaryKeyMap,
-		table,
-		trx,
-	});
+	const { evolvedColumns, evolvedSecondaryKeyMap, opSnapshots } =
+		await performPreliminaryWork({
+			adapter,
+			migrations: pendingMigrations,
+			primaryKey,
+			secondaryKeyMap,
+			table,
+			trx,
+		});
 
 	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
 
 	return {
 		columns: evolvedColumns,
-		sks: evolvedSks,
+		secondaryKeyMap: evolvedSecondaryKeyMap,
 		version: versionToMigrateTo,
 	};
 };

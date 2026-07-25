@@ -59,7 +59,7 @@ export class Table<
 	#columnToKeys: ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>>;
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	#secondaryKeys: Map<IdxName, SecondaryKeyBuilderResult>;
+	#secondaryKeyMap: Map<IdxName, SecondaryKeyBuilderResult>;
 	#name: TName;
 	#pendingMigrations: Migration[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
@@ -80,7 +80,7 @@ export class Table<
 
 		const { sks, pk } = this.#processIndexesAndConstraints(idxBuilders);
 
-		this.#secondaryKeys = sks;
+		this.#secondaryKeyMap = sks;
 		this.#primaryKey = pk;
 
 		this.#columnToKeys = this.#getColumnToKeysMapping(pk, ...sks.values());
@@ -315,7 +315,7 @@ export class Table<
 
 					await ensureIndexesAndConstraintsExist({
 						adapter,
-						secondaryKeys: this.#secondaryKeys.values(),
+						secondaryKeys: this.#secondaryKeyMap.values(),
 						table: this.#name,
 						trx,
 					});
@@ -330,23 +330,23 @@ export class Table<
 
 						const {
 							columns: migratedColumnRecord,
-							sks: migratedSks,
+							secondaryKeyMap: migratedSecondaryKeyMap,
 							version: updatedVersion,
 						} = await migrationExecutor({
 							adapter,
 							migrations: this.#pendingMigrations,
 							primaryKey: this.#primaryKey,
-							secondaryKeyMap: this.#secondaryKeys,
+							secondaryKeyMap: this.#secondaryKeyMap,
 							table: this,
 							trx,
 						});
 
 						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
 						this.#columnRecord = migratedColumnRecord;
-						this.#secondaryKeys = new Map(migratedSks);
+						this.#secondaryKeyMap = new Map(migratedSecondaryKeyMap);
 						this.#columnToKeys = this.#getColumnToKeysMapping(
 							this.#primaryKey,
-							...migratedSks.values(),
+							...migratedSecondaryKeyMap.values(),
 						);
 						this.#version = updatedVersion;
 
