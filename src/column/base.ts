@@ -8,7 +8,7 @@ import {
 } from "@/shared/error";
 import { isNotUndefined } from "../shared/util";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
-import type { ColumnLike } from "./shared/keypath";
+import type { ColumnLike, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -290,6 +290,26 @@ export abstract class Column<
 	}
 
 	/**
+	 * Returns a new column instance matching the right subclass of the caller
+	 *
+	 * @internal
+	 */
+	"~clone"<TSelf extends Column>(
+		this: TSelf,
+		table?: string,
+		name?: string,
+		config?: Partial<ColumnConfig>,
+	): TSelf {
+		const clonedColumn = new (this.constructor as typeof DummyColumn)(
+			table ?? this.table,
+			name ?? this.name,
+			{ ...this["~cfg"], ...config },
+		);
+
+		return clonedColumn as TSelf;
+	}
+
+	/**
 	 * @internal
 	 * @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
 	"~onInsert"(value: unknown, isColumnIndexed = false): AdapterCompatibleValue {
@@ -415,9 +435,16 @@ export abstract class Column<
 	// TODO: subclasses should override `~check` for fine-grained validation
 }
 
+// Solely for typecasting in the column cloner
+class DummyColumn extends Column {
+	"~builder": ColumnBuilder;
+}
+
 const isColumn = (arg: unknown): arg is Column => arg instanceof Column;
 
-export const getColumnFromColumnLike = (columnLike: ColumnLike): Column => {
+export const getColumnFromColumnLike = (
+	columnLike: ColumnLike,
+): Column | (Column & KeyPathableColumn) => {
 	return isColumn(columnLike) ? columnLike : columnLike.column;
 };
 

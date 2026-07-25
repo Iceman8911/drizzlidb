@@ -4,7 +4,10 @@ import type {
 	StorageTable,
 	StorageTransaction,
 } from "@/adapter/base";
-import { getColumnFromColumnLike } from "@/column/base";
+import {
+	getColumnFromColumnLike,
+	getKeyPathFromColumnLike,
+} from "@/column/base";
 import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError } from "@/error";
 import {
@@ -26,6 +29,7 @@ import type {
 	Migration,
 	MigrationAddIndexOperation,
 	MigrationOperation,
+	MigrationRenameColumnOperation,
 } from "../builder";
 import { migrationAddColumnOperationExecutor } from "./add-column";
 import { migrationDropColumnOperationExecutor } from "./drop-column";
@@ -83,7 +87,10 @@ const evolveColumnRecordFromOperation = (
 					`Column '${oldName}' is missing in its schema. Existing columns are ${Object.keys(otherColumns)}`,
 				);
 
-			return { ...otherColumns, [newName]: column };
+			return {
+				...otherColumns,
+				[newName]: column["~clone"](column.table, newName),
+			};
 		}
 		default:
 			throw DrizzlidbError.fromNever(type);
@@ -168,7 +175,7 @@ const dropIndexesDuringMigration = async (
 		table,
 		trx,
 	}: IndexMigrationContext,
-	names: ReadonlySet<IdxName>,
+	names: Iterable<IdxName>,
 ): Promise<SecondaryKeyBuilderResultMap> => {
 	const sks = new Map(_secondaryKeyMap);
 
@@ -209,6 +216,94 @@ const dropIndexesForDroppedColumns = async (
 	return dropIndexesDuringMigration(ctx, indexNamesToDrop);
 };
 
+const renameColumnLikeIfMatchingOldName = (
+	columnLike: ColumnLike,
+	oldName: string,
+	newName: string,
+): ColumnLike => {
+	const column = getColumnFromColumnLike(columnLike);
+
+	if (column.name !== oldName) return columnLike;
+
+	const keyPath = getKeyPathFromColumnLike(columnLike);
+
+	const renamedColumn = column["~clone"](column.table, newName);
+
+	return keyPath
+		? ({ column: renamedColumn, keyPath } as ColumnLike)
+		: renamedColumn;
+};
+
+const rebuildIndexesForRenamedColumns = async (
+	ctx: IndexMigrationContext,
+	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>,
+	{ newName, oldName }: MigrationRenameColumnOperation["op"],
+): Promise<SecondaryKeyBuilderResultMap> => {
+	const { columnLikes: primaryKeyColumnLikes } = primaryKey;
+	const oldColumnNameSet = new Set([oldName]);
+
+	if (columnLikesIncludeAny(primaryKeyColumnLikes, oldColumnNameSet))
+		throw createMigrationError(
+			`Primary key with columns '${primaryKeyColumnLikes
+				.map((columnLike) => getColumnFromColumnLike(columnLike).name)
+				.join(", ")}' cannot be renamed`,
+		);
+
+	const unrelatedSecondaryKeys = new Map<
+		IdxName,
+		ReadonlyDeep<SecondaryKeyBuilderResult>
+	>();
+	const secondaryKeysToDelete = new Map<
+		IdxName,
+		ReadonlyDeep<SecondaryKeyBuilderResult>
+	>();
+	const secondaryKeysToRebuild = new Map<
+		IdxName,
+		ReadonlyDeep<SecondaryKeyBuilderResult>
+	>();
+
+	for (const secondaryKey of ctx.secondaryKeyMap.values()) {
+		if (columnLikesIncludeAny(secondaryKey.columnLikes, oldColumnNameSet))
+			secondaryKeysToDelete.set(secondaryKey.name, secondaryKey);
+		else unrelatedSecondaryKeys.set(secondaryKey.name, secondaryKey);
+	}
+
+	// Drop the indexes
+	await dropIndexesDuringMigration(ctx, secondaryKeysToDelete.keys());
+
+	// Modify the key metadata and re-add them
+	// For every relevant secondary key, rename any column-like that has the same name
+	for (const [idxName, secondaryKey] of secondaryKeysToDelete) {
+		const {
+			columnLikes: [firstColumnLike, ...otherColumnLikes],
+		} = secondaryKey;
+
+		const transformedFirstColumnLike = renameColumnLikeIfMatchingOldName(
+			firstColumnLike,
+			oldName,
+			newName,
+		);
+
+		const transformedOtherColumnLikes = otherColumnLikes.map((columnLike) =>
+			renameColumnLikeIfMatchingOldName(columnLike, oldName, newName),
+		);
+
+		secondaryKeysToRebuild.set(idxName, {
+			...secondaryKey,
+			columnLikes: [transformedFirstColumnLike, ...transformedOtherColumnLikes],
+		});
+	}
+
+	await ensureIndexesAndConstraintsExist({
+		...ctx,
+		secondaryKeys: secondaryKeysToRebuild.values(),
+	});
+
+	// Combine the unrelated keys and the ones we just renamed and rebuilt
+	// TODO: use iterator methods to chain them
+	return new Map([...unrelatedSecondaryKeys, ...secondaryKeysToRebuild]);
+};
+
 /** Applies an op's index-side effects and returns the evolved secondary-key map. */
 const migrateIndexesForOperation = async (
 	ctx: IndexMigrationContext,
@@ -223,9 +318,10 @@ const migrateIndexesForOperation = async (
 			return dropIndexesDuringMigration(ctx, op.op);
 		case "dropColumn":
 			return dropIndexesForDroppedColumns(ctx, primaryKey, op.op);
-		case "alterColumn":
 		case "renameColumn":
+			return rebuildIndexesForRenamedColumns(ctx, primaryKey, op.op);
 		case "addColumn":
+		case "alterColumn":
 			return ctx.secondaryKeyMap;
 		default:
 			throw DrizzlidbError.fromNever(op);
