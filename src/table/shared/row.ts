@@ -25,7 +25,9 @@ const resolveComputedColumn = (
 	const { cb, deps } = computation;
 
 	// resolve dependencies
-	const resolvedDeps = deps.map((column) => resolveColumn(column, row));
+	const resolvedDeps = deps.map((column) =>
+		resolveColumnInTableRow(column, row),
+	);
 
 	const res = cb(...resolvedDeps);
 
@@ -39,7 +41,11 @@ const resolveComputedColumn = (
 	return res;
 };
 
-const resolveColumn = (column: Column, row: ReadonlyRawTableRow): unknown => {
+/** Resolves a single column value in a row, applying all necessary transformations and computations */
+export const resolveColumnInTableRow = (
+	column: Column,
+	row: ReadonlyRawTableRow,
+): unknown => {
 	const {
 		name,
 		"~cfg": { codec, computation },
@@ -78,7 +84,7 @@ export const resolveTableRow = (
 		// biome-ignore lint/style/noNonNullAssertion: <can't be nullish>
 		const column = columnRecord[key]!;
 
-		resolvedRow[key] = resolveColumn(column, row);
+		resolvedRow[key] = resolveColumnInTableRow(column, row);
 	}
 
 	return resolvedRow;

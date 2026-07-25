@@ -27,6 +27,7 @@ import {
 import { ensureIndexesAndConstraintsExist } from "@/table/shared";
 import type { TableColumnRecord } from "@/table/shared/types/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
+import { resolveColumnInTableRow, resolveTableRow } from "../shared/row";
 import type {
 	Migration,
 	MigrationAddColumnOperation,
@@ -407,6 +408,7 @@ type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
 const executeAddColumnOperation: RowOperationExecutor<
 	MigrationAddColumnOperation
 > = ({
+	columns,
 	op: {
 		op: { backfiller, column },
 	},
@@ -417,12 +419,14 @@ const executeAddColumnOperation: RowOperationExecutor<
 
 	if (columnName in row) {
 		throw createMigrationError(
-			`Column '${columnName}' already exists in row for table '${table}'. This implies a migration mismatch`,
+			`Column '${columnName}' already exists in row for table '${table}'. This implies a migration mismatch. Column addition aborted`,
 		);
 	}
 
 	const backfillValue =
-		backfiller.type === "cb" ? backfiller.cb(row) : backfiller.val;
+		backfiller.type === "cb"
+			? backfiller.cb(resolveTableRow(row, columns))
+			: backfiller.val;
 
 	const preparedInsertValue = column["~onInsert"](backfillValue);
 
@@ -451,21 +455,29 @@ const executeDropColumnOperation: RowOperationExecutor<
 const executeAlterColumnOperation: RowOperationExecutor<
 	MigrationAlterColumnOperation
 > = ({
+	columns,
 	op: {
 		op: { column: newColumn, transform },
 	},
 	row,
+	table,
 }) => {
 	const { name: columnName } = newColumn;
+	const oldColumn = columns[columnName];
 
-	const { [columnName]: columnValue, ...rest } = row;
+	if (!oldColumn)
+		throw createMigrationError(
+			`Column '${columnName}' is missing in a row in table '${table}'. Column alteration aborted`,
+		);
 
-	const transformedValue = transform?.(columnValue);
+	const { [columnName]: _, ...rest } = row;
+
+	const columnValue = resolveColumnInTableRow(oldColumn, row);
+
+	const transformedValue = transform ? transform(columnValue) : columnValue;
 
 	// Some column alterations may not have a transformation so defaulting to the original value works
-	const preparedInsertValue = isNotUndefined(transformedValue)
-		? newColumn["~onInsert"](transformedValue)
-		: columnValue;
+	const preparedInsertValue = newColumn["~onInsert"](transformedValue);
 
 	if (isNotUndefined(preparedInsertValue))
 		rest[columnName] = preparedInsertValue;
