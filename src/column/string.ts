@@ -101,7 +101,7 @@ export class StringColumn<
 > extends Column<TName, TState> {
 	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
-	readonly type = ColumnTypeEnum.String;
+	readonly "~type" = ColumnTypeEnum.String;
 
 	constructor(table: string, name: TName, config: StringColumnConfig) {
 		super(table, name, config);

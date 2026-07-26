@@ -107,8 +107,8 @@ describe(date.name, () => {
 
 		it("should have Date discriminant on built column", () => {
 			const col = date()["~build"]("mock", "at");
-			expect(col.type).toBe(ColumnTypeEnum.Date);
-			expectTypeOf<typeof col.type>().toEqualTypeOf<
+			expect(col["~type"]).toBe(ColumnTypeEnum.Date);
+			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Date
 			>();
 		});

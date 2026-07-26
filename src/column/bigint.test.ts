@@ -245,8 +245,8 @@ describe("codec", () => {
 
 		it("should have Bigint discriminant on built column", () => {
 			const col = bigint()["~build"]("mock", "big");
-			expect(col.type).toBe(ColumnTypeEnum.Bigint);
-			expectTypeOf<typeof col.type>().toEqualTypeOf<
+			expect(col["~type"]).toBe(ColumnTypeEnum.Bigint);
+			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Bigint
 			>();
 		});

@@ -62,7 +62,7 @@ export class CustomColumn<
 {
 	declare "~builder": CustomColumnBuilder<TState>;
 	override "~cfg": CustomColumnConfig;
-	readonly type = ColumnTypeEnum.Custom;
+	readonly "~type" = ColumnTypeEnum.Custom;
 
 	constructor(table: string, name: TName, config: CustomColumnConfig) {
 		super(table, name, config);

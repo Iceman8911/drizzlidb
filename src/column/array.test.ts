@@ -97,8 +97,8 @@ describe(`${ArrayColumn.name} ~check`, () => {
 
 	it("should have Array discriminant on built column", () => {
 		const col = array()["~build"]("mock", "tags");
-		expect(col.type).toBe(ColumnTypeEnum.Array);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<
+		expect(col["~type"]).toBe(ColumnTypeEnum.Array);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Array
 		>();
 	});

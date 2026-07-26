@@ -58,7 +58,7 @@ export class ArrayColumn<
 {
 	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
-	readonly type = ColumnTypeEnum.Array;
+	readonly "~type" = ColumnTypeEnum.Array;
 
 	constructor(table: string, name: TName, config: ArrayColumnConfig) {
 		super(table, name, config);

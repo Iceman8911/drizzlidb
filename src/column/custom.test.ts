@@ -256,8 +256,8 @@ describe(`${CustomColumn.name} ~check`, () => {
 			encode: (v) => v,
 			isDecoded: (v) => typeof v === "string",
 		})["~build"]("mock", "c");
-		expect(col.type).toBe(ColumnTypeEnum.Custom);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<
+		expect(col["~type"]).toBe(ColumnTypeEnum.Custom);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Custom
 		>();
 	});

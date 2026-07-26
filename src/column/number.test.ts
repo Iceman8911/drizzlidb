@@ -105,8 +105,8 @@ describe(number, () => {
 
 		it("should have Number discriminant on built column", () => {
 			const col = number()["~build"]("mock", "num");
-			expect(col.type).toBe(ColumnTypeEnum.Number);
-			expectTypeOf<typeof col.type>().toEqualTypeOf<
+			expect(col["~type"]).toBe(ColumnTypeEnum.Number);
+			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Number
 			>();
 		});

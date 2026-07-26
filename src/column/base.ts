@@ -258,7 +258,7 @@ export abstract class Column<
 
 	/** Discriminant indicating the concrete column implementation.
 	 */
-	abstract readonly type: ColumnTypeEnum;
+	abstract readonly "~type": ColumnTypeEnum;
 
 	// To prevent any instance that a column implmentation may non-explictly extend another structure-wise
 	abstract "~builder": ColumnBuilder;
@@ -442,7 +442,7 @@ export abstract class Column<
 
 // Solely for typecasting in the column cloner
 class DummyColumn extends Column {
-	declare readonly type: ColumnTypeEnum;
+	declare readonly "~type": ColumnTypeEnum;
 	"~builder": ColumnBuilder;
 }
 

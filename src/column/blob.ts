@@ -45,7 +45,7 @@ export class BlobColumn<
 {
 	declare "~builder": BlobColumnBuilder<TState>;
 	override "~cfg": BlobColumnConfig;
-	readonly type = ColumnTypeEnum.Blob;
+	readonly "~type" = ColumnTypeEnum.Blob;
 
 	constructor(table: string, name: TName, config: BlobColumnConfig) {
 		super(table, name, config);

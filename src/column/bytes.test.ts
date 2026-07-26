@@ -106,8 +106,8 @@ describe(`${BytesColumn.name} ~check`, () => {
 
 	it("should have Bytes discriminant on built column", () => {
 		const col = bytes()["~build"]("mock", "raw");
-		expect(col.type).toBe(ColumnTypeEnum.Bytes);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<
+		expect(col["~type"]).toBe(ColumnTypeEnum.Bytes);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Bytes
 		>();
 	});

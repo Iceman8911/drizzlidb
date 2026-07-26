@@ -42,7 +42,7 @@ export class BooleanColumn<
 > extends Column<TName, TState> {
 	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
-	readonly type = ColumnTypeEnum.Boolean;
+	readonly "~type" = ColumnTypeEnum.Boolean;
 
 	constructor(table: string, name: TName, config: BooleanColumnConfig) {
 		super(table, name, config);

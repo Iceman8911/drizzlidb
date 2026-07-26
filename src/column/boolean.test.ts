@@ -70,8 +70,8 @@ describe(BooleanColumn.name, () => {
 
 	it("should have Boolean discriminant on built column", () => {
 		const col = boolean()["~build"]("mock", "flag");
-		expect(col.type).toBe(ColumnTypeEnum.Boolean);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<
+		expect(col["~type"]).toBe(ColumnTypeEnum.Boolean);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Boolean
 		>();
 	});

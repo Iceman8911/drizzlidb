@@ -59,7 +59,7 @@ export class DateColumn<
 > extends Column<TName, TState> {
 	declare "~builder": DateColumnBuilder<TState>;
 	override "~cfg": DateColumnConfig;
-	readonly type = ColumnTypeEnum.Date;
+	readonly "~type" = ColumnTypeEnum.Date;
 
 	constructor(table: string, name: TName, config: DateColumnConfig) {
 		super(table, name, config);

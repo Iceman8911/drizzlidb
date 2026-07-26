@@ -87,7 +87,7 @@ export class NumberColumn<
 > extends Column<TName, TState> {
 	declare "~builder": NumberColumnBuilder<TState>;
 	override "~cfg": NumberColumnConfig;
-	readonly type = ColumnTypeEnum.Number;
+	readonly "~type" = ColumnTypeEnum.Number;
 
 	constructor(table: string, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);

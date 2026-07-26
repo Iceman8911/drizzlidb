@@ -49,7 +49,7 @@ class TestColumn<
 	const TState extends ColumnState = ColumnState,
 > extends Column<TName, TState> {
 	declare "~builder": TestColumnBuilder;
-	readonly type = ColumnTypeEnum.String;
+	readonly "~type" = ColumnTypeEnum.String;
 }
 
 const TestTable = createTable(

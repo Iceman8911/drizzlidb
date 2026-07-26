@@ -123,7 +123,7 @@ export class JsonColumn<
 {
 	declare "~builder": JsonColumnBuilder<TState>;
 	override "~cfg": JsonColumnConfig;
-	readonly type = ColumnTypeEnum.Json;
+	readonly "~type" = ColumnTypeEnum.Json;
 
 	constructor(table: string, name: TName, config: JsonColumnConfig) {
 		super(table, name, config);

@@ -125,8 +125,8 @@ describe(string.name, () => {
 
 		it("should have String discriminant on built column", () => {
 			const col = string()["~build"]("mock", "str");
-			expect(col.type).toBe(ColumnTypeEnum.String);
-			expectTypeOf<typeof col.type>().toEqualTypeOf<
+			expect(col["~type"]).toBe(ColumnTypeEnum.String);
+			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.String
 			>();
 		});

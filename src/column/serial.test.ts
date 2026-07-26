@@ -79,8 +79,8 @@ describe(serial.name, () => {
 
 	it("should have Serial discriminant on built column", () => {
 		const col = serial()["~build"]("mock", "x");
-		expect(col.type).toBe(ColumnTypeEnum.Serial);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<
+		expect(col["~type"]).toBe(ColumnTypeEnum.Serial);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Serial
 		>();
 	});

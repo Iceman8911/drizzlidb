@@ -76,7 +76,7 @@ export class SerialColumn<
 > extends Column<TName, TState> {
 	declare "~builder": SerialColumnBuilder<TState>;
 	override "~cfg": SerialColumnConfig;
-	readonly type = ColumnTypeEnum.Serial;
+	readonly "~type" = ColumnTypeEnum.Serial;
 
 	constructor(table: string, name: TName, config: SerialColumnConfig) {
 		super(table, name, config);

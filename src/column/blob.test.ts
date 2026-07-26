@@ -139,7 +139,9 @@ describe(`${BlobColumn.name} ~check`, () => {
 
 	it("should have Blob discriminant on built column", () => {
 		const col = blob()["~build"]("mock", "payload");
-		expect(col.type).toBe(ColumnTypeEnum.Blob);
-		expectTypeOf<typeof col.type>().toEqualTypeOf<typeof ColumnTypeEnum.Blob>();
+		expect(col["~type"]).toBe(ColumnTypeEnum.Blob);
+		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
+			typeof ColumnTypeEnum.Blob
+		>();
 	});
 });
