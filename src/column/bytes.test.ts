@@ -5,7 +5,7 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { BytesColumn, bytes } from "./bytes";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
-describe(bytes.name, () => {
+describe(bytes, () => {
 	it("should preserve typed array and buffer types through builder → column", () => {
 		const uint8Builder = bytes<Uint8Array>().nullable();
 		type uint8Builder = (typeof uint8Builder)["~state"];
@@ -40,23 +40,6 @@ describe(bytes.name, () => {
 		expectTypeOf<InferColumnTypeAsObject<bufferCol, "update">>().toEqualTypeOf<{
 			buffer?: ArrayBuffer;
 		}>();
-
-		const dvBuilder = bytes<DataView>().nullable();
-		type dvBuilder = (typeof dvBuilder)["~state"];
-		const dvCol = dvBuilder["~build"]("mock", "view");
-		type dvCol = typeof dvCol;
-
-		expectTypeOf<dvBuilder["inputType"]>().toEqualTypeOf<DataView>();
-		expectTypeOf<dvBuilder["outputType"]>().toEqualTypeOf<DataView>();
-		expectTypeOf<InferColumnTypeAsObject<dvCol, "insert">>().toEqualTypeOf<{
-			view: DataView | null;
-		}>();
-		expectTypeOf<InferColumnTypeAsObject<dvCol, "select">>().toEqualTypeOf<{
-			view: DataView | null;
-		}>();
-		expectTypeOf<InferColumnTypeAsObject<dvCol, "update">>().toEqualTypeOf<{
-			view?: DataView | null;
-		}>();
 	});
 
 	it("should produce correct bare column surface", () => {
@@ -75,7 +58,7 @@ describe(bytes.name, () => {
 	});
 });
 
-describe(BytesColumn.name, () => {
+describe(BytesColumn, () => {
 	it("should return valid column with key path for length", () => {
 		const col = bytes<Uint8Array>()["~build"]("table", "x");
 		const kp = col.keyPath("length");
@@ -86,13 +69,11 @@ describe(BytesColumn.name, () => {
 });
 
 describe(`${BytesColumn.name} ~check`, () => {
-	it("accepts ArrayBuffer, DataView, and TypedArray", () => {
+	it("accepts ArrayBuffer, and TypedArray", () => {
 		const col = bytes()["~build"]("mock", "raw");
 		const buf = new ArrayBuffer(4);
-		const view = new DataView(buf);
 		const u8 = new Uint8Array([1, 2, 3]);
 		expect(col["~onInsert"](buf)).toBe(buf);
-		expect(col["~onInsert"](view)).toBe(view);
 		expect(col["~onInsert"](u8)).toBe(u8);
 	});
 

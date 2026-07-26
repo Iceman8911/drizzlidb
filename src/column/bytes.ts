@@ -10,7 +10,7 @@ import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
-type BytesLike = TypedArray | DataView | ArrayBuffer;
+type BytesLike = TypedArray | ArrayBuffer;
 
 interface BytesColumnState extends ColumnState {
 	inputType: BytesLike;
@@ -58,11 +58,10 @@ export class BytesColumn<
 		if (
 			value !== null &&
 			!(value instanceof ArrayBuffer) &&
-			!(value instanceof DataView) &&
 			!ArrayBuffer.isView(value)
 		)
 			throw createValidationError(
-				`Column '${this.name}' expects a TypedArray, DataView, or ArrayBuffer. Got ${getValueTypeName(value)}`,
+				`Column '${this.name}' expects a TypedArray, or ArrayBuffer. Got ${getValueTypeName(value)}`,
 				this.name,
 			);
 

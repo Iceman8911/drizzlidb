@@ -82,7 +82,6 @@ const compareUint8Arrays = (a: Uint8Array, b: Uint8Array): ComparisonResult => {
 
 type BinaryType =
 	| ArrayBuffer
-	| DataView
 	| Uint8ClampedArray
 	| ArrayBufferView
 	| Uint8Array
@@ -97,7 +96,7 @@ type BinaryType =
 function getUint8Array(a: BinaryType): Uint8Array {
 	if (a instanceof Uint8Array) return a;
 	if (ArrayBuffer.isView(a))
-		// TypedArray or DataView
+		// TypedArray
 		return new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 	return new Uint8Array(a); // ArrayBuffer
 }

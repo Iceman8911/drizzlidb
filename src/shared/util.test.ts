@@ -17,7 +17,6 @@ describe(getValueTypeName.name, () => {
 
 	it("returns specific tags for binary shapes (better than `typeof === 'object'`)", () => {
 		expect(getValueTypeName(new ArrayBuffer(0))).toBe("ArrayBuffer");
-		expect(getValueTypeName(new DataView(new ArrayBuffer(8)))).toBe("DataView");
 		expect(getValueTypeName(new Uint8Array(1))).toBe("Uint8Array");
 		expect(getValueTypeName(new Int32Array(1))).toBe("Int32Array");
 	});

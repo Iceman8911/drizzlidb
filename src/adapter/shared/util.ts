@@ -54,10 +54,6 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	}
 
 	// Typed Arrays are implictly `.join()`'d when coerced to strings
-	if (value instanceof DataView) {
-		return `dataView:${value.byteLength}:[${new Uint8Array(value.buffer, value.byteOffset, value.byteLength)}]`;
-	}
-
 	if (ArrayBuffer.isView(value)) {
 		return `typedArray:${getValueTypeName(value)}:[${value.join(",")}]`;
 	}
