@@ -103,8 +103,14 @@ export class Table<
 		return this.#name;
 	}
 
-	get pk(): PrimaryKeyBuilderResult {
+	/** Readonly accessor for the table's primary key */
+	get pk(): Readonly<PrimaryKeyBuilderResult> {
 		return this.#primaryKey;
+	}
+
+	/** Readonly accessor for the table's secondary-key map. */
+	get skMap(): ReadonlyMap<IdxName, Readonly<SecondaryKeyBuilderResult>> {
+		return this.#secondaryKeyMap;
 	}
 
 	get version(): number {
