@@ -6,11 +6,13 @@ import type {
 	StorageTransaction,
 } from "@/adapter/base";
 import {
+	type Column,
 	getColumnFromColumnLike,
 	getKeyPathFromColumnLike,
 } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError } from "@/error";
+import { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInternalError,
 	createInvalidSchemaError,
@@ -220,6 +222,45 @@ const dropIndexesForDroppedColumns = async (
 	return dropIndexesDuringMigration(ctx, indexNamesToDrop);
 };
 
+const getSecondaryKeysForColumn = (
+	columnName: string,
+	primaryKey: PrimaryKeyBuilderResult,
+	secondaryKeyMap: SecondaryKeyBuilderResultMap,
+): {
+	/** Secondary keys that rely on the given column */
+	keys: SecondaryKeyBuilderResultMap;
+
+	/** Every other secondary key that doesn't rely on the given column */
+	others: SecondaryKeyBuilderResultMap;
+} => {
+	const { columnLikes: primaryKeyColumnLikes } = primaryKey;
+	const columnNameSet = new Set([columnName]);
+
+	if (columnLikesIncludeAny(primaryKeyColumnLikes, columnNameSet))
+		throw createMigrationError(
+			`Primary key with columns '${primaryKeyColumnLikes
+				.map((columnLike) => getColumnFromColumnLike(columnLike).name)
+				.join(", ")}' cannot be altered. See '.recreate()'`,
+		);
+
+	const unrelatedSecondaryKeys = new Map<
+		IdxName,
+		ReadonlyDeep<SecondaryKeyBuilderResult>
+	>();
+	const relatedSecondaryKeys = new Map<
+		IdxName,
+		ReadonlyDeep<SecondaryKeyBuilderResult>
+	>();
+
+	for (const secondaryKey of secondaryKeyMap.values()) {
+		if (columnLikesIncludeAny(secondaryKey.columnLikes, columnNameSet))
+			relatedSecondaryKeys.set(secondaryKey.name, secondaryKey);
+		else unrelatedSecondaryKeys.set(secondaryKey.name, secondaryKey);
+	}
+
+	return { keys: relatedSecondaryKeys, others: unrelatedSecondaryKeys };
+};
+
 const renameColumnLikeIfMatchingOldName = (
 	columnLike: ColumnLike,
 	oldName: string,
@@ -243,34 +284,13 @@ const rebuildIndexesForRenamedColumns = async (
 	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>,
 	{ newName, oldName }: MigrationRenameColumnOperation["op"],
 ): Promise<SecondaryKeyBuilderResultMap> => {
-	const { columnLikes: primaryKeyColumnLikes } = primaryKey;
-	const oldColumnNameSet = new Set([oldName]);
+	const { keys: secondaryKeysToDelete, others: unrelatedSecondaryKeys } =
+		getSecondaryKeysForColumn(oldName, primaryKey, ctx.secondaryKeyMap);
 
-	if (columnLikesIncludeAny(primaryKeyColumnLikes, oldColumnNameSet))
-		throw createMigrationError(
-			`Primary key with columns '${primaryKeyColumnLikes
-				.map((columnLike) => getColumnFromColumnLike(columnLike).name)
-				.join(", ")}' cannot be renamed`,
-		);
-
-	const unrelatedSecondaryKeys = new Map<
-		IdxName,
-		ReadonlyDeep<SecondaryKeyBuilderResult>
-	>();
-	const secondaryKeysToDelete = new Map<
-		IdxName,
-		ReadonlyDeep<SecondaryKeyBuilderResult>
-	>();
 	const secondaryKeysToRebuild = new Map<
 		IdxName,
 		ReadonlyDeep<SecondaryKeyBuilderResult>
 	>();
-
-	for (const secondaryKey of ctx.secondaryKeyMap.values()) {
-		if (columnLikesIncludeAny(secondaryKey.columnLikes, oldColumnNameSet))
-			secondaryKeysToDelete.set(secondaryKey.name, secondaryKey);
-		else unrelatedSecondaryKeys.set(secondaryKey.name, secondaryKey);
-	}
 
 	// Drop the indexes
 	await dropIndexesDuringMigration(ctx, secondaryKeysToDelete.keys());
@@ -308,6 +328,77 @@ const rebuildIndexesForRenamedColumns = async (
 	return new Map([...unrelatedSecondaryKeys, ...secondaryKeysToRebuild]);
 };
 
+/**
+ * When altering columns, indexes should only be preserved if these conditions are all fulfilled:
+ *
+ * - The new column is NOT computed (`RegularIdxBuilder.on` refuses computed columns, so a `→ computed` alter would leave related indexes dangling)
+ * - The new column is of the SAME `~type`, but may differ in other settings (nullability, defaults, etc). A type change can silently flip index semantics: `array -> scalar` degrades a `multiEntry` index, `scalar -> array` swaps whole-array vs per-element keys, and a `unique` index can break mid-iteration if the user's `transform` isn't injective
+ * - Neither the old nor new column is of type Json or Custom. Other keyPath-bearing types (Array, Bytes, Blob) only expose structural literals (`"length"`, `"size"`, …) guaranteed by every instance of that type. Json/Custom keyPaths come from type-level schema/codec shapes that aren't available at runtime, so a stored `keyPath: "user.id"` can't be verified against the new shape even with `~type` unchanged
+ *
+ * ### Why not make it more intelligent? Since number() -> string() alterations are still indexable with no changes
+ *
+ * Well that requires:
+ *
+ * - Per-index inspection by kind (multiEntry only makes sense on arrays, unique can be broken by a non-injective user transform, regular is type-agnostic for scalars) and matching each against the new column's storage type
+ * - Verifying every stored keyPath against the new shape, which is impossible for Json/Custom since keyPath shapes live only at the type level (so the smart path is blocked for exactly the columns most likely to need it)
+ * - More mental load on users, since "did my specific alter keep my specific indexes?" becomes case-by-case
+ *
+ * So it's intentionally simple enough for the time being.
+ */
+const shouldPreserveIndexForAlteredColumn = (
+	{ "~type": oldColumnType }: Column,
+	{
+		"~type": newColumnType,
+		"~cfg": { computation: newColumnComputation },
+	}: Column,
+): boolean => {
+	if (newColumnComputation) return false;
+
+	if (oldColumnType !== newColumnType) return false;
+
+	if (
+		[oldColumnType, newColumnType].some(
+			(columnType) =>
+				columnType === ColumnTypeEnum.Json ||
+				columnType === ColumnTypeEnum.Custom,
+		)
+	)
+		return false;
+
+	return true;
+};
+
+const dropOrPreserveIndexesForAlteredColumns = async (
+	{ secondaryKeyMap, ...rest }: IndexMigrationContext,
+	existingColumns: TableColumnRecord,
+	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>,
+	{ column: newColumn }: MigrationAlterColumnOperation["op"],
+): Promise<SecondaryKeyBuilderResultMap> => {
+	const { name: columnName } = newColumn;
+
+	const oldColumn = existingColumns[columnName];
+
+	if (!oldColumn)
+		throw createMigrationError(
+			`Column '${columnName}' doesn't exist in evolving schema. Only columns '${Object.keys(existingColumns).join(", ")}' exist. Column alteration aborted`,
+		);
+
+	if (shouldPreserveIndexForAlteredColumn(oldColumn, newColumn))
+		// Preserve indexes
+		return secondaryKeyMap;
+
+	// Drop the indexes since columns cannot be indexed
+	const { keys: secondaryKeysToDelete, others: unrelatedSecondaryKeys } =
+		getSecondaryKeysForColumn(columnName, primaryKey, secondaryKeyMap);
+
+	await dropIndexesDuringMigration(
+		{ secondaryKeyMap, ...rest },
+		secondaryKeysToDelete.keys(),
+	);
+
+	return unrelatedSecondaryKeys;
+};
+
 /** Applies an op's index-side effects and returns the evolved secondary-key map. */
 const migrateIndexesForOperation = async (
 	ctx: IndexMigrationContext,
@@ -325,6 +416,12 @@ const migrateIndexesForOperation = async (
 		case "renameColumn":
 			return rebuildIndexesForRenamedColumns(ctx, primaryKey, op.op);
 		case "alterColumn":
+			return dropOrPreserveIndexesForAlteredColumns(
+				ctx,
+				columns,
+				primaryKey,
+				op.op,
+			);
 		case "addColumn":
 			return ctx.secondaryKeyMap;
 		default:
