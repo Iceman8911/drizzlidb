@@ -1,11 +1,4 @@
-/** biome-ignore-all lint/complexity/noBannedTypes: <Generics stuff> */
-// biome-ignore-all lint/suspicious/noExplicitAny: <Something about invarinace with the `.migrate()` method>
-
-import type {
-	StorageAdapter,
-	StorageTable,
-	StorageTransaction,
-} from "@/adapter/base";
+import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
@@ -286,16 +279,6 @@ export class Table<
 		return { pk: existingPkConstraint, sks: secondaryKeys };
 	}
 
-	/** Returns the underlying table in the adapter
-	 *
-	 * @internal
-	 *
-	 * @throws if the underlying table representation in the adapter doesn't exist. Likely if the table's `~init()` method hasn't been called.
-	 */
-	"~table"(trx: StorageTransaction): StorageTable<this["$inferSelect"]> {
-		return trx.table(this.name);
-	}
-
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.
@@ -343,7 +326,7 @@ export class Table<
 							migrations: this.#pendingMigrations,
 							primaryKey: this.#primaryKey,
 							secondaryKeyMap: this.#secondaryKeyMap,
-							table: this,
+							table: this as never,
 							trx,
 						});
 
@@ -380,11 +363,6 @@ export function createTable<
 	name: TName,
 	columnBuilders: TColumnBuilders,
 	idxCb?: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
-): Table<TName, TColumnBuilders>;
-export function createTable(
-	name: string,
-	columnBuilders: TableColumnBuilderRecord,
-	idxCb?: IdxBuilderCallback,
-): Table {
-	return new Table(name, columnBuilders, idxCb);
+): Table<TName, TColumnBuilders> {
+	return new Table(name, columnBuilders, idxCb as never);
 }
