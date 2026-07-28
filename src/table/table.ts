@@ -2,13 +2,12 @@
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/keypath";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import {
 	type ColumnBuilder,
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
 } from "./../column/base";
-import { createInvalidSchemaError } from "../shared/error";
+import { createInternalError, createInvalidSchemaError } from "../shared/error";
 import {
 	type AnyIdxBuilderResult,
 	IDX_BUILDER_INITIALIZERS,
@@ -311,10 +310,9 @@ export class Table<
 					// If no migrations are used, no point in pulling in the migration code.
 					if (this.#pendingMigrations.length) {
 						if (!migrationExecutor)
-							throw new DrizzlidbError({
-								code: DrizzlidbErrorCodeEnum.InternalError,
-								message: "Migration executor required but missing",
-							});
+							throw createInternalError(
+								"Migration executor required but missing",
+							);
 
 						const {
 							columns: migratedColumnRecord,
