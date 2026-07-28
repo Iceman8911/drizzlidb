@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
-import type { GenericObject } from "@/shared/types/util";
 import { getRandomUuid } from "@/shared/util";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import type {
@@ -12,6 +11,7 @@ import type {
 	StorageSchemaIndexOptions,
 	StorageSchemaPrimaryKeyOptions,
 	StorageTable,
+	StorageTableRow,
 } from "./base";
 
 interface AdapterTestCtx {
@@ -161,7 +161,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		return { adapter, dbName };
 	};
 
-	const seedRows = async <TRow extends GenericObject>(
+	const seedRows = async <TRow extends StorageTableRow>(
 		adapter: StorageAdapter,
 		tableName: string,
 		rows: ReadonlyArray<TRow>,
@@ -614,6 +614,26 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
 			});
+
+			it("should reject transactions with empty table scope", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						//@ts-expect-error Ts enforces this, but we also need a runtime test
+						adapter.trx([], "readonly", async () => {}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
+			});
+
+			it("should keep schema accessible after close", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.close();
+
+				expect(adapter.schema).toBeDefined();
+				expect(adapter.schema.listTables).toBeFunction();
+			});
 		});
 
 		describe("version", async () => {
@@ -826,6 +846,29 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						});
 					},
 				});
+			});
+
+			it("should throw when table does not exist", async () => {
+				const dbName = createDbName();
+
+				// createIndex on a nonexistent table does not have a mandated
+				// contract-level error code — implementations may throw AdapterError
+				// or fail silently depending on the backend, so we only verify a
+				// DrizzlidbError is thrown.
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						driver.open(dbName, {
+							onUpgrade: async ({ adapter, trx }) => {
+								await adapter.schema.createIndex({
+									name: "ghost_idx",
+									options: { pathData: ["col"] },
+									table: "ghost_table",
+									trx,
+								});
+							},
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
 			});
 		});
 
@@ -1546,6 +1589,46 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					}),
 				).rejects.toThrow();
 			});
+
+			it("should propagate the abort reason", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				expect(
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						await trx.abort("custom-reason");
+					}),
+				).rejects.toThrow();
+			});
+
+			it("should reject table operations after commit", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				expect(
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						const table = trx.table<UserRow>("users");
+						await table.put({ age: 20, email: "a@test.com", id: 1 });
+						await trx.commit();
+
+						// Any operation on a table handle after the transaction
+						// has ended should throw.
+						await table.get(1);
+					}),
+				).rejects.toThrow();
+			});
+
+			it("should reject table operations after abort", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				expect(
+					adapter.trx(["users"], "readwrite", async (trx) => {
+						const table = trx.table<UserRow>("users");
+						await table.put({ age: 20, email: "a@test.com", id: 1 });
+						await trx.abort();
+
+						await table.get(1);
+					}),
+				).rejects.toThrow();
+			});
 		});
 
 		describe("mode", () => {
@@ -1788,6 +1871,47 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(await trx.table<UserRow>("users").count()).toBe(2);
 				});
 			});
+
+			it("should allow concurrent readwrite transactions on different tables", async () => {
+				const { adapter: adapterA } = await initializeTableWithComplexIndexes({
+					tableName: "table_a",
+					tableOptions: { pathData: ["id"] },
+				});
+				const adapterB = await driver.open(createDbName(), {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "table_b",
+							options: { pathData: ["id"] },
+							trx,
+						});
+					},
+				});
+
+				// These should NOT serialize — they target different tables
+				await Promise.all([
+					adapterA.trx(["table_a"], "readwrite", async (trx) => {
+						const table = trx.table<RangeRow>("table_a");
+						await table.put({ id: 1, value: "a" });
+						await trx.waitFor(new Promise((res) => setTimeout(res, 50)));
+						await table.put({ id: 2, value: "b" });
+					}),
+					adapterB.trx(["table_b"], "readwrite", async (trx) => {
+						const table = trx.table<RangeRow>("table_b");
+						await table.put({ id: 1, value: "x" });
+						await table.put({ id: 2, value: "y" });
+					}),
+				]);
+
+				await adapterA.trx(["table_a"], "readonly", async (trx) => {
+					expect(await trx.table<RangeRow>("table_a").count()).toBe(2);
+				});
+
+				await adapterB.trx(["table_b"], "readonly", async (trx) => {
+					expect(await trx.table<RangeRow>("table_b").count()).toBe(2);
+				});
+
+				await adapterB.close();
+			});
 		});
 	});
 
@@ -1839,6 +1963,128 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						id: 1,
 					});
 				});
+			});
+		});
+
+		describe("addMany()", () => {
+			const setupAddMany = async () =>
+				initializeTableWithComplexIndexes({
+					tableName: "addmany_items",
+					tableOptions: { pathData: ["id"] },
+				});
+
+			it("should insert multiple records and return keys in order", async () => {
+				const { adapter } = await setupAddMany();
+
+				await adapter.trx(["addmany_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("addmany_items");
+
+					const keys = await table.addMany(
+						{ row: { id: 1, value: "one" } },
+						{ row: { id: 2, value: "two" } },
+					);
+
+					expect(keys).toEqual([1, 2]);
+					expect(await table.count()).toBe(2);
+				});
+			});
+
+			it("should support auto-increment keys", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					tableName: "addmany_auto",
+					tableOptions: { autoIncrement: true, pathData: ["id"] },
+				});
+
+				await adapter.trx(["addmany_auto"], "readwrite", async (trx) => {
+					const table = trx.table<AutoRow>("addmany_auto");
+
+					const keys = await table.addMany(
+						{ row: { name: "first" } },
+						{ row: { name: "second" } },
+					);
+
+					expect(keys).toEqual([1, 2]);
+					expect(await table.count()).toBe(2);
+				});
+			});
+
+			it("should support explicit keys with auto-increment", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					tableName: "addmany_explicit",
+					tableOptions: { autoIncrement: true, pathData: ["id"] },
+				});
+
+				await adapter.trx(["addmany_explicit"], "readwrite", async (trx) => {
+					const table = trx.table("addmany_explicit");
+
+					const keys = await table.addMany(
+						{ row: { id: 10, name: "ten" } },
+						{ row: { name: "next" } },
+					);
+
+					expect(keys).toEqual([10, 11]);
+				});
+			});
+
+			it("should roll back atomically on duplicate key", async () => {
+				const { adapter } = await setupAddMany();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["addmany_items"], "readwrite", async (trx) => {
+							const table = trx.table<RangeRow>("addmany_items");
+							await table.addMany(
+								{ row: { id: 1, value: "one" } },
+								{ row: { id: 1, value: "dup" } },
+							);
+						}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
+
+				await adapter.trx(["addmany_items"], "readonly", async (trx) => {
+					expect(await trx.table<RangeRow>("addmany_items").count()).toBe(0);
+				});
+			});
+
+			it("should handle empty entries", async () => {
+				const { adapter } = await setupAddMany();
+
+				await adapter.trx(["addmany_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("addmany_items");
+
+					const keys = await table.addMany();
+
+					expect(keys).toEqual([]);
+					expect(await table.count()).toBe(0);
+				});
+			});
+
+			it("should reject calls inside readonly transactions", async () => {
+				const { adapter } = await setupAddMany();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["addmany_items"], "readonly", async (trx) => {
+							await trx
+								.table<RangeRow>("addmany_items")
+								.addMany({ row: { id: 1, value: "one" } });
+						}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
+			});
+
+			it("should reject calls after transaction commit", async () => {
+				const { adapter } = await setupAddMany();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["addmany_items"], "readwrite", async (trx) => {
+							const table = trx.table<RangeRow>("addmany_items");
+							await trx.commit();
+							await table.addMany({ row: { id: 1, value: "one" } });
+						}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
 			});
 		});
 
@@ -1954,6 +2200,131 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(await table.get(2)).toBeUndefined();
 				});
 			});
+
+			it("should be a no-op with zero args", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await table.put({ age: 20, email: "a@test.com", id: 1 });
+					await table.put({ age: 21, email: "b@test.com", id: 2 });
+
+					await table.deleteMany();
+
+					expect(await table.get(1)).toBeDefined();
+					expect(await table.get(2)).toBeDefined();
+				});
+			});
+
+			it("should reject deleteMany() within a readonly transaction", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["users"], "readonly", async (trx) => {
+							await trx.table<UserRow>("users").deleteMany(1);
+						}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
+			});
+		});
+
+		describe("deleteRange()", () => {
+			const setupDeleteRange = async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					tableName: "delrange_items",
+					tableOptions: { pathData: ["id"] },
+				});
+				await seedRows(adapter, "delrange_items", [
+					{ id: 1, value: "one" },
+					{ id: 2, value: "two" },
+					{ id: 3, value: "three" },
+					{ id: 4, value: "four" },
+					{ id: 5, value: "five" },
+				]);
+				return adapter;
+			};
+
+			it("should clear entire table when called without a range", async () => {
+				const adapter = await setupDeleteRange();
+
+				await adapter.trx(["delrange_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					await table.deleteRange();
+					expect(await table.count()).toBe(0);
+				});
+			});
+
+			it("should delete only the exact key match with { only }", async () => {
+				const adapter = await setupDeleteRange();
+
+				await adapter.trx(["delrange_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					await table.deleteRange({ only: 3 });
+				});
+
+				await adapter.trx(["delrange_items"], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					expect(await table.getAllKeys()).toEqual([1, 2, 4, 5]);
+				});
+			});
+
+			it("should respect range bounds", async () => {
+				const adapter = await setupDeleteRange();
+
+				await adapter.trx(["delrange_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					await table.deleteRange({
+						gt: { key: 1, open: true },
+						lt: { key: 4, open: false },
+					});
+				});
+
+				await adapter.trx(["delrange_items"], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					expect(await table.getAllKeys()).toEqual([1, 5]);
+				});
+			});
+
+			it("should be a no-op on an empty table", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					tableName: "delrange_empty",
+					tableOptions: { pathData: ["id"] },
+				});
+
+				await adapter.trx(["delrange_empty"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_empty");
+					await table.deleteRange({ only: 999 });
+					expect(await table.count()).toBe(0);
+				});
+			});
+
+			it("should be a no-op when range matches no rows", async () => {
+				const adapter = await setupDeleteRange();
+
+				await adapter.trx(["delrange_items"], "readwrite", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					await table.deleteRange({ only: 999 });
+				});
+
+				await adapter.trx(["delrange_items"], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>("delrange_items");
+					expect(await table.count()).toBe(5);
+				});
+			});
+
+			it("should reject calls inside readonly transactions", async () => {
+				const adapter = await setupDeleteRange();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["delrange_items"], "readonly", async (trx) => {
+							await trx.table<RangeRow>("delrange_items").deleteRange();
+						}),
+					DrizzlidbErrorCodeEnum.TransactionError,
+				);
+			});
 		});
 
 		describe("getMany()", () => {
@@ -1971,6 +2342,38 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						const res = await table.getMany(3, 1, 2);
 
 						expect(res.map((x) => x?.id)).toEqual([3, 1, 2]);
+					}
+				});
+			});
+
+			it("should yield undefined for missing keys", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx.table<UserRow>("users").put({ age: 20, email: "a", id: 1 });
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					if (table.getMany) {
+						const res = await table.getMany(999, 1, 888);
+						expect(res[0]).toBeUndefined();
+						expect(res[1]?.id).toBe(1);
+						expect(res[2]).toBeUndefined();
+					}
+				});
+			});
+
+			it("should return empty array for no keys", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					if (table.getMany) {
+						const res = await table.getMany();
+						expect(res).toEqual([]);
 					}
 				});
 			});
@@ -2091,6 +2494,16 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					).toBeTrue();
 					expect(idx.name).toBe("users_email_idx");
 					expect(idx.scan).toBeFunction();
+				});
+			});
+
+			it("should throw for nonexistent index", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					expect(() => table.index("ghost_idx")).toThrow();
 				});
 			});
 		});
@@ -3070,6 +3483,99 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
+		describe("getMany()", () => {
+			it("should retrieve rows in request order", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+					await table.put({ age: 20, email: "a@test.com", id: 1 });
+					await table.put({ age: 21, email: "b@test.com", id: 2 });
+					await table.put({ age: 22, email: "c@test.com", id: 3 });
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
+
+					if (idx.getMany) {
+						const results = await idx.getMany(
+							"c@test.com",
+							"a@test.com",
+							"b@test.com",
+						);
+
+						expect(results.map((r) => r?.id)).toEqual([3, 1, 2]);
+					}
+				});
+			});
+
+			it("should yield undefined for missing index keys", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					await trx
+						.table<UserRow>("users")
+						.put({ age: 20, email: "a@test.com", id: 1 });
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
+
+					if (idx.getMany) {
+						const results = await idx.getMany(
+							"ghost@test.com",
+							"a@test.com",
+							"missing@test.com",
+						);
+
+						expect(results[0]).toBeUndefined();
+						expect(results[1]?.id).toBe(1);
+						expect(results[2]).toBeUndefined();
+					}
+				});
+			});
+
+			it("should return empty array for no arguments", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_email_idx");
+
+					if (idx.getMany) {
+						const results = await idx.getMany();
+						expect(results).toEqual([]);
+					}
+				});
+			});
+
+			it("should work with composite index keys", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					indexes: [{ name: "name_idx", pathData: ["firstName", "lastName"] }],
+					tableName: "people",
+					tableOptions: { pathData: ["id"] },
+				});
+
+				await adapter.trx(["people"], "readwrite", async (trx) => {
+					const table = trx.table<PersonRow>("people");
+					await table.put({ firstName: "Ada", id: 1, lastName: "Lovelace" });
+					await table.put({ firstName: "Grace", id: 2, lastName: "Hopper" });
+				});
+
+				await adapter.trx(["people"], "readonly", async (trx) => {
+					const idx = trx.table<PersonRow>("people").index("name_idx");
+
+					if (idx.getMany) {
+						const results = await idx.getMany(
+							["Grace", "Hopper"],
+							["Ada", "Lovelace"],
+						);
+
+						expect(results.map((r) => r?.id)).toEqual([2, 1]);
+					}
+				});
+			});
+		});
+
 		describe("count()", () => {
 			it("should count matching indexed records", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -3114,6 +3620,26 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					const idx = trx.table<UserRow>("users").index("users_tag_idx");
 
 					expect(await idx.count({ only: "ghost" })).toBe(0);
+				});
+			});
+
+			it("should count all indexed records without a range", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+						tag: "admin",
+					});
+					await table.put({ age: 21, email: "b@test.com", id: 2 });
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+					expect(await idx.count()).toBe(1);
 				});
 			});
 		});
@@ -3191,6 +3717,53 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(results).toHaveLength(2);
 				});
 			});
+
+			it("should return all indexed records without options", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+						tag: "admin",
+					});
+					await table.put({
+						age: 21,
+						email: "b@test.com",
+						id: 2,
+						tag: "admin",
+					});
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+					const results = await idx.getAll();
+					expect(results.map((r) => r.id).sort()).toEqual([1, 2]);
+				});
+			});
+
+			it("should return records in reverse order with direction prev", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					indexes: [{ name: "tag_idx", pathData: ["tag"] }],
+					tableName: "rev_items",
+					tableOptions: { pathData: ["id"] },
+				});
+
+				await adapter.trx(["rev_items"], "readwrite", async (trx) => {
+					const table = trx.table<TagRow>("rev_items");
+					await table.put({ id: 1, tag: "a" });
+					await table.put({ id: 2, tag: "b" });
+					await table.put({ id: 3, tag: "c" });
+				});
+
+				await adapter.trx(["rev_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("rev_items").index("tag_idx");
+					const results = await idx.getAll({ direction: "prev" });
+					expect(results.map((r) => r.tag)).toEqual(["c", "b", "a"]);
+				});
+			});
 		});
 
 		describe("getAllKeys()", () => {
@@ -3241,6 +3814,53 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							},
 						}),
 					).toEqual([]);
+				});
+			});
+
+			it("should return all indexed keys without options", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+					await table.put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+						tag: "admin",
+					});
+					await table.put({
+						age: 21,
+						email: "b@test.com",
+						id: 2,
+						tag: "admin",
+					});
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					const idx = trx.table<UserRow>("users").index("users_tag_idx");
+					const keys = await idx.getAllKeys();
+					expect(keys.sort()).toEqual([1, 2]);
+				});
+			});
+
+			it("should return keys in reverse order with direction prev", async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					indexes: [{ name: "tag_idx", pathData: ["tag"] }],
+					tableName: "revkey_items",
+					tableOptions: { pathData: ["id"] },
+				});
+
+				await adapter.trx(["revkey_items"], "readwrite", async (trx) => {
+					const table = trx.table<TagRow>("revkey_items");
+					await table.put({ id: 1, tag: "a" });
+					await table.put({ id: 2, tag: "b" });
+					await table.put({ id: 3, tag: "c" });
+				});
+
+				await adapter.trx(["revkey_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("revkey_items").index("tag_idx");
+					const keys = await idx.getAllKeys({ direction: "prev" });
+					expect(keys).toEqual([3, 2, 1]);
 				});
 			});
 		});
@@ -3947,6 +4567,104 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					}
 
 					expect(pks).toEqual([5, 4, 3, 2, 1]);
+				});
+			});
+		});
+
+		describe("unique scan semantics", () => {
+			const setupDupTable = async () => {
+				const { adapter } = await initializeTableWithComplexIndexes({
+					indexes: [{ name: "tag_idx", pathData: ["tag"] }],
+					tableName: "dup_items",
+					tableOptions: { pathData: ["id"] },
+				});
+
+				await adapter.trx(["dup_items"], "readwrite", async (trx) => {
+					const table = trx.table<TagRow>("dup_items");
+					await table.put({ id: 1, tag: "a" });
+					await table.put({ id: 2, tag: "a" });
+					await table.put({ id: 3, tag: "b" });
+					await table.put({ id: 4, tag: "b" });
+					await table.put({ id: 5, tag: "c" });
+				});
+
+				return adapter;
+			};
+
+			it("should skip adjacent duplicate index keys in forward scans", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+					const keys: string[] = [];
+
+					for await (const record of idx.scan({ unique: true })) {
+						keys.push(record.key as string);
+					}
+
+					expect(keys).toEqual(["a", "b", "c"]);
+				});
+			});
+
+			it("should skip adjacent duplicate index keys in reverse scans", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+					const keys: string[] = [];
+
+					for await (const record of idx.scan({
+						direction: "prev",
+						unique: true,
+					})) {
+						keys.push(record.key as string);
+					}
+
+					expect(keys).toEqual(["c", "b", "a"]);
+				});
+			});
+
+			it("should produce the same results as without unique when all keys differ", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+
+					// Only scan range where all keys are unique
+					const uniqueKeys: string[] = [];
+					const normalKeys: string[] = [];
+
+					for await (const record of idx.scan({
+						range: { only: "c" },
+						unique: true,
+					})) {
+						uniqueKeys.push(record.key as string);
+					}
+
+					for await (const record of idx.scan({ range: { only: "c" } })) {
+						normalKeys.push(record.key as string);
+					}
+
+					expect(uniqueKeys).toEqual(normalKeys);
+				});
+			});
+
+			it("should combine unique with limit and offset", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+					const keys: string[] = [];
+
+					for await (const record of idx.scan({
+						limit: 2,
+						offset: 1,
+						unique: true,
+					})) {
+						keys.push(record.key as string);
+					}
+
+					expect(keys).toEqual(["b", "c"]);
 				});
 			});
 		});
