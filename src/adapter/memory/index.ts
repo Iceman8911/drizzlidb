@@ -1,5 +1,6 @@
-// import { IdbStorageDriver } from "../idb";
-// import "fake-indexeddb/auto";
+import { MemoryStorageDriver } from "./storage-driver";
 
-// // Temporary till I implement the full adapter surface
-// export const InMemoryStorageDriver = () => new IdbStorageDriver();
+export { MemoryStorageDriver };
+
+/** Convenience factory for creating a new in-memory storage driver. */
+export const InMemoryStorageDriver = () => new MemoryStorageDriver();
