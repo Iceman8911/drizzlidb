@@ -52,7 +52,11 @@ export type StorageKeyRange = {
 	/** Upper bound. */
 	lt?: StorageKeyRangeVal;
 
-	/** Overrides `gt` and `lt` */
+	/**
+	 * Match exactly one key.
+	 *
+	 * When set, `gt` and `lt` are ignored.
+	 */
 	only?: StorageKey;
 };
 
@@ -69,14 +73,17 @@ export interface StorageScanOptions<TKeysOnly extends boolean = false> {
 	readonly direction?: StorageScanDirection;
 
 	/**
-	 * When true, the implementation may omit values from emitted records.
+	 * When true, the implementation omits row values from emitted records.
 	 *
-	 * NOTE: Only useful in `.scan()`
+	 * Only affects `.scan()`. Methods like `.getAll()` and `.getAllKeys()` ignore
+	 * this flag and always return the mode-appropriate data.
 	 */
 	readonly keysOnly?: TKeysOnly;
 
 	/**
 	 * Maximum number of matching records to emit.
+	 *
+	 * When `0`, no records are emitted.
 	 */
 	readonly limit?: number;
 
@@ -91,7 +98,10 @@ export interface StorageScanOptions<TKeysOnly extends boolean = false> {
 	readonly range?: StorageKeyRange;
 
 	/**
-	 * Whether the index enforces unique keys.
+	 * When true, skips adjacent records with duplicate index keys during iteration.
+	 *
+	 * This mirrors the `nextunique`/`prevunique` cursor direction in IndexedDB.
+	 * It does NOT enforce uniqueness on the index itself.
 	 */
 	readonly unique?: boolean;
 
@@ -106,8 +116,9 @@ export interface StorageScanOptions<TKeysOnly extends boolean = false> {
 /**
  * Record emitted during scans.
  *
- * The `key` field is always present. `primaryKey` is useful for index scans.
- * `value` may be omitted for key-only scans.
+ * For table scans, `key` and `primaryKey` are the same (the row's primary key).
+ * For index scans, `key` is the index key and `primaryKey` is the row's primary key.
+ * When `keysOnly` is true, `value` is omitted.
  */
 export type StorageRecord<
 	T extends StorageTableRow,
@@ -140,9 +151,10 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	/**
 	 * Inserts a row if the key does not already exist.
 	 *
-	 * @returns the resulting primary key. Useful if you didn't pass in an explicit key (relying on auto-incremented keys for instance).
+	 * @returns the resulting primary key. Useful when relying on auto-incremented keys.
 	 *
-	 * @throws if a row with the same primary key exists.
+	 * @throws `DrizzlidbError` with `ConstraintViolation` if a row with the same primary key already exists.
+	 * @throws `DrizzlidbError` with `TransactionError` if the transaction is readonly or inactive.
 	 */
 	add(row: T, key?: StorageKey): Promise<StorageKey>;
 
@@ -151,7 +163,8 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	 *
 	 * @returns the resulting keys in insertion order.
 	 *
-	 * @throws if **any** row with the same primary key exists.
+	 * @throws `DrizzlidbError` with `ConstraintViolation` if any row has a duplicate primary key.
+	 *         The transaction will abort and roll back all inserts.
 	 */
 	addMany(
 		...entries: ReadonlyArray<{ key?: StorageKey; row: T }>
@@ -160,51 +173,65 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	/**
 	 * Removes every row from the table.
 	 *
-	 * Similar to `.deleteRange()` when called without any arguments.
+	 * When called on an empty table, this is a no-op.
 	 */
 	clear(): Promise<void>;
 
 	/**
 	 * Counts rows that match the provided range.
 	 *
-	 * If no range is given, returns the number of all rows in the table.
+	 * If no range is given, returns the total number of rows in the table.
+	 * @returns `0` when no rows match.
 	 */
 	count(range?: StorageKeyRange): Promise<number>;
 
 	/**
 	 * Deletes a row by primary key.
+	 *
+	 * If no row exists for the given key, this is a no-op.
 	 */
 	delete(key: StorageKey): Promise<void>;
 
 	/**
 	 * Deletes all rows matching the given primary keys.
 	 *
-	 * May be more efficient than multiple calls of `.delete()`.
+	 * Keys that don't exist are silently ignored.
 	 */
 	deleteMany(...keys: ReadonlyArray<StorageKey>): Promise<void>;
 
 	/**
-	 * Deletes all row matching the given range.
+	 * Deletes all rows matching the given range.
+	 *
+	 * When called without a range, clears the entire table (equivalent to `.clear()`).
+	 * If no rows match the range, this is a no-op.
 	 */
 	deleteRange(range?: StorageKeyRange): Promise<void>;
 
 	/**
 	 * Retrieves a row by primary key.
+	 *
+	 * @returns `undefined` if no row exists for the given key.
 	 */
 	get(key: StorageKey): Promise<T | undefined>;
 
 	/**
 	 * Retrieves all rows matching the options.
+	 *
+	 * @returns an empty array when no rows match.
 	 */
 	getAll(options?: StorageScanOptions): Promise<ReadonlyArray<T>>;
 
 	/**
 	 * Retrieves all primary keys for rows matching the options.
+	 *
+	 * @returns an empty array when no rows match.
 	 */
 	getAllKeys(options?: StorageScanOptions): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
 	 * Retrieves all rows for the given primary keys in request order.
+	 *
+	 * Keys that don't exist yield `undefined` at the corresponding position.
 	 */
 	getMany(
 		...keys: ReadonlyArray<StorageKey>
@@ -228,25 +255,34 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	readonly name: string;
 
 	/**
-	 * Stores or replaces a row.
+	 * Stores or replaces a row (upsert).
+	 *
+	 * If a row with the given key already exists, it is replaced.
+	 * If no key is provided and the table uses auto-increment, a key is generated.
 	 *
 	 * @returns the resulting primary key.
+	 *
+	 * @throws `DrizzlidbError` with `ConstraintViolation` if a unique index constraint is violated.
 	 */
 	put(row: T, key?: StorageKey): Promise<StorageKey>;
 
 	/**
-	 * Stores or replaces many rows.
+	 * Stores or replaces many rows (batch upsert).
 	 *
-	 * @returns the resulting primary keys in insertion order
+	 * @returns the resulting primary keys in insertion order.
 	 *
-	 * It may be more efficient than multiple calls to `.put()`.
+	 * @throws `DrizzlidbError` with `ConstraintViolation` if any unique index constraint is violated.
+	 *         The transaction will abort and roll back all changes.
 	 */
 	putMany(
 		entries: ReadonlyArray<{ key?: StorageKey; row: T }>,
 	): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
-	 * Streams rows matching the given options.
+	 * Streams rows matching the given options via cursor-based iteration.
+	 *
+	 * Records are emitted in key order according to the scan direction.
+	 * When `keysOnly` is true, the `value` field is omitted from emitted records.
 	 */
 	scan<TKeysOnly extends boolean = false>(
 		options?: StorageScanOptions<TKeysOnly>,
@@ -261,34 +297,41 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
 	/**
 	 * Counts records that match the provided range.
+	 *
+	 * @returns `0` when no records match.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
 	 */
 	count(range?: StorageKeyRange): Promise<number>;
 
 	/**
 	 * Retrieves the first matching record by index key.
 	 *
-	 * NOTE: Skips rows with null values in the indexed column.
+	 * @returns `undefined` when no record matches.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
 	 */
 	get(key: StorageKey): Promise<T | undefined>;
 
 	/**
 	 * Retrieves all matching rows eagerly.
 	 *
-	 * NOTE: Skips rows with null values in the indexed column.
+	 * @returns an empty array when no records match.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
 	 */
 	getAll(options?: StorageScanOptions): Promise<T[]>;
 
 	/**
 	 * Retrieves all matching keys eagerly.
 	 *
-	 * NOTE: Skips rows with null values in the indexed column.
+	 * @returns an empty array when no records match.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
 	 */
 	getAllKeys(options?: StorageScanOptions): Promise<StorageKey[]>;
 
 	/**
-	 * Retrieves all rows for the given keys in request order.
+	 * Retrieves all rows for the given index keys in request order.
 	 *
-	 * NOTE: Skips rows with null values in the indexed column.
+	 * Keys that don't exist yield `undefined` at the corresponding position.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
 	 */
 	getMany(
 		...keys: ReadonlyArray<StorageKey>
@@ -303,9 +346,12 @@ export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
 	readonly name: string;
 
 	/**
-	 * Streams matching records from the index.
+	 * Streams matching records from the index via cursor-based iteration.
 	 *
-	 * Each emitted record includes the primary key alongside the index key.
+	 * Each emitted record includes the index key as `key` and the row's primary key as `primaryKey`.
+	 * Records are emitted in index key order according to the scan direction.
+	 * Rows with `null` or `undefined` in the indexed column are excluded.
+	 * When `keysOnly` is true, the `value` field is omitted from emitted records.
 	 */
 	scan<TKeysOnly extends boolean = false>(
 		options?: StorageScanOptions<TKeysOnly>,
@@ -316,17 +362,24 @@ export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
  * Transaction context.
  *
  * All table access inside the callback should be bound to this transaction.
+ * Once committed or aborted, the transaction is permanently ended and no
+ * further operations are allowed.
  */
 export interface StorageTransaction {
 	/**
-	 * Aborts the transaction and reverts changes.
+	 * Aborts the transaction and reverts all changes made within it.
 	 *
-	 * Implementations should reject further use of the transaction after this
-	 * is called.
+	 * @throws `DrizzlidbError` with `TransactionError` if the transaction has
+	 *         already been aborted or committed.
 	 */
 	abort(reason?: unknown): Promise<void>;
 
-	/** Saves all changes in the transaction and ends it. */
+	/**
+	 * Commits all changes and ends the transaction.
+	 *
+	 * @throws `DrizzlidbError` with `TransactionError` if the transaction has
+	 *         already been committed or aborted.
+	 */
 	commit(): Promise<void>;
 
 	/**
@@ -337,17 +390,25 @@ export interface StorageTransaction {
 	/**
 	 * Retrieves a table handle within the active transaction.
 	 *
-	 * @throws if the table is not in scope for the transaction.
+	 * @throws `DrizzlidbError` with `TransactionError` if the transaction has
+	 *         ended (aborted or committed), or if the table is not in scope
+	 *         for this transaction.
 	 */
 	table<T extends StorageTableRow = StorageTableRow>(
 		name: string,
 	): StorageTable<T>;
 
-	/** For implementations that have uncontrollable auto-commiting transactions like indexedDB. Otherwise, the promise should be returned as-is.
+	/**
+	 * Keeps the transaction alive while an external promise settles.
 	 *
-	 * NOTE: Only use this when necessary since implementations will likely be expensive in order to stave off auto-committing.
+	 * Required for backends with auto-committing transactions (e.g. IndexedDB)
+	 * where the transaction may commit if no requests are pending. The
+	 * implementation pokes the backend periodically to prevent this.
 	 *
-	 * @throws if the transaction has been aborted or committed BEFORE this method is called
+	 * For backends without auto-commit, the promise is returned as-is.
+	 *
+	 * @throws `DrizzlidbError` with `TransactionError` if the transaction has
+	 *         already been aborted or committed.
 	 */
 	waitFor<TReturnVal>(promise: Promise<TReturnVal>): Promise<TReturnVal>;
 }
@@ -381,8 +442,8 @@ export interface StorageSchemaPrimaryKeyOptions extends PathData {
  * Schema management layer.
  *
  * This is the place for table and index creation/deletion during upgrades.
- *
- * Every method takes in an optional transaction argument if you wish to avoid creating transactions and wasting em
+ * Most methods accept an optional transaction argument to avoid creating
+ * unnecessary transactions.
  */
 export interface StorageSchemaCreateIndexArg<
 	T extends StorageTransaction = StorageTransaction,
@@ -448,61 +509,69 @@ export interface StorageSchema {
 	/**
 	 * Creates a secondary index on an existing table.
 	 *
-	 * If an index already exists, this does nothing.
+	 * If an index with the same name already exists, this is a no-op.
 	 *
-	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
+	 * Must be called during a database upgrade (inside `onUpgrade`).
+	 *
+	 * @throws `DrizzlidbError` with `AdapterError` if the table does not exist.
 	 */
 	createIndex(arg: StorageSchemaCreateIndexArg): Promise<void>;
 
 	/**
 	 * Creates a new table.
 	 *
-	 * If a table already exists, this does nothing.
+	 * If a table with the same name already exists, this is a no-op.
 	 *
-	 * NOTE: This method MUST be called during database initialization / upgrade since majority of the remaining methods rely on it.
+	 * Must be called during a database upgrade (inside `onUpgrade`).
 	 */
 	createTable(arg: StorageSchemaCreateTableArg): Promise<void>;
 
 	/**
 	 * Deletes a secondary index.
 	 *
-	 * If an index deos not exist, this does nothing.
+	 * If the index does not exist, this is a no-op.
 	 */
 	deleteIndex(arg: StorageSchemaDeleteIndexArg): Promise<void>;
 
 	/**
 	 * Deletes an existing table.
 	 *
-	 * If a table does not exist, this does nothing.
+	 * If the table does not exist, this is a no-op.
 	 */
 	deleteTable(arg: StorageSchemaDeleteTableArg): Promise<void>;
 
 	/**
-	 * Checks if a secondary index exists on a table.
+	 * Checks whether a secondary index exists on a table.
 	 */
 	hasIndex(arg: StorageSchemaHasIndexArg): Promise<boolean>;
 
 	/**
-	 * Checks if a table exists on a table.
+	 * Checks whether a table exists in the database.
 	 */
 	hasTable(arg: StorageSchemaGetTableArg): Promise<boolean>;
 
 	/**
 	 * Lists index names for a table.
+	 *
+	 * @returns an empty array if the table has no indexes or does not exist.
 	 */
 	listIndexes(arg: StorageSchemaListIndexesArg): Promise<ReadonlyArray<string>>;
 
 	/**
 	 * Lists all available tables.
+	 *
+	 * @returns an empty array if no tables exist.
 	 */
 	listTables(arg: StorageSchemaListTablesArg): Promise<ReadonlyArray<string>>;
 }
 
 export interface StorageDriverOpenOptions {
 	/**
-	 * What to do when a future operation attempts to open the database whilist in use.
+	 * Called when another connection attempts to open the database with a
+	 * higher version while this connection is still open.
 	 *
-	 * NOTE: Since this adapter only allows one db connection at a time, this may not run at all, unless something else outside this adapter attempts to open the db
+	 * The implementation may use this to close the current connection and
+	 * allow the upgrade to proceed.
 	 */
 	onBlocking?: (arg: {
 		oldVersion: number;
@@ -512,8 +581,10 @@ export interface StorageDriverOpenOptions {
 	/**
 	 * Schema upgrade callback.
 	 *
-	 * This is the place to create or delete tables and indexes during a
-	 * versioned open.
+	 * Fires when the requested version is higher than the stored version.
+	 * This is where tables and indexes should be created or deleted.
+	 * The provided transaction is scoped to the upgrade and will commit
+	 * automatically when the callback resolves.
 	 */
 	onUpgrade?: (arg: {
 		adapter: StorageAdapter;
@@ -525,34 +596,36 @@ export interface StorageDriverOpenOptions {
 	/**
 	 * Target database version.
 	 *
-	 * If not given, use the existing database version or similar sensible default that will prevent upgrades from occuring.
+	 * Must be a positive integer. If the stored version is lower, an upgrade
+	 * is triggered. If omitted, the existing version is used (no upgrade).
 	 */
 	version?: number;
 }
 
 /**
- * Factory interface for opening database instances.
+ * Factory interface for opening and managing database instances.
  *
- * Versioning and upgrade lifecycle belong here so backends can mirror the
- * IndexedDB open/versionchange flow when they support it.
+ * Handles versioning, upgrade lifecycle, and database-level operations
+ * (open, delete, list). Backends mirror the IndexedDB open/versionchange
+ * flow where possible.
  */
 export interface StorageDriver {
 	/**
-	 * Deletes a database entirely.
+	 * Deletes a database by name.
 	 *
-	 * @throws if the database is open
+	 * @throws `DrizzlidbError` with `AdapterError` if the database is
+	 *         currently open or pending initialization.
 	 */
 	delete(name: string): Promise<void>;
 
 	/**
-	 * Closes, waiting for transactions to complete, and then deletes a database entirely.
-	 *
-	 * @throws if the database cannot be closed for some reason.
+	 * Closes the database (waiting for in-flight transactions to finish),
+	 * then deletes it.
 	 */
 	destroy(name: string): Promise<void>;
 
 	/**
-	 * Lists existing database names.
+	 * Lists names of existing databases.
 	 *
 	 * Sorting is not guaranteed.
 	 */
@@ -561,9 +634,13 @@ export interface StorageDriver {
 	/**
 	 * Opens a database connection.
 	 *
-	 * When a newer version is requested, the upgrade callback receives the live adapter and may create or delete schema objects there.
+	 * If the requested version is higher than the stored version, the
+	 * `onUpgrade` callback fires with a live adapter and upgrade transaction.
 	 *
-	 * @throws when a database with the same name is either in the process of opening or already opened.
+	 * @throws `DrizzlidbError` with `AdapterError` if a connection with the
+	 *         same name is already open, pending initialization, or pending
+	 *         deletion. Also throws if the version is invalid (non-integer,
+	 *         less than 1, or lower than the stored version).
 	 */
 	open(
 		name: string,
@@ -572,21 +649,17 @@ export interface StorageDriver {
 }
 
 /**
- * Unified storage adapter abstraction.
+ * Live database handle returned by a driver.
  *
- * This is the live database handle returned by a driver.
+ * Provides transactional access to tables and schema management.
  */
 export interface StorageAdapter {
 	/**
-	 * Close the active connection, waiting for any transactions to complete and preventing new ones from creation.
+	 * Closes the connection, waiting for in-flight transactions to complete.
+	 *
+	 * Once closed, no new transactions can be started.
 	 */
 	close(): Promise<void>;
-
-	// /**
-	//  * Destroys the database if the backend supports deletion through the live
-	//  * adapter.
-	//  */
-	// destroy?(): Promise<void>;
 
 	/**
 	 * Database name.
@@ -594,35 +667,33 @@ export interface StorageAdapter {
 	readonly name: string;
 
 	/**
-	 * Schema interface, when supported by the backend.
-	 *
-	 * For KV-style backends this may still exist but reject unsupported
-	 * operations depending on implementation policy.
+	 * Schema management interface.
 	 */
 	readonly schema: StorageSchema;
 
-	// /**
-	//  * Access a table.
-	//  *
-	//  * Creates a new table or returns an existing one.
-	//  */
-	// table<T extends StorageTableRow = StorageTableRow>(name: string): StorageTable<T>;
-
 	/**
-	 * Executes a transactional block across multiple tables.
+	 * Executes a transactional block across the given tables.
 	 *
-	 * The callback should commit if it resolves and abort if it throws.
+	 * The callback receives a transaction handle. If the callback resolves,
+	 * the transaction commits. If it throws, the transaction aborts and all
+	 * changes are rolled back.
+	 *
+	 * **Important:** Do not await promises unrelated to the transaction
+	 * argument inside the callback. In backends with auto-committing
+	 * transactions (IndexedDB), doing so may cause the transaction to commit
+	 * prematurely. Use `tx.waitFor()` to keep the transaction alive across
+	 * external promises.
+	 *
+	 * Readonly transactions may run concurrently. Only a single readwrite transaction may run at any moment.
 	 */
 	trx<T>(
-		tables: readonly [string, ...string[]],
+		tables: AtLeastOne<string>,
 		mode: StorageTransactionMode,
 		fn: (tx: StorageTransaction) => Promise<T>,
 	): Promise<T>;
 
 	/**
 	 * Current database version.
-	 *
-	 * Backends without native versioning may treat this as a constant.
 	 */
 	readonly version: number;
 }
