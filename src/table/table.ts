@@ -1,3 +1,4 @@
+/** biome-ignore-all lint/suspicious/noExplicitAny: <due to funky inference with the heavily generic builder, `any` is required to quench It> */
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/keypath";
@@ -36,10 +37,8 @@ export const MIN_TABLE_VERSION = 1;
 /** Stores the static schema for a table; the columns, indexes and migrations that add or drop either */
 export class Table<
 	const TName extends string = string,
-	const TColumnBuilders extends
-		TableColumnBuilderRecord = TableColumnBuilderRecord,
-	const TColumns extends
-		TableColumnRecord = MapColumnBuilderToColumns<TColumnBuilders>,
+	const TColumnBuilders extends TableColumnBuilderRecord = any,
+	const TColumns extends TableColumnRecord = any,
 > {
 	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
@@ -326,7 +325,7 @@ export class Table<
 							migrations: this.#pendingMigrations,
 							primaryKey: this.#primaryKey,
 							secondaryKeyMap: this.#secondaryKeyMap,
-							table: this as never,
+							table: this,
 							trx,
 						});
 
@@ -363,6 +362,6 @@ export function createTable<
 	name: TName,
 	columnBuilders: TColumnBuilders,
 	idxCb?: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
-): Table<TName, TColumnBuilders> {
+): Table<TName, TColumnBuilders, MapColumnBuilderToColumns<TColumnBuilders>> {
 	return new Table(name, columnBuilders, idxCb as never);
 }
