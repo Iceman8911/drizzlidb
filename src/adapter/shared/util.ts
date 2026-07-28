@@ -13,6 +13,8 @@ export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 		case "string":
 			return ColumnTypeEnum.String;
 		case "number":
+			// `NaN` is not a valid key.
+			if (Number.isNaN(value)) return null;
 			return ColumnTypeEnum.Number;
 	}
 
