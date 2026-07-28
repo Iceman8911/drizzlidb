@@ -51,7 +51,7 @@ export class Table<
 	#columnToKeys: ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>>;
 	#initPromise?: Promise<this>;
 	#isInitialized = false;
-	#secondaryKeyMap: Map<IdxName, SecondaryKeyBuilderResult>;
+	#secondaryKeyMap: ReadonlyMap<IdxName, SecondaryKeyBuilderResult>;
 	#name: TName;
 	#pendingMigrations: Migration[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
@@ -331,7 +331,7 @@ export class Table<
 
 						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
 						this.#columnRecord = migratedColumnRecord;
-						this.#secondaryKeyMap = new Map(migratedSecondaryKeyMap);
+						this.#secondaryKeyMap = migratedSecondaryKeyMap;
 						this.#columnToKeys = this.#getColumnToKeysMapping(
 							this.#primaryKey,
 							...migratedSecondaryKeyMap.values(),
