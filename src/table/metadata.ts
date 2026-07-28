@@ -1,9 +1,12 @@
-import { custom, number, string } from "./../column";
-import { ColumnMetatableName, TableMetatableName } from "../shared/constants";
+import { LIBRARY_NAME } from "@/shared/constants";
+import { number, string } from "./../column";
 import { createTable } from "./table";
 
+const getInternalTableName = <T extends string>(suffix: T) =>
+	`__${LIBRARY_NAME}_table_${suffix}` as const;
+
 export const TableMetatable = createTable(
-	TableMetatableName,
+	getInternalTableName("TableMetatable"),
 	{
 		/** Table name */
 		name: string(),
@@ -11,18 +14,4 @@ export const TableMetatable = createTable(
 		version: number(),
 	},
 	({ name }, { pk }) => [pk().on(name)],
-);
-
-export const ColumnMetatable = createTable(
-	ColumnMetatableName,
-	{
-		columnName: string(),
-		/** Set of index names that include the column */
-		indexes: custom<Set<string>, Set<string>>({
-			decode: (val) => val,
-			encode: (val) => val,
-		}),
-		tableName: string(),
-	},
-	({ columnName, tableName }, { pk }) => [pk().on(tableName, columnName)],
 );

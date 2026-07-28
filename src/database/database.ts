@@ -7,11 +7,11 @@ import type {
 } from "@/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { QueryBuilderContext } from "../query-builder/context";
-import { ColumnMetatable, TableMetatable } from "../table/metadata";
+import { TableMetatable } from "../table/metadata";
 import type { executeMigrations } from "../table/migration/executor";
 import type { Table } from "../table/table";
 
-const METADATA_TABLES = [TableMetatable, ColumnMetatable] as const;
+const METADATA_TABLES = [TableMetatable] as const;
 
 interface DrizzlidbDatabaseConfig<TTables extends ReadonlyArray<Table>> {
 	/** Abstracted driver implementation to support a variety of storage backends. */
