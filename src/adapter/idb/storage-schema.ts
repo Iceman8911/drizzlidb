@@ -83,6 +83,8 @@ export class IdbStorageSchema implements StorageSchema {
 		table,
 		trx,
 	}: StorageSchemaDeleteIndexArg<StorageTransaction>): Promise<void> {
+		if (!(await this.hasIndex({ name, table, trx }))) return;
+
 		return catchAndRethrowSynchronousErrors(async () => {
 			(await this.#getObjectStore(table, trx)).deleteIndex(name);
 		});
@@ -91,6 +93,8 @@ export class IdbStorageSchema implements StorageSchema {
 	async deleteTable({
 		name,
 	}: StorageSchemaDeleteTableArg<StorageTransaction>): Promise<void> {
+		if (!(await this.hasTable({ name }))) return;
+
 		return catchAndRethrowSynchronousErrors(() => {
 			this.#db.deleteObjectStore(name);
 		});
