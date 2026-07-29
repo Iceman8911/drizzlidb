@@ -13,8 +13,10 @@ export type AdapterBinaryValue = ArrayBuffer | TypedArray | Blob | File;
 
 export type AdapterJsonValue =
 	| AdapterPrimitiveValue
-	| AdapterJsonValue[]
-	| { [key: string]: AdapterJsonValue | AdapterJsonValue[] };
+	| ReadonlyArray<AdapterJsonValue>
+	| Readonly<{
+			[key: string]: AdapterJsonValue | ReadonlyArray<AdapterJsonValue>;
+	  }>;
 
 /** Anything natively cloneable by `structuredclone()` */
 export type AdapterCompatibleValue =
