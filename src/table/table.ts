@@ -7,7 +7,7 @@ import {
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
 } from "./../column/base";
-import { createInternalError, createInvalidSchemaError } from "../shared/error";
+import { createInvalidSchemaError } from "../shared/error";
 import {
 	type AnyIdxBuilderResult,
 	IDX_BUILDER_INITIALIZERS,
@@ -54,6 +54,7 @@ export class Table<
 	#name: TName;
 	#pendingMigrations: Migration[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
+	/** Updated after migrations are ran */
 	#version = MIN_TABLE_VERSION;
 
 	constructor(
@@ -127,15 +128,14 @@ export class Table<
 
 	/** Chainable migrations.
 	 *
-	 * You can add, drop, or create composite indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
+	 * You can add, drop, or create columns / indexes with the provided migration builder from the callback. Within a single migration, operations are carried out in the same order you created them.
 	 *
-	 * Adding or removing primary key constraints (single or composite) is not allowed since it requires a full table rebuild (which is out-of-scope for this method), and will throw runtime errors. Use `.recreate()` for such
+	 * Adding or removing primary key constraints is not allowed since it requires a full table rebuild (which is out-of-scope for this method), and will throw runtime errors. Use `.recreate()` for such
 	 *
 	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
 	 */
 	migrate<const TMigratedColumns extends TableColumnRecord>(
 		migrator: (
-			/** Chained builder for ergonomically adding or dropping columns. */
 			migrator: MigrationBuilder<TColumns>,
 		) => MigrationBuilder<TMigratedColumns>,
 	): Table<TName, TColumnBuilders, TMigratedColumns> {
@@ -148,8 +148,6 @@ export class Table<
 		const migration = migrator(new MigrationBuilder(this.#name, pkColumnNames));
 
 		this.#pendingMigrations.push(migration["~build"]());
-
-		this.#version++;
 
 		return this as never;
 	}
@@ -307,13 +305,8 @@ export class Table<
 						trx,
 					});
 
-					// If no migrations are used, no point in pulling in the migration code.
-					if (this.#pendingMigrations.length) {
-						if (!migrationExecutor)
-							throw createInternalError(
-								"Migration executor required but missing",
-							);
-
+					// If migrations exist, this will be defined
+					if (migrationExecutor) {
 						const {
 							columns: migratedColumnRecord,
 							secondaryKeyMap: migratedSecondaryKeyMap,
@@ -350,6 +343,11 @@ export class Table<
 		);
 
 		return this.#initPromise;
+	}
+
+	/** @internal */
+	get "~pendingMigrations"(): ReadonlyArray<Migration> {
+		return this.#pendingMigrations;
 	}
 }
 

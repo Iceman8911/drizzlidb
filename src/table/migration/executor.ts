@@ -29,6 +29,8 @@ import {
 import { ensureIndexesAndConstraintsExist } from "@/table/shared";
 import type { TableColumnRecord } from "@/table/shared/types/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
+import { InternalTableEnum } from "../internal/enum";
+import { getInternalTable } from "../internal/schema";
 import { resolveColumnInTableRow, resolveTableRow } from "../shared/row";
 import type {
 	Migration,
@@ -106,8 +108,14 @@ const evolveColumnRecordFromOperation = (
 interface PreliminaryWorkContext extends MigrationContext {}
 
 interface OperationSnapshot {
+	/** Expected column strucutre before the operation starts */
 	columns: TableColumnRecord;
+
+	/** Operation to run */
 	op: RowDependentMigrationOperation;
+
+	/** Indexes at time of operation */
+	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 }
 
 interface PreliminaryWorkResult {
@@ -261,6 +269,39 @@ const getSecondaryKeysForColumn = (
 	return { keys: relatedSecondaryKeys, others: unrelatedSecondaryKeys };
 };
 
+/** Calls are per-row, but the answer is stable for the whole migration, so
+ * cache it keyed by the secondaryKeyMap. */
+const doesColumnHaveSecondaryIndexesCache = new WeakMap<
+	SecondaryKeyBuilderResultMap,
+	Record<string, boolean>
+>();
+
+const doesColumnHaveSecondaryIndexes = (
+	columnName: string,
+	primaryKey: PrimaryKeyBuilderResult,
+	secondaryKeyMap: SecondaryKeyBuilderResultMap,
+): boolean => {
+	const cachedResult =
+		doesColumnHaveSecondaryIndexesCache.get(secondaryKeyMap)?.[columnName];
+
+	if (isNotUndefined(cachedResult)) return cachedResult;
+
+	const { keys } = getSecondaryKeysForColumn(
+		columnName,
+		primaryKey,
+		secondaryKeyMap,
+	);
+
+	const result = !!keys.size;
+
+	doesColumnHaveSecondaryIndexesCache.set(secondaryKeyMap, {
+		...(doesColumnHaveSecondaryIndexesCache.get(secondaryKeyMap) ?? {}),
+		[columnName]: result,
+	});
+
+	return result;
+};
+
 const renameColumnLikeIfMatchingOldName = (
 	columnLike: ColumnLike,
 	oldName: string,
@@ -328,24 +369,8 @@ const rebuildIndexesForRenamedColumns = async (
 	return new Map([...unrelatedSecondaryKeys, ...secondaryKeysToRebuild]);
 };
 
-/**
- * When altering columns, indexes should only be preserved if these conditions are all fulfilled:
- *
- * - The new column is NOT computed (`RegularIdxBuilder.on` refuses computed columns, so a `→ computed` alter would leave related indexes dangling)
- * - The new column is of the SAME `~type`, but may differ in other settings (nullability, defaults, etc). A type change can silently flip index semantics: `array -> scalar` degrades a `multiEntry` index, `scalar -> array` swaps whole-array vs per-element keys, and a `unique` index can break mid-iteration if the user's `transform` isn't injective
- * - Neither the old nor new column is of type Json or Custom. Other keyPath-bearing types (Array, Bytes, Blob) only expose structural literals (`"length"`, `"size"`, …) guaranteed by every instance of that type. Json/Custom keyPaths come from type-level schema/codec shapes that aren't available at runtime, so a stored `keyPath: "user.id"` can't be verified against the new shape even with `~type` unchanged
- *
- * ### Why not make it more intelligent? Since number() -> string() alterations are still indexable with no changes
- *
- * Well that requires:
- *
- * - Per-index inspection by kind (multiEntry only makes sense on arrays, unique can be broken by a non-injective user transform, regular is type-agnostic for scalars) and matching each against the new column's storage type
- * - Verifying every stored keyPath against the new shape, which is impossible for Json/Custom since keyPath shapes live only at the type level (so the smart path is blocked for exactly the columns most likely to need it)
- * - More mental load on users, since "did my specific alter keep my specific indexes?" becomes case-by-case
- *
- * So it's intentionally simple enough for the time being.
- */
-const shouldPreserveIndexForAlteredColumn = (
+/** Whether indexes on an altered column can be kept: same `~type`, not computed, and neither Json/Custom. */
+export const shouldPreserveIndexForAlteredColumnInMigration = (
 	{ "~type": oldColumnType }: Column,
 	{
 		"~type": newColumnType,
@@ -383,8 +408,7 @@ const dropOrPreserveIndexesForAlteredColumns = async (
 			`Column '${columnName}' doesn't exist in evolving schema. Only columns '${Object.keys(existingColumns).join(", ")}' exist. Column alteration aborted`,
 		);
 
-	if (shouldPreserveIndexForAlteredColumn(oldColumn, newColumn))
-		// Preserve indexes
+	if (shouldPreserveIndexForAlteredColumnInMigration(oldColumn, newColumn))
 		return secondaryKeyMap;
 
 	// Drop the indexes since columns cannot be indexed
@@ -429,7 +453,7 @@ const migrateIndexesForOperation = async (
 	}
 };
 
-/** Do migration work that is independent of rows such as indexes, and return a list of other operations that must be run per row. */
+/** Do migration work that is independent of rows such as migrating indexes, and return a list of other operations that must be run per row. */
 const performPreliminaryWork = async ({
 	adapter,
 	migrations,
@@ -471,6 +495,7 @@ const performPreliminaryWork = async ({
 					opSnapshots.push({
 						columns,
 						op,
+						secondaryKeyMap: evolvingSecondaryKeys,
 					});
 
 					evolvingColumnRecord = evolveColumnRecordFromOperation(
@@ -499,6 +524,8 @@ type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
 	/** To minimize garbage, this can be mutated directly */
 	row: StorageTableRow;
 	columns: TableColumnRecord;
+	primaryKey: PrimaryKeyBuilderResult;
+	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	table: string;
 }) => StorageTableRow;
 
@@ -509,6 +536,8 @@ const executeAddColumnOperation: RowOperationExecutor<
 	op: {
 		op: { backfiller, column },
 	},
+	primaryKey,
+	secondaryKeyMap,
 	row,
 	table,
 }): StorageTableRow => {
@@ -525,7 +554,16 @@ const executeAddColumnOperation: RowOperationExecutor<
 			? backfiller.cb(resolveTableRow(row, columns))
 			: backfiller.val;
 
-	const preparedInsertValue = column["~onInsert"](backfillValue);
+	const isColumnIndexed = doesColumnHaveSecondaryIndexes(
+		columnName,
+		primaryKey,
+		secondaryKeyMap,
+	);
+
+	const preparedInsertValue = column["~onInsert"](
+		backfillValue,
+		isColumnIndexed,
+	);
 
 	if (isNotUndefined(preparedInsertValue)) {
 		row[columnName] = preparedInsertValue;
@@ -556,10 +594,15 @@ const executeAlterColumnOperation: RowOperationExecutor<
 	op: {
 		op: { column: newColumn, transform },
 	},
+	primaryKey,
 	row,
+	secondaryKeyMap,
 	table,
 }) => {
-	const { name: columnName } = newColumn;
+	const {
+		name: columnName,
+		"~cfg": { computation: newColumnComputation },
+	} = newColumn;
 	const oldColumn = columns[columnName];
 
 	if (!oldColumn)
@@ -569,13 +612,25 @@ const executeAlterColumnOperation: RowOperationExecutor<
 
 	const { [columnName]: _, ...rest } = row;
 
+	// Computed columns derive at read time; the old value is discarded.
+	if (newColumnComputation) {
+		return rest;
+	}
+
 	const columnValue = resolveColumnInTableRow(oldColumn, row);
 
 	const transformedValue = transform ? transform(columnValue) : columnValue;
 
-	// Some column alterations may not have a transformation so defaulting to the original value works
-	// TODO: know whether this column is indexed so we can pass `true` as the second param
-	const preparedInsertValue = newColumn["~onInsert"](transformedValue);
+	const isColumnIndexed = doesColumnHaveSecondaryIndexes(
+		columnName,
+		primaryKey,
+		secondaryKeyMap,
+	);
+
+	const preparedInsertValue = newColumn["~onInsert"](
+		transformedValue,
+		isColumnIndexed,
+	);
 
 	if (isNotUndefined(preparedInsertValue))
 		rest[columnName] = preparedInsertValue;
@@ -603,20 +658,23 @@ const executeRenameColumnOperation: RowOperationExecutor<
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
 const runMigrationOperationsOnTable = async (
 	table: StorageTable,
+	primaryKey: PrimaryKeyBuilderResult,
 	opSnapshots: ReadonlyArray<OperationSnapshot>,
 ): Promise<void> => {
-	for await (const { primaryKey, value: row } of table.scan()) {
+	for await (const { value: row } of table.scan()) {
 		// We can freely mutate this since it's cloned from the table anyway
 		let migratedRow = row;
 		const tableName = table.name;
 
-		for (const { columns, op } of opSnapshots) {
+		for (const { columns, op, secondaryKeyMap } of opSnapshots) {
 			switch (op.type) {
 				case "addColumn":
 					migratedRow = executeAddColumnOperation({
 						columns,
 						op,
-						row,
+						primaryKey,
+						row: migratedRow,
+						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -624,7 +682,9 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeDropColumnOperation({
 						columns,
 						op,
-						row,
+						primaryKey,
+						row: migratedRow,
+						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -632,7 +692,9 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeAlterColumnOperation({
 						columns,
 						op,
-						row,
+						primaryKey,
+						row: migratedRow,
+						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -640,7 +702,9 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeRenameColumnOperation({
 						columns,
 						op,
-						row,
+						primaryKey,
+						row: migratedRow,
+						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -650,7 +714,7 @@ const runMigrationOperationsOnTable = async (
 			}
 		}
 
-		await table.put(migratedRow, primaryKey);
+		await table.put(migratedRow);
 	}
 };
 
@@ -668,13 +732,24 @@ export const executeMigrations = async ({
 	table,
 	trx,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
-	const {
-		columns: originalColumns,
+	const { columns: originalColumns, name: tableName } = table;
+
+	const internalMetadataTable = getInternalTable(
+		InternalTableEnum.TableMeta,
+		trx,
+	);
+
+	const tableMetadata = (await internalMetadataTable.get(tableName)) ?? {
+		appliedAtMs: 0,
+		libraryVersion: 1,
 		name: tableName,
-		version: currentVersion,
-	} = table;
+		schemaHashes: [],
+		version: MIN_TABLE_VERSION,
+	};
 
 	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
+
+	const currentVersion = tableMetadata.version;
 
 	if (versionToMigrateTo === currentVersion)
 		return {
@@ -703,7 +778,19 @@ export const executeMigrations = async ({
 			trx,
 		});
 
-	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
+	await runMigrationOperationsOnTable(
+		trx.table(tableName),
+		primaryKey,
+		opSnapshots,
+	);
+
+	await internalMetadataTable.put({
+		appliedAtMs: Date.now(),
+		libraryVersion: 1,
+		name: tableName,
+		schemaHashes: [],
+		version: versionToMigrateTo,
+	});
 
 	return {
 		columns: evolvedColumns,

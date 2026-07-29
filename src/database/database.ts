@@ -6,12 +6,12 @@ import type {
 	StorageTransactionMode,
 } from "@/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import type { AtLeastOne } from "@/shared/types/util";
+import { InternalTableEnum } from "@/table/internal/enum";
+import type { GetInternalTableSchema } from "@/table/internal/schema";
 import { QueryBuilderContext } from "../query-builder/context";
-import { TableMetatable } from "../table/metadata";
 import type { executeMigrations } from "../table/migration/executor";
 import type { Table } from "../table/table";
-
-const METADATA_TABLES = [TableMetatable] as const;
 
 interface DrizzlidbDatabaseConfig<TTables extends ReadonlyArray<Table>> {
 	/** Abstracted driver implementation to support a variety of storage backends. */
@@ -89,14 +89,18 @@ export class DrizzlidbDatabase<
 	 * Useful for batch queries.
 	 */
 	trx<TReturnVal>(
-		tables: readonly [TTables[number], ...TTables[number][]],
+		[firstTable, ...otherTables]: AtLeastOne<TTables[number]>,
 		mode: StorageTransactionMode,
 		fn: (from: DatabaseTrxCallback) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		const adapter = this.#assertAdapterExists();
 
 		return adapter.trx(
-			tables.map((table) => table.name) as [string, ...string[]],
+			[
+				firstTable.name,
+				...otherTables.map((table) => table.name),
+				...InternalTableEnum.$.values(),
+			],
 			mode,
 			(trx) => fn((table) => this.from(table as never, trx)),
 		);
@@ -119,16 +123,31 @@ export class DrizzlidbDatabase<
 		}, 0);
 	}
 
-	async #initializeInternalTables(
-		adapter: StorageAdapter,
-		trx: StorageTransaction,
-		migrationExecutor?: typeof executeMigrations,
-	): Promise<void> {
-		await Promise.all(
-			METADATA_TABLES.map((table) =>
-				table["~init"](adapter, trx, migrationExecutor),
-			),
-		);
+	async #initializeInternalTables({ schema }: StorageAdapter): Promise<void> {
+		const promises: Promise<void>[] = [];
+
+		for (const internalTableName of InternalTableEnum.$.values()) {
+			switch (internalTableName) {
+				case InternalTableEnum.TableMeta: {
+					const pk: GetInternalTableSchema<typeof internalTableName>["pk"] =
+						"name";
+
+					promises.push(
+						schema.createTable({
+							name: internalTableName,
+							options: { pathData: [pk] },
+						}),
+					);
+
+					break;
+				}
+
+				default:
+					throw DrizzlidbError.fromNever(internalTableName);
+			}
+		}
+
+		await Promise.all(promises);
 	}
 
 	async #initializeUserTables(
@@ -144,10 +163,7 @@ export class DrizzlidbDatabase<
 	}
 
 	#shouldDynamicallyImportMigrationCode(): boolean {
-		if (
-			METADATA_TABLES.some((table) => table.version > 1) ||
-			this.#tables.some((table) => table.version > 1)
-		)
+		if (this.#tables.some((table) => table["~pendingMigrations"].length))
 			return true;
 
 		return false;
@@ -170,11 +186,7 @@ export class DrizzlidbDatabase<
 					.open(this.#name, {
 						onUpgrade: async ({ adapter, trx }) => {
 							// Internal tables are initialized first since they store useful metadata that other tables use.
-							await this.#initializeInternalTables(
-								adapter,
-								trx,
-								migrationExecutor,
-							);
+							await this.#initializeInternalTables(adapter);
 
 							await this.#initializeUserTables(adapter, trx, migrationExecutor);
 						},

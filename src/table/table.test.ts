@@ -34,7 +34,7 @@ describe("Table", () => {
 			meta: UserMeta | null;
 		}>();
 
-		expectTypeOf<Infer["select"]>().toEqualTypeOf<{
+		expectTypeOf<Infer["$inferSelect"]>().toEqualTypeOf<{
 			age: number;
 			gender: "M" | "F" | "NB" | "NA";
 			name: string;
@@ -43,7 +43,7 @@ describe("Table", () => {
 			seed: number;
 		}>();
 
-		expectTypeOf<Infer["update"]>().toEqualTypeOf<{
+		expectTypeOf<Infer["$inferUpdate"]>().toEqualTypeOf<{
 			age?: number | undefined;
 			gender?: "M" | "F" | "NB" | "NA" | undefined;
 			name?: string | undefined;
