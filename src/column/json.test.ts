@@ -5,6 +5,8 @@ import type {
 	AdapterJsonValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { JsonColumn, json } from "./json";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
@@ -107,6 +109,16 @@ describe(json, () => {
 });
 
 describe(JsonColumn, () => {
+	it("should reject an empty keypath at runtime", () => {
+		const col = json<{ a: number }>()["~build"]("table", "data");
+
+		expectToThrowDrizzlidbError(
+			//@ts-expect-error — empty string is not a valid indexable path
+			() => col.keyPath(""),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
 	it("should return valid column with key path for nested object paths", () => {
 		const col = json<{
 			user: { id: string; age: number };

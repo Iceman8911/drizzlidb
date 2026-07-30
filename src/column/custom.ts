@@ -3,6 +3,7 @@ import type {
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
+import { createInvalidSchemaError } from "@/shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
@@ -72,6 +73,9 @@ export class CustomColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<this["~state"]["dbType"]>,
 	): ColumnWithKeyPath {
+		if (!keyPath)
+			throw createInvalidSchemaError("An empty keypath is disallowed");
+
 		return { column: this, keyPath: keyPath };
 	}
 }

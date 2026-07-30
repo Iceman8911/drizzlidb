@@ -133,6 +133,9 @@ export class JsonColumn<
 	keyPath(
 		keyPath: GetIndexablePathsFromObject<this["~state"]["outputType"]>,
 	): ColumnWithKeyPath {
+		if (!keyPath)
+			throw createInvalidSchemaError("An empty keypath is disallowed");
+
 		return { column: this, keyPath: keyPath };
 	}
 }

@@ -148,6 +148,20 @@ describe(CustomColumn, () => {
 	const { keyPath } = CustomColumn.prototype;
 
 	describe(keyPath, () => {
+		it("should reject an empty keypath at runtime", () => {
+			const col = custom({
+				decode: CustomClass.fromIdb,
+				encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
+				isDecoded: (val) => val instanceof CustomClass,
+			})["~build"]("mock", "person");
+
+			expectToThrowDrizzlidbError(
+				//@ts-expect-error — empty string is not a valid indexable path
+				() => col.keyPath(""),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
 		describe(CustomClass, () => {
 			it("should validate valid top-level paths", () => {
 				const col = custom({
