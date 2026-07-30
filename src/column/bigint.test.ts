@@ -4,7 +4,7 @@ import { compareAdapterKeys } from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
-import { BigIntColumn, bigint } from "./bigint";
+import { BIGINT_COLUMN_CODEC, BigIntColumn, bigint } from "./bigint";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(bigint, () => {
@@ -115,7 +115,7 @@ describe(bigint, () => {
 });
 
 describe("codec", () => {
-	const { codec } = bigint()["~cfg"];
+	const codec = BIGINT_COLUMN_CODEC;
 
 	/**
 	 * Exhaustive sorted value vector — covers 1/2/3+ byte boundaries,
@@ -231,9 +231,16 @@ describe("codec", () => {
 		}
 	});
 
-	describe(BigIntColumn.name, () => {
-		it("accepts bigints", () => {
+	describe(BigIntColumn, () => {
+		it("stores raw bigints by default (non-indexable)", () => {
 			expect(bigint()["~build"]("mock", "big")["~onInsert"](1n)).toBe(1n);
+		});
+
+		it("encodes bigints when indexable", () => {
+			const col = bigint({ indexable: true })["~build"]("mock", "big");
+			expect(col["~onInsert"](0n)).toEqual([0]);
+			// non-zero values encode to a sortable tuple, not the raw bigint
+			expect(col["~onInsert"](1n)).not.toBe(1n);
 		});
 
 		it("rejects non-bigints", () => {

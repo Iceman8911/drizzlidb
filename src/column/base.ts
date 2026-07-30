@@ -1,7 +1,7 @@
 import type { Tagged } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { ColumnTypeEnum } from "@/shared/column";
+import { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInternalError,
 	createInvalidSchemaError,
@@ -317,7 +317,7 @@ export abstract class Column<
 	/**
 	 * @internal
 	 * @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
-	"~onInsert"(value: unknown, isColumnIndexed = false): AdapterCompatibleValue {
+	"~onInsert"(value: unknown): AdapterCompatibleValue {
 		const {
 			"~cfg": { computation, defaultVal },
 			name,
@@ -346,13 +346,13 @@ export abstract class Column<
 				name,
 			);
 
-		return this["~check"](resolvedValue, isColumnIndexed);
+		return this["~check"](resolvedValue);
 	}
 
 	/**
 	 *  @internal
 	 *  @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
-	"~onUpdate"(value: unknown, isColumnIndexed = false): AdapterCompatibleValue {
+	"~onUpdate"(value: unknown): AdapterCompatibleValue {
 		const {
 			"~cfg": { computation, isReadonly, updater },
 			name,
@@ -380,16 +380,13 @@ export abstract class Column<
 
 		if (!isNotUndefined(resolvedValue)) return;
 
-		return this["~check"](resolvedValue, isColumnIndexed);
+		return this["~check"](resolvedValue);
 	}
 
 	/** Validates then encodes a pre-resolved value (may be `null`).
 	 * @internal
 	 * @throws DrizzlidbError ValidationError | ConstraintViolation | CodecError */
-	"~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	"~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		const {
 			"~cfg": { codec, isNullable, validators = [] },
 			name,
@@ -422,8 +419,7 @@ export abstract class Column<
 
 		if (codec) {
 			try {
-				const shouldEncode = isColumnIndexed || !codec.indexedOnly;
-				return shouldEncode ? codec.encode(value) : value;
+				return codec.encode(value);
 			} catch (e) {
 				throw new DrizzlidbError({
 					cause: e,
@@ -466,3 +462,34 @@ export const getFullKeyPathFromColumnLike = (columnLike: ColumnLike): string =>
 	isColumn(columnLike)
 		? columnLike.name
 		: `${columnLike.column.name}.${columnLike.keyPath}`;
+
+export const isColumnLikeIndexable = (columnLike: ColumnLike): boolean => {
+	if (columnLike instanceof Column) {
+		const {
+			"~type": type,
+			"~cfg": { codec },
+		} = columnLike;
+
+		switch (type) {
+			case ColumnTypeEnum.Array:
+			case ColumnTypeEnum.Number:
+			case ColumnTypeEnum.String:
+			case ColumnTypeEnum.Serial:
+			case ColumnTypeEnum.Bytes:
+			case ColumnTypeEnum.Date:
+				return true;
+			case ColumnTypeEnum.Boolean:
+			case ColumnTypeEnum.Bigint:
+				// Booleans and bigints are only indexable if their codecs are present
+				return !!codec;
+			case ColumnTypeEnum.Blob:
+			case ColumnTypeEnum.Custom:
+			case ColumnTypeEnum.Json:
+				return false;
+			default:
+				throw DrizzlidbError.fromNever(type);
+		}
+	}
+	// Key paths in column-likes are constrained to natively indexable types so we can assume they're true (as long as the user doesn't forgoe typescript to do nonsense)
+	else return true;
+};

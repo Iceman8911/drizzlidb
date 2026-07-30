@@ -113,9 +113,6 @@ interface OperationSnapshot {
 
 	/** Operation to run */
 	op: RowDependentMigrationOperation;
-
-	/** Indexes at time of operation */
-	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 }
 
 interface PreliminaryWorkResult {
@@ -267,39 +264,6 @@ const getSecondaryKeysForColumn = (
 	}
 
 	return { keys: relatedSecondaryKeys, others: unrelatedSecondaryKeys };
-};
-
-/** Calls are per-row, but the answer is stable for the whole migration, so
- * cache it keyed by the secondaryKeyMap. */
-const doesColumnHaveSecondaryIndexesCache = new WeakMap<
-	SecondaryKeyBuilderResultMap,
-	Record<string, boolean>
->();
-
-const doesColumnHaveSecondaryIndexes = (
-	columnName: string,
-	primaryKey: PrimaryKeyBuilderResult,
-	secondaryKeyMap: SecondaryKeyBuilderResultMap,
-): boolean => {
-	const cachedResult =
-		doesColumnHaveSecondaryIndexesCache.get(secondaryKeyMap)?.[columnName];
-
-	if (isNotUndefined(cachedResult)) return cachedResult;
-
-	const { keys } = getSecondaryKeysForColumn(
-		columnName,
-		primaryKey,
-		secondaryKeyMap,
-	);
-
-	const result = !!keys.size;
-
-	doesColumnHaveSecondaryIndexesCache.set(secondaryKeyMap, {
-		...(doesColumnHaveSecondaryIndexesCache.get(secondaryKeyMap) ?? {}),
-		[columnName]: result,
-	});
-
-	return result;
 };
 
 const renameColumnLikeIfMatchingOldName = (
@@ -495,7 +459,6 @@ const performPreliminaryWork = async ({
 					opSnapshots.push({
 						columns,
 						op,
-						secondaryKeyMap: evolvingSecondaryKeys,
 					});
 
 					evolvingColumnRecord = evolveColumnRecordFromOperation(
@@ -524,8 +487,6 @@ type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
 	/** To minimize garbage, this can be mutated directly */
 	row: StorageTableRow;
 	columns: TableColumnRecord;
-	primaryKey: PrimaryKeyBuilderResult;
-	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	table: string;
 }) => StorageTableRow;
 
@@ -536,8 +497,6 @@ const executeAddColumnOperation: RowOperationExecutor<
 	op: {
 		op: { backfiller, column },
 	},
-	primaryKey,
-	secondaryKeyMap,
 	row,
 	table,
 }): StorageTableRow => {
@@ -554,16 +513,7 @@ const executeAddColumnOperation: RowOperationExecutor<
 			? backfiller.cb(resolveTableRow(row, columns))
 			: backfiller.val;
 
-	const isColumnIndexed = doesColumnHaveSecondaryIndexes(
-		columnName,
-		primaryKey,
-		secondaryKeyMap,
-	);
-
-	const preparedInsertValue = column["~onInsert"](
-		backfillValue,
-		isColumnIndexed,
-	);
+	const preparedInsertValue = column["~onInsert"](backfillValue);
 
 	if (isNotUndefined(preparedInsertValue)) {
 		row[columnName] = preparedInsertValue;
@@ -594,9 +544,7 @@ const executeAlterColumnOperation: RowOperationExecutor<
 	op: {
 		op: { column: newColumn, transform },
 	},
-	primaryKey,
 	row,
-	secondaryKeyMap,
 	table,
 }) => {
 	const {
@@ -621,16 +569,7 @@ const executeAlterColumnOperation: RowOperationExecutor<
 
 	const transformedValue = transform ? transform(columnValue) : columnValue;
 
-	const isColumnIndexed = doesColumnHaveSecondaryIndexes(
-		columnName,
-		primaryKey,
-		secondaryKeyMap,
-	);
-
-	const preparedInsertValue = newColumn["~onInsert"](
-		transformedValue,
-		isColumnIndexed,
-	);
+	const preparedInsertValue = newColumn["~onInsert"](transformedValue);
 
 	if (isNotUndefined(preparedInsertValue))
 		rest[columnName] = preparedInsertValue;
@@ -658,7 +597,6 @@ const executeRenameColumnOperation: RowOperationExecutor<
 /** Iterates each row in the table, executing every migration operation per row, then writes the row back into the table */
 const runMigrationOperationsOnTable = async (
 	table: StorageTable,
-	primaryKey: PrimaryKeyBuilderResult,
 	opSnapshots: ReadonlyArray<OperationSnapshot>,
 ): Promise<void> => {
 	for await (const { value: row } of table.scan()) {
@@ -666,15 +604,13 @@ const runMigrationOperationsOnTable = async (
 		let migratedRow = row;
 		const tableName = table.name;
 
-		for (const { columns, op, secondaryKeyMap } of opSnapshots) {
+		for (const { columns, op } of opSnapshots) {
 			switch (op.type) {
 				case "addColumn":
 					migratedRow = executeAddColumnOperation({
 						columns,
 						op,
-						primaryKey,
 						row: migratedRow,
-						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -682,9 +618,7 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeDropColumnOperation({
 						columns,
 						op,
-						primaryKey,
 						row: migratedRow,
-						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -692,9 +626,7 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeAlterColumnOperation({
 						columns,
 						op,
-						primaryKey,
 						row: migratedRow,
-						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -702,9 +634,7 @@ const runMigrationOperationsOnTable = async (
 					migratedRow = executeRenameColumnOperation({
 						columns,
 						op,
-						primaryKey,
 						row: migratedRow,
-						secondaryKeyMap,
 						table: tableName,
 					});
 					break;
@@ -778,11 +708,7 @@ export const executeMigrations = async ({
 			trx,
 		});
 
-	await runMigrationOperationsOnTable(
-		trx.table(tableName),
-		primaryKey,
-		opSnapshots,
-	);
+	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
 
 	await internalMetadataTable.put({
 		appliedAtMs: Date.now(),

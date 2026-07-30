@@ -23,8 +23,20 @@ type SortableBigIntKey = Satisfies<
 
 interface BigIntColumnState extends GeneratedColumnState {}
 
+interface BigIntColumnBuilderOptions {
+	/** When `true`, the column stores an encoded, key-compatible sortable form
+	 * (a sign/byte-length/magnitude tuple) and is allowed to participate in
+	 * indexes or primary keys.
+	 *
+	 * A non-`indexable` bigint column stores raw bigints and throws at schema
+	 * definition time if used under an index or primary key.
+	 */
+	indexable?: boolean;
+}
+
 interface BigIntColumnConfig extends GeneratedColumnConfig {
-	readonly codec: ColumnCodec<bigint, SortableBigIntKey>;
+	codec?: ColumnCodec<bigint, SortableBigIntKey>;
+	indexable?: boolean;
 }
 
 const BYTE_MASK = 0xffn;
@@ -95,6 +107,12 @@ const getRandomBigInt = (): bigint => {
 	return (time << 32n) | rand;
 };
 
+export const BIGINT_COLUMN_CODEC = {
+	decode: getBigintFromSortable,
+	encode: getSortableFromBigInt,
+	isDecoded: (val) => typeof val === "bigint",
+} as const satisfies ColumnCodec<bigint, SortableBigIntKey>;
+
 export class BigIntColumnBuilder<
 		const TState extends BigIntColumnState = BigIntColumnState,
 	>
@@ -102,15 +120,14 @@ export class BigIntColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BigIntColumnConfig = {
-		codec: {
-			decode: getBigintFromSortable,
-			encode: getSortableFromBigInt,
-			indexedOnly: true,
-			isDecoded: (val) => typeof val === "bigint",
-		},
-	};
+	override readonly "~cfg": BigIntColumnConfig = {};
 	readonly "~column": BigIntColumn<string, TState>;
+
+	constructor({ indexable }: BigIntColumnBuilderOptions) {
+		super();
+
+		if (indexable) this["~cfg"].codec = BIGINT_COLUMN_CODEC;
+	}
 
 	generated<
 		TSelf extends BigIntColumnBuilder,
@@ -152,17 +169,14 @@ export class BigIntColumn<
 		this["~cfg"] = config;
 	}
 
-	override "~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		if (value !== null && typeof value !== "bigint")
 			throw createValidationError(
 				`Column '${this.name}' expects a bigint. Got ${typeof value}`,
 				this.name,
 			);
 
-		return super["~check"](value, isColumnIndexed);
+		return super["~check"](value);
 	}
 }
 
@@ -179,7 +193,14 @@ type BigIntColumnDefaultState = Satisfies<
 
 /** Creates a bigint column builder.
  *
- * While bigints aren't directly indexable, this builder than an internal codec for seamless converssion effectively providing indexability support
+ * Bigints are not natively indexable. Pass `{ indexable: true }` to store an
+ * encoded, key-compatible sortable form so the column can participate in
+ * indexes or primary keys; such a column decodes back to `bigint` on read.
+ *
+ * A default (non-indexable) bigint stores raw bigints and throws at schema
+ * definition time if indexed.
  */
-export const bigint = (): BigIntColumnBuilder<BigIntColumnDefaultState> =>
-	new BigIntColumnBuilder();
+export const bigint = (
+	options: BigIntColumnBuilderOptions = {},
+): BigIntColumnBuilder<BigIntColumnDefaultState> =>
+	new BigIntColumnBuilder<BigIntColumnDefaultState>(options);

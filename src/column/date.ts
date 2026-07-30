@@ -66,10 +66,7 @@ export class DateColumn<
 		this["~cfg"] = config;
 	}
 
-	override "~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		const { name } = this;
 		if (value !== null) {
 			if (!(value instanceof Date))
@@ -85,7 +82,7 @@ export class DateColumn<
 				);
 		}
 
-		return super["~check"](value, isColumnIndexed);
+		return super["~check"](value);
 	}
 }
 

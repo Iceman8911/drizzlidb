@@ -66,12 +66,10 @@ const freshUsersWithCompositeIndex = () =>
 		index().on(name, age),
 	]);
 
-// Indexed boolean. Its codec (`indexedOnly: true`) only encodes when the column
-// is indexed, so storage holds raw `0`/`1` while userland sees `false`/`true`.
 const freshUsersWithIndexedBoolean = () =>
 	createTable(
 		TABLE_NAME,
-		{ ...baseCols, active: boolean() },
+		{ ...baseCols, active: boolean({ indexable: true }) },
 		({ id, name, active }, { pk, index }) => [
 			pk().on(id),
 			index().on(name),
@@ -739,7 +737,8 @@ describe("executeMigrations", () => {
 
 		it("decodes encoded values before handing them to the transform", async () => {
 			// Mirrors the addColumn decode contract: the transform MUST receive decoded
-			// userland values (`true`), never the raw storage encoding (`1`).
+			// userland values (`true`), never the raw storage encoding (`1`). The alter
+			// targets another indexable boolean so the preserved index stays valid.
 			let captured: unknown;
 			await runMigrationInUpgrade({
 				assert: async () => {
@@ -747,10 +746,14 @@ describe("executeMigrations", () => {
 				},
 				migrations: [
 					buildMigrations((m) =>
-						m.alterColumn("active", boolean(), (oldColumnData) => {
-							captured = oldColumnData;
-							return Boolean(oldColumnData);
-						}),
+						m.alterColumn(
+							"active",
+							boolean({ indexable: true }),
+							(oldColumnData) => {
+								captured = oldColumnData;
+								return Boolean(oldColumnData);
+							},
+						),
 					),
 				],
 				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
@@ -929,14 +932,7 @@ describe("executeMigrations", () => {
 	});
 
 	describe("decode & codec contracts", () => {
-		// FIXME(performPreliminaryWork): each snapshot captures `secondaryKeyMap`
-		// at the point the op runs. When `addColumn` precedes `addIndex` on the
-		// same column inside one migration, the addColumn snapshot never sees the
-		// later-added index, so `doesColumnHaveSecondaryIndexes` returns false, the
-		// indexedOnly codec skips encoding, and the raw `true` crashes `table.put`
-		// with "Unknown value type. Got:true". Only reproduces when the index is
-		// added in the same migration as the column (not when it pre-exists).
-		it.skip("re-encodes the stored value when addColumn targets an indexed column with an indexedOnly codec", async () => {
+		it("always encodes an indexable column even when the index is added in the same migration as addColumn", async () => {
 			await runMigrationInUpgrade({
 				assert: async ({ adapter }) => {
 					const rows = await readAllRows(adapter, TABLE_NAME);
@@ -947,7 +943,7 @@ describe("executeMigrations", () => {
 				migrations: [
 					buildMigrations((m) => {
 						m.dropColumn("name");
-						m.addColumn("flagRaw", boolean(), true);
+						m.addColumn("flagRaw", boolean({ indexable: true }), true);
 						m.addIndex((cols, { index }) => [
 							index().on(cols.flagRaw as ColumnLike),
 						]);
@@ -958,9 +954,9 @@ describe("executeMigrations", () => {
 			});
 		});
 
-		it("does not encode when addColumn targets a non-indexed column with an indexedOnly codec", async () => {
-			// `shouldEncode = isColumnIndexed || !codec.indexedOnly`. Non-indexed +
-			// indexedOnly means the raw userland value persists.
+		it("stores the raw userland value when addColumn targets a non-indexable column", async () => {
+			// A plain (non-indexable) boolean has no codec, so the raw `true` value
+			// persists as-is.
 			await runMigrationInUpgrade({
 				assert: async ({ adapter }) => {
 					const rows = await readAllRows(adapter, TABLE_NAME);
@@ -975,7 +971,7 @@ describe("executeMigrations", () => {
 			});
 		});
 
-		it("re-encodes the stored value when alterColumn rewrites an indexed indexedOnly column", async () => {
+		it("re-encodes the stored value when alterColumn rewrites an indexed indexable column", async () => {
 			await runMigrationInUpgrade({
 				assert: async ({ adapter }) => {
 					const rows = await readAllRows(adapter, TABLE_NAME);
@@ -984,9 +980,12 @@ describe("executeMigrations", () => {
 				},
 				migrations: [
 					buildMigrations((m) =>
-						// same-type alter keeps the index, so the codec re-encodes on write-back
-						m.alterColumn("active", boolean(), (oldColumnData) =>
-							Boolean(oldColumnData),
+						// same-type alter keeps the index, so the indexable column's
+						// codec re-encodes on write-back
+						m.alterColumn(
+							"active",
+							boolean({ indexable: true }),
+							(oldColumnData) => Boolean(oldColumnData),
 						),
 					),
 				],

@@ -65,10 +65,7 @@ export class ArrayColumn<
 		this["~cfg"] = config;
 	}
 
-	override "~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		if (value !== null) {
 			const { name } = this;
 
@@ -89,7 +86,7 @@ export class ArrayColumn<
 			}
 		}
 
-		return super["~check"](value, isColumnIndexed);
+		return super["~check"](value);
 	}
 
 	keyPath(keyPath: "length"): ColumnWithKeyPath {

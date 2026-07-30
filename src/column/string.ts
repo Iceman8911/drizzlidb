@@ -108,17 +108,14 @@ export class StringColumn<
 		this["~cfg"] = config;
 	}
 
-	override "~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		if (value !== null && typeof value !== "string")
 			throw createValidationError(
 				`Column '${this.name}' expects a string. Got ${typeof value}`,
 				this.name,
 			);
 
-		return super["~check"](value, isColumnIndexed);
+		return super["~check"](value);
 	}
 }
 

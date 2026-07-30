@@ -10,22 +10,39 @@ import type { ColumnState } from "./shared/types/column-shape";
 interface BooleanColumnState extends ColumnState {}
 
 interface BooleanColumnConfig extends ColumnConfig {
-	readonly codec: ColumnCodec<boolean, number>;
+	codec?: ColumnCodec<boolean, number>;
+}
+
+export const BOOLEAN_COLUMN_CODEC = {
+	decode: Boolean,
+	encode: Number,
+	isDecoded: (val) => typeof val === "boolean",
+} as const satisfies ColumnCodec<boolean, number>;
+
+interface BooleanColumnBuilderOptions {
+	/** When `true`, the column stores an encoded, key-compatible numeric form
+	 * (`0`/`1`) and is allowed to participate in indexes or primary keys.
+	 *
+	 * A non-`indexable` boolean column stores raw `true`/`false` and throws at
+	 * schema definition time if used under an index or primary key.
+	 */
+	indexable?: boolean;
 }
 
 export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BooleanColumnConfig = {
-		codec: {
-			decode: Boolean,
-			encode: Number,
-			indexedOnly: true,
-			isDecoded: (val) => typeof val === "boolean",
-		},
-	};
+	override readonly "~cfg": BooleanColumnConfig = {};
 	readonly "~column": BooleanColumn<string, TState>;
+
+	constructor({ indexable }: BooleanColumnBuilderOptions) {
+		super();
+
+		if (indexable) {
+			this["~cfg"].codec = BOOLEAN_COLUMN_CODEC;
+		}
+	}
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,
@@ -49,17 +66,14 @@ export class BooleanColumn<
 		this["~cfg"] = config;
 	}
 
-	override "~check"(
-		value: NonNullable<unknown>,
-		isColumnIndexed: boolean,
-	): AdapterCompatibleValue {
+	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		if (value !== null && typeof value !== "boolean")
 			throw createValidationError(
 				`Column '${this.name}' expects a boolean. Got ${typeof value}`,
 				this.name,
 			);
 
-		return super["~check"](value, isColumnIndexed);
+		return super["~check"](value);
 	}
 }
 
@@ -76,7 +90,13 @@ type BooleanColumnDefaultState = Satisfies<
 
 /** Creates a boolean column builder.
  *
- * While booleans aren't directly indexable, this builder than an internal codec for seamless converssion effectively providing indexability support
+ * Booleans are not natively indexable. Pass `{ indexable: true }` to store an
+ * encoded, key-compatible numeric form (`0`/`1`) so the column can participate
+ * in indexes or primary keys; such a column decodes back to `boolean` on read.
+ *
+ * A default (non-indexable) boolean stores raw `true`/`false` and throws if indexed.
  */
-export const boolean = (): BooleanColumnBuilder<BooleanColumnDefaultState> =>
-	new BooleanColumnBuilder();
+export const boolean = (
+	options: BooleanColumnBuilderOptions = {},
+): BooleanColumnBuilder<BooleanColumnDefaultState> =>
+	new BooleanColumnBuilder<BooleanColumnDefaultState>(options);

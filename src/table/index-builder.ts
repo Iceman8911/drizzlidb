@@ -5,6 +5,7 @@ import type { ArrayColumn } from "../column/array";
 import {
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
+	isColumnLikeIndexable,
 } from "../column/base";
 import { SerialColumn } from "../column/serial";
 import type { ColumnLike } from "../column/shared/keypath";
@@ -120,6 +121,11 @@ class RegularIdxBuilder extends IdxBuilder {
 
 	override on(...columnLikes: AtLeastOneColumnLike): this {
 		for (const columnLike of columnLikes) {
+			if (!isColumnLikeIndexable(columnLike))
+				throw createInvalidSchemaError(
+					`Column-like '${getColumnFromColumnLike(columnLike).name}' is not indexable.`,
+				);
+
 			const column = getColumnFromColumnLike(columnLike);
 
 			if (column["~cfg"].computation)

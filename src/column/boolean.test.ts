@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
-import { BooleanColumn, boolean } from "./boolean";
+import { BOOLEAN_COLUMN_CODEC, BooleanColumn, boolean } from "./boolean";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 describe(boolean, () => {
@@ -26,10 +26,10 @@ describe("codec", () => {
 	const VALUES = [false, true] as const;
 
 	it("should encode booleans to IDB-sortable numbers", () => {
-		const encoder = boolean()["~cfg"].codec.encode;
+		const { encode } = BOOLEAN_COLUMN_CODEC;
 
-		const falseEncoded = encoder(false);
-		const trueEncoded = encoder(true);
+		const falseEncoded = encode(false);
+		const trueEncoded = encode(true);
 
 		expect(falseEncoded).toBe(0);
 		expect(trueEncoded).toBe(1);
@@ -38,27 +38,41 @@ describe("codec", () => {
 	});
 
 	it("should preserve ascending input order in encoded output", () => {
-		const encoder = boolean()["~cfg"].codec.encode;
+		const { encode } = BOOLEAN_COLUMN_CODEC;
 
-		const encoded = VALUES.map((v) => encoder(v));
+		const encoded = VALUES.map((v) => encode(v));
 
 		expect(encoded[0]).toBeLessThan(encoded[1] as number);
 	});
 
 	it("should round-trip every value back to the original boolean", () => {
-		const codec = boolean()["~cfg"].codec;
-
 		for (const value of VALUES) {
-			expect(codec.decode(codec.encode(value))).toBe(value);
+			expect(
+				BOOLEAN_COLUMN_CODEC.decode(BOOLEAN_COLUMN_CODEC.encode(value)),
+			).toBe(value);
 		}
+	});
+
+	it("is only attached to indexable boolean columns", () => {
+		expect(boolean()["~cfg"].codec).toBeUndefined();
+
+		expect(boolean({ indexable: true })["~cfg"].codec).toBe(
+			BOOLEAN_COLUMN_CODEC,
+		);
 	});
 });
 
 describe(BooleanColumn.name, () => {
-	it("accepts booleans", () => {
+	it("stores raw booleans by default (non-indexable)", () => {
 		const col = boolean()["~build"]("mock", "flag");
 		expect(col["~onInsert"](true)).toBe(true);
 		expect(col["~onInsert"](false)).toBe(false);
+	});
+
+	it("encodes booleans when indexable", () => {
+		const col = boolean({ indexable: true })["~build"]("mock", "flag");
+		expect(col["~onInsert"](true)).toBe(1);
+		expect(col["~onInsert"](false)).toBe(0);
 	});
 
 	it("rejects non-booleans (no 0/1 coercion)", () => {

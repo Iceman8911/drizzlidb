@@ -3,7 +3,16 @@ import "fake-indexeddb/auto";
 
 import { describe, expect, it } from "bun:test";
 import { IdbStorageDriver } from "@/adapter/idb";
-import { array, json, number, serial, string } from "@/column";
+import {
+	array,
+	bigint,
+	boolean,
+	date,
+	json,
+	number,
+	serial,
+	string,
+} from "@/column";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import {
@@ -150,7 +159,7 @@ describe(IdxBuilder, () => {
 						"ComputedTable",
 						{
 							a: number(),
-							c: number().computed(() => {}),
+							c: number().computed((builder) => builder.map(() => 1)),
 						},
 						({ c }) => [
 							IDX_BUILDER_INITIALIZERS.pk().on(c),
@@ -207,6 +216,85 @@ describe(IdxBuilder, () => {
 					),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
+		});
+
+		it("rejects a non-indexable boolean column as a regular index", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					createTable(
+						"BoolIdx",
+						{ flag: boolean(), name: string() },
+						({ name, flag }, { pk, index }) => [
+							pk().on(name),
+							index().on(flag),
+						],
+					),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable boolean column as a primary key", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					createTable("BoolPk", { flag: boolean() }, ({ flag }, { pk }) => [
+						pk().on(flag),
+					]),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable bigint column as a regular index", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					createTable(
+						"BigIntIdx",
+						{ n: bigint(), name: string() },
+						({ name, n }, { pk, index }) => [pk().on(name), index().on(n)],
+					),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
+
+	describe("indexability acceptance (opt-in codec columns)", () => {
+		it("accepts an indexable boolean column as a regular index", () => {
+			const col = boolean({ indexable: true })["~build"]("t", "flag");
+			const built = IDX_BUILDER_INITIALIZERS.idx().on(col)["~build"]();
+
+			expect(built.columnLikes).toHaveLength(1);
+			expect(built.columnLikes[0]).toBe(col);
+		});
+
+		it("accepts an indexable boolean column as a unique index", () => {
+			const col = boolean({ indexable: true })["~build"]("t", "flag");
+			const built = IDX_BUILDER_INITIALIZERS.unique().on(col)["~build"]();
+
+			expect(built.columnLikes).toHaveLength(1);
+			expect(built.columnLikes[0]).toBe(col);
+			expect(built.type).toBe(IdxBuilderTypeEnum.Uniq);
+		});
+
+		it("accepts an indexable bigint column as a primary key", () => {
+			const col = bigint({ indexable: true })["~build"]("t", "n");
+			const built = IDX_BUILDER_INITIALIZERS.pk().on(col)["~build"]();
+
+			expect(built.columnLikes).toHaveLength(1);
+			expect(built.columnLikes[0]).toBe(col);
+			expect(built.type).toBe(IdxBuilderTypeEnum.PK);
+		});
+
+		it("accepts natively-indexable types without any opt-in", () => {
+			expect(() => {
+				IDX_BUILDER_INITIALIZERS.idx()
+					.on(string()["~build"]("t", "s"))
+					["~build"]();
+				IDX_BUILDER_INITIALIZERS.idx()
+					.on(number()["~build"]("t", "n"))
+					["~build"]();
+				IDX_BUILDER_INITIALIZERS.pk()
+					.on(date()["~build"]("t", "d"))
+					["~build"]();
+			}).not.toThrow();
 		});
 	});
 
@@ -299,6 +387,52 @@ describe(IdxBuilder, () => {
 			await driver.open(dbName, {
 				async onUpgrade({ adapter, trx }) {
 					await TestTable["~init"](adapter, trx);
+				},
+			});
+
+			expect(true).toBe(true);
+
+			await driver.destroy(dbName);
+		});
+
+		it("initializes a table with an indexable bigint primary key during onUpgrade", async () => {
+			const dbName = "test-indexable-bigint-pk";
+
+			const BigIntPk = createTable(
+				"BigIntPk",
+				{ id: bigint({ indexable: true }) },
+				({ id }, { pk }) => [pk().on(id)],
+			);
+
+			await driver.open(dbName, {
+				async onUpgrade({ adapter, trx }) {
+					await BigIntPk["~init"](adapter, trx);
+				},
+			});
+
+			expect(true).toBe(true);
+
+			await driver.destroy(dbName);
+		});
+
+		it("initializes a table with an indexable boolean secondary index during onUpgrade", async () => {
+			const dbName = "test-indexable-boolean-index";
+
+			const BoolIdx = createTable(
+				"BoolIdx",
+				{
+					active: boolean({ indexable: true }),
+					name: string(),
+				},
+				({ name, active }, { pk, index }) => [
+					pk().on(name),
+					index().on(active),
+				],
+			);
+
+			await driver.open(dbName, {
+				async onUpgrade({ adapter, trx }) {
+					await BoolIdx["~init"](adapter, trx);
 				},
 			});
 
