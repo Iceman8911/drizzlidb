@@ -95,11 +95,19 @@ export class NumberColumn<
 	}
 
 	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null && typeof value !== "number")
-			throw createValidationError(
-				`Column '${this.name}' expects a number. Got ${typeof value}`,
-				this.name,
-			);
+		if (value !== null) {
+			if (typeof value !== "number")
+				throw createValidationError(
+					`Column '${this.name}' expects a number. Got ${typeof value}`,
+					this.name,
+				);
+
+			if (Number.isNaN(value))
+				throw createValidationError(
+					"NaN is not allowed in number columns",
+					this.name,
+				);
+		}
 
 		return super["~check"](value);
 	}

@@ -87,12 +87,28 @@ describe(number, () => {
 	});
 
 	describe(NumberColumn.name, () => {
-		it("accepts numbers (including NaN/Infinity per design)", () => {
+		it("accepts numbers (including Infinity per design)", () => {
 			const col = number()["~build"]("mock", "num");
 			expect(col["~onInsert"](5)).toBe(5);
-			expect(col["~onInsert"](Number.NaN)).toBeNaN();
 			expect(col["~onInsert"](Number.POSITIVE_INFINITY)).toBe(
 				Number.POSITIVE_INFINITY,
+			);
+			expect(col["~onInsert"](Number.NEGATIVE_INFINITY)).toBe(
+				Number.NEGATIVE_INFINITY,
+			);
+		});
+
+		it("rejects NaN on insert", () => {
+			expectToThrowDrizzlidbError(
+				() => number()["~build"]("mock", "num")["~onInsert"](Number.NaN),
+				DrizzlidbErrorCodeEnum.ValidationError,
+			);
+		});
+
+		it("rejects NaN on update", () => {
+			expectToThrowDrizzlidbError(
+				() => number()["~build"]("mock", "num")["~onUpdate"](Number.NaN),
+				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
