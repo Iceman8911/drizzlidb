@@ -1,5 +1,5 @@
 import type { Promisable } from "type-fest";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import { createInternalError } from "@/shared/error";
 import type { Column } from "../base";
 import type { ColumnConfigComputation } from "./types/column-config";
 import type { InferCombinedSelectTypeFromColumns } from "./types/column-helpers";
@@ -19,11 +19,9 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 		builder: ColumnBuilderComputedCallbackArgBuilder,
 	): ColumnConfigComputation {
 		if (!builder.#cb)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message:
-					"Missing callback for computation result. Did you forget to call `.map()`?",
-			});
+			throw createInternalError(
+				"Missing callback for computation result. Did you forget to call `.map()`?",
+			);
 
 		return { cb: builder.#cb, deps: builder.#deps };
 	}
