@@ -1,5 +1,6 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { ColumnTypeEnum } from "@/shared/column";
+import { createInternalError } from "@/shared/error";
 import type { GenericObject } from "@/shared/types/util";
 import { getValueTypeName } from "@/shared/util";
 import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
@@ -65,10 +66,7 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 		return `buffer:${bytes.length}:[${bytes}]`;
 	}
 
-	throw new DrizzlidbError({
-		code: DrizzlidbErrorCodeEnum.InternalError,
-		message: `Unknown value type. Got:${value}`,
-	});
+	throw createInternalError(`Unknown value type. Got:${value}`);
 };
 
 type AdapterKeyComparisonUtility = (
