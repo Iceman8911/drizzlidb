@@ -35,7 +35,10 @@ export class CustomColumnBuilder<
 > extends ColumnBuilder<TState> {
 	override readonly "~cfg": CustomColumnConfig;
 	declare readonly "~state": TState;
-	readonly "~column": CustomColumn<string, TState>;
+	/**
+	 * @internal
+	 */
+	declare readonly "~column": CustomColumn<string, TState>;
 
 	constructor(codec: ColumnCodec) {
 		super();
@@ -45,7 +48,7 @@ export class CustomColumnBuilder<
 		};
 	}
 
-	"~build"<TSelf extends CustomColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends CustomColumnBuilder<TState>, TKey extends string>(
 		this: TSelf,
 		table: string,
 		key: TKey,

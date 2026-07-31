@@ -168,8 +168,7 @@ describe(CustomColumn, () => {
 					decode: CustomClass.fromIdb,
 					encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 					isDecoded: (val) => val instanceof CustomClass,
-				})["~build"]("mock", "person");
-
+				})["~build"]("mock", "pen");
 				expect(col.keyPath("name")).toStrictEqual({
 					column: col,
 					keyPath: "name",

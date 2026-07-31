@@ -47,7 +47,10 @@ export class JsonColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": JsonColumnConfig = {};
-	readonly "~column": JsonColumn<string, TState>;
+	/**
+	 * @internal
+	 */
+	declare readonly "~column": JsonColumn<string, TState>;
 
 	constructor(schema?: StandardSchemaV1) {
 		super();
@@ -73,7 +76,7 @@ export class JsonColumnBuilder<
 		}
 	}
 
-	"~build"<TSelf extends JsonColumnBuilder, TKey extends string>(
+	"~build"<TSelf extends JsonColumnBuilder<TState>, TKey extends string>(
 		this: TSelf,
 		table: string,
 		key: TKey,
