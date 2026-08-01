@@ -30,6 +30,30 @@ import type {
 
 export const MIN_TABLE_VERSION = 1;
 
+interface TableOptions {
+	/** If `true`, hashes for migrations are enabled and verified before application.
+	 *
+	 * NOTE: When toggling from:
+	 * - `true` / `false` to `false`, the hashes are cleared and no verification occurs (so more efficient if you're really sure not to accidentally mess up old migrations!)
+	 * - `false` to `true`, your migrations are implicitly trusted to be correct, and are used as the baseline to regenerate all the hashes. This will likely be more intensive since it has to generate them all again
+	 * - `true` to `true`, old migrations will be always verified, and if new ones are added, those are hashed and combined too
+	 *
+	 * NOTE: Due to conservative limitations, functions are the hardest to determine stable hashes for, so multiple semantically-different functions may still generate the same hash.
+	 *
+	 * NOTE: Hash verification covers structural / schema-shape changes (type, nullability,
+	 * presence of keys) and operation additions / removals / reorderings. It does NOT detect
+	 * changes to callback function bodies (transforms, backfiller logic, computations, codecs,
+	 * validators, defaults), since functions are intentionally hashed by arity only.
+	 *
+	 * @default true
+	 */
+	readonly verifyMigrations: boolean;
+}
+
+const DEFAULT_TABLE_OPTIONS = {
+	verifyMigrations: true,
+} as const satisfies TableOptions;
+
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 
@@ -52,6 +76,7 @@ export class Table<
 	#isInitialized = false;
 	#secondaryKeyMap: ReadonlyMap<IdxName, SecondaryKeyBuilderResult>;
 	#name: TName;
+	readonly #options: TableOptions;
 	#pendingMigrations: Migration[] = [];
 	#primaryKey: PrimaryKeyBuilderResult;
 	/** Updated after migrations are ran */
@@ -61,8 +86,10 @@ export class Table<
 		name: TName,
 		columnBuilders: TableColumnBuilderRecord,
 		idxCb?: IdxBuilderCallback,
+		options: TableOptions = DEFAULT_TABLE_OPTIONS,
 	) {
 		this.#name = name;
+		this.#options = options;
 
 		const cols = this.#processColumnBuilders(columnBuilders);
 
@@ -318,6 +345,7 @@ export class Table<
 							secondaryKeyMap: this.#secondaryKeyMap,
 							table: this,
 							trx,
+							verifyHash: this.#options.verifyMigrations,
 						});
 
 						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
@@ -358,6 +386,10 @@ export function createTable<
 	name: TName,
 	columnBuilders: TColumnBuilders,
 	idxCb?: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
+	options: Partial<TableOptions> = {},
 ): Table<TName, TColumnBuilders, MapColumnBuilderToColumns<TColumnBuilders>> {
-	return new Table(name, columnBuilders, idxCb as never);
+	return new Table(name, columnBuilders, idxCb as never, {
+		...DEFAULT_TABLE_OPTIONS,
+		...options,
+	});
 }

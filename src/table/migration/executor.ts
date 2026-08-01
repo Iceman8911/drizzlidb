@@ -12,6 +12,7 @@ import {
 } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError } from "@/error";
+import * as Result from "@/result";
 import { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInternalError,
@@ -41,6 +42,12 @@ import type {
 	MigrationOperation,
 	MigrationRenameColumnOperation,
 } from "./builder";
+import {
+	compareMigrationOperationHash,
+	hashMigrationOperation,
+	type MigrationHash,
+	type MigrationOperationHash,
+} from "./hash";
 
 type SecondaryKeyBuilderResultMap = ReadonlyMap<
 	IdxName,
@@ -54,6 +61,7 @@ interface MigrationContext {
 	secondaryKeyMap: SecondaryKeyBuilderResultMap;
 	table: Table;
 	trx: StorageTransaction;
+	verifyHash: boolean;
 }
 
 type RowDependentMigrationOperation = Exclude<
@@ -62,9 +70,9 @@ type RowDependentMigrationOperation = Exclude<
 >;
 
 // This doesn't do any validation
-const evolveColumnRecordFromOperation = (
+export const evolveColumnRecordFromOperation = (
 	columnRecord: Readonly<TableColumnRecord>,
-	{ op, type }: RowDependentMigrationOperation,
+	{ op, type }: MigrationOperation,
 ): TableColumnRecord => {
 	switch (type) {
 		case "addColumn":
@@ -100,8 +108,87 @@ const evolveColumnRecordFromOperation = (
 				[newName]: column["~clone"](column.table, newName),
 			};
 		}
+		// These don't alter the column record
+		case "addIndex":
+		case "dropIndex":
+			return columnRecord;
 		default:
 			throw DrizzlidbError.fromNever(type);
+	}
+};
+
+interface SharedMigrationHashContext {
+	/** The initial column record from before any migrations were applied */
+	columnRecord: Readonly<TableColumnRecord>;
+
+	/** All the previous migrations */
+	migrations: ReadonlyArray<Migration>;
+}
+
+interface PreviousMigrationHashVerificationContext
+	extends SharedMigrationHashContext {
+	/** A persisted list of hashes to compare against */
+	hashes: ReadonlyArray<MigrationHash>;
+}
+
+const verifyHashForPreviousMigrations = ({
+	columnRecord,
+	hashes,
+	migrations,
+}: PreviousMigrationHashVerificationContext): void => {
+	const migrationCount = migrations.length,
+		hashCount = hashes.length;
+
+	let evolvingColumnRecord = { ...columnRecord };
+
+	if (migrationCount !== hashCount)
+		throw createMigrationError(
+			`A previous migration was added or removed and the total is inconsistent with the hash count. Expected '${hashCount}', got '${migrationCount}'.`,
+		);
+
+	for (let i = 0; i < migrationCount; i++) {
+		// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+		const migration = migrations[i]!;
+		// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+		const persistedMigrationHash = hashes[i]!;
+
+		const operationCount = migration.length,
+			persistedOperationHashCount = persistedMigrationHash.length;
+
+		if (operationCount !== persistedOperationHashCount)
+			throw createMigrationError(
+				`Inconsistent operation count in migration #${i + 1} at index '${i}'. Expected '${persistedOperationHashCount}', got ${operationCount}`,
+			);
+
+		for (let j = 0; j < operationCount; j++) {
+			// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+			const operation = migration[j]!;
+			// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+			const persistedOperationHash = persistedMigrationHash[j]!;
+			const operationHash = hashMigrationOperation(
+				operation,
+				evolvingColumnRecord,
+			);
+
+			const hashComparisonResult = compareMigrationOperationHash(
+				persistedOperationHash,
+				operationHash,
+			);
+
+			if (Result.isErr(hashComparisonResult)) {
+				const offset = hashComparisonResult.error;
+
+				throw createMigrationError(`Migration operation hash mismatch,
+					expected '${persistedOperationHash}',
+					got '${operationHash}',
+					hash mismatch found at offset '${offset}'`);
+			}
+
+			evolvingColumnRecord = evolveColumnRecordFromOperation(
+				evolvingColumnRecord,
+				operation,
+			);
+		}
 	}
 };
 
@@ -119,8 +206,11 @@ interface PreliminaryWorkResult {
 	/** The final column record schema as result of successfully completing all migrations */
 	evolvedColumns: TableColumnRecord;
 
-	/** The finalized secodnary keys from adding / dropping indexes */
+	/** The finalized secondary keys from adding / dropping indexes */
 	evolvedSecondaryKeyMap: SecondaryKeyBuilderResultMap;
+
+	/** Resolved migration hashes */
+	hashes: ReadonlyArray<MigrationHash>;
 
 	/** An array of pairs of operations and the associated column record schema to work on */
 	opSnapshots: ReadonlyArray<OperationSnapshot>;
@@ -418,21 +508,33 @@ const migrateIndexesForOperation = async (
 };
 
 /** Do migration work that is independent of rows such as migrating indexes, and return a list of other operations that must be run per row. */
-const performPreliminaryWork = async ({
+const performPreliminaryPendingMigrationWork = async ({
 	adapter,
 	migrations,
 	primaryKey,
 	secondaryKeyMap,
 	table,
 	trx,
+	verifyHash,
 }: PreliminaryWorkContext): Promise<PreliminaryWorkResult> => {
 	const opSnapshots: OperationSnapshot[] = [];
+	const migrationHashes: MigrationHash[] = [];
 	let evolvingColumnRecord: TableColumnRecord = { ...table.c };
 	let evolvingSecondaryKeys: SecondaryKeyBuilderResultMap = secondaryKeyMap;
 
-	for (const migration of migrations) {
-		for (const op of migration) {
+	for (let i = 0; i < migrations.length; i++) {
+		// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+		const migration = migrations[i]!;
+
+		const migrationHash: MigrationOperationHash[] = [];
+
+		for (let j = 0; j < migration.length; j++) {
+			// biome-ignore lint/style/noNonNullAssertion: <boudned by loop>
+			const op = migration[j]!;
+
 			const columns = evolvingColumnRecord;
+
+			if (verifyHash) migrationHash.push(hashMigrationOperation(op, columns));
 
 			evolvingSecondaryKeys = await migrateIndexesForOperation(
 				{
@@ -472,11 +574,14 @@ const performPreliminaryWork = async ({
 					throw DrizzlidbError.fromNever(op);
 			}
 		}
+
+		migrationHashes.push(migrationHash);
 	}
 
 	return {
 		evolvedColumns: evolvingColumnRecord,
 		evolvedSecondaryKeyMap: evolvingSecondaryKeys,
+		hashes: migrationHashes,
 		opSnapshots,
 	};
 };
@@ -599,6 +704,8 @@ const runMigrationOperationsOnTable = async (
 	table: StorageTable,
 	opSnapshots: ReadonlyArray<OperationSnapshot>,
 ): Promise<void> => {
+	if (!opSnapshots.length) return;
+
 	for await (const { value: row } of table.scan()) {
 		// We can freely mutate this since it's cloned from the table anyway
 		let migratedRow = row;
@@ -648,6 +755,41 @@ const runMigrationOperationsOnTable = async (
 	}
 };
 
+export interface RehashMigrationsFromScratchContext
+	extends SharedMigrationHashContext {}
+
+/** Recomputes hashes for ALL migrations from current source and persists them as a new baseline.
+ * This does NOT verify already-applied migrations, rather, it trusts the current code as the source of truth.
+ * Intended for the `false → true` transition where no prior hashes exist.
+ */
+export const rehashMigrationsFromScratch = ({
+	columnRecord,
+	migrations,
+}: RehashMigrationsFromScratchContext): ReadonlyArray<MigrationHash> => {
+	const migrationHashes: MigrationHash[] = [];
+
+	let evolvingColumnRecord = { ...columnRecord };
+
+	for (const migration of migrations) {
+		const migrationHash: MigrationOperationHash[] = [];
+
+		for (const operation of migration) {
+			migrationHash.push(
+				hashMigrationOperation(operation, evolvingColumnRecord),
+			);
+
+			evolvingColumnRecord = evolveColumnRecordFromOperation(
+				evolvingColumnRecord,
+				operation,
+			);
+		}
+
+		migrationHashes.push(migrationHash);
+	}
+
+	return migrationHashes;
+};
+
 interface MigrationExecutionResult {
 	columns: TableColumnRecord;
 	secondaryKeyMap: SecondaryKeyBuilderResultMap;
@@ -656,65 +798,108 @@ interface MigrationExecutionResult {
 
 export const executeMigrations = async ({
 	adapter,
-	migrations,
+	migrations: allMigrations,
 	primaryKey,
 	secondaryKeyMap,
 	table,
 	trx,
+	verifyHash,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
-	const { columns: originalColumns, name: tableName } = table;
+	const { c: originalColumnRecord, name: tableName } = table;
 
 	const internalMetadataTable = getInternalTable(
 		InternalTableEnum.TableMeta,
 		trx,
 	);
 
-	const tableMetadata = (await internalMetadataTable.get(tableName)) ?? {
+	const {
+		migrationHashes: persistedMigrationHashes,
+		verifyMigration: persistedMigrationVerificationSetting,
+		version: persistedVersion,
+	} = (await internalMetadataTable.get(tableName)) ?? {
 		appliedAtMs: 0,
 		libraryVersion: 1,
+		migrationHashes: [],
 		name: tableName,
-		schemaHashes: [],
+		verifyMigration: verifyHash,
 		version: MIN_TABLE_VERSION,
 	};
 
-	const versionToMigrateTo = MIN_TABLE_VERSION + migrations.length;
+	const migrationListIndexToContinueFrom = persistedVersion - MIN_TABLE_VERSION;
 
-	const currentVersion = tableMetadata.version;
+	// Verifying previous hashes is only relevant if the previous setting and the current one are both true, otherwise we explicitly should not / there's no point in doing so
+	if (verifyHash && persistedMigrationVerificationSetting) {
+		verifyHashForPreviousMigrations({
+			columnRecord: originalColumnRecord,
+			hashes: persistedMigrationHashes,
+			// Get all "previous" migrations
+			migrations: allMigrations.slice(0, migrationListIndexToContinueFrom),
+		});
+	}
 
-	if (versionToMigrateTo === currentVersion)
+	const versionToMigrateTo = MIN_TABLE_VERSION + allMigrations.length;
+
+	const didVerifySettingChange =
+		persistedMigrationVerificationSetting !== verifyHash;
+
+	// No work to do
+	if (versionToMigrateTo === persistedVersion && !didVerifySettingChange)
 		return {
-			columns: originalColumns,
+			columns: originalColumnRecord,
 			secondaryKeyMap,
-			version: currentVersion,
+			version: persistedVersion,
 		};
 
-	if (currentVersion > versionToMigrateTo)
+	if (persistedVersion > versionToMigrateTo)
 		throw createMigrationError(
-			`Current table version (${currentVersion}) exceeds the migration version (${versionToMigrateTo}). Previous migrations may have been removed. Restore them before opening the database.`,
+			`Current table version (${persistedVersion}) exceeds the migration version (${versionToMigrateTo}). Previous migrations may have been removed. Restore them before opening the database.`,
 		);
 
 	// No need to execute older migrations
-	const pendingMigrations = migrations.slice(
-		currentVersion - MIN_TABLE_VERSION,
+	const pendingMigrations = allMigrations.slice(
+		migrationListIndexToContinueFrom,
 	);
 
-	const { evolvedColumns, evolvedSecondaryKeyMap, opSnapshots } =
-		await performPreliminaryWork({
-			adapter,
-			migrations: pendingMigrations,
-			primaryKey,
-			secondaryKeyMap,
-			table,
-			trx,
-		});
+	const {
+		evolvedColumns,
+		evolvedSecondaryKeyMap,
+		hashes: newlyComputedMigrationHashes,
+		opSnapshots,
+	} = await performPreliminaryPendingMigrationWork({
+		adapter,
+		migrations: pendingMigrations,
+		primaryKey,
+		secondaryKeyMap,
+		table,
+		trx,
+		verifyHash,
+	});
 
 	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
+
+	let finalizedMigrationHashes: ReadonlyArray<MigrationHash> = [];
+
+	// No need to verify anything so we can clobber the field
+	if (!verifyHash) finalizedMigrationHashes = [];
+	// true -> true, so we need to preserve both changes
+	else if (persistedMigrationVerificationSetting && verifyHash)
+		finalizedMigrationHashes = [
+			...persistedMigrationHashes,
+			...newlyComputedMigrationHashes,
+		];
+	// false -> true, so rebuild the entire migration graph from scratch
+	else if (!persistedMigrationVerificationSetting && verifyHash)
+		finalizedMigrationHashes = rehashMigrationsFromScratch({
+			columnRecord: originalColumnRecord,
+			migrations: allMigrations,
+		});
 
 	await internalMetadataTable.put({
 		appliedAtMs: Date.now(),
 		libraryVersion: 1,
+		migrationHashes: finalizedMigrationHashes,
 		name: tableName,
-		schemaHashes: [],
+		verifyMigration: verifyHash,
 		version: versionToMigrateTo,
 	});
 

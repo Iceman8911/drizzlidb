@@ -4,6 +4,7 @@ import type {
 	StorageTransaction,
 } from "@/adapter/base";
 import type { Satisfies } from "@/shared/types/util";
+import type { MigrationHash } from "../migration/hash";
 import type { InternalTableEnum } from "./enum";
 
 type Schema<
@@ -26,10 +27,13 @@ type TableMetaSchemaV1 = Schema<
 		appliedAtMs: number;
 
 		/** Hash of each migration ran to reach the given version */
-		schemaHashes: ReadonlyArray<string>;
+		migrationHashes: ReadonlyArray<MigrationHash>;
 
 		/** Library version. Incremented manually between breaking schema changes */
 		libraryVersion: 1;
+
+		/** Whether or not the migrations for the given table should be verified to catch inconsistencies */
+		verifyMigration: boolean;
 	},
 	"name"
 >;

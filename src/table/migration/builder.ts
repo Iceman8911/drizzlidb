@@ -140,6 +140,7 @@ type CreateUnableToRenameColumnErrorMessage<
 > = CreateDrizzlidbErrorMessage<`Cannot rename column '${TColumnName & string}' to '${TConflictingName}' because a it conflicts with a pre-existing column in '${JoinUnion<keyof TColumnRecord>}'`>;
 
 // Operation interfaces
+// DO NOT CHANGE THE TYPES. New operations are okayish, but these do not change other than for breaking versions
 
 export interface MigrationAddColumnOperation {
 	op: {

@@ -42,8 +42,10 @@ import { createTable, MIN_TABLE_VERSION, type Table } from "@/table/table";
 import { type Migration, MigrationBuilder } from "./builder";
 import {
 	executeMigrations,
+	rehashMigrationsFromScratch,
 	shouldPreserveIndexForAlteredColumnInMigration,
 } from "./executor";
+import type { MigrationHash } from "./hash";
 
 const TABLE_NAME = "users";
 
@@ -84,12 +86,25 @@ const seedAliceBob = (): StorageTableRow[] => [
 
 const seedAlice = (): StorageTableRow[] => [{ age: 30, id: 1, name: "alice" }];
 
+type SeedMeta = {
+	/** The persisted version, simulating a reopen after prior migrations ran. */
+	version: number;
+	/** Persisted `verifyMigration` flag. Defaults to `verifyHash` from RunOpts. */
+	verify?: boolean;
+	/** Persisted migration hashes for mismatch/reopen tests. Defaults to `[]`. */
+	hashes?: ReadonlyArray<MigrationHash>;
+	/** Defaults to 0. */
+	appliedAtMs?: number;
+};
+
 type RunOpts = {
 	table: Table;
 	migrations: ReadonlyArray<Migration>;
+	/** Whether executeMigrations computes & verifies hashes. Defaults to `true`. */
+	verifyHash?: boolean;
 	seedRows?: StorageTableRow[];
-	/** Pre-seeds the persisted TableMeta version, simulating a database reopened after prior migrations already ran. */
-	seedMetaVersion?: number;
+	/** Pre-seed persisted TableMeta to simulate a prior open. Omit entirely for brand-new DB. */
+	seedMeta?: SeedMeta;
 	preExistingSks?: ReadonlyArray<SecondaryKeyBuilderResult>;
 	assert?: (args: {
 		result: {
@@ -104,6 +119,7 @@ type RunOpts = {
 
 const runMigrationInUpgrade = async (opts: RunOpts): Promise<void> => {
 	const driver = new MemoryStorageDriver();
+	const verifyHash = opts.verifyHash ?? true;
 	const dbName = `executor-test-${crypto.randomUUID()}`;
 	try {
 		await driver.open(dbName, {
@@ -128,15 +144,16 @@ const runMigrationInUpgrade = async (opts: RunOpts): Promise<void> => {
 					});
 				}
 
-				// Optionally pre-seed the persisted table version, simulating a
-				// database reopened after prior migrations already ran.
-				if (opts.seedMetaVersion) {
+				// Optionally pre-seed persisted TableMeta to simulate a reopen
+				// after prior migrations already ran.
+				if (opts.seedMeta) {
 					await getInternalTable(InternalTableEnum.TableMeta, trx).put({
-						appliedAtMs: 0,
+						appliedAtMs: opts.seedMeta.appliedAtMs ?? 0,
 						libraryVersion: 1,
+						migrationHashes: opts.seedMeta.hashes ?? [],
 						name: opts.table.name,
-						schemaHashes: [],
-						version: opts.seedMetaVersion,
+						verifyMigration: opts.seedMeta.verify ?? verifyHash,
+						version: opts.seedMeta.version,
 					});
 				}
 
@@ -181,6 +198,7 @@ const runMigrationInUpgrade = async (opts: RunOpts): Promise<void> => {
 					secondaryKeyMap: skMapForExec,
 					table: opts.table,
 					trx,
+					verifyHash,
 				});
 
 				await opts.assert?.({ adapter, result, trx });
@@ -201,6 +219,14 @@ const readAllRows = async (
 			out.push(value);
 		return out;
 	});
+
+/** Reads the persisted TableMeta record for the user table. */
+const readTableMeta = async (
+	adapter: StorageAdapter,
+): Promise<Record<string, unknown> | undefined> =>
+	adapter.trx([InternalTableEnum.TableMeta], "readonly", async (trx) =>
+		getInternalTable(InternalTableEnum.TableMeta, trx).get(TABLE_NAME),
+	);
 
 const buildMigrations = (
 	build: (m: MigrationBuilder) => void,
@@ -377,7 +403,7 @@ describe("shouldPreserveIndexForAlteredColumnInMigration decision matrix", () =>
 });
 
 describe("executeMigrations", () => {
-	describe("version handling", () => {
+	describe("version & lifecycle", () => {
 		it("is a no-op when migrations.length brings version to currentVersion", async () => {
 			await runMigrationInUpgrade({
 				assert: ({ result }) => {
@@ -395,7 +421,7 @@ describe("executeMigrations", () => {
 						// No migrations defined: target version is MIN_TABLE_VERSION.
 						// Persisted meta says v5, so currentVersion (5) > target (1).
 						migrations: [],
-						seedMetaVersion: 5,
+						seedMeta: { version: 5 },
 						seedRows: seedAlice(),
 						table: freshUsers(),
 					}),
@@ -422,43 +448,31 @@ describe("executeMigrations", () => {
 					expect(rows.some((r: StorageTableRow) => "score" in r)).toBe(false);
 				},
 				migrations: [m1, m2],
-				seedMetaVersion: 2,
+				seedMeta: { version: 2 },
 				seedRows: seedAliceBob(),
 				table: freshUsers(),
+				// Hash verification is off: this test only checks version-slicing
+				verifyHash: false,
 			});
 		});
 
-		it("persists the resulting version into the TableMeta store for the next reopen", async () => {
-			// The whole point of persisted metadata: after a migration runs, the
-			// new version MUST be written back so a reopen does not re-execute.
+		it("persists the version even when the table has zero rows", async () => {
 			await runMigrationInUpgrade({
 				assert: async ({ adapter, result }) => {
-					expect(result.version).toBe(MIN_TABLE_VERSION + 2);
+					expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+					const rows = await readAllRows(adapter, TABLE_NAME);
+					expect(rows).toHaveLength(0);
 
-					const metaRecord = await adapter.trx(
-						[InternalTableEnum.TableMeta],
-						"readonly",
-						async (trx) =>
-							await getInternalTable(InternalTableEnum.TableMeta, trx).get(
-								TABLE_NAME,
-							),
-					);
-					expect(metaRecord?.version).toBe(MIN_TABLE_VERSION + 2);
-					expect(metaRecord?.name).toBe(TABLE_NAME);
-					expect(typeof metaRecord?.appliedAtMs).toBe("number");
+					const metaRecord = await readTableMeta(adapter);
+					expect(metaRecord?.version).toBe(MIN_TABLE_VERSION + 1);
 				},
-				migrations: [
-					buildMigrations((m) => m.addColumn("score", number(), 0)),
-					buildMigrations((m) => m.addColumn("level", number(), 100)),
-				],
-				seedRows: seedAliceBob(),
+				// no seedRows
+				migrations: [buildMigrations((m) => m.addColumn("score", number(), 0))],
 				table: freshUsers(),
 			});
 		});
 
 		it("falls back to MIN_TABLE_VERSION when no persisted meta exists (brand-new database)", async () => {
-			// No `seedMetaVersion`: the meta table is empty, so `executeMigrations`
-			// takes the `?? { version: MIN_TABLE_VERSION }` fallback.
 			await runMigrationInUpgrade({
 				assert: async ({ result, adapter }) => {
 					expect(result.version).toBe(MIN_TABLE_VERSION + 2);
@@ -475,309 +489,554 @@ describe("executeMigrations", () => {
 				table: freshUsers(),
 			});
 		});
+	});
 
-		it("persists the version even when the table has zero rows", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter, result }) => {
-					expect(result.version).toBe(MIN_TABLE_VERSION + 1);
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows).toHaveLength(0);
+	describe("column operations", () => {
+		describe("addColumn", () => {
+			it("backfills every existing row with a static value", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.secondaryKeyMap.size).toBe(1);
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.every((r: StorageTableRow) => r.role === "user")).toBe(
+							true,
+						);
+					},
+					migrations: [
+						buildMigrations((m) => m.addColumn("role", string(), "user")),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
 
-					const metaRecord = await adapter.trx(
-						[InternalTableEnum.TableMeta],
-						"readonly",
-						async (trx) =>
-							await getInternalTable(InternalTableEnum.TableMeta, trx).get(
-								TABLE_NAME,
+			it("backfills via a callback that sees the source row", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows).toEqual(
+							expect.arrayContaining([
+								expect.objectContaining({ name: "alice", upper: "ALICE" }),
+								expect.objectContaining({ name: "bob", upper: "BOB" }),
+							]),
+						);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.addColumn("upper", string(), (sourceRow) =>
+								(sourceRow as { name: string }).name.toUpperCase(),
 							),
-					);
-					expect(metaRecord?.version).toBe(MIN_TABLE_VERSION + 1);
-				},
-				// no seedRows
-				migrations: [buildMigrations((m) => m.addColumn("score", number(), 0))],
-				table: freshUsers(),
-			});
-		});
-	});
-
-	describe("addColumn", () => {
-		it("backfills every existing row with a static value", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					expect(result.secondaryKeyMap.size).toBe(1);
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.every((r: StorageTableRow) => r.role === "user")).toBe(
-						true,
-					);
-				},
-				migrations: [
-					buildMigrations((m) => m.addColumn("role", string(), "user")),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("backfills via a callback that sees the source row", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows).toEqual(
-						expect.arrayContaining([
-							expect.objectContaining({ name: "alice", upper: "ALICE" }),
-							expect.objectContaining({ name: "bob", upper: "BOB" }),
-						]),
-					);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.addColumn("upper", string(), (sourceRow) =>
-							(sourceRow as { name: string }).name.toUpperCase(),
 						),
-					),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
 			});
-		});
 
-		it("decodes encoded source values before handing them to the backfill callback", async () => {
-			// The indexed boolean codec stores raw `1` but decodes back to `true`.
-			// The backfill callback MUST receive the decoded userland value, not the
-			// raw storage representation — otherwise transforms silently corrupt.
-			let captured: unknown;
-			await runMigrationInUpgrade({
-				assert: async () => {
-					expect(captured).toBe(true); // not 1
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.addColumn("flag", boolean(), (sourceRow) => {
-							captured = (sourceRow as { active: unknown }).active;
-							return true;
+			it("decodes encoded source values before handing them to the backfill callback", async () => {
+				let captured: unknown;
+				await runMigrationInUpgrade({
+					assert: async () => {
+						expect(captured).toBe(true); // not 1
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.addColumn("flag", boolean(), (sourceRow) => {
+								captured = (sourceRow as { active: unknown }).active;
+								return true;
+							}),
+						),
+					],
+					seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
+					table: freshUsersWithIndexedBoolean(),
+				});
+			});
+
+			it("throws when the column already exists in a row", async () => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) => m.addColumn("name", string(), "x")),
+							],
+							seedRows: seedAlice(),
+							table: freshUsers(),
 						}),
-					),
-				],
-				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
-				table: freshUsersWithIndexedBoolean(),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
 			});
 		});
 
-		it("throws when the column already exists in a row", async () => {
-			await expectToThrowDrizzlidbErrorAsync(
-				() =>
-					runMigrationInUpgrade({
-						migrations: [
-							buildMigrations((m) => m.addColumn("name", string(), "x")),
-						],
-						seedRows: seedAlice(),
-						table: freshUsers(),
-					}),
-				DrizzlidbErrorCodeEnum.AdapterError,
-			);
-		});
-	});
-
-	describe("dropColumn", () => {
-		it("strips the column from every row", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(true);
-					expect(rows.every((r: StorageTableRow) => "id" in r)).toBe(true);
-				},
-				migrations: [buildMigrations((m) => m.dropColumn("name"))],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
+		describe("dropColumn", () => {
+			it("strips the column from every row", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(
+							true,
+						);
+						expect(rows.every((r: StorageTableRow) => "id" in r)).toBe(true);
+					},
+					migrations: [buildMigrations((m) => m.dropColumn("name"))],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
 			});
-		});
 
-		it("drops multiple columns in a single op", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(
-						rows.every((r: StorageTableRow) => !("name" in r) && !("age" in r)),
-					).toBe(true);
-					expect(rows.every((r: StorageTableRow) => "id" in r)).toBe(true);
-				},
-				migrations: [buildMigrations((m) => m.dropColumn("name", "age"))],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("throws when dropping a primary-key column", async () => {
-			// NOTE: MigrationBuilder validates PK drop at build time, throwing InvalidSchema.
-			// This happens before onUpgrade, so the error is NOT wrapped as AdapterError.
-			await expectToThrowDrizzlidbErrorAsync(() => {
-				buildMigrations((m) => m.dropColumn("id"));
-				return Promise.resolve();
-			}, DrizzlidbErrorCodeEnum.InvalidSchema);
-		});
-
-		it("drops related secondary indexes from adapter AND in-memory map", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(false);
-				},
-				migrations: [buildMigrations((m) => m.dropColumn("name"))],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-	});
-
-	describe("renameColumn", () => {
-		it("moves the stored value to the new key on every row", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(true);
-					expect(rows.map((r: StorageTableRow) => r.fullName).sort()).toEqual([
-						"alice",
-						"bob",
-					]);
-				},
-				migrations: [
-					buildMigrations((m) => m.renameColumn("name", "fullName")),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("throws when the source column is missing from the evolving schema", async () => {
-			await expectToThrowDrizzlidbErrorAsync(
-				() =>
-					runMigrationInUpgrade({
-						migrations: [
-							buildMigrations((m) => m.renameColumn("missing", "x")),
-						],
-						seedRows: seedAlice(),
-						table: freshUsers(),
-					}),
-				DrizzlidbErrorCodeEnum.AdapterError,
-			);
-		});
-
-		it("rebuilds related indexes to reference the new name", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
-					// biome-ignore lint/style/noNonNullAssertion: asserted toHaveLength(1) above
-					const rebuilt = [...result.secondaryKeyMap.values()][0]!;
-					expect(rebuilt.columnLikes[0]).toMatchObject({ name: "fullName" });
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-				},
-				migrations: [
-					buildMigrations((m) => m.renameColumn("name", "fullName")),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-	});
-
-	describe("alterColumn", () => {
-		it("maps old values through the user transform", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.map((r: StorageTableRow) => r.name).sort()).toEqual([
-						"ALICE",
-						"BOB",
-					]);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.alterColumn("name", string(), (oldColumnData: unknown) =>
-							String(oldColumnData).toUpperCase(),
-						),
-					),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("preserves values as-is when no transform is supplied", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.map((r: StorageTableRow) => r.name).sort()).toEqual([
-						"alice",
-						"bob",
-					]);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.alterColumn(
-							"name",
-							string().nullable(),
-							(old) => old as string | null,
-						),
-					),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("decodes encoded values before handing them to the transform", async () => {
-			// Mirrors the addColumn decode contract: the transform MUST receive decoded
-			// userland values (`true`), never the raw storage encoding (`1`). The alter
-			// targets another indexable boolean so the preserved index stays valid.
-			let captured: unknown;
-			await runMigrationInUpgrade({
-				assert: async () => {
-					expect(captured).toBe(true); // not 1
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.alterColumn(
-							"active",
-							boolean({ indexable: true }),
-							(oldColumnData) => {
-								captured = oldColumnData;
-								return Boolean(oldColumnData);
-							},
-						),
-					),
-				],
-				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
-				table: freshUsersWithIndexedBoolean(),
-			});
-		});
-
-		it("throws when the column doesn't exist in the evolving schema", async () => {
-			await expectToThrowDrizzlidbErrorAsync(
-				() =>
-					runMigrationInUpgrade({
-						migrations: [
-							buildMigrations((m) =>
-								m.alterColumn("missing", string(), String),
+			it("drops multiple columns in a single op", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(
+							rows.every(
+								(r: StorageTableRow) => !("name" in r) && !("age" in r),
 							),
-						],
-						seedRows: seedAlice(),
-						table: freshUsers(),
-					}),
-				DrizzlidbErrorCodeEnum.AdapterError,
-			);
+						).toBe(true);
+						expect(rows.every((r: StorageTableRow) => "id" in r)).toBe(true);
+					},
+					migrations: [buildMigrations((m) => m.dropColumn("name", "age"))],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("throws when dropping a primary-key column (build-time invariant)", async () => {
+				// NOTE: MigrationBuilder validates PK drop at build time, throwing InvalidSchema.
+				// This happens before onUpgrade, so the error is NOT wrapped as AdapterError.
+				await expectToThrowDrizzlidbErrorAsync(() => {
+					buildMigrations((m) => m.dropColumn("id"));
+					return Promise.resolve();
+				}, DrizzlidbErrorCodeEnum.InvalidSchema);
+			});
 		});
 
-		describe("shouldPreserveIndexForAlteredColumn integration", () => {
+		describe("renameColumn", () => {
+			it("moves the stored value to the new key on every row", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(
+							true,
+						);
+						expect(rows.map((r: StorageTableRow) => r.fullName).sort()).toEqual(
+							["alice", "bob"],
+						);
+					},
+					migrations: [
+						buildMigrations((m) => m.renameColumn("name", "fullName")),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("throws when the source column is missing from the evolving schema", async () => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) => m.renameColumn("missing", "x")),
+							],
+							seedRows: seedAlice(),
+							table: freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
+		});
+
+		describe("alterColumn", () => {
+			it("maps old values through the user transform", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.map((r: StorageTableRow) => r.name).sort()).toEqual([
+							"ALICE",
+							"BOB",
+						]);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.alterColumn("name", string(), (oldColumnData: unknown) =>
+								String(oldColumnData).toUpperCase(),
+							),
+						),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("preserves values as-is when no transform is supplied", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.map((r: StorageTableRow) => r.name).sort()).toEqual([
+							"alice",
+							"bob",
+						]);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.alterColumn(
+								"name",
+								string().nullable(),
+								(old) => old as string | null,
+							),
+						),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("decodes encoded values before handing them to the transform", async () => {
+				let captured: unknown;
+				await runMigrationInUpgrade({
+					assert: async () => {
+						expect(captured).toBe(true); // not 1
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.alterColumn(
+								"active",
+								boolean({ indexable: true }),
+								(oldColumnData) => {
+									captured = oldColumnData;
+									return Boolean(oldColumnData);
+								},
+							),
+						),
+					],
+					seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
+					table: freshUsersWithIndexedBoolean(),
+				});
+			});
+
+			it("throws when the column doesn't exist in the evolving schema", async () => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) =>
+									m.alterColumn("missing", string(), String),
+								),
+							],
+							seedRows: seedAlice(),
+							table: freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
+
+			it("discards the old stored value when altering to a computed column (row loses the key)", async () => {
+				// Computed columns derive at read time; the executor early-returns `rest`
+				// and skips the transform.
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(
+							true,
+						);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.alterColumn(
+								"name",
+								string().computed((b) => b.from().map(() => "derived")),
+							),
+						),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("surfaces ~onInsert validation failure as an adapter error", async () => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) =>
+									m.alterColumn(
+										"name",
+										string(),
+										() => 123 as unknown as string,
+									),
+								),
+							],
+							seedRows: seedAlice(),
+							table: freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
+		});
+	});
+
+	describe("index side-effects", () => {
+		describe("addIndex", () => {
+			it("creates the index against existing rows (IDB auto-backfills)", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result }) => {
+						// pre-existing name idx + new age idx = 2
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(2);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.addIndex((cols, { index }) => [
+								index().on(cols.age as ColumnLike),
+							]),
+						),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("refuses to add a primary-key index", async () => {
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) =>
+									m.addIndex((_cols, { pk }) => [pk().on(freshUsers().c.id)]),
+								),
+							],
+							seedRows: seedAlice(),
+							table: freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
+
+			it("creates multiple indexes declared in a single op", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						// pre-existing name idx + two new = 3
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(3);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_age_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_age_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+					},
+					migrations: [
+						buildMigrations((m) =>
+							m.addIndex((cols, { index }) => [
+								index().on(cols.age as ColumnLike),
+								index().on(cols.name as ColumnLike, cols.age as ColumnLike),
+							]),
+						),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+		});
+
+		describe("dropIndex", () => {
+			it("removes the named index from the adapter and the in-memory map", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(false);
+					},
+					migrations: [
+						buildMigrations((m) => m.dropIndex("users_name_idx" as IdxName)),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+		});
+
+		describe("dropColumn index cleanup", () => {
+			it("drops related secondary indexes from adapter AND in-memory map", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(false);
+					},
+					migrations: [buildMigrations((m) => m.dropColumn("name"))],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("drops the touched composite, preserves the unrelated single", async () => {
+				// `age` backs the composite `users_name_age_idx` but not `users_name_idx`.
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						const remaining = [...result.secondaryKeyMap.values()].map(
+							(sk) => sk.name,
+						);
+						expect(remaining).toEqual(["users_name_idx" as IdxName]);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_age_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(false);
+					},
+					migrations: [buildMigrations((m) => m.dropColumn("age"))],
+					seedRows: seedAliceBob(),
+					table: freshUsersWithCompositeIndex(),
+				});
+			});
+
+			it("drops both single and composite indexes when a shared column is dropped", async () => {
+				// `name` backs `users_name_idx` and the composite `users_name_age_idx`.
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(false);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_age_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(false);
+					},
+					migrations: [buildMigrations((m) => m.dropColumn("name"))],
+					seedRows: seedAliceBob(),
+					table: freshUsersWithCompositeIndex(),
+				});
+			});
+		});
+
+		describe("renameColumn index rebuild", () => {
+			it("rebuilds related indexes to reference the new name", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
+						// biome-ignore lint/style/noNonNullAssertion: asserted toHaveLength(1) above
+						const rebuilt = [...result.secondaryKeyMap.values()][0]!;
+						expect(rebuilt.columnLikes[0]).toMatchObject({ name: "fullName" });
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+					},
+					migrations: [
+						buildMigrations((m) => m.renameColumn("name", "fullName")),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("rebuilds a composite index, swapping the renamed leg in place", async () => {
+				// `name` backs both `users_name_idx` and the composite `users_name_age_idx`.
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						const rebuilt = [...result.secondaryKeyMap.values()];
+						expect(rebuilt).toHaveLength(2);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_age_idx",
+								table: TABLE_NAME,
+							}),
+						).toBe(true);
+
+						const composite = rebuilt.find((sk) => sk.columnLikes.length === 2);
+						expect(composite).toBeDefined();
+						const [firstColumnLike, secondColumnLike] = (
+							composite ?? { columnLikes: [] }
+						).columnLikes;
+						// biome-ignore lint/style/noNonNullAssertion: asserted composite toBeDefined above
+						expect(getFullKeyPathFromColumnLike(firstColumnLike!)).toBe(
+							"fullName",
+						);
+						// biome-ignore lint/style/noNonNullAssertion: asserted composite toBeDefined above
+						expect(getFullKeyPathFromColumnLike(secondColumnLike!)).toBe("age");
+					},
+					migrations: [
+						buildMigrations((m) => m.renameColumn("name", "fullName")),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsersWithCompositeIndex(),
+				});
+			});
+
+			it("updates the rebuilt index path to reference the renamed column", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ result }) => {
+						expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
+						// biome-ignore lint/style/noNonNullAssertion: asserted toHaveLength(1) above
+						const rebuilt = [...result.secondaryKeyMap.values()][0]!;
+						expect(getFullKeyPathFromColumnLike(rebuilt.columnLikes[0])).toBe(
+							"fullName",
+						);
+					},
+					migrations: [
+						buildMigrations((m) => m.renameColumn("name", "fullName")),
+					],
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+
+			it("renames the column in pre-existing rows while leaving absent (sparse) keys untouched", async () => {
+				const sparseSeed: StorageTableRow[] = [
+					{ age: 30, id: 1, name: "alice" },
+					{ age: 25, id: 2 }, // never had `name` (written under an older schema)
+				];
+
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						const byId = new Map(rows.map((r) => [r.id, r]));
+						expect(byId.get(1)?.fullName).toBe("alice");
+						expect("name" in (byId.get(1) as StorageTableRow)).toBe(false);
+						expect("fullName" in (byId.get(2) as StorageTableRow)).toBe(false);
+					},
+					migrations: [
+						buildMigrations((m) => m.renameColumn("name", "fullName")),
+					],
+					seedRows: sparseSeed,
+					table: freshUsers(),
+				});
+			});
+		});
+
+		describe("shouldPreserveIndex integration", () => {
 			it("keeps the index on same-type cfg-only alter (string → string with .nullable())", async () => {
 				await runMigrationInUpgrade({
 					assert: async ({ result }) => {
@@ -830,59 +1089,62 @@ describe("executeMigrations", () => {
 		});
 	});
 
-	describe("addIndex", () => {
-		it("creates the index against existing rows (IDB auto-backfills)", async () => {
+	describe("decode & codec contracts", () => {
+		it("always encodes an indexable column even when the index is added in the same migration as addColumn", async () => {
 			await runMigrationInUpgrade({
-				assert: async ({ result }) => {
-					// pre-existing name idx + new age idx = 2
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(2);
+				assert: async ({ adapter }) => {
+					const rows = await readAllRows(adapter, TABLE_NAME);
+					expect(rows).toHaveLength(1);
+					expect(rows[0]?.flagRaw).toBe(1);
+					expect(rows[0]?.flagRaw).not.toBe(true);
 				},
 				migrations: [
-					buildMigrations((m) =>
+					buildMigrations((m) => {
+						m.dropColumn("name");
+						m.addColumn("flagRaw", boolean({ indexable: true }), true);
 						m.addIndex((cols, { index }) => [
-							index().on(cols.age as ColumnLike),
-						]),
-					),
+							index().on(cols.flagRaw as ColumnLike),
+						]);
+					}),
 				],
-				seedRows: seedAliceBob(),
+				seedRows: [seedAlice()[0] as StorageTableRow],
 				table: freshUsers(),
 			});
 		});
 
-		it("refuses to add a primary-key index", async () => {
-			await expectToThrowDrizzlidbErrorAsync(
-				() =>
-					runMigrationInUpgrade({
-						migrations: [
-							buildMigrations((m) =>
-								m.addIndex((_cols, { pk }) => [pk().on(freshUsers().c.id)]),
-							),
-						],
-						seedRows: seedAlice(),
-						table: freshUsers(),
-					}),
-				DrizzlidbErrorCodeEnum.AdapterError,
-			);
-		});
-	});
-
-	describe("dropIndex", () => {
-		it("removes the named index from the adapter and the in-memory map", async () => {
+		it("stores the raw userland value when addColumn targets a non-indexable column", async () => {
 			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(false);
+				assert: async ({ adapter }) => {
+					const rows = await readAllRows(adapter, TABLE_NAME);
+					expect(rows[0]?.flag).toBe(true);
+					expect(rows[0]?.flag).not.toBe(1);
 				},
 				migrations: [
-					buildMigrations((m) => m.dropIndex("users_name_idx" as IdxName)),
+					buildMigrations((m) => m.addColumn("flag", boolean(), true)),
 				],
-				seedRows: seedAliceBob(),
+				seedRows: seedAlice(),
 				table: freshUsers(),
+			});
+		});
+
+		it("re-encodes the stored value when alterColumn rewrites an indexed indexable column", async () => {
+			await runMigrationInUpgrade({
+				assert: async ({ adapter }) => {
+					const rows = await readAllRows(adapter, TABLE_NAME);
+					expect(rows[0]?.active).toBe(1);
+					expect(rows[0]?.active).not.toBe(true);
+				},
+				migrations: [
+					buildMigrations((m) =>
+						m.alterColumn(
+							"active",
+							boolean({ indexable: true }),
+							(oldColumnData) => Boolean(oldColumnData),
+						),
+					),
+				],
+				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
+				table: freshUsersWithIndexedBoolean(),
 			});
 		});
 	});
@@ -929,308 +1191,6 @@ describe("executeMigrations", () => {
 				table: freshUsers(),
 			});
 		});
-	});
-
-	describe("decode & codec contracts", () => {
-		it("always encodes an indexable column even when the index is added in the same migration as addColumn", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows).toHaveLength(1);
-					expect(rows[0]?.flagRaw).toBe(1);
-					expect(rows[0]?.flagRaw).not.toBe(true);
-				},
-				migrations: [
-					buildMigrations((m) => {
-						m.dropColumn("name");
-						m.addColumn("flagRaw", boolean({ indexable: true }), true);
-						m.addIndex((cols, { index }) => [
-							index().on(cols.flagRaw as ColumnLike),
-						]);
-					}),
-				],
-				seedRows: [seedAlice()[0] as StorageTableRow],
-				table: freshUsers(),
-			});
-		});
-
-		it("stores the raw userland value when addColumn targets a non-indexable column", async () => {
-			// A plain (non-indexable) boolean has no codec, so the raw `true` value
-			// persists as-is.
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows[0]?.flag).toBe(true);
-					expect(rows[0]?.flag).not.toBe(1);
-				},
-				migrations: [
-					buildMigrations((m) => m.addColumn("flag", boolean(), true)),
-				],
-				seedRows: seedAlice(),
-				table: freshUsers(),
-			});
-		});
-
-		it("re-encodes the stored value when alterColumn rewrites an indexed indexable column", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows[0]?.active).toBe(1);
-					expect(rows[0]?.active).not.toBe(true);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						// same-type alter keeps the index, so the indexable column's
-						// codec re-encodes on write-back
-						m.alterColumn(
-							"active",
-							boolean({ indexable: true }),
-							(oldColumnData) => Boolean(oldColumnData),
-						),
-					),
-				],
-				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
-				table: freshUsersWithIndexedBoolean(),
-			});
-		});
-	});
-
-	describe("alterColumn to computed column", () => {
-		it("discards the old stored value (row loses the key)", async () => {
-			// Computed columns derive at read time; the executor early-returns `rest`
-			// and skips the transform.
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					expect(rows.every((r: StorageTableRow) => !("name" in r))).toBe(true);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.alterColumn(
-							"name",
-							string().computed((b) => b.from().map(() => "derived")),
-						),
-					),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-	});
-
-	describe("alterColumn validation propagation", () => {
-		it("surfaces ~onInsert validation failure as an adapter error", async () => {
-			// transform returns a value the new column's validators reject; ~onInsert
-			// throws and the onUpgrade boundary wraps it as AdapterError.
-			await expectToThrowDrizzlidbErrorAsync(
-				() =>
-					runMigrationInUpgrade({
-						migrations: [
-							buildMigrations((m) =>
-								m.alterColumn("name", string(), () => 123 as unknown as string),
-							),
-						],
-						seedRows: seedAlice(),
-						table: freshUsers(),
-					}),
-				DrizzlidbErrorCodeEnum.AdapterError,
-			);
-		});
-	});
-
-	describe("index-map layout edge cases", () => {
-		it("dropColumn partitions correctly: drops the touched composite, preserves the unrelated single", async () => {
-			// `age` backs the composite `users_name_age_idx` but not `users_name_idx`.
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					const remaining = [...result.secondaryKeyMap.values()].map(
-						(sk) => sk.name,
-					);
-					expect(remaining).toEqual(["users_name_idx" as IdxName]);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_age_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(false);
-				},
-				migrations: [buildMigrations((m) => m.dropColumn("age"))],
-				seedRows: seedAliceBob(),
-				table: freshUsersWithCompositeIndex(),
-			});
-		});
-
-		it("addIndex creates multiple indexes declared in a single op", async () => {
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					// pre-existing name idx + two new = 3
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(3);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_age_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_age_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-				},
-				migrations: [
-					buildMigrations((m) =>
-						m.addIndex((cols, { index }) => [
-							index().on(cols.age as ColumnLike),
-							index().on(cols.name as ColumnLike, cols.age as ColumnLike),
-						]),
-					),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
-
-		it("renameColumn rebuilds a composite index, swapping the renamed leg in place", async () => {
-			// `name` backs both `users_name_idx` and the composite `users_name_age_idx`.
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					const rebuilt = [...result.secondaryKeyMap.values()];
-					expect(rebuilt).toHaveLength(2);
-					// Both should still exist in the adapter under their original names.
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_age_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(true);
-
-					// The composite's columnLikes must carry `fullName`, not `name`.
-					const composite = rebuilt.find((sk) => sk.columnLikes.length === 2);
-					expect(composite).toBeDefined();
-					const [firstColumnLike, secondColumnLike] = (
-						composite ?? { columnLikes: [] }
-					).columnLikes;
-					// biome-ignore lint/style/noNonNullAssertion: asserted composite toBeDefined above (so its columnLikes are populated)
-					expect(getFullKeyPathFromColumnLike(firstColumnLike!)).toBe(
-						"fullName",
-					);
-					// biome-ignore lint/style/noNonNullAssertion: asserted composite toBeDefined above (so its columnLikes are populated)
-					expect(getFullKeyPathFromColumnLike(secondColumnLike!)).toBe("age");
-				},
-				migrations: [
-					buildMigrations((m) => m.renameColumn("name", "fullName")),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsersWithCompositeIndex(),
-			});
-		});
-	});
-
-	describe("persistence freshness", () => {
-		it("writes a current appliedAtMs (not a stale zero) on migration", async () => {
-			const before = Date.now();
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const metaRecord = await adapter.trx(
-						[InternalTableEnum.TableMeta],
-						"readonly",
-						async (trx) =>
-							await getInternalTable(InternalTableEnum.TableMeta, trx).get(
-								TABLE_NAME,
-							),
-					);
-					expect(metaRecord?.appliedAtMs).toBeGreaterThanOrEqual(before);
-					expect(metaRecord?.appliedAtMs).toBeLessThanOrEqual(Date.now());
-				},
-				migrations: [buildMigrations((m) => m.addColumn("score", number(), 0))],
-				seedRows: seedAlice(),
-				table: freshUsers(),
-			});
-		});
-	});
-
-	describe("real-world integration scenarios", () => {
-		it("drops both single and composite indexes when a shared column is dropped", async () => {
-			// `name` backs `users_name_idx` and the composite `users_name_age_idx`.
-			await runMigrationInUpgrade({
-				assert: async ({ result, adapter }) => {
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(0);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(false);
-					expect(
-						await adapter.schema.hasIndex({
-							name: "users_name_age_idx",
-							table: TABLE_NAME,
-						}),
-					).toBe(false);
-				},
-				migrations: [buildMigrations((m) => m.dropColumn("name"))],
-				seedRows: seedAliceBob(),
-				table: freshUsersWithCompositeIndex(),
-			});
-		});
-
-		it("renames the column in pre-existing rows while leaving absent (sparse) keys untouched", async () => {
-			// Real-world: rows written across schema versions are not uniform.
-			// A stale row missing the renamed column must NOT throw and must NOT
-			// gain a stale empty key; present rows must carry the value forward.
-			const sparseSeed: StorageTableRow[] = [
-				{ age: 30, id: 1, name: "alice" },
-				{ age: 25, id: 2 }, // never had `name` (written under an older schema)
-			];
-
-			await runMigrationInUpgrade({
-				assert: async ({ adapter }) => {
-					const rows = await readAllRows(adapter, TABLE_NAME);
-					const byId = new Map(rows.map((r) => [r.id, r]));
-					expect(byId.get(1)?.fullName).toBe("alice");
-					expect("name" in (byId.get(1) as StorageTableRow)).toBe(false);
-					expect("fullName" in (byId.get(2) as StorageTableRow)).toBe(false);
-				},
-				migrations: [
-					buildMigrations((m) => m.renameColumn("name", "fullName")),
-				],
-				seedRows: sparseSeed,
-				table: freshUsers(),
-			});
-		});
-
-		it("updates the rebuilt index path to reference the renamed column", async () => {
-			// After rename the rebuilt keyPath must resolve to the new name.
-			// (Plain columns carry no explicit keyPath, so nothing else can go stale.)
-			await runMigrationInUpgrade({
-				assert: async ({ result }) => {
-					expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
-					// biome-ignore lint/style/noNonNullAssertion: asserted toHaveLength(1) above
-					const rebuilt = [...result.secondaryKeyMap.values()][0]!;
-					expect(getFullKeyPathFromColumnLike(rebuilt.columnLikes[0])).toBe(
-						"fullName",
-					);
-				},
-				migrations: [
-					buildMigrations((m) => m.renameColumn("name", "fullName")),
-				],
-				seedRows: seedAliceBob(),
-				table: freshUsers(),
-			});
-		});
 
 		it("chains add → alter → drop across multiple migrations, threading data forward", async () => {
 			const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
@@ -1247,7 +1207,6 @@ describe("executeMigrations", () => {
 				assert: async ({ result, adapter }) => {
 					expect(result.version).toBe(MIN_TABLE_VERSION + 3);
 					const rows = await readAllRows(adapter, TABLE_NAME);
-					// After alter: score=5. After drop: key gone, but no row lost.
 					expect(rows.every((r: StorageTableRow) => !("score" in r))).toBe(
 						true,
 					);
@@ -1286,6 +1245,436 @@ describe("executeMigrations", () => {
 				migrations: [m1, m2],
 				seedRows: seedAliceBob(),
 				table: freshUsers(),
+			});
+		});
+	});
+
+	describe("persistence & metadata", () => {
+		it("persists the resulting version into the TableMeta store for the next reopen", async () => {
+			await runMigrationInUpgrade({
+				assert: async ({ adapter, result }) => {
+					expect(result.version).toBe(MIN_TABLE_VERSION + 2);
+
+					const metaRecord = await readTableMeta(adapter);
+					expect(metaRecord?.version).toBe(MIN_TABLE_VERSION + 2);
+					expect(metaRecord?.name).toBe(TABLE_NAME);
+					expect(typeof metaRecord?.appliedAtMs).toBe("number");
+				},
+				migrations: [
+					buildMigrations((m) => m.addColumn("score", number(), 0)),
+					buildMigrations((m) => m.addColumn("level", number(), 100)),
+				],
+				seedRows: seedAliceBob(),
+				table: freshUsers(),
+			});
+		});
+
+		it("writes a current appliedAtMs (not a stale zero) on migration", async () => {
+			const before = Date.now();
+			await runMigrationInUpgrade({
+				assert: async ({ adapter }) => {
+					const metaRecord = await readTableMeta(adapter);
+					expect(metaRecord?.appliedAtMs).toBeGreaterThanOrEqual(before);
+					expect(metaRecord?.appliedAtMs).toBeLessThanOrEqual(Date.now());
+				},
+				migrations: [buildMigrations((m) => m.addColumn("score", number(), 0))],
+				seedRows: seedAlice(),
+				table: freshUsers(),
+			});
+		});
+	});
+
+	describe("hash verification & toggle", () => {
+		describe("true → true (verification on throughout)", () => {
+			it("computes and persists hashes for a new migration", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(meta?.verifyMigration).toBe(true);
+						expect(meta?.migrationHashes).toHaveLength(1);
+						expect(
+							(meta?.migrationHashes as ReadonlyArray<unknown>)[0],
+						).toHaveLength(1);
+					},
+					migrations: [
+						buildMigrations((m) => m.addColumn("score", number(), 0)),
+					],
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
+			});
+
+			it("detects a tampered already-applied migration and throws", async () => {
+				const m1Valid = buildMigrations((m) =>
+					m.addColumn("score", number(), 0),
+				);
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1Valid],
+				});
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						runMigrationInUpgrade({
+							migrations: [
+								buildMigrations((m) => m.addColumn("level", number(), 100)),
+							],
+							seedMeta: {
+								hashes: expectedHashes,
+								verify: true,
+								version: MIN_TABLE_VERSION + 1,
+							},
+							seedRows: seedAlice(),
+							table: freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
+
+			it("does not throw when previous migrations match their persisted hashes", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1],
+				});
+
+				await runMigrationInUpgrade({
+					assert: async ({ result }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+					},
+					migrations: [m1],
+					seedMeta: {
+						hashes: expectedHashes,
+						verify: true,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
+			});
+
+			it("accumulates hashes across a reopen-with-new-migration cycle", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1],
+				});
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 2);
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toHaveLength(2);
+						expect(
+							(meta?.migrationHashes as ReadonlyArray<unknown>)[1],
+						).toHaveLength(1);
+					},
+					migrations: [m1, m2],
+					seedMeta: {
+						hashes: expectedHashes,
+						verify: true,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+				});
+			});
+		});
+
+		describe("false → true (enable, triggers rehashMigrationsFromScratch)", () => {
+			it("rehashes all migrations as a new baseline when transitioning false → true", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 2);
+						const meta = await readTableMeta(adapter);
+						// Rehash populated hashes for ALL migrations, not just pending
+						expect(meta?.migrationHashes).toHaveLength(2);
+						expect(meta?.verifyMigration).toBe(true);
+					},
+					migrations: [m1, m2],
+					seedMeta: {
+						hashes: [],
+						verify: false,
+						version: MIN_TABLE_VERSION + 2,
+					},
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+					// Current code says true; persisted says false → triggers rehash
+					verifyHash: true,
+				});
+			});
+
+			it("false → true with no new migrations (the previously-stuck P0 case)", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+						const meta = await readTableMeta(adapter);
+						// This would have returned [] before the P0 fix
+						expect(
+							(meta?.migrationHashes as ReadonlyArray<unknown>)?.length,
+						).toBeGreaterThan(0);
+						expect(meta?.verifyMigration).toBe(true);
+					},
+					migrations: [m1],
+					seedMeta: {
+						hashes: [],
+						verify: false,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: true,
+				});
+			});
+
+			it("false → true with a new migration appended", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
+				const m3 = buildMigrations((m) =>
+					m.addColumn("email", string(), "default@x.com"),
+				);
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 3);
+						const rows = await readAllRows(adapter, TABLE_NAME);
+						expect(
+							rows.every((r: StorageTableRow) => r.email === "default@x.com"),
+						).toBe(true);
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toHaveLength(3);
+						expect(meta?.verifyMigration).toBe(true);
+					},
+					migrations: [m1, m2, m3],
+					seedMeta: {
+						hashes: [],
+						verify: false,
+						version: MIN_TABLE_VERSION + 2,
+					},
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+					verifyHash: true,
+				});
+			});
+		});
+
+		describe("true → false (disable, clobbers hashes)", () => {
+			it("clobbers hashes when transitioning true → false", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1],
+				});
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toEqual([]);
+						expect(meta?.verifyMigration).toBe(false);
+					},
+					migrations: [m1],
+					seedMeta: {
+						hashes: expectedHashes,
+						verify: true,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: false,
+				});
+			});
+
+			it("true → false with a new migration appended", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1],
+				});
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 2);
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toEqual([]);
+						expect(meta?.verifyMigration).toBe(false);
+					},
+					migrations: [m1, m2],
+					seedMeta: {
+						hashes: expectedHashes,
+						verify: true,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAliceBob(),
+					table: freshUsers(),
+					verifyHash: false,
+				});
+			});
+		});
+
+		describe("false → false (never enabled)", () => {
+			it("keeps hashes empty when verification was never enabled", async () => {
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toEqual([]);
+						expect(meta?.verifyMigration).toBe(false);
+					},
+					migrations: [
+						buildMigrations((m) => m.addColumn("score", number(), 0)),
+					],
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: false,
+				});
+			});
+		});
+
+		describe("no-op guard", () => {
+			it("returns early when version matches AND setting hasn't changed (true → true)", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const initialColumns = freshUsers().c;
+				const expectedHashes = rehashMigrationsFromScratch({
+					columnRecord: initialColumns,
+					migrations: [m1],
+				});
+
+				await runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+						const meta = await readTableMeta(adapter);
+						// The early return skipped the put, so hashes are unchanged from seed
+						expect(meta?.migrationHashes).toEqual(expectedHashes);
+					},
+					migrations: [m1],
+					seedMeta: {
+						hashes: expectedHashes,
+						verify: true,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
+			});
+
+			it("returns early when version matches AND setting hasn't changed (false → false)", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+
+				await runMigrationInUpgrade({
+					assert: async ({ result }) => {
+						expect(result.version).toBe(MIN_TABLE_VERSION + 1);
+					},
+					migrations: [m1],
+					seedMeta: {
+						hashes: [],
+						verify: false,
+						version: MIN_TABLE_VERSION + 1,
+					},
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: false,
+				});
+			});
+		});
+
+		describe("multi-reopen cycles", () => {
+			it("survives true → false → true across reopen cycle", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				let capturedMeta: SeedMeta | undefined;
+
+				// Open 1: verifyHash: true → hashes populated
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(
+							(meta?.migrationHashes as ReadonlyArray<unknown>)?.length,
+						).toBeGreaterThan(0);
+						capturedMeta = {
+							hashes: meta?.migrationHashes as ReadonlyArray<MigrationHash>,
+							verify: true,
+							version: MIN_TABLE_VERSION + 1,
+						};
+					},
+					migrations: [m1],
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
+
+				// Open 2: verifyHash: false → hashes clobbered
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toEqual([]);
+						expect(meta?.verifyMigration).toBe(false);
+					},
+					migrations: [m1],
+					seedMeta: capturedMeta,
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: false,
+				});
+
+				// Open 3: verifyHash: true → rehash populated (new seed meta from open 2)
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(
+							(meta?.migrationHashes as ReadonlyArray<unknown>)?.length,
+						).toBeGreaterThan(0);
+						expect(meta?.verifyMigration).toBe(true);
+					},
+					migrations: [m1],
+					seedRows: seedAlice(),
+					table: freshUsers(),
+					verifyHash: true,
+				});
+			});
+
+			it("survives migrate → reopen with appended migration", async () => {
+				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
+				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
+				let capturedMeta: SeedMeta | undefined;
+
+				// Open 1: 1 migration runs, capture meta
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						capturedMeta = {
+							hashes: meta?.migrationHashes as ReadonlyArray<MigrationHash>,
+							verify: true,
+							version: MIN_TABLE_VERSION + 1,
+						};
+					},
+					migrations: [m1],
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
+
+				// Open 2: seed with captured meta, 2 migrations (m1 + m2)
+				// m1 already applied → only m2 runs, hashes accumulate to 2
+				await runMigrationInUpgrade({
+					assert: async ({ adapter }) => {
+						const meta = await readTableMeta(adapter);
+						expect(meta?.migrationHashes).toHaveLength(2);
+						expect(meta?.version).toBe(MIN_TABLE_VERSION + 2);
+					},
+					migrations: [m1, m2],
+					seedMeta: capturedMeta,
+					seedRows: seedAlice(),
+					table: freshUsers(),
+				});
 			});
 		});
 	});
