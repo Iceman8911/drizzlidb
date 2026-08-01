@@ -379,13 +379,21 @@ export class Table<
 	}
 }
 
+/**
+ *
+ * @param name The name of the table
+ * @param columnBuilders A record of column builder classes
+ * @param idxCb A callback that returns an array of all the indexes to create. For your sake, keep this as a simple, deterministic, pure function
+ * @param options Extra table options
+ * @returns The built and type-safe table instance
+ */
 export function createTable<
 	const TName extends string,
 	const TColumnBuilders extends Record<string, ColumnBuilder>,
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	idxCb?: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
+	idxCb: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
 	options: Partial<TableOptions> = {},
 ): Table<TName, TColumnBuilders, MapColumnBuilderToColumns<TColumnBuilders>> {
 	return new Table(name, columnBuilders, idxCb as never, {
