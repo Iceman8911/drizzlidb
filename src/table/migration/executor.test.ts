@@ -1679,3 +1679,137 @@ describe("executeMigrations", () => {
 		});
 	});
 });
+
+describe("regression tests (index-executor refactor)", () => {
+	it("addColumn → addIndex(unique) does not throw on duplicate backfill values", async () => {
+		// Bug 1: unique index created before row pass sees all-null backfill values.
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const rows = await readAllRows(adapter, TABLE_NAME);
+				expect(rows).toHaveLength(1);
+				expect(rows[0]?.email).toBeNull();
+				// The unique index should exist post-migration.
+				expect([...result.secondaryKeyMap.values()]).toHaveLength(2);
+			},
+			migrations: [
+				buildMigrations((m) => {
+					m.addColumn("email", string().nullable(), null);
+					m.addIndex((cols, { unique }) => [
+						unique().on(cols.email as ColumnLike),
+					]);
+				}),
+			],
+			seedRows: seedAlice(),
+			table: freshUsers(),
+		});
+	});
+
+	it("preserve-eligible alterColumn with transform drops and recreates the index", async () => {
+		// preserve semantics: same-type, non-computed alter → shouldPreserve is true.
+		// The transform could produce collisions on a unique index, so the refactor
+		// MUST drop the index before the row pass and recreate it after.
+		const rows = seedAliceBob();
+		await runMigrationInUpgrade({
+			assert: async ({ result }) => {
+				// The unique index on name should have been dropped then recreated.
+				// It must be present after migration.
+				expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
+			},
+			migrations: [
+				buildMigrations((m) =>
+					m.alterColumn("name", string(), (old) => String(old).toUpperCase()),
+				),
+			],
+			seedRows: rows,
+			table: freshUsers(),
+		});
+	});
+
+	it("renameColumn rebuilds index that is populated post-migration", async () => {
+		// Bug 3: the rebuilt index was empty because it was created before rows
+		// were renamed. With the three-phase ordering, the index is created
+		// *after* the row pass, so it must contain entries.
+		await runMigrationInUpgrade({
+			assert: async ({ adapter }) => {
+				const hasIndex = await adapter.schema.hasIndex({
+					name: "users_name_idx",
+					table: TABLE_NAME,
+				});
+				expect(hasIndex).toBe(true);
+
+				// Query via the index — renamed value must be reachable.
+				const idx = adapter.trx([TABLE_NAME], "readonly", async (trx) => {
+					const t = trx.table(TABLE_NAME);
+					const index = t.index("users_name_idx");
+					const entries: StorageTableRow[] = [];
+					for await (const { value } of index.scan()) {
+						entries.push(value);
+					}
+					return entries;
+				});
+				const entries = await idx;
+				const names = entries.map((r) => r.fullName).sort();
+				expect(names).toEqual(["alice", "bob"]);
+			},
+			migrations: [buildMigrations((m) => m.renameColumn("name", "fullName"))],
+			seedRows: seedAliceBob(),
+			table: freshUsers(),
+		});
+	});
+
+	it("addIndex-dropIndex of the same name is a no-op", async () => {
+		// Cross-migration no-op verification: the first migration adds a
+		// composite index; the second migration drops it. Net result = 1 index (the
+		// original name idx).
+		const m1 = buildMigrations((m) =>
+			m.addIndex((cols, { index }) => [index().on(cols.age as ColumnLike)]),
+		);
+		const m2 = buildMigrations((m) => m.dropIndex("users_age_idx" as IdxName));
+
+		await runMigrationInUpgrade({
+			assert: async ({ result }) => {
+				const remaining = [...result.secondaryKeyMap.values()];
+				// Only the initial name index should survive.
+				expect(remaining).toHaveLength(1);
+				expect(remaining[0]?.name).toBe("users_name_idx" as IdxName);
+			},
+			migrations: [m1, m2],
+			seedRows: seedAliceBob(),
+			table: freshUsers(),
+		});
+	});
+
+	it("cascading dropColumn triggers index cleanup and row migration", async () => {
+		// Combined scenario: drop a column that has an index, then add a new
+		// column and index it. The full pipeline must handle both the drop
+		// (loosen) and create (harden) in the right order.
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const remaining = [...result.secondaryKeyMap.values()];
+				// name idx was dropped; new score idx was added = 1 total
+				expect(remaining).toHaveLength(1);
+				expect(remaining[0]?.name).toBe("users_score_idx" as IdxName);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_score_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				const rows = await readAllRows(adapter, TABLE_NAME);
+				expect(rows[0]?.score).toBe(100);
+				expect("name" in (rows[0] as StorageTableRow)).toBe(false);
+			},
+			migrations: [
+				buildMigrations((m) => {
+					m.dropColumn("name");
+					m.addColumn("score", number(), 100);
+					m.addIndex((cols, { index }) => [
+						index().on(cols.score as ColumnLike),
+					]);
+				}),
+			],
+			seedRows: seedAlice(),
+			table: freshUsers(),
+		});
+	});
+});
