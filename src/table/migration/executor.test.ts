@@ -25,7 +25,7 @@ import {
 import { custom } from "@/column/custom";
 import type { ColumnBuilderComputedCallbackArgBuilder } from "@/column/shared/computed";
 import type { ColumnLike } from "@/column/shared/keypath";
-import { DrizzlidbErrorCodeEnum } from "@/error";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import {
@@ -1682,13 +1682,13 @@ describe("executeMigrations", () => {
 
 describe("regression tests (index-executor refactor)", () => {
 	it("addColumn → addIndex(unique) does not throw on duplicate backfill values", async () => {
-		// Bug 1: unique index created before row pass sees all-null backfill values.
+		// Unique index is created after the row pass, so transient duplicate
+		// backfill values don't trip it.
 		await runMigrationInUpgrade({
 			assert: async ({ result, adapter }) => {
 				const rows = await readAllRows(adapter, TABLE_NAME);
 				expect(rows).toHaveLength(1);
 				expect(rows[0]?.email).toBeNull();
-				// The unique index should exist post-migration.
 				expect([...result.secondaryKeyMap.values()]).toHaveLength(2);
 			},
 			migrations: [
@@ -1705,14 +1705,11 @@ describe("regression tests (index-executor refactor)", () => {
 	});
 
 	it("preserve-eligible alterColumn with transform drops and recreates the index", async () => {
-		// preserve semantics: same-type, non-computed alter → shouldPreserve is true.
-		// The transform could produce collisions on a unique index, so the refactor
-		// MUST drop the index before the row pass and recreate it after.
+		// A transform can produce transient duplicates on a unique index, so
+		// even preserve-eligible indexes are dropped before and recreated after.
 		const rows = seedAliceBob();
 		await runMigrationInUpgrade({
 			assert: async ({ result }) => {
-				// The unique index on name should have been dropped then recreated.
-				// It must be present after migration.
 				expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
 			},
 			migrations: [
@@ -1726,9 +1723,8 @@ describe("regression tests (index-executor refactor)", () => {
 	});
 
 	it("renameColumn rebuilds index that is populated post-migration", async () => {
-		// Bug 3: the rebuilt index was empty because it was created before rows
-		// were renamed. With the three-phase ordering, the index is created
-		// *after* the row pass, so it must contain entries.
+		// The rebuilt index is created after rows are renamed, so its entries
+		// must reference the new name.
 		await runMigrationInUpgrade({
 			assert: async ({ adapter }) => {
 				const hasIndex = await adapter.schema.hasIndex({
@@ -1737,7 +1733,6 @@ describe("regression tests (index-executor refactor)", () => {
 				});
 				expect(hasIndex).toBe(true);
 
-				// Query via the index — renamed value must be reachable.
 				const idx = adapter.trx([TABLE_NAME], "readonly", async (trx) => {
 					const t = trx.table(TABLE_NAME);
 					const index = t.index("users_name_idx");
@@ -1758,9 +1753,6 @@ describe("regression tests (index-executor refactor)", () => {
 	});
 
 	it("addIndex-dropIndex of the same name is a no-op", async () => {
-		// Cross-migration no-op verification: the first migration adds a
-		// composite index; the second migration drops it. Net result = 1 index (the
-		// original name idx).
 		const m1 = buildMigrations((m) =>
 			m.addIndex((cols, { index }) => [index().on(cols.age as ColumnLike)]),
 		);
@@ -1769,7 +1761,6 @@ describe("regression tests (index-executor refactor)", () => {
 		await runMigrationInUpgrade({
 			assert: async ({ result }) => {
 				const remaining = [...result.secondaryKeyMap.values()];
-				// Only the initial name index should survive.
 				expect(remaining).toHaveLength(1);
 				expect(remaining[0]?.name).toBe("users_name_idx" as IdxName);
 			},
@@ -1780,13 +1771,9 @@ describe("regression tests (index-executor refactor)", () => {
 	});
 
 	it("cascading dropColumn triggers index cleanup and row migration", async () => {
-		// Combined scenario: drop a column that has an index, then add a new
-		// column and index it. The full pipeline must handle both the drop
-		// (loosen) and create (harden) in the right order.
 		await runMigrationInUpgrade({
 			assert: async ({ result, adapter }) => {
 				const remaining = [...result.secondaryKeyMap.values()];
-				// name idx was dropped; new score idx was added = 1 total
 				expect(remaining).toHaveLength(1);
 				expect(remaining[0]?.name).toBe("users_score_idx" as IdxName);
 				expect(
@@ -1809,6 +1796,145 @@ describe("regression tests (index-executor refactor)", () => {
 				}),
 			],
 			seedRows: seedAlice(),
+			table: freshUsers(),
+		});
+	});
+
+	it("dropIndex(X) → addIndex(Y) works across migrations", async () => {
+		const m1 = buildMigrations((m) =>
+			m.dropIndex("users_name_age_idx" as IdxName),
+		);
+		const m2 = buildMigrations((m) =>
+			m.addIndex((cols, { index }) => [index().on(cols.age as ColumnLike)]),
+		);
+
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const remaining = [...result.secondaryKeyMap.values()];
+				expect(remaining).toHaveLength(2);
+
+				const newIdx = remaining.find(
+					(sk) => sk.type === IdxBuilderTypeEnum.Idx && sk.name.includes("age"),
+				);
+				expect(newIdx).toBeDefined();
+				// biome-ignore lint/style/noNonNullAssertion: <asserted earlier>
+				expect(getFullKeyPathFromColumnLike(newIdx!.columnLikes[0])).toBe(
+					"age",
+				);
+
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_age_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_age_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(false);
+			},
+			migrations: [m1, m2],
+			seedRows: seedAliceBob(),
+			table: freshUsersWithCompositeIndex(),
+		});
+	});
+
+	it("addIndex throws when the name already exists in the original schema", async () => {
+		// The driver wraps all onUpgrade errors into AdapterError with the
+		// original in .cause.
+		let caught: unknown = null;
+		try {
+			await runMigrationInUpgrade({
+				migrations: [
+					buildMigrations((m) =>
+						m.addIndex((cols, { index }) => [
+							index().on(cols.name as ColumnLike),
+						]),
+					),
+				],
+				seedRows: seedAliceBob(),
+				table: freshUsers(),
+			});
+		} catch (e) {
+			caught = e;
+		}
+		expect(caught).toBeInstanceOf(DrizzlidbError);
+		expect((caught as DrizzlidbError).code).toBe(
+			DrizzlidbErrorCodeEnum.AdapterError,
+		);
+		const cause = (caught as DrizzlidbError).cause;
+		expect(cause).toBeInstanceOf(DrizzlidbError);
+		expect((cause as DrizzlidbError).code).toBe(
+			DrizzlidbErrorCodeEnum.MigrationError,
+		);
+		expect((cause as DrizzlidbError).message).toContain(
+			"already exists and cannot be overwritten",
+		);
+	});
+
+	it("addIndex throws when the same name is added twice in one migration", async () => {
+		// Two builders producing the same derived name in a single addIndex
+		// callback must throw on the second.
+		let caught: unknown = null;
+		try {
+			await runMigrationInUpgrade({
+				migrations: [
+					buildMigrations((m) =>
+						m.addIndex((cols, { index }) => [
+							index().on(cols.age as ColumnLike),
+							index().on(cols.age as ColumnLike),
+						]),
+					),
+				],
+				seedRows: seedAliceBob(),
+				table: freshUsers(),
+			});
+		} catch (e) {
+			caught = e;
+		}
+		expect(caught).toBeInstanceOf(DrizzlidbError);
+		expect((caught as DrizzlidbError).code).toBe(
+			DrizzlidbErrorCodeEnum.AdapterError,
+		);
+		const cause = (caught as DrizzlidbError).cause;
+		expect(cause).toBeInstanceOf(DrizzlidbError);
+		expect((cause as DrizzlidbError).code).toBe(
+			DrizzlidbErrorCodeEnum.MigrationError,
+		);
+		expect((cause as DrizzlidbError).message).toContain(
+			"already exists and cannot be overwritten",
+		);
+	});
+
+	it("dropIndex on a non-existent name is a silent no-op", async () => {
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "nonexistent_idx" as IdxName,
+						table: TABLE_NAME,
+					}),
+				).toBe(false);
+			},
+			migrations: [
+				buildMigrations((m) => m.dropIndex("nonexistent_idx" as IdxName)),
+			],
+			seedRows: seedAliceBob(),
 			table: freshUsers(),
 		});
 	});
