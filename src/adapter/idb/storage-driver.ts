@@ -15,17 +15,17 @@ const pendingDatabaseDeletions = new Set<string>();
 
 export class IdbStorageDriver implements StorageDriver {
 	/** Use a getter since top-level idb declarations throw in node before `fake-indexeddb` can polyfill it. */
-	static get #factory() {
+	private static get factory_() {
 		return indexedDB;
 	}
 
-	readonly #config: IdbStorageConfig;
-	readonly #supportsDatabaseListGetter: boolean;
+	private readonly config_: IdbStorageConfig;
+	private readonly supportsDatabaseListGetter_: boolean;
 
 	constructor(config?: Partial<IdbStorageConfig>) {
-		this.#config = { durability: "default", ...config };
-		this.#supportsDatabaseListGetter =
-			typeof IdbStorageDriver.#factory.databases === "function";
+		this.config_ = { durability: "default", ...config };
+		this.supportsDatabaseListGetter_ =
+			typeof IdbStorageDriver.factory_.databases === "function";
 	}
 
 	async delete(name: string): Promise<void> {
@@ -49,10 +49,10 @@ export class IdbStorageDriver implements StorageDriver {
 
 			pendingDatabaseDeletions.add(name);
 
-			if (this.#supportsDatabaseListGetter) {
+			if (this.supportsDatabaseListGetter_) {
 				return new Promise<void>((resolve, reject) => {
 					const deletionRequest =
-						IdbStorageDriver.#factory.deleteDatabase(name);
+						IdbStorageDriver.factory_.deleteDatabase(name);
 
 					deletionRequest.onsuccess = () => {
 						openedDatabases.delete(name);
@@ -112,9 +112,9 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async list(): Promise<ReadonlyArray<string>> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			if (this.#supportsDatabaseListGetter) {
+			if (this.supportsDatabaseListGetter_) {
 				// See exceptions here: https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/databases#exceptions
-				const databases = await IdbStorageDriver.#factory.databases();
+				const databases = await IdbStorageDriver.factory_.databases();
 
 				const dbNames = databases.reduce<string[]>((names, { name }) => {
 					if (name) names.push(name);
@@ -159,7 +159,7 @@ export class IdbStorageDriver implements StorageDriver {
 		try {
 			const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
 
-			const storedDbVersion = await this.#getStoredDbVersion(name);
+			const storedDbVersion = await this.getStoredDbVersion_(name);
 
 			if (isVersionToOpenExplictlyGiven) {
 				if (versionToOpen < 1)
@@ -186,7 +186,7 @@ export class IdbStorageDriver implements StorageDriver {
 				: // If the db doesn't exist underneath, then an upgrade SHOULD happen, else it will default to the underlying version.
 					!(await this.list()).includes(name);
 
-			const openDbRequest = IdbStorageDriver.#factory.open(name, versionToOpen);
+			const openDbRequest = IdbStorageDriver.factory_.open(name, versionToOpen);
 
 			const promise = new Promise<IdbStorageAdapter>((resolve, reject) => {
 				const attachSharedDbHandlers = (
@@ -212,7 +212,7 @@ export class IdbStorageDriver implements StorageDriver {
 				};
 
 				const rememberDbFallback = async (version = 1) => {
-					if (this.#supportsDatabaseListGetter) return;
+					if (this.supportsDatabaseListGetter_) return;
 
 					const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 					IDB_ES2020_FALLBACK.rememberDb({ name, version });
@@ -222,7 +222,7 @@ export class IdbStorageDriver implements StorageDriver {
 					const { result: db } = openDbRequest;
 
 					if (!shouldUpgrade) {
-						const wrappedDb = new IdbStorageAdapter(db, this.#config);
+						const wrappedDb = new IdbStorageAdapter(db, this.config_);
 
 						openedDatabases.set(name, {
 							db: wrappedDb,
@@ -245,7 +245,7 @@ export class IdbStorageDriver implements StorageDriver {
 					const resolvedNewVersion = newVersion ?? versionToOpen ?? 1;
 
 					try {
-						const wrappedDb = new IdbStorageAdapter(db, this.#config);
+						const wrappedDb = new IdbStorageAdapter(db, this.config_);
 
 						transaction.oncomplete = () => {
 							openedDatabases.set(name, {
@@ -311,12 +311,12 @@ export class IdbStorageDriver implements StorageDriver {
 		}
 	}
 
-	async #getStoredDbVersion(dbName: string): Promise<number> {
-		if (this.#supportsDatabaseListGetter) {
+	private async getStoredDbVersion_(dbName: string): Promise<number> {
+		if (this.supportsDatabaseListGetter_) {
 			// Since the actual minimum valid db version is 1, intializing this variable to a value of 0 ensures that if db that doesn't exist, the upgrade WILL always occur.
 			let storedVersion = 0;
 
-			const dbs = await IdbStorageDriver.#factory.databases();
+			const dbs = await IdbStorageDriver.factory_.databases();
 
 			for (const { name, version } of dbs) {
 				if (dbName === name && version) {
@@ -331,7 +331,7 @@ export class IdbStorageDriver implements StorageDriver {
 			const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 
 			return IDB_ES2020_FALLBACK.getDbVersion(
-				IdbStorageDriver.#factory,
+				IdbStorageDriver.factory_,
 				dbName,
 			);
 		}

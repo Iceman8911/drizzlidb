@@ -13,24 +13,24 @@ export class IdbStorageAdapter implements StorageAdapter {
 	readonly schema: IdbStorageSchema;
 	readonly version: number;
 
-	readonly #config: IdbStorageConfig;
-	readonly #db: IDBDatabase;
+	private readonly config_: IdbStorageConfig;
+	private readonly db_: IDBDatabase;
 	/** Whether the underlying database is open or not */
-	#isOpen = true;
+	private isOpen_ = true;
 
 	constructor(db: IDBDatabase, config: IdbStorageConfig) {
 		this.name = db.name;
 		this.schema = new IdbStorageSchema(db, config);
 		this.version = db.version;
 
-		this.#config = config;
-		this.#db = db;
+		this.config_ = config;
+		this.db_ = db;
 	}
 
 	async close(): Promise<void> {
-		if (!this.#isOpen) return;
+		if (!this.isOpen_) return;
 
-		this.#db.close();
+		this.db_.close();
 
 		const existing = openedDatabases.get(this.name);
 
@@ -39,7 +39,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 		// Wait a bit for transactions to close
 		await new Promise((res) => setTimeout(res));
 
-		this.#isOpen = false;
+		this.isOpen_ = false;
 	}
 
 	async trx<TReturnVal>(
@@ -67,7 +67,7 @@ export class IdbStorageAdapter implements StorageAdapter {
 			};
 
 			try {
-				const trx = this.#db.transaction(tables, mode, this.#config);
+				const trx = this.db_.transaction(tables, mode, this.config_);
 
 				const wrappedTrx = new IdbStorageTransaction(trx, this);
 

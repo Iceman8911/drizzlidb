@@ -102,7 +102,7 @@ export class DrizzlidbError<
 		this.details = details;
 	}
 
-	static #toStr(e: unknown): string {
+	static toStr_(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
 	}
 
@@ -130,13 +130,13 @@ export class DrizzlidbError<
 			return new DrizzlidbError({
 				cause: e,
 				code,
-				message: `Original error name: \`${e.name}\`. Original error message: \`${DrizzlidbError.#toStr(e)}\``,
+				message: `Original error name: \`${e.name}\`. Original error message: \`${DrizzlidbError.toStr_(e)}\``,
 			}) as never;
 
 		return new DrizzlidbError({
 			cause: e,
 			code,
-			message: DrizzlidbError.#toStr(e),
+			message: DrizzlidbError.toStr_(e),
 		}) as never;
 	}
 }

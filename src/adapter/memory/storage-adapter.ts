@@ -11,24 +11,24 @@ import { MemoryStorageTransaction } from "./storage-transaction";
 export class MemoryStorageAdapter implements StorageAdapter {
 	readonly name: string;
 	readonly schema: MemoryStorageSchema;
-	readonly #store: MemoryStore;
-	readonly #onClose: () => void;
+	private readonly store_: MemoryStore;
+	private readonly onClose_: () => void;
 
-	#open = true;
+	private open_ = true;
 	/** Serial queue for readwrite transactions to prevent interleaving. */
-	#rwQueue: Promise<void> = Promise.resolve();
+	private rwQueue_: Promise<void> = Promise.resolve();
 	/** Whether we're currently inside a readwrite callback (to reject nested calls). */
-	#inRwCallback = false;
+	private inRwCallback_ = false;
 
 	constructor(name: string, store: MemoryStore, onClose: () => void) {
 		this.name = name;
-		this.#store = store;
-		this.#onClose = onClose;
+		this.store_ = store;
+		this.onClose_ = onClose;
 		this.schema = new MemoryStorageSchema(store);
 	}
 
 	get version(): number {
-		return this.#store.version;
+		return this.store_.version_;
 	}
 
 	/** Exposed for the driver to mark the schema as being in an upgrade. */
@@ -37,12 +37,12 @@ export class MemoryStorageAdapter implements StorageAdapter {
 	}
 
 	async close(): Promise<void> {
-		if (!this.#open) return;
+		if (!this.open_) return;
 
 		// Wait for any in-flight readwrite transaction to finish.
-		await this.#rwQueue;
-		this.#open = false;
-		this.#onClose();
+		await this.rwQueue_;
+		this.open_ = false;
+		this.onClose_();
 	}
 
 	async trx<T>(
@@ -50,7 +50,7 @@ export class MemoryStorageAdapter implements StorageAdapter {
 		mode: StorageTransactionMode,
 		fn: (tx: StorageTransaction) => Promise<T>,
 	): Promise<T> {
-		if (!this.#open) {
+		if (!this.open_) {
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.TransactionError,
 				message: "Cannot start a transaction on a closed adapter",
@@ -66,7 +66,7 @@ export class MemoryStorageAdapter implements StorageAdapter {
 
 		// Validate that all requested tables exist.
 		for (const table of tables) {
-			if (!this.#store.hasTable(table)) {
+			if (!this.store_.hasTable(table)) {
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.TransactionError,
 					message: `Table "${table}" does not exist`,
@@ -74,11 +74,11 @@ export class MemoryStorageAdapter implements StorageAdapter {
 			}
 		}
 
-		const tx = new MemoryStorageTransaction(this.#store, mode, tables);
+		const tx = new MemoryStorageTransaction(this.store_, mode, tables);
 
 		if (mode === "readwrite") {
 			// Reject nested readwrite transactions to prevent deadlocks.
-			if (this.#inRwCallback) {
+			if (this.inRwCallback_) {
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.TransactionError,
 					message:
@@ -86,17 +86,17 @@ export class MemoryStorageAdapter implements StorageAdapter {
 				});
 			}
 
-			const prev = this.#rwQueue;
+			const prev = this.rwQueue_;
 
 			let release: (() => void) | undefined;
 			const next = new Promise<void>((resolve) => {
 				release = resolve;
 			});
-			this.#rwQueue = next;
+			this.rwQueue_ = next;
 
 			await prev;
 
-			this.#inRwCallback = true;
+			this.inRwCallback_ = true;
 			try {
 				const result = await fn(tx);
 				// Only auto-commit if the user hasn't already committed or aborted.
@@ -117,7 +117,7 @@ export class MemoryStorageAdapter implements StorageAdapter {
 					message: e instanceof Error ? e.message : "Transaction failed",
 				});
 			} finally {
-				this.#inRwCallback = false;
+				this.inRwCallback_ = false;
 				release?.();
 			}
 		}

@@ -42,30 +42,30 @@ export class DrizzlidbDatabase<
 	// Generic shortcuts
 	TAnyTable extends TTables[number] = TTables[number],
 > {
-	readonly #driver: StorageDriver;
-	readonly #name: string;
-	readonly #tables: TTables;
+	private readonly driver_: StorageDriver;
+	private readonly name_: string;
+	private readonly tables_: TTables;
 
-	#adapter?: StorageAdapter;
-	#intializationPromise?: Promise<this>;
-	#isInitialized = false;
+	adapter_?: StorageAdapter;
+	intializationPromise_?: Promise<this>;
+	private isInitialized_ = false;
 
 	constructor({ driver, name, tables }: DrizzlidbDatabaseConfig<TTables>) {
-		this.#name = name;
-		this.#driver = driver;
-		this.#tables = tables;
+		this.name_ = name;
+		this.driver_ = driver;
+		this.tables_ = tables;
 	}
 
 	async close(): Promise<void> {
-		await this.#assertAdapterExists().close();
+		await this.assertAdapterExists_().close();
 	}
 
 	async delete(): Promise<void> {
-		await this.#driver.delete(this.#name);
+		await this.driver_.delete(this.name_);
 	}
 
 	async destroy(): Promise<void> {
-		await this.#driver.destroy(this.#name);
+		await this.driver_.destroy(this.name_);
 	}
 
 	/** Create a base query builder from a particular table.
@@ -80,7 +80,7 @@ export class DrizzlidbDatabase<
 			table,
 			trx
 				? { trx, type: "trx" }
-				: { adapter: this.#assertAdapterExists(), type: "adapter" },
+				: { adapter: this.assertAdapterExists_(), type: "adapter" },
 		);
 	}
 
@@ -93,7 +93,7 @@ export class DrizzlidbDatabase<
 		mode: StorageTransactionMode,
 		fn: (from: DatabaseTrxCallback) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
-		const adapter = this.#assertAdapterExists();
+		const adapter = this.assertAdapterExists_();
 
 		return adapter.trx(
 			[
@@ -106,24 +106,26 @@ export class DrizzlidbDatabase<
 		);
 	}
 
-	#assertAdapterExists(): StorageAdapter {
-		if (!this.#adapter)
+	private assertAdapterExists_(): StorageAdapter {
+		if (!this.adapter_)
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Missing adapter: ${this.#name}. Did you forget to await "['~init']()"?`,
+				message: `Missing adapter: ${this.name_}. Did you forget to await "['~init']()"?`,
 			});
 
-		return this.#adapter;
+		return this.adapter_;
 	}
 
-	#getVersionToOpen(): number {
+	private getVersionToOpen_(): number {
 		// To ensure that adding new migrations to tables trigger a version upgrade, use the sum of their combined
-		return this.#tables.reduce((totalVersionNumber, table) => {
+		return this.tables_.reduce((totalVersionNumber, table) => {
 			return totalVersionNumber + table.version;
 		}, 0);
 	}
 
-	async #initializeInternalTables({ schema }: StorageAdapter): Promise<void> {
+	private async initializeInternalTables_({
+		schema,
+	}: StorageAdapter): Promise<void> {
 		const promises: Promise<void>[] = [];
 
 		for (const internalTableName of InternalTableEnum.$.values()) {
@@ -150,20 +152,20 @@ export class DrizzlidbDatabase<
 		await Promise.all(promises);
 	}
 
-	async #initializeUserTables(
+	private async initializeUserTables_(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
 		migrationExecutor?: typeof executeMigrations,
 	): Promise<void> {
 		await Promise.all(
-			this.#tables.map((table) =>
+			this.tables_.map((table) =>
 				table["~init"](adapter, trx, migrationExecutor),
 			),
 		);
 	}
 
-	#shouldDynamicallyImportMigrationCode(): boolean {
-		if (this.#tables.some((table) => table["~pendingMigrations"].length))
+	private shouldDynamicallyImportMigrationCode_(): boolean {
+		if (this.tables_.some((table) => table["~pendingMigrations"].length))
 			return true;
 
 		return false;
@@ -171,29 +173,29 @@ export class DrizzlidbDatabase<
 
 	/** Initializes the adapter and underlying table structures. */
 	async "~init"(): Promise<this> {
-		if (this.#isInitialized) return this;
+		if (this.isInitialized_) return this;
 
-		if (this.#intializationPromise) return this.#intializationPromise;
+		if (this.intializationPromise_) return this.intializationPromise_;
 
-		this.#intializationPromise = new Promise((res, rej) => {
+		this.intializationPromise_ = new Promise((res, rej) => {
 			(async () => {
 				/** NOTE: The reason why we don't dynamically import this within the table's initialization code is because, for idb adapters as of May 2026, unrelated awaits in transactions cause them to auto commit, so we have to move the import before the upgrade method is called */
-				const migrationExecutor = this.#shouldDynamicallyImportMigrationCode()
+				const migrationExecutor = this.shouldDynamicallyImportMigrationCode_()
 					? (await import("../table/migration/executor")).executeMigrations
 					: undefined;
 
-				this.#driver
-					.open(this.#name, {
+				this.driver_
+					.open(this.name_, {
 						onUpgrade: async ({ adapter, trx }) => {
 							// Internal tables are initialized first since they store useful metadata that other tables use.
-							await this.#initializeInternalTables(adapter);
+							await this.initializeInternalTables_(adapter);
 
-							await this.#initializeUserTables(adapter, trx, migrationExecutor);
+							await this.initializeUserTables_(adapter, trx, migrationExecutor);
 						},
-						version: this.#getVersionToOpen(),
+						version: this.getVersionToOpen_(),
 					})
 					.then((adapter) => {
-						this.#adapter = adapter;
+						this.adapter_ = adapter;
 
 						res(this);
 					})
@@ -201,7 +203,7 @@ export class DrizzlidbDatabase<
 			})();
 		});
 
-		return this.#intializationPromise;
+		return this.intializationPromise_;
 	}
 }
 

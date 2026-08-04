@@ -191,17 +191,26 @@ const runMigrationInUpgrade = async (opts: RunOpts): Promise<void> => {
 					for (const row of opts.seedRows) await store.put(row);
 				}
 
-				const result = await executeMigrations({
-					adapter,
-					migrations: opts.migrations,
-					primaryKey: opts.table.pk,
-					secondaryKeyMap: skMapForExec,
-					table: opts.table,
-					trx,
-					verifyHash,
-				});
+				const { columnRecord_, secondaryKeyMap_, version_ } =
+					await executeMigrations({
+						adapter_: adapter,
+						migrations_: opts.migrations,
+						primaryKey_: opts.table.pk,
+						secondaryKeyMap_: skMapForExec,
+						table_: opts.table,
+						trx_: trx,
+						verifyHash_: verifyHash,
+					});
 
-				await opts.assert?.({ adapter, result, trx });
+				await opts.assert?.({
+					adapter,
+					result: {
+						columns: columnRecord_,
+						secondaryKeyMap: secondaryKeyMap_,
+						version: version_,
+					},
+					trx,
+				});
 			},
 		});
 	} finally {
@@ -1310,8 +1319,8 @@ describe("executeMigrations", () => {
 				);
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1Valid],
+					columnRecord_: initialColumns,
+					migrations_: [m1Valid],
 				});
 
 				await expectToThrowDrizzlidbErrorAsync(
@@ -1336,8 +1345,8 @@ describe("executeMigrations", () => {
 				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1],
+					columnRecord_: initialColumns,
+					migrations_: [m1],
 				});
 
 				await runMigrationInUpgrade({
@@ -1360,8 +1369,8 @@ describe("executeMigrations", () => {
 				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1],
+					columnRecord_: initialColumns,
+					migrations_: [m1],
 				});
 
 				await runMigrationInUpgrade({
@@ -1472,8 +1481,8 @@ describe("executeMigrations", () => {
 				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1],
+					columnRecord_: initialColumns,
+					migrations_: [m1],
 				});
 
 				await runMigrationInUpgrade({
@@ -1500,8 +1509,8 @@ describe("executeMigrations", () => {
 				const m2 = buildMigrations((m) => m.addColumn("level", number(), 100));
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1],
+					columnRecord_: initialColumns,
+					migrations_: [m1],
 				});
 
 				await runMigrationInUpgrade({
@@ -1547,8 +1556,8 @@ describe("executeMigrations", () => {
 				const m1 = buildMigrations((m) => m.addColumn("score", number(), 0));
 				const initialColumns = freshUsers().c;
 				const expectedHashes = rehashMigrationsFromScratch({
-					columnRecord: initialColumns,
-					migrations: [m1],
+					columnRecord_: initialColumns,
+					migrations_: [m1],
 				});
 
 				await runMigrationInUpgrade({

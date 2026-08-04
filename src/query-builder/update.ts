@@ -15,7 +15,7 @@ interface UpdateQueryBuilderState extends SharedQueryBuilderState {
 export class UpdateQueryBuilder<
 	const TTable extends Table,
 > extends SharedQueryBuilder<TTable> {
-	protected override _state: UpdateQueryBuilderState = {};
+	protected override state_: UpdateQueryBuilderState = {};
 
 	override async returning<
 		const TSelectObjectType extends QueryBuilderSelectReturnShape<
@@ -32,25 +32,25 @@ export class UpdateQueryBuilder<
 	set(
 		values: InferTableColumnRecordType<TTable["cols"], "update">,
 	): UpdateQueryBuilder<TTable> {
-		this._protectState("set");
+		this.protectState_("set");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.set = values;
+		clone.state_.set = values;
 
 		return clone;
 	}
 
-	protected override _clone<TSelf extends UpdateQueryBuilder<TTable>>(
+	protected override clone_<TSelf extends UpdateQueryBuilder<TTable>>(
 		this: TSelf,
 	): TSelf;
-	protected override _clone<TSelf extends SharedQueryBuilder<TTable>>(
+	protected override clone_<TSelf extends SharedQueryBuilder<TTable>>(
 		this: TSelf,
 	): TSelf;
-	protected override _clone(): UpdateQueryBuilder<TTable> {
-		const instance = new UpdateQueryBuilder(this._table, this._trxOrAdapter);
+	protected override clone_(): UpdateQueryBuilder<TTable> {
+		const instance = new UpdateQueryBuilder(this.table_, this.trxOrAdapter_);
 
-		instance._state = clone(this._state);
+		instance.state_ = clone(this.state_);
 
 		return instance;
 	}

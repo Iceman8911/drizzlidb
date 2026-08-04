@@ -19,25 +19,25 @@ export class IdbStorageIndex<T extends StorageTableRow = StorageTableRow>
 {
 	readonly keyPath: string | readonly string[];
 	readonly name: string;
-	readonly #idx: IDBIndex;
+	private readonly idx_: IDBIndex;
 
 	constructor(idx: IDBIndex) {
 		this.keyPath = idx.keyPath;
 		this.name = idx.name;
-		this.#idx = idx;
+		this.idx_ = idx;
 	}
 
 	async count(range?: StorageKeyRange): Promise<number> {
 		return catchAndRethrowSynchronousErrors(() =>
 			promisifyIdbRequest(
-				this.#idx.count(resolveStorageKeyRangeToIdbRange(range)),
+				this.idx_.count(resolveStorageKeyRangeToIdbRange(range)),
 			),
 		);
 	}
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
-			promisifyIdbRequest(this.#idx.get(coerceToValidKey(key))),
+			promisifyIdbRequest(this.idx_.get(coerceToValidKey(key))),
 		);
 	}
 
@@ -46,7 +46,7 @@ export class IdbStorageIndex<T extends StorageTableRow = StorageTableRow>
 			mode: "value",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#idx,
+			storeLike: this.idx_,
 		});
 	}
 
@@ -57,7 +57,7 @@ export class IdbStorageIndex<T extends StorageTableRow = StorageTableRow>
 			mode: "key",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#idx,
+			storeLike: this.idx_,
 		});
 	}
 
@@ -70,7 +70,7 @@ export class IdbStorageIndex<T extends StorageTableRow = StorageTableRow>
 	async *scan<TKeysOnly extends boolean = false>(
 		options: StorageScanOptions<TKeysOnly> = {},
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
-		for await (const record of scanUsingCursor<T, TKeysOnly>(this.#idx, {
+		for await (const record of scanUsingCursor<T, TKeysOnly>(this.idx_, {
 			...options,
 		})) {
 			yield record;

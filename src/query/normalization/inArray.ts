@@ -24,25 +24,25 @@ const dedupeComparisonValues = (
 export const normalizeInArrayCondition = (
 	inArrayCondition: InArrayCondition,
 ): InArrayCondition | EqualityCondition | NotCondition | undefined => {
-	const dedupedValues = dedupeComparisonValues(inArrayCondition.value);
+	const dedupedValues = dedupeComparisonValues(inArrayCondition.value_);
 
 	const comparisonValueCount = dedupedValues.length;
 
 	if (comparisonValueCount > 1)
 		return new InArrayCondition(
-			inArrayCondition.columnLike,
+			inArrayCondition.columnLike_,
 			dedupedValues,
-			inArrayCondition.negated,
+			inArrayCondition.negated_,
 		);
 
 	// A single comparison value is equivalent to `eq(<column>, <value>)`
 	if (comparisonValueCount === 1) {
 		const eq = new EqualityCondition(
-			inArrayCondition.columnLike,
+			inArrayCondition.columnLike_,
 			// biome-ignore lint/style/noNonNullAssertion: <Check prevents it from being nullish>
 			dedupedValues[0]!,
 		);
 
-		return inArrayCondition.negated ? new NotCondition(eq) : eq;
+		return inArrayCondition.negated_ ? new NotCondition(eq) : eq;
 	}
 };

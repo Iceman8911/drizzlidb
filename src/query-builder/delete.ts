@@ -17,16 +17,16 @@ export class DeleteQueryBuilder<
 
 	override async run(): Promise<void> {}
 
-	protected override _clone<TSelf extends DeleteQueryBuilder<TTable>>(
+	protected override clone_<TSelf extends DeleteQueryBuilder<TTable>>(
 		this: TSelf,
 	): TSelf;
-	protected override _clone<TSelf extends SharedQueryBuilder<TTable>>(
+	protected override clone_<TSelf extends SharedQueryBuilder<TTable>>(
 		this: TSelf,
 	): TSelf;
-	protected override _clone(): DeleteQueryBuilder<TTable> {
-		const instance = new DeleteQueryBuilder(this._table, this._trxOrAdapter);
+	protected override clone_(): DeleteQueryBuilder<TTable> {
+		const instance = new DeleteQueryBuilder(this.table_, this.trxOrAdapter_);
 
-		instance._state = clone(this._state);
+		instance.state_ = clone(this.state_);
 
 		return instance;
 	}

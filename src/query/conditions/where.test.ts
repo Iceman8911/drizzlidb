@@ -34,25 +34,25 @@ describe("ValueComparisonCondition base behavior", () => {
 	it("EqualityCondition stores columnLike by reference, value snapshot, and type", () => {
 		const condition = new EqualityCondition(column, 10);
 
-		expect(condition.type).toBe("eq");
-		expect(condition.columnLike).toBe(column);
-		expect(condition.value).toBe(10);
+		expect(condition.type_).toBe("eq");
+		expect(condition.columnLike_).toBe(column);
+		expect(condition.value_).toBe(10);
 	});
 
 	it("GreaterThanCondition stores inclusive flag and value", () => {
 		const condition = new GreaterThanCondition(column, 5, true);
 
-		expect(condition.type).toBe("gt");
-		expect(condition.value).toBe(5);
-		expect(condition.inclusive).toBeTrue();
+		expect(condition.type_).toBe("gt");
+		expect(condition.value_).toBe(5);
+		expect(condition.inclusive_).toBeTrue();
 	});
 
 	it("LessThanCondition stores inclusive flag and value", () => {
 		const condition = new LessThanCondition(column, 5, false);
 
-		expect(condition.type).toBe("lt");
-		expect(condition.value).toBe(5);
-		expect(condition.inclusive).toBeFalse();
+		expect(condition.type_).toBe("lt");
+		expect(condition.value_).toBe(5);
+		expect(condition.inclusive_).toBeFalse();
 	});
 });
 
@@ -61,8 +61,8 @@ describe("EqualityCondition", () => {
 		for (const val of [1, 10, "lorem", "ipsum"]) {
 			const condition = new EqualityCondition(column, val as AdapterValidKey);
 
-			expect(condition.columnLike).toBe(column);
-			expect(condition.value).toBe(val);
+			expect(condition.columnLike_).toBe(column);
+			expect(condition.value_).toBe(val);
 		}
 	});
 
@@ -189,8 +189,8 @@ describe("InArrayCondition", () => {
 	it("constructor stores the array by reference as value", () => {
 		const condition = new InArrayCondition(column, values);
 
-		expect(condition.value).toBe(values);
-		expect(condition.type).toBe("inArray");
+		expect(condition.value_).toBe(values);
+		expect(condition.type_).toBe("inArray");
 	});
 
 	it("id encodes the negated flag", () => {
@@ -210,9 +210,9 @@ describe("LikeCondition", () => {
 	it("constructor stores regex reference and reuses source as value", () => {
 		const condition = new LikeCondition(labelColumn, regex);
 
-		expect(condition.regex).toBe(regex);
-		expect(condition.value).toBe(regex.source);
-		expect(condition.type).toBe("like");
+		expect(condition.regex_).toBe(regex);
+		expect(condition.value_).toBe(regex.source);
+		expect(condition.type_).toBe("like");
 	});
 
 	it("eval(true) returns true when regex matches, false otherwise", () => {
@@ -257,12 +257,12 @@ describe("IsNullCondition", () => {
 		});
 
 		it("constructor stores columnLike by reference and columnLikeId", () => {
-			expect(condition.columnLike).toBe(column);
-			expect(condition.columnLikeId).toBeDefined();
+			expect(condition.columnLike_).toBe(column);
+			expect(condition.columnLikeId_).toBeDefined();
 		});
 
 		it("type is 'isNull'", () => {
-			expect(condition.type).toBe("isNull");
+			expect(condition.type_).toBe("isNull");
 		});
 
 		it("eval(null) returns true, eval(5) returns false, eval('x') returns false", () => {
@@ -276,7 +276,7 @@ describe("IsNullCondition", () => {
 		it("constructor accepts explicit negated=true", () => {
 			const condition = new IsNullCondition(column, true);
 
-			expect(condition.negated).toBeTrue();
+			expect(condition.negated_).toBeTrue();
 			expect(condition.eval(null)).toBeFalse();
 			expect(condition.eval(5)).toBeTrue();
 		});
@@ -294,11 +294,11 @@ describe("NotCondition", () => {
 	const condition = new NotCondition(inner);
 
 	it("constructor stores inner condition", () => {
-		expect(condition.condition).toBe(inner);
+		expect(condition.condition_).toBe(inner);
 	});
 
 	it("type is 'not'", () => {
-		expect(condition.type).toBe("not");
+		expect(condition.type_).toBe("not");
 	});
 
 	it("id is prefixed by type and proxies to inner condition id", () => {
@@ -344,17 +344,17 @@ describe("FullyBoundedRangeCondition", () => {
 		const condition = new FullyBoundedRangeCondition(gtCond, ltCond);
 
 		it("sets columnLike, columnLikeId", () => {
-			expect(condition.columnLike).toBe(column);
-			expect(condition.columnLikeId).toBeDefined();
+			expect(condition.columnLike_).toBe(column);
+			expect(condition.columnLikeId_).toBeDefined();
 		});
 
 		it("stores min and max referencing the original gt/lt conditions", () => {
-			expect(condition.min).toBe(gtCond);
-			expect(condition.max).toBe(ltCond);
+			expect(condition.min_).toBe(gtCond);
+			expect(condition.max_).toBe(ltCond);
 		});
 
 		it("type is 'range'", () => {
-			expect(condition.type).toBe("range");
+			expect(condition.type_).toBe("range");
 		});
 	});
 
@@ -391,9 +391,9 @@ describe("FullyBoundedRangeCondition", () => {
 			const asAnd = condition.asBoundedAnd;
 
 			expect(asAnd).toBeInstanceOf(AndCondition);
-			expect(asAnd.conditions.size).toBe(2);
+			expect(asAnd.conditions_.size).toBe(2);
 
-			const children = [...asAnd.conditions.values()];
+			const children = [...asAnd.conditions_.values()];
 			expect(
 				children.some((c) => c instanceof GreaterThanCondition),
 			).toBeTrue();
@@ -407,15 +407,15 @@ describe("FullyBoundedRangeCondition", () => {
 			);
 
 			const asAnd = condition.asBoundedAnd;
-			const gtChild = [...asAnd.conditions.values()].find(
+			const gtChild = [...asAnd.conditions_.values()].find(
 				(c) => c instanceof GreaterThanCondition,
 			) as GreaterThanCondition;
-			const ltChild = [...asAnd.conditions.values()].find(
+			const ltChild = [...asAnd.conditions_.values()].find(
 				(c) => c instanceof LessThanCondition,
 			) as LessThanCondition;
 
-			expect(gtChild.inclusive).toBeTrue();
-			expect(ltChild.inclusive).toBeFalse();
+			expect(gtChild.inclusive_).toBeTrue();
+			expect(ltChild.inclusive_).toBeFalse();
 		});
 	});
 });
@@ -431,12 +431,12 @@ describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () =
 			like(labelColumn, /test/),
 		);
 
-		expect(condition.valueConditions.eq.size).toBe(1);
-		expect(condition.valueConditions.gt.size).toBe(1);
-		expect(condition.valueConditions.lt.size).toBe(1);
-		expect(condition.valueConditions.inArray.size).toBe(1);
-		expect(condition.valueConditions.isNull.size).toBe(1);
-		expect(condition.valueConditions.like.size).toBe(1);
+		expect(condition.valueConditions_.eq.size).toBe(1);
+		expect(condition.valueConditions_.gt.size).toBe(1);
+		expect(condition.valueConditions_.lt.size).toBe(1);
+		expect(condition.valueConditions_.inArray.size).toBe(1);
+		expect(condition.valueConditions_.isNull.size).toBe(1);
+		expect(condition.valueConditions_.like.size).toBe(1);
 	});
 
 	it("constructor routes non-value conditions (and, or, not) into nonValueConditions maps", () => {
@@ -446,21 +446,21 @@ describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () =
 			not(eq(column, 1)),
 		);
 
-		expect(condition.nonValueConditions.and.size).toBe(1);
-		expect(condition.nonValueConditions.or.size).toBe(1);
-		expect(condition.nonValueConditions.not.size).toBe(1);
+		expect(condition.nonValueConditions_.and.size).toBe(1);
+		expect(condition.nonValueConditions_.or.size).toBe(1);
+		expect(condition.nonValueConditions_.not.size).toBe(1);
 	});
 
 	it("deduplicates identical conditions via conditions.set(id, condition)", () => {
 		const condition = and(eq(column, 1), eq(column, 1), eq(column, 1));
 
-		expect(condition.conditions.size).toBe(1);
+		expect(condition.conditions_.size).toBe(1);
 	});
 
 	it("preserves distinct conditions on different columns", () => {
 		const condition = and(eq(column, 1), eq(labelColumn, "a"));
 
-		expect(condition.conditions.size).toBe(2);
+		expect(condition.conditions_.size).toBe(2);
 	});
 
 	it("id cache is stable across repeated reads", () => {
@@ -491,28 +491,28 @@ describe("Factory helpers: QueryConditionMethods", () => {
 		const condition = gt(column, 5);
 
 		expect(condition).toBeInstanceOf(GreaterThanCondition);
-		expect(condition.inclusive).toBeFalse();
+		expect(condition.inclusive_).toBeFalse();
 	});
 
 	it("gte returns a GreaterThanCondition (inclusive=true)", () => {
 		const condition = gte(column, 5);
 
 		expect(condition).toBeInstanceOf(GreaterThanCondition);
-		expect(condition.inclusive).toBeTrue();
+		expect(condition.inclusive_).toBeTrue();
 	});
 
 	it("lt returns a LessThanCondition (inclusive=false)", () => {
 		const condition = lt(column, 5);
 
 		expect(condition).toBeInstanceOf(LessThanCondition);
-		expect(condition.inclusive).toBeFalse();
+		expect(condition.inclusive_).toBeFalse();
 	});
 
 	it("lte returns a LessThanCondition (inclusive=true)", () => {
 		const condition = lte(column, 5);
 
 		expect(condition).toBeInstanceOf(LessThanCondition);
-		expect(condition.inclusive).toBeTrue();
+		expect(condition.inclusive_).toBeTrue();
 	});
 
 	it("inArray returns an InArrayCondition", () => {

@@ -11,19 +11,19 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 	TComputedValueType = unknown,
 	TDeps extends ColumnArr = readonly [],
 > {
-	#deps: ColumnArr = [];
-	#cb: ((...deps: unknown[]) => unknown) | undefined;
+	private deps_: ColumnArr = [];
+	private cb_: ((...deps: unknown[]) => unknown) | undefined;
 
 	/** For manually building the computation to work around ts recursive issues when returning the builder instance as result of `columnBuilder().computed(builder => builder.from(Table.cols.foo).map(foo => foo +2))` since that blows up :p */
 	static build(
 		builder: ColumnBuilderComputedCallbackArgBuilder,
 	): ColumnConfigComputation {
-		if (!builder.#cb)
+		if (!builder.cb_)
 			throw createInternalError(
 				"Missing callback for computation result. Did you forget to call `.map()`?",
 			);
 
-		return { cb: builder.#cb, deps: builder.#deps };
+		return { cb: builder.cb_, deps: builder.deps_ };
 	}
 
 	/** Declare the computed dependencies here. */
@@ -31,7 +31,7 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 		...deps: TNewDeps
 	): ColumnBuilderComputedCallbackArgBuilder<TComputedValueType, TNewDeps>;
 	from(...deps: ColumnArr) {
-		this.#deps = deps;
+		this.deps_ = deps;
 
 		return this;
 	}
@@ -43,7 +43,7 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 		) => Promisable<TComputedValueType>,
 	): this;
 	map(cb: () => unknown) {
-		this.#cb = cb;
+		this.cb_ = cb;
 
 		return this;
 	}

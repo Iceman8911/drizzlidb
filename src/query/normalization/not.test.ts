@@ -103,18 +103,18 @@ describe(normalizeNotCondition.name, () => {
 
 		if (!notLike || !notIlike || !notInArray) throw "";
 
-		expect((notLike as LikeCondition).negated).toBeTrue();
-		expect((notIlike as LikeCondition).negated).toBeTrue();
-		expect((notInArray as InArrayCondition).negated).toBeTrue();
+		expect((notLike as LikeCondition).negated_).toBeTrue();
+		expect((notIlike as LikeCondition).negated_).toBeTrue();
+		expect((notInArray as InArrayCondition).negated_).toBeTrue();
 
 		expect(
-			(normalizeNotCondition(not(notLike)) as LikeCondition).negated,
+			(normalizeNotCondition(not(notLike)) as LikeCondition).negated_,
 		).toBeFalse();
 		expect(
-			(normalizeNotCondition(not(notIlike)) as LikeCondition).negated,
+			(normalizeNotCondition(not(notIlike)) as LikeCondition).negated_,
 		).toBeFalse();
 		expect(
-			(normalizeNotCondition(not(notInArray)) as InArrayCondition).negated,
+			(normalizeNotCondition(not(notInArray)) as InArrayCondition).negated_,
 		).toBeFalse();
 	});
 
@@ -138,13 +138,13 @@ describe(normalizeNotCondition.name, () => {
 		// isNull is itself negatable via not()
 		const isNotNull = normalizeNotCondition(not(isNull(mockColumn)))!;
 
-		expect((isNotNull as IsNullCondition).negated).toBeTrue();
+		expect((isNotNull as IsNullCondition).negated_).toBeTrue();
 		expect((isNotNull as IsNullCondition).eval(null)).toBeFalse();
 		expect((isNotNull as IsNullCondition).eval(5)).toBeTrue();
 
 		// Double negation restores non-negated
 		const isNullAgain = normalizeNotCondition(not(isNotNull))!;
-		expect((isNullAgain as IsNullCondition).negated).toBeFalse();
+		expect((isNullAgain as IsNullCondition).negated_).toBeFalse();
 	});
 
 	describe("deeply nested not cycles", () => {
@@ -192,8 +192,8 @@ describe(normalizeNotCondition.name, () => {
 			);
 			const normalized = normalizeNotCondition(not(range)) as OrCondition;
 
-			expect(normalized.type).toBe("or");
-			const children = [...normalized.conditions.values()].map((c) => c.type);
+			expect(normalized.type_).toBe("or");
+			const children = [...normalized.conditions_.values()].map((c) => c.type_);
 			expect(children).toContain("lt");
 			expect(children).toContain("gt");
 		});
@@ -204,12 +204,12 @@ describe(normalizeNotCondition.name, () => {
 				and(gt(mockColumn, 5), lt(mockColumn, 10)),
 			);
 
-			expect(range?.type).toBe("range");
+			expect(range?.type_).toBe("range");
 			const normalized = normalizeNotCondition(
 				not(range as FullyBoundedRangeCondition),
 			);
 
-			expect(normalized?.type).toBe("or");
+			expect(normalized?.type_).toBe("or");
 		});
 	});
 
@@ -217,7 +217,7 @@ describe(normalizeNotCondition.name, () => {
 		it("double negation of isNull restores the original non-negated state", () => {
 			const normalized = normalizeNotCondition(not(not(isNull(mockColumn))));
 
-			expect((normalized as IsNullCondition).negated).toBeFalse();
+			expect((normalized as IsNullCondition).negated_).toBeFalse();
 			expect((normalized as IsNullCondition).eval(null)).toBeTrue();
 			expect((normalized as IsNullCondition).eval(5)).toBeFalse();
 		});

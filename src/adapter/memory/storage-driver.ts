@@ -21,7 +21,7 @@ const dbStores = new Map<string, MemoryStore>();
 
 export class MemoryStorageDriver implements StorageDriver {
 	/** Set of database names currently being deleted. */
-	#deleting = new Set<string>();
+	private deleting_ = new Set<string>();
 
 	async delete(name: string): Promise<void> {
 		if (dbRegistry.has(name)) {
@@ -30,16 +30,16 @@ export class MemoryStorageDriver implements StorageDriver {
 				message: `Cannot delete database "${name}" while it is open`,
 			});
 		}
-		if (this.#deleting.has(name)) {
+		if (this.deleting_.has(name)) {
 			// Already being deleted — wait for it.
 			return;
 		}
-		this.#deleting.add(name);
+		this.deleting_.add(name);
 		// Yield to allow concurrent open() to see the deleting state.
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		dbVersions.delete(name);
 		dbStores.delete(name);
-		this.#deleting.delete(name);
+		this.deleting_.delete(name);
 	}
 
 	async destroy(name: string): Promise<void> {
@@ -83,7 +83,7 @@ export class MemoryStorageDriver implements StorageDriver {
 			});
 		}
 
-		if (this.#deleting.has(name)) {
+		if (this.deleting_.has(name)) {
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.AdapterError,
 				message: `Cannot open database "${name}" while it is being deleted`,
@@ -128,7 +128,7 @@ export class MemoryStorageDriver implements StorageDriver {
 					trx: tx,
 				});
 				await tx.commit();
-				store.version = requestedVersion;
+				store.version_ = requestedVersion;
 			} catch (e) {
 				if (!tx.hasEnded) {
 					try {
@@ -152,7 +152,7 @@ export class MemoryStorageDriver implements StorageDriver {
 				adapter.markSchemaInUpgrade(false);
 			}
 		} else {
-			store.version = requestedVersion;
+			store.version_ = requestedVersion;
 		}
 
 		return adapter;

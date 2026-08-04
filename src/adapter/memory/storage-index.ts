@@ -14,17 +14,17 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 {
 	readonly keyPath: string | readonly string[];
 	readonly name: string;
-	readonly #store: MemoryStore;
-	readonly #tableName: string;
-	readonly #indexName: string;
+	private readonly store_: MemoryStore;
+	private readonly tableName_: string;
+	private readonly indexName_: string;
 
 	constructor(store: MemoryStore, tableName: string, indexName: string) {
-		this.#store = store;
-		this.#tableName = tableName;
-		this.#indexName = indexName;
+		this.store_ = store;
+		this.tableName_ = tableName;
+		this.indexName_ = indexName;
 
 		const def = store.getIndexDef(tableName, indexName);
-		const keyPath = def?.keyPath ?? [];
+		const keyPath = def?.keyPath_ ?? [];
 
 		this.keyPath = keyPath.length === 1 ? keyPath[0] : keyPath;
 		this.name = indexName;
@@ -32,9 +32,9 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 
 	async count(range?: StorageKeyRange): Promise<number> {
 		return catchAndRethrowSynchronousErrors(() => {
-			const entries = this.#store.getMatchingIndexEntries(
-				this.#tableName,
-				this.#indexName,
+			const entries = this.store_.getMatchingIndexEntries(
+				this.tableName_,
+				this.indexName_,
 				range,
 			);
 
@@ -44,9 +44,9 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() => {
-			const entries = this.#store.getMatchingIndexEntries(
-				this.#tableName,
-				this.#indexName,
+			const entries = this.store_.getMatchingIndexEntries(
+				this.tableName_,
+				this.indexName_,
 				{ only: key },
 			);
 
@@ -59,9 +59,9 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 
 	async getAll(options: StorageScanOptions = {}): Promise<T[]> {
 		return catchAndRethrowSynchronousErrors(() => {
-			const entries = this.#store.getMatchingIndexEntries(
-				this.#tableName,
-				this.#indexName,
+			const entries = this.store_.getMatchingIndexEntries(
+				this.tableName_,
+				this.indexName_,
 				options.range,
 				options.direction,
 				options.unique,
@@ -85,9 +85,9 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 		options: StorageScanOptions = {},
 	): Promise<AdapterValidKey[]> {
 		return catchAndRethrowSynchronousErrors(() => {
-			const entries = this.#store.getMatchingIndexEntries(
-				this.#tableName,
-				this.#indexName,
+			const entries = this.store_.getMatchingIndexEntries(
+				this.tableName_,
+				this.indexName_,
 				options.range,
 				options.direction,
 				options.unique,
@@ -116,9 +116,9 @@ export class MemoryStorageIndex<T extends StorageTableRow = StorageTableRow>
 	async *scan<TKeysOnly extends boolean = false>(
 		options: StorageScanOptions<TKeysOnly> = {},
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
-		const entries = this.#store.getMatchingIndexEntries(
-			this.#tableName,
-			this.#indexName,
+		const entries = this.store_.getMatchingIndexEntries(
+			this.tableName_,
+			this.indexName_,
 			options.range,
 			options.direction,
 			options.unique,

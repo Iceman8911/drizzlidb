@@ -36,10 +36,10 @@ export class MemoryStorageTable<T extends StorageTableRow = StorageTableRow>
 	implements StorageTable<T>
 {
 	readonly name: string;
-	readonly #store: MemoryStore;
-	readonly #tableName: string;
-	readonly #mode: StorageTransactionMode;
-	readonly #tx?: MemoryStorageTransaction;
+	private readonly store_: MemoryStore;
+	private readonly tableName_: string;
+	private readonly mode_: StorageTransactionMode;
+	readonly tx_?: MemoryStorageTransaction;
 
 	constructor(
 		store: MemoryStore,
@@ -48,85 +48,85 @@ export class MemoryStorageTable<T extends StorageTableRow = StorageTableRow>
 		tx?: MemoryStorageTransaction,
 	) {
 		this.name = tableName;
-		this.#store = store;
-		this.#tableName = tableName;
-		this.#mode = mode;
-		this.#tx = tx;
+		this.store_ = store;
+		this.tableName_ = tableName;
+		this.mode_ = mode;
+		this.tx_ = tx;
 	}
 
 	async add(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.addRow(this.#tableName, row, key),
+			this.store_.addRow(this.tableName_, row, key),
 		);
 	}
 
 	async addMany(
 		...entries: readonly { key?: AdapterValidKey; row: T }[]
 	): Promise<ReadonlyArray<AdapterValidKey>> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return Promise.all(entries.map(({ row, key }) => this.add(row, key)));
 	}
 
 	async clear(): Promise<void> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.clearTable(this.#tableName),
+			this.store_.clearTable(this.tableName_),
 		);
 	}
 
 	async count(range?: StorageKeyRange): Promise<number> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.countRows(this.#tableName, range),
+			this.store_.countRows(this.tableName_, range),
 		);
 	}
 
 	async delete(key: AdapterValidKey): Promise<void> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.deleteRow(this.#tableName, key),
+			this.store_.deleteRow(this.tableName_, key),
 		);
 	}
 
 	async deleteMany(...keys: ReadonlyArray<AdapterValidKey>): Promise<void> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		await Promise.all(keys.map((key) => this.delete(key)));
 	}
 
 	async deleteRange(range?: StorageKeyRange): Promise<void> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.deleteRange(this.#tableName, range),
+			this.store_.deleteRange(this.tableName_, range),
 		);
 	}
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return catchAndRethrowSynchronousErrors(
-			() => this.#store.getRow(this.#tableName, key) as T | undefined,
+			() => this.store_.getRow(this.tableName_, key) as T | undefined,
 		);
 	}
 
 	async getAll(options: StorageScanOptions = {}): Promise<ReadonlyArray<T>> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return catchAndRethrowSynchronousErrors(() => {
-			const keyIds = this.#store.getMatchingKeyIds(
-				this.#tableName,
+			const keyIds = this.store_.getMatchingKeyIds(
+				this.tableName_,
 				options.range,
 				options.direction,
 			);
 
 			let result: T[] = keyIds
 				.map((kId) => {
-					const entry = this.#store.getRowEntry(this.#tableName, kId);
-					return entry?.row as T | undefined;
+					const entry = this.store_.getRowEntry(this.tableName_, kId);
+					return entry?.row_ as T | undefined;
 				})
 				.filter((r): r is T => r !== undefined);
 
@@ -145,18 +145,18 @@ export class MemoryStorageTable<T extends StorageTableRow = StorageTableRow>
 	async getAllKeys(
 		options: StorageScanOptions = {},
 	): Promise<ReadonlyArray<AdapterValidKey>> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return catchAndRethrowSynchronousErrors(() => {
-			const keyIds = this.#store.getMatchingKeyIds(
-				this.#tableName,
+			const keyIds = this.store_.getMatchingKeyIds(
+				this.tableName_,
 				options.range,
 				options.direction,
 			);
 
 			let keys: AdapterValidKey[] = keyIds
 				.map((kId) => {
-					const entry = this.#store.getRowEntry(this.#tableName, kId);
-					return entry?.key;
+					const entry = this.store_.getRowEntry(this.tableName_, kId);
+					return entry?.key_;
 				})
 				.filter((k): k is AdapterValidKey => k !== undefined);
 
@@ -175,51 +175,51 @@ export class MemoryStorageTable<T extends StorageTableRow = StorageTableRow>
 	async getMany(
 		...keys: ReadonlyArray<AdapterValidKey>
 	): Promise<ReadonlyArray<T | undefined>> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return Promise.all(keys.map((key) => this.get(key)));
 	}
 
 	async has(key: AdapterValidKey): Promise<boolean> {
-		requireActive(this.#tx);
+		requireActive(this.tx_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.hasRow(this.#tableName, key),
+			this.store_.hasRow(this.tableName_, key),
 		);
 	}
 
 	index<TIndex extends StorageTableRow = T>(
 		name: string,
 	): MemoryStorageIndex<TIndex> {
-		if (!this.#store.hasIndex(this.#tableName, name)) {
+		if (!this.store_.hasIndex(this.tableName_, name)) {
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.AdapterError,
-				message: `Index "${name}" does not exist on table "${this.#tableName}"`,
+				message: `Index "${name}" does not exist on table "${this.tableName_}"`,
 			});
 		}
-		return new MemoryStorageIndex<TIndex>(this.#store, this.#tableName, name);
+		return new MemoryStorageIndex<TIndex>(this.store_, this.tableName_, name);
 	}
 
 	async put(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.putRow(this.#tableName, row, key),
+			this.store_.putRow(this.tableName_, row, key),
 		);
 	}
 
 	async putMany(
 		entries: ReadonlyArray<{ key?: AdapterValidKey; row: T }>,
 	): Promise<ReadonlyArray<AdapterValidKey>> {
-		requireActive(this.#tx);
-		requireReadwrite(this.#mode);
+		requireActive(this.tx_);
+		requireReadwrite(this.mode_);
 		return Promise.all(entries.map(({ row, key }) => this.put(row, key)));
 	}
 
 	async *scan<TKeysOnly extends boolean = false>(
 		options: StorageScanOptions<TKeysOnly> = {},
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
-		requireActive(this.#tx);
-		const keyIds = this.#store.getMatchingKeyIds(
-			this.#tableName,
+		requireActive(this.tx_);
+		const keyIds = this.store_.getMatchingKeyIds(
+			this.tableName_,
 			options.range,
 			options.direction,
 		);
@@ -235,19 +235,19 @@ export class MemoryStorageTable<T extends StorageTableRow = StorageTableRow>
 
 			if (options.limit !== undefined && yielded >= options.limit) break;
 
-			const entry = this.#store.getRowEntry(this.#tableName, kId);
+			const entry = this.store_.getRowEntry(this.tableName_, kId);
 			if (!entry) continue;
 
 			if (options.keysOnly) {
 				yield {
-					key: entry.key,
-					primaryKey: entry.key,
+					key: entry.key_,
+					primaryKey: entry.key_,
 				} as StorageRecord<T, TKeysOnly>;
 			} else {
 				yield {
-					key: entry.key,
-					primaryKey: entry.key,
-					value: entry.row as T,
+					key: entry.key_,
+					primaryKey: entry.key_,
+					value: entry.row_ as T,
 				} as StorageRecord<T, TKeysOnly>;
 			}
 

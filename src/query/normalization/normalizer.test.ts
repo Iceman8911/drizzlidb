@@ -79,6 +79,6 @@ describe(normalizeQuery.name, () => {
 		// The tree should normalize to an and whose children are the collapsed
 		// inArray (from the or) and the preserved gt, without throwing.
 		expect(normalized).toBeDefined();
-		expect(normalized?.type).toBe("and");
+		expect(normalized?.type_).toBe("and");
 	});
 });

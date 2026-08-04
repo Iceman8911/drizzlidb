@@ -15,20 +15,20 @@ import type { MemoryStore } from "./memory-store";
 import type { MemoryStorageTransaction } from "./storage-transaction";
 
 export class MemoryStorageSchema implements StorageSchema {
-	readonly #store: MemoryStore;
-	#inUpgrade = false;
+	private readonly store_: MemoryStore;
+	private inUpgrade_ = false;
 
 	constructor(store: MemoryStore) {
-		this.#store = store;
+		this.store_ = store;
 	}
 
 	/** Called by the adapter to mark the schema as being in an upgrade context. */
 	setInUpgrade(value: boolean): void {
-		this.#inUpgrade = value;
+		this.inUpgrade_ = value;
 	}
 
-	#requireUpgradeOrReadwrite(trx?: MemoryStorageTransaction): void {
-		if (this.#inUpgrade) return;
+	private requireUpgradeOrReadwrite_(trx?: MemoryStorageTransaction): void {
+		if (this.inUpgrade_) return;
 		if (!trx) {
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.TransactionError,
@@ -45,16 +45,16 @@ export class MemoryStorageSchema implements StorageSchema {
 
 	async createIndex(arg: StorageSchemaCreateIndexArg): Promise<void> {
 		return catchAndRethrowSynchronousErrors(() => {
-			this.#requireUpgradeOrReadwrite(
+			this.requireUpgradeOrReadwrite_(
 				arg.trx as MemoryStorageTransaction | undefined,
 			);
-			if (!this.#store.hasTable(arg.table)) {
+			if (!this.store_.hasTable(arg.table)) {
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.AdapterError,
 					message: `Cannot create index on nonexistent table "${arg.table}"`,
 				});
 			}
-			this.#store.createIndex(arg.table, {
+			this.store_.createIndex(arg.table, {
 				keyPath: arg.options.pathData,
 				multiEntry: arg.options.multiEntry,
 				name: arg.name,
@@ -65,10 +65,10 @@ export class MemoryStorageSchema implements StorageSchema {
 
 	async createTable(arg: StorageSchemaCreateTableArg): Promise<void> {
 		return catchAndRethrowSynchronousErrors(() => {
-			this.#requireUpgradeOrReadwrite(
+			this.requireUpgradeOrReadwrite_(
 				arg.trx as MemoryStorageTransaction | undefined,
 			);
-			this.#store.createTable(
+			this.store_.createTable(
 				arg.name,
 				arg.options.pathData,
 				!!arg.options.autoIncrement,
@@ -78,31 +78,31 @@ export class MemoryStorageSchema implements StorageSchema {
 
 	async deleteIndex(arg: StorageSchemaDeleteIndexArg): Promise<void> {
 		return catchAndRethrowSynchronousErrors(() => {
-			this.#requireUpgradeOrReadwrite(
+			this.requireUpgradeOrReadwrite_(
 				arg.trx as MemoryStorageTransaction | undefined,
 			);
-			this.#store.deleteIndex(arg.table, arg.name);
+			this.store_.deleteIndex(arg.table, arg.name);
 		});
 	}
 
 	async deleteTable(arg: StorageSchemaDeleteTableArg): Promise<void> {
 		return catchAndRethrowSynchronousErrors(() => {
-			this.#requireUpgradeOrReadwrite(
+			this.requireUpgradeOrReadwrite_(
 				arg.trx as MemoryStorageTransaction | undefined,
 			);
-			this.#store.deleteTable(arg.name);
+			this.store_.deleteTable(arg.name);
 		});
 	}
 
 	async hasIndex(arg: StorageSchemaHasIndexArg): Promise<boolean> {
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.hasIndex(arg.table, arg.name),
+			this.store_.hasIndex(arg.table, arg.name),
 		);
 	}
 
 	async hasTable(arg: StorageSchemaGetTableArg): Promise<boolean> {
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.hasTable(arg.name),
+			this.store_.hasTable(arg.name),
 		);
 	}
 
@@ -110,13 +110,13 @@ export class MemoryStorageSchema implements StorageSchema {
 		arg: StorageSchemaListIndexesArg,
 	): Promise<ReadonlyArray<string>> {
 		return catchAndRethrowSynchronousErrors(() =>
-			this.#store.listIndexes(arg.table),
+			this.store_.listIndexes(arg.table),
 		);
 	}
 
 	async listTables(
 		_arg: StorageSchemaListTablesArg,
 	): Promise<ReadonlyArray<string>> {
-		return catchAndRethrowSynchronousErrors(() => this.#store.listTables());
+		return catchAndRethrowSynchronousErrors(() => this.store_.listTables());
 	}
 }

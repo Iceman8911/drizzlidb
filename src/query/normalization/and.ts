@@ -33,8 +33,8 @@ type AndConditionNormalizer =
 
 interface ConditionLike {
 	id: ConditionId;
-	inclusive: boolean;
-	value: AdapterValidKey;
+	inclusive_: boolean;
+	value_: AdapterValidKey;
 }
 
 const validateEqualityAndGreaterThanCondition = (
@@ -42,8 +42,8 @@ const validateEqualityAndGreaterThanCondition = (
 	gtCondition: ConditionLike,
 ) => {
 	const comparison = compareAdapterKeys(
-		equalityCondition.value,
-		gtCondition.value,
+		equalityCondition.value_,
+		gtCondition.value_,
 	);
 
 	if (
@@ -52,7 +52,7 @@ const validateEqualityAndGreaterThanCondition = (
 			(
 				comparison === 1 ||
 				// `and(eq(foo, 10), gte(foo, 10))` -> `eq(foo, 10)`.
-				(comparison === 0 && gtCondition.inclusive)
+				(comparison === 0 && gtCondition.inclusive_)
 			)
 		)
 	) {
@@ -69,8 +69,8 @@ const validateEqualityAndLessThanCondition = (
 	ltCondition: ConditionLike,
 ) => {
 	const comparison = compareAdapterKeys(
-		equalityCondition.value,
-		ltCondition.value,
+		equalityCondition.value_,
+		ltCondition.value_,
 	);
 
 	if (
@@ -79,7 +79,7 @@ const validateEqualityAndLessThanCondition = (
 			(
 				comparison === -1 ||
 				// `and(eq(foo, 10), lte(foo, 10))` -> `eq(foo, 10)`.
-				(comparison === 0 && ltCondition.inclusive)
+				(comparison === 0 && ltCondition.inclusive_)
 			)
 		)
 	) {
@@ -95,10 +95,10 @@ const validateEqualityAndLessThanCondition = (
  * When normalizing for equality, the ideal output should only have a single value comparison condition (`eq`) per column-like since that is the narrowest choice.
  */
 const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
-	nonValueConditions,
-	valueConditions,
+	nonValueConditions_,
+	valueConditions_,
 }) => {
-	const { eq, gt, inArray, like, lt, range } = valueConditions;
+	const { eq, gt, inArray, like, lt, range } = valueConditions_;
 
 	// Maps of conditions that won't have entries affecting the same column as the `eq` conditions since we're filtering them out
 	const trimmedGtConditions = new Map(gt);
@@ -139,12 +139,12 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 			// `and(eq(foo, 3), inArray(foo, [1, 2, 3, 4]))` -> `eq(foo, 3)`.
 			const doesIntersectWithArrayValues =
 				getIntersectionOfAdapterKeys(
-					[equalityCondition.value],
-					inArrayCondition.value,
-				)[0] === equalityCondition.value;
+					[equalityCondition.value_],
+					inArrayCondition.value_,
+				)[0] === equalityCondition.value_;
 
 			// `and(eq(foo, 7), not(inArray(foo, [1, 2, 3, 4])))` -> `eq(foo, 7)`.
-			const doesPassComparison = inArrayCondition.negated
+			const doesPassComparison = inArrayCondition.negated_
 				? !doesIntersectWithArrayValues
 				: doesIntersectWithArrayValues;
 
@@ -158,28 +158,28 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 		trimmedInArrayConditions.delete(columnLikeId);
 
 		for (const rangeCondition of range.get(columnLikeId) ?? []) {
-			const { id, max, min } = rangeCondition;
+			const { id, max_, min_ } = rangeCondition;
 
 			validateEqualityAndGreaterThanCondition(equalityCondition, {
-				...min,
+				...min_,
 				id,
 			});
 
-			validateEqualityAndLessThanCondition(equalityCondition, { ...max, id });
+			validateEqualityAndLessThanCondition(equalityCondition, { ...max_, id });
 		}
 		trimmedRangeConditions.delete(columnLikeId);
 	}
 
 	return AndCondition.from(
 		{
-			...valueConditions,
+			...valueConditions_,
 			eq,
 			gt: trimmedGtConditions,
 			inArray: trimmedInArrayConditions,
 			lt: trimmedLtConditions,
 			range: trimmedRangeConditions,
 		},
-		nonValueConditions,
+		nonValueConditions_,
 	);
 };
 
@@ -227,11 +227,11 @@ const doesMatchLtCondition = (
  * The aim is to remove all other `gt`, `like`, `lt`, `range`
  */
 const normalizeInArrayConditions: AndConditionNormalizer = ({
-	nonValueConditions,
-	valueConditions,
+	nonValueConditions_,
+	valueConditions_,
 }) => {
 	// It is assumed that `eq` has already been handled (which also handles `eq` & `inArray` cases)
-	const { gt, like, inArray, lt, range, eq } = valueConditions;
+	const { gt, like, inArray, lt, range, eq } = valueConditions_;
 	const newEqConditions = new Map<ConditionColumnLikeId, EqualityCondition[]>(
 		eq as Map<ConditionColumnLikeId, EqualityCondition[]>,
 	);
@@ -254,18 +254,18 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 				message: `In-array conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
 			});
 
-		const { columnLike } = inArrayConditions[0] ?? {};
+		const { columnLike_ } = inArrayConditions[0] ?? {};
 
 		// No array conditions
-		if (!columnLike) continue;
+		if (!columnLike_) continue;
 
 		const regularInArrayConditionValues: AdapterValidKey[][] = [];
 		const negatedInArrayConditionValues: AdapterValidKey[][] = [];
 
 		for (const condition of inArrayConditions) {
-			if (condition.negated)
-				negatedInArrayConditionValues.push(condition.value);
-			else regularInArrayConditionValues.push(condition.value);
+			if (condition.negated_)
+				negatedInArrayConditionValues.push(condition.value_);
+			else regularInArrayConditionValues.push(condition.value_);
 		}
 
 		// `and(inArray(foo, [1, 2, 3]), inArray(foo, [2, 3, 4]))` -> `inArray(foo, [2, 3])`.
@@ -284,55 +284,55 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 			unionOfNegatedInArrayValues,
 		);
 
-		for (const { inclusive, value: gtValue } of gt
+		for (const { inclusive_, value_: gtValue } of gt
 			.get(columnLikeId)
 			?.values() ?? []) {
 			resolvedRegularInArrayValues = resolvedRegularInArrayValues.filter(
 				(valToCompare) =>
-					doesMatchGtCondition(valToCompare, gtValue, inclusive),
+					doesMatchGtCondition(valToCompare, gtValue, inclusive_),
 			);
 		}
 		trimmedGtConditions.delete(columnLikeId);
 
-		for (const { inclusive, value: ltValue } of lt
+		for (const { inclusive_, value_: ltValue } of lt
 			.get(columnLikeId)
 			?.values() ?? []) {
 			resolvedRegularInArrayValues = resolvedRegularInArrayValues.filter(
 				(valToCompare) =>
-					doesMatchLtCondition(valToCompare, ltValue, inclusive),
+					doesMatchLtCondition(valToCompare, ltValue, inclusive_),
 			);
 		}
 		trimmedLtConditions.delete(columnLikeId);
 
-		for (const { max, min } of range.get(columnLikeId)?.values() ?? []) {
+		for (const { max_, min_ } of range.get(columnLikeId)?.values() ?? []) {
 			resolvedRegularInArrayValues = resolvedRegularInArrayValues.filter(
 				(valToCompare) =>
-					doesMatchGtCondition(valToCompare, min.value, min.inclusive) &&
-					doesMatchLtCondition(valToCompare, max.value, max.inclusive),
+					doesMatchGtCondition(valToCompare, min_.value_, min_.inclusive_) &&
+					doesMatchLtCondition(valToCompare, max_.value_, max_.inclusive_),
 			);
 		}
 		trimmedRangeConditions.delete(columnLikeId);
 
 		const normalizedCondition = normalizeInArrayCondition(
-			new InArrayCondition(columnLike, resolvedRegularInArrayValues),
+			new InArrayCondition(columnLike_, resolvedRegularInArrayValues),
 		);
 
-		if (normalizedCondition?.type === "inArray")
+		if (normalizedCondition?.type_ === "inArray")
 			newInArrayConditions.set(columnLikeId, [normalizedCondition]);
-		else if (normalizedCondition?.type === "eq")
+		else if (normalizedCondition?.type_ === "eq")
 			newEqConditions.set(columnLikeId, [normalizedCondition]);
 	}
 
 	return AndCondition.from(
 		{
-			...valueConditions,
+			...valueConditions_,
 			eq: newEqConditions,
 			gt: trimmedGtConditions,
 			inArray: newInArrayConditions,
 			lt: trimmedLtConditions,
 			range: trimmedRangeConditions,
 		},
-		nonValueConditions,
+		nonValueConditions_,
 	);
 };
 
@@ -341,8 +341,8 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
  * - Seperate `gt` and `lt` conditions affecting the same column have been reduced to, at most, 1 from previous normalization
  */
 const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer =
-	({ valueConditions, nonValueConditions }) => {
-		const { gt, lt } = valueConditions;
+	({ valueConditions_, nonValueConditions_ }) => {
+		const { gt, lt } = valueConditions_;
 		const trimmedGtConditions = new Map<
 			ConditionColumnLikeId,
 			GreaterThanCondition[]
@@ -388,12 +388,12 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 
 		return AndCondition.from(
 			{
-				...valueConditions,
+				...valueConditions_,
 				gt: trimmedGtConditions,
 				lt: trimmedLtConditions,
 				range: newRangeConditions,
 			},
-			nonValueConditions,
+			nonValueConditions_,
 		);
 	};
 
@@ -414,12 +414,12 @@ export const normalizeAndCondition = (
 	normalizedAnd =
 		normalizeOtherRelevantConditionsInLogicalComparisonCondition(normalizedAnd);
 
-	const numberOfConditions = normalizedAnd.conditions.size;
+	const numberOfConditions = normalizedAnd.conditions_.size;
 
 	if (numberOfConditions > 1) return normalizedAnd;
 
 	if (numberOfConditions === 1)
-		return normalizedAnd.conditions.values().next().value;
+		return normalizedAnd.conditions_.values().next().value;
 
 	// If no conditions remain, `undefined` is implictly returned since the `and` condition is superfluous
 };

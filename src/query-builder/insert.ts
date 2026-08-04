@@ -31,17 +31,17 @@ export class InsertQueryBuilder<
 		"insert"
 	> = InferTableColumnRecordType<TTable["cols"], "insert">,
 > extends SharedQueryBuilder<TTable> {
-	protected override _state: InsertQueryBuilderState = {};
+	protected override state_: InsertQueryBuilderState = {};
 
 	/** What to do upon conflicts? */
 	onConflict<const TColumnToUpdate extends Column>(
 		config: OnConflictConfig<TColumnToUpdate>,
 	): InsertQueryBuilder<TTable> {
-		this._protectState("onConflict");
+		this.protectState_("onConflict");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.onConflict = config;
+		clone.state_.onConflict = config;
 
 		return clone;
 	}
@@ -61,21 +61,21 @@ export class InsertQueryBuilder<
 	values(
 		...values: ReadonlyArray<TInputObjectType>
 	): InsertQueryBuilder<TTable> {
-		this._protectState("values");
+		this.protectState_("values");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.values = values;
+		clone.state_.values = values;
 
 		return clone;
 	}
 
-	protected override _clone<TSelf extends InsertQueryBuilder<TTable>>(): TSelf;
-	protected override _clone<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
-	protected override _clone(): InsertQueryBuilder<TTable> {
-		const instance = new InsertQueryBuilder(this._table, this._trxOrAdapter);
+	protected override clone_<TSelf extends InsertQueryBuilder<TTable>>(): TSelf;
+	protected override clone_<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
+	protected override clone_(): InsertQueryBuilder<TTable> {
+		const instance = new InsertQueryBuilder(this.table_, this.trxOrAdapter_);
 
-		instance._state = clone(this._state);
+		instance.state_ = clone(this.state_);
 
 		return instance;
 	}

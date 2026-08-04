@@ -19,11 +19,11 @@ export interface SharedQueryBuilderState {
 
 /** Contains common methods for the delete, insert, select, and update query builders */
 export abstract class SharedQueryBuilder<const TTable extends Table> {
-	protected _state: SharedQueryBuilderState = {};
+	protected state_: SharedQueryBuilderState = {};
 
 	constructor(
-		protected readonly _table: TTable,
-		protected readonly _trxOrAdapter: QueryTransactionOrAdapter,
+		protected readonly table_: TTable,
+		protected readonly trxOrAdapter_: QueryTransactionOrAdapter,
 	) {}
 
 	/** Define the filtering query.
@@ -40,12 +40,12 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 			helpers: QueryConditionMethods;
 		}) => QueryCondition,
 	): TSelf {
-		this._protectState("where");
+		this.protectState_("where");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.where = condition({
-			cols: this._table.columns,
+		clone.state_.where = condition({
+			cols: this.table_.columns,
 			helpers: QueryConditionMethods,
 		});
 
@@ -66,7 +66,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	/** Runs the built query without returning anything */
 	abstract run(): Promise<void>;
 
-	protected abstract _clone<TSelf extends SharedQueryBuilder<TTable>>(
+	protected abstract clone_<TSelf extends SharedQueryBuilder<TTable>>(
 		this: TSelf,
 	): TSelf;
 
@@ -74,7 +74,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	 *
 	 * @param rowData The data gotten from a table's row (after processing to deal with stuff like computed members)
 	 */
-	protected _deriveReturnDataShape<
+	protected deriveReturnDataShape_<
 		TReturnShape extends QueryBuilderSelectReturnShape<TTable["columns"]>,
 	>(
 		rowData: GenericObject,
@@ -97,7 +97,7 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 			if (!isNotUndefined(value))
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.InvalidQuery,
-					message: `Column '${columnInDataShape.name}' from key '${String(dataShapeKey)}' doesn't exist in a row in table '${this._table.name}'. Ensure that the custom return shape consists of columns that are from the table i.e don't use Orders.productId in a query for the Users table without a join.`,
+					message: `Column '${columnInDataShape.name}' from key '${String(dataShapeKey)}' doesn't exist in a row in table '${this.table_.name}'. Ensure that the custom return shape consists of columns that are from the table i.e don't use Orders.productId in a query for the Users table without a join.`,
 				});
 
 			//@ts-expect-error too javascripty for typescript
@@ -113,26 +113,26 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	 *
 	 * @throws if the given state name has been set.
 	 */
-	protected _protectState<TSelf extends SharedQueryBuilder<TTable>>(
+	protected protectState_<TSelf extends SharedQueryBuilder<TTable>>(
 		this: TSelf,
 		//@ts-expect-error protected properties are unallowed to be called in arguments like this, but I kinda need it...
-		name: keyof TSelf["_state"],
+		name: keyof TSelf["state_"],
 	): void;
-	protected _protectState(name: keyof typeof this._state) {
-		if (this._state[name])
+	protected protectState_(name: keyof typeof this.state_) {
+		if (this.state_[name])
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InvalidQuery,
 				message: `The builder state for "${name}" has been set. Cannot call ".${name}()" more than once`,
 			});
 	}
 
-	protected async _runQueryOnTable<TReturnVal>(
+	protected async runQueryOnTable_<TReturnVal>(
 		cb: (trx: StorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
-		if (this._trxOrAdapter.type === "trx") return cb(this._trxOrAdapter.trx);
+		if (this.trxOrAdapter_.type === "trx") return cb(this.trxOrAdapter_.trx);
 		else
-			return this._trxOrAdapter.adapter.trx(
-				[this._table.name],
+			return this.trxOrAdapter_.adapter.trx(
+				[this.table_.name],
 				"readwrite",
 				cb,
 			);

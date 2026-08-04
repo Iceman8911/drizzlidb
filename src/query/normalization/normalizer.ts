@@ -6,7 +6,7 @@ import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
 const _normalizeQuery = (query: QueryCondition): QueryCondition | undefined => {
-	switch (query.type) {
+	switch (query.type_) {
 		case "and":
 			return normalizeAndCondition(query);
 		case "or":

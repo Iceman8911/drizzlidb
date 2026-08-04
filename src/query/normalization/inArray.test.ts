@@ -24,8 +24,8 @@ describe(normalizeInArrayCondition.name, () => {
 				inArray(mockColumn, [1, 2, 2, 3, 3, 3]),
 			) as InArrayCondition;
 
-			expect(normalized.type).toBe("inArray");
-			expect(normalized.value).toStrictEqual([1, 2, 3]);
+			expect(normalized.type_).toBe("inArray");
+			expect(normalized.value_).toStrictEqual([1, 2, 3]);
 		});
 
 		it("preserves the negated flag and deduped values for a multi-element negated array", () => {
@@ -33,9 +33,9 @@ describe(normalizeInArrayCondition.name, () => {
 				new InArrayCondition(mockColumn, [1, 2, 2, 3], true),
 			) as InArrayCondition;
 
-			expect(normalized.type).toBe("inArray");
-			expect(normalized.negated).toBeTrue();
-			expect(normalized.value).toStrictEqual([1, 2, 3]);
+			expect(normalized.type_).toBe("inArray");
+			expect(normalized.negated_).toBeTrue();
+			expect(normalized.value_).toStrictEqual([1, 2, 3]);
 		});
 	});
 
@@ -45,9 +45,9 @@ describe(normalizeInArrayCondition.name, () => {
 				inArray(mockColumn, [42]),
 			) as EqualityCondition;
 
-			expect(normalized.type).toBe("eq");
-			expect(normalized.value).toBe(42);
-			expect(normalized.columnLike).toBe(mockColumn);
+			expect(normalized.type_).toBe("eq");
+			expect(normalized.value_).toBe(42);
+			expect(normalized.columnLike_).toBe(mockColumn);
 		});
 
 		it("wraps a negated single-value inArray in NotCondition(eq)", () => {
@@ -55,9 +55,9 @@ describe(normalizeInArrayCondition.name, () => {
 				new InArrayCondition(mockColumn, [42], true),
 			) as NotCondition;
 
-			expect(normalized.type).toBe("not");
-			expect(normalized.condition).toBeInstanceOf(EqualityCondition);
-			expect((normalized.condition as EqualityCondition).value).toBe(42);
+			expect(normalized.type_).toBe("not");
+			expect(normalized.condition_).toBeInstanceOf(EqualityCondition);
+			expect((normalized.condition_ as EqualityCondition).value_).toBe(42);
 		});
 
 		it("collapses a single-value-after-dedup inArray into an EqualityCondition", () => {
@@ -65,8 +65,8 @@ describe(normalizeInArrayCondition.name, () => {
 				inArray(mockColumn, [7, 7, 7]),
 			) as EqualityCondition;
 
-			expect(normalized.type).toBe("eq");
-			expect(normalized.value).toBe(7);
+			expect(normalized.type_).toBe("eq");
+			expect(normalized.value_).toBe(7);
 		});
 	});
 

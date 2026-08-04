@@ -24,12 +24,12 @@ const getSingleOrCompositeKeyPath = ([keyPath, ...rest]: StorageKeyPath):
 
 /** This should only be used in context of db upgrades */
 export class IdbStorageSchema implements StorageSchema {
-	readonly #config: IdbStorageConfig;
-	readonly #db: IDBDatabase;
+	private readonly config_: IdbStorageConfig;
+	private readonly db_: IDBDatabase;
 
 	constructor(db: IDBDatabase, config: IdbStorageConfig) {
-		this.#config = config;
-		this.#db = db;
+		this.config_ = config;
+		this.db_ = db;
 	}
 
 	async createIndex({
@@ -46,7 +46,7 @@ export class IdbStorageSchema implements StorageSchema {
 
 		// NOTE: As of May 2026, composite + multientry index combos are disallowed (this has been an issue since 2015 :D) and will throw
 		return catchAndRethrowSynchronousErrors(async () => {
-			(await this.#getObjectStore(table, trx)).createIndex(
+			(await this.getObjectStore_(table, trx)).createIndex(
 				name,
 				getSingleOrCompositeKeyPath(keyPath),
 				{
@@ -69,12 +69,12 @@ export class IdbStorageSchema implements StorageSchema {
 		if (await this.hasTable({ name })) return;
 
 		return catchAndRethrowSynchronousErrors(async () => {
-			this.#db.createObjectStore(name, {
+			this.db_.createObjectStore(name, {
 				autoIncrement,
 				keyPath: getSingleOrCompositeKeyPath(keyPath),
 			});
 
-			await this.#getObjectStore(name, trx);
+			await this.getObjectStore_(name, trx);
 		});
 	}
 
@@ -86,7 +86,7 @@ export class IdbStorageSchema implements StorageSchema {
 		if (!(await this.hasIndex({ name, table, trx }))) return;
 
 		return catchAndRethrowSynchronousErrors(async () => {
-			(await this.#getObjectStore(table, trx)).deleteIndex(name);
+			(await this.getObjectStore_(table, trx)).deleteIndex(name);
 		});
 	}
 
@@ -96,14 +96,14 @@ export class IdbStorageSchema implements StorageSchema {
 		if (!(await this.hasTable({ name }))) return;
 
 		return catchAndRethrowSynchronousErrors(() => {
-			this.#db.deleteObjectStore(name);
+			this.db_.deleteObjectStore(name);
 		});
 	}
 
 	async hasTable({
 		name,
 	}: StorageSchemaGetTableArg<StorageTransaction>): Promise<boolean> {
-		return this.#db.objectStoreNames.contains(name);
+		return this.db_.objectStoreNames.contains(name);
 	}
 
 	async hasIndex({
@@ -111,7 +111,7 @@ export class IdbStorageSchema implements StorageSchema {
 		table,
 		trx,
 	}: StorageSchemaHasIndexArg<StorageTransaction>): Promise<boolean> {
-		return (await this.#getIndexNames(table, trx)).contains(name);
+		return (await this.getIndexNames_(table, trx)).contains(name);
 	}
 
 	async listIndexes({
@@ -120,16 +120,16 @@ export class IdbStorageSchema implements StorageSchema {
 	}: StorageSchemaListIndexesArg<StorageTransaction>): Promise<
 		ReadonlyArray<string>
 	> {
-		return [...(await this.#getIndexNames(table, trx))];
+		return [...(await this.getIndexNames_(table, trx))];
 	}
 
 	async listTables(
 		_: StorageSchemaListTablesArg<StorageTransaction>,
 	): Promise<ReadonlyArray<string>> {
-		return [...this.#db.objectStoreNames];
+		return [...this.db_.objectStoreNames];
 	}
 
-	async #getObjectStore(
+	private async getObjectStore_(
 		table: string,
 		trx?: StorageTransaction | IdbStorageTransaction | IDBTransaction,
 	): Promise<IDBObjectStore> {
@@ -138,18 +138,18 @@ export class IdbStorageSchema implements StorageSchema {
 				(trx instanceof IdbStorageTransaction
 					? trx.trx
 					: (trx as IDBTransaction | undefined)) ??
-				this.#db.transaction(table, "readwrite", this.#config);
+				this.db_.transaction(table, "readwrite", this.config_);
 
 			return resolvedTrx.objectStore(table);
 		});
 	}
 
-	async #getIndexNames(
+	private async getIndexNames_(
 		table: string,
 		wrappedTrx?: StorageTransaction | IdbStorageTransaction,
 	): Promise<DOMStringList> {
 		return catchAndRethrowSynchronousErrors(
-			async () => (await this.#getObjectStore(table, wrappedTrx)).indexNames,
+			async () => (await this.getObjectStore_(table, wrappedTrx)).indexNames,
 		);
 	}
 }

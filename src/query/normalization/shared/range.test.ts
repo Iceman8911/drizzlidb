@@ -29,7 +29,7 @@ describe(expandNestedConditions.name, () => {
 		const and2 = new AndCondition([and1, gt2]);
 
 		const expanded = expandNestedConditions(and2);
-		expect(expanded.conditions.size).toBe(2);
+		expect(expanded.conditions_.size).toBe(2);
 	});
 
 	it("should flatten nested or conditions", () => {
@@ -39,7 +39,7 @@ describe(expandNestedConditions.name, () => {
 		const or2 = new OrCondition([or1, gt2]);
 
 		const expanded = expandNestedConditions(or2);
-		expect(expanded.conditions.size).toBe(2);
+		expect(expanded.conditions_.size).toBe(2);
 	});
 
 	it("should flatten deeply nested (3-level) and conditions down to leaves", () => {
@@ -51,7 +51,7 @@ describe(expandNestedConditions.name, () => {
 
 		const expanded = expandNestedConditions(level3);
 
-		expect(expanded.conditions.size).toBe(1);
+		expect(expanded.conditions_.size).toBe(1);
 		expect(expanded).toBeInstanceOf(AndCondition);
 	});
 });
@@ -63,7 +63,7 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 		const and = new AndCondition([gt1, gt2]);
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(and);
-		expect(deduped.conditions.size).toBe(1);
+		expect(deduped.conditions_.size).toBe(1);
 	});
 
 	it("should pick widest gt condition for or", () => {
@@ -72,7 +72,7 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 		const or = new OrCondition([gt1, gt2]);
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(or);
-		expect(deduped.conditions.size).toBe(1);
+		expect(deduped.conditions_.size).toBe(1);
 	});
 
 	it("should pick narrowest lt condition for and", () => {
@@ -81,7 +81,7 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 		const and = new AndCondition([lt1, lt2]);
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(and);
-		expect(deduped.conditions.size).toBe(1);
+		expect(deduped.conditions_.size).toBe(1);
 	});
 
 	it("preserves gt conditions targeting different columns (no cross-column collapse)", () => {
@@ -92,7 +92,7 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(and);
 
-		expect(deduped.valueConditions.gt.size).toBe(2);
+		expect(deduped.valueConditions_.gt.size).toBe(2);
 	});
 
 	it("or tiebreak keeps the lowest gt value for the same column", () => {
@@ -102,10 +102,10 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 		const or = new OrCondition([gtHigh, gtLow]);
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(or);
-		const gtEntries = [...deduped.valueConditions.gt.values()];
+		const gtEntries = [...deduped.valueConditions_.gt.values()];
 		const winningCondition = gtEntries[0]?.[0];
 
-		expect(winningCondition?.value).toBe(1);
+		expect(winningCondition?.value_).toBe(1);
 	});
 
 	it("or tiebreak keeps the highest lt value for the same column", () => {
@@ -115,9 +115,9 @@ describe(deduplicatePartiallyBoundedRangeConditions.name, () => {
 		const or = new OrCondition([ltLow, ltHigh]);
 
 		const deduped = deduplicatePartiallyBoundedRangeConditions(or);
-		const ltEntries = [...deduped.valueConditions.lt.values()];
+		const ltEntries = [...deduped.valueConditions_.lt.values()];
 		const winningCondition = ltEntries[0]?.[0];
 
-		expect(winningCondition?.value).toBe(20);
+		expect(winningCondition?.value_).toBe(20);
 	});
 });

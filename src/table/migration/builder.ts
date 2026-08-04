@@ -201,13 +201,13 @@ export type Migration = ReadonlyArray<MigrationOperation>;
 export class MigrationBuilder<
 	TColumnRecord extends TableColumnRecord = TableColumnRecord,
 > {
-	#operations: MigrationOperation[] = [];
-	#pkColumnNames: ReadonlySet<string>;
-	#table: string;
+	private operations_: MigrationOperation[] = [];
+	private pkColumnNames_: ReadonlySet<string>;
+	private table_: string;
 
 	constructor(table: string, pkColumnNames: ReadonlySet<string> = new Set()) {
-		this.#pkColumnNames = pkColumnNames;
-		this.#table = table;
+		this.pkColumnNames_ = pkColumnNames;
+		this.table_ = table;
 	}
 
 	addColumn<
@@ -251,9 +251,9 @@ export class MigrationBuilder<
 				createUnsupportedSerialColumnErrorMessageString(columnName),
 			);
 
-		const column = builder["~build"](this.#table, columnName);
+		const column = builder["~build"](this.table_, columnName);
 
-		this.#operations.push({
+		this.operations_.push({
 			op: {
 				backfiller:
 					typeof backfiller === "function"
@@ -318,9 +318,9 @@ export class MigrationBuilder<
 				createUnsupportedSerialColumnErrorMessageString(columnName),
 			);
 
-		const column = newBuilder["~build"](this.#table, columnName);
+		const column = newBuilder["~build"](this.table_, columnName);
 
-		this.#operations.push({
+		this.operations_.push({
 			op: {
 				column,
 				transform: dataTransformer as never,
@@ -332,7 +332,7 @@ export class MigrationBuilder<
 	}
 
 	addIndex(cb: IdxBuilderCallback<TColumnRecord>): this {
-		this.#operations.push({
+		this.operations_.push({
 			op: cb as IdxBuilderCallback,
 			type: "addIndex",
 		});
@@ -356,13 +356,13 @@ export class MigrationBuilder<
 	): MigrationBuilder<DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>>;
 	dropColumn(...columnNames: AtLeastOne<string>) {
 		for (const name of columnNames) {
-			if (this.#pkColumnNames.has(name))
+			if (this.pkColumnNames_.has(name))
 				throw createInvalidSchemaError(
 					`Column '${name}' is part of a primary key constraint and cannot be dropped in migrations. See '.recreate()' instead.`,
 				);
 		}
 
-		this.#operations.push({
+		this.operations_.push({
 			op: new Set(columnNames),
 			type: "dropColumn",
 		});
@@ -371,7 +371,7 @@ export class MigrationBuilder<
 	}
 
 	dropIndex(...names: AtLeastOneIdxName): this {
-		this.#operations.push({ op: new Set(names), type: "dropIndex" });
+		this.operations_.push({ op: new Set(names), type: "dropIndex" });
 
 		return this;
 	}
@@ -395,12 +395,12 @@ export class MigrationBuilder<
 		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>
 	>;
 	renameColumn(columnName: string, newName: string) {
-		if (this.#pkColumnNames.has(columnName))
+		if (this.pkColumnNames_.has(columnName))
 			throw createInvalidSchemaError(
 				createUnsupportedSerialColumnErrorMessageString(columnName),
 			);
 
-		this.#operations.push({
+		this.operations_.push({
 			op: { newName, oldName: columnName },
 			type: "renameColumn",
 		});
@@ -409,6 +409,6 @@ export class MigrationBuilder<
 	}
 
 	"~build"(): ReadonlyArray<MigrationOperation> {
-		return this.#operations;
+		return this.operations_;
 	}
 }

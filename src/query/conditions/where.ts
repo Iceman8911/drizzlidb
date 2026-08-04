@@ -44,29 +44,29 @@ const getIdFromColumnLike = (
  */
 interface IsNegatableCondition {
 	/** If `true`, the query algo should use a full scan and use the negation of the evaluated conditions */
-	negated: boolean;
+	negated_: boolean;
 }
 
 /** Basic data that must exist in each condition */
 abstract class BaseCondition {
 	/** Since the constituents don't change, this cache will not be manually cleared */
-	#idCache: string = "";
+	private idCache_: string = "";
 
 	/** Discriminator for type unions */
-	abstract readonly type: ConditionType;
+	abstract readonly type_: ConditionType;
 
 	/** Method for generating unique ids */
-	protected abstract _getId(): string;
+	protected abstract getId_(): string;
 
 	get id(): ConditionId {
-		if (!this.#idCache) this.#idCache = this._getId();
+		if (!this.idCache_) this.idCache_ = this.getId_();
 
-		return this.#idCache as ConditionId;
+		return this.idCache_ as ConditionId;
 	}
 
 	/** To reduce repetition */
-	protected get _idPrefix(): string {
-		return `conditionType:[${this.type}]`;
+	protected get idPrefix_(): string {
+		return `conditionType:[${this.type_}]`;
 	}
 }
 
@@ -97,15 +97,15 @@ type PartialNonValueConditionMap = Partial<NonValueConditionMap>;
 
 abstract class _LogicalComparisonCondition extends BaseCondition {
 	/** Map of all the conditions for comparison. */
-	readonly conditions: ConditionMap;
+	readonly conditions_: ConditionMap;
 
 	/** Other condition types.
 	 *
 	 * This exists so it's easier to reconstruct the entire map of conditions from `valueConditions` and `nonValueConditions`.
 	 */
-	readonly nonValueConditions: NonValueConditionMap;
+	readonly nonValueConditions_: NonValueConditionMap;
 	/** Logical grouping of value comparison condition types since they will be accessed frequently when normalizing. */
-	readonly valueConditions: ValueConditionMap;
+	readonly valueConditions_: ValueConditionMap;
 
 	constructor(
 		/** Conditions to perform a logical comparison with */
@@ -135,7 +135,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 		};
 
 		for (const condition of conditionArgs) {
-			switch (condition.type) {
+			switch (condition.type_) {
 				case "gt":
 				case "eq":
 				case "like":
@@ -143,14 +143,14 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 				case "isNull":
 				case "lt":
 				case "range": {
-					const { columnLikeId, type } = condition;
-					const existing = valueConditions[type].get(columnLikeId) ?? [];
+					const { columnLikeId_, type_ } = condition;
+					const existing = valueConditions[type_].get(columnLikeId_) ?? [];
 
 					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
 					existing.push(condition);
 
 					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
-					valueConditions[type].set(columnLikeId, existing);
+					valueConditions[type_].set(columnLikeId_, existing);
 
 					break;
 				}
@@ -158,7 +158,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 				case "or":
 				case "not":
 					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
-					nonValueConditions[condition.type].set(condition.id, condition);
+					nonValueConditions[condition.type_].set(condition.id, condition);
 					break;
 				default:
 					throw DrizzlidbError.fromNever(condition);
@@ -168,28 +168,28 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 			conditions.set(condition.id, condition);
 		}
 
-		this.conditions = conditions;
-		this.valueConditions = valueConditions;
-		this.nonValueConditions = nonValueConditions;
+		this.conditions_ = conditions;
+		this.valueConditions_ = valueConditions;
+		this.nonValueConditions_ = nonValueConditions;
 	}
 
-	protected static _from<TCtor extends typeof _LogicalComparisonCondition>(
+	protected static from_<TCtor extends typeof _LogicalComparisonCondition>(
 		valueConditions: PartialValueConditionMap,
 		nonValueConditions: PartialNonValueConditionMap,
 		ctor: TCtor,
 	): InstanceType<TCtor> {
 		//@ts-expect-error Should be allowed to construct abstract classes in static methods
 		return new ctor([
-			..._LogicalComparisonCondition.#turnNonValueConditionsToIterable(
+			..._LogicalComparisonCondition.turnNonValueConditionsToIterable_(
 				nonValueConditions,
 			),
-			..._LogicalComparisonCondition.#turnValueConditionsToIterable(
+			..._LogicalComparisonCondition.turnValueConditionsToIterable_(
 				valueConditions,
 			),
 		]);
 	}
 
-	static *#turnNonValueConditionsToIterable(
+	private static *turnNonValueConditionsToIterable_(
 		valueConditions: PartialNonValueConditionMap,
 	): Generator<QueryCondition> {
 		let key: keyof typeof valueConditions;
@@ -201,7 +201,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 		}
 	}
 
-	static *#turnValueConditionsToIterable(
+	private static *turnValueConditionsToIterable_(
 		valueConditions: PartialValueConditionMap,
 	): Generator<QueryCondition> {
 		let key: keyof typeof valueConditions;
@@ -215,19 +215,19 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 		}
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_conditionIds:[${[...this.conditions.keys()].join("_")}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_conditionIds:[${[...this.conditions_.keys()].join("_")}]`;
 	}
 }
 
 export class AndCondition extends _LogicalComparisonCondition {
-	override readonly type = "and";
+	override readonly type_ = "and";
 
 	static from(
 		valueConditions: PartialValueConditionMap,
 		nonValueConditions: PartialNonValueConditionMap,
 	): AndCondition {
-		return AndCondition._from(
+		return AndCondition.from_(
 			valueConditions,
 			nonValueConditions,
 			AndCondition,
@@ -236,61 +236,61 @@ export class AndCondition extends _LogicalComparisonCondition {
 }
 
 export class OrCondition extends _LogicalComparisonCondition {
-	override readonly type = "or";
+	override readonly type_ = "or";
 
 	static from(
 		valueConditions: PartialValueConditionMap,
 		nonValueConditions: PartialNonValueConditionMap,
 	): OrCondition {
-		return OrCondition._from(valueConditions, nonValueConditions, OrCondition);
+		return OrCondition.from_(valueConditions, nonValueConditions, OrCondition);
 	}
 }
 
 interface HasColumnLike {
-	readonly columnLikeId: ConditionColumnLikeId;
+	readonly columnLikeId_: ConditionColumnLikeId;
 }
 
 abstract class _ValueComparisonCondition
 	extends BaseCondition
 	implements HasColumnLike
 {
-	readonly columnLikeId: ConditionColumnLikeId;
-	readonly valueId: ConditionValueId;
+	readonly columnLikeId_: ConditionColumnLikeId;
+	readonly valueId_: ConditionValueId;
 
 	constructor(
 		/** Column to make the comparison with */
-		readonly columnLike: AnyQueryArgColumn,
+		readonly columnLike_: AnyQueryArgColumn,
 
 		/** A sortable value to make the comparison */
-		readonly value: AdapterValidKey,
+		readonly value_: AdapterValidKey,
 	) {
 		super();
 
-		this.columnLikeId = getIdFromColumnLike(this.columnLike);
-		this.valueId =
-			`value:[${getIdFromAdapterKey(this.value)}]` as ConditionValueId;
+		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
+		this.valueId_ =
+			`value:[${getIdFromAdapterKey(this.value_)}]` as ConditionValueId;
 	}
 
 	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
 	abstract eval(val: AdapterValidKey): boolean;
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}`;
 	}
 }
 
 export class EqualityCondition extends _ValueComparisonCondition {
-	override readonly type = "eq";
+	override readonly type_ = "eq";
 
 	override eval(val: AdapterValidKey): boolean {
-		return compareAdapterKeys(val, this.value) === 0;
+		return compareAdapterKeys(val, this.value_) === 0;
 	}
 }
 
 interface RangeBoundary {
 	/** If `true`, includes the given value in the range (`gte` / `lte) else excludes it (`gt` / `lt`) */
-	inclusive: boolean;
-	value: AdapterValidKey;
+	inclusive_: boolean;
+	value_: AdapterValidKey;
 }
 
 abstract class PartiallyBoundedRangeCondition
@@ -298,37 +298,37 @@ abstract class PartiallyBoundedRangeCondition
 	implements RangeBoundary
 {
 	constructor(
-		columnLike: AnyQueryArgColumn,
+		columnLike_: AnyQueryArgColumn,
 
-		value: AdapterValidKey,
+		value_: AdapterValidKey,
 
-		readonly inclusive: boolean,
+		readonly inclusive_: boolean,
 	) {
-		super(columnLike, value);
+		super(columnLike_, value_);
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}_inclusive:[${this.inclusive}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]`;
 	}
 }
 
 export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type = "gt";
+	override readonly type_ = "gt";
 
 	override eval(val: AdapterValidKey): boolean {
-		const comparison = compareAdapterKeys(val, this.value);
+		const comparison = compareAdapterKeys(val, this.value_);
 
-		return this.inclusive ? comparison >= 0 : comparison > 0;
+		return this.inclusive_ ? comparison >= 0 : comparison > 0;
 	}
 }
 
 export class LessThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type = "lt";
+	override readonly type_ = "lt";
 
 	override eval(val: AdapterValidKey): boolean {
-		const comparison = compareAdapterKeys(val, this.value);
+		const comparison = compareAdapterKeys(val, this.value_);
 
-		return this.inclusive ? comparison <= 0 : comparison < 0;
+		return this.inclusive_ ? comparison <= 0 : comparison < 0;
 	}
 }
 
@@ -336,31 +336,31 @@ export class InArrayCondition
 	extends _ValueComparisonCondition
 	implements IsNegatableCondition
 {
-	override readonly type = "inArray";
+	override readonly type_ = "inArray";
 
 	constructor(
 		/** Column to make the comparison with */
-		columnLike: AnyQueryArgColumn,
+		columnLike_: AnyQueryArgColumn,
 
 		/** An array of values to make the comparison */
-		override readonly value: AdapterValidKey[],
+		override readonly value_: AdapterValidKey[],
 
-		readonly negated = false,
+		readonly negated_ = false,
 	) {
-		super(columnLike, value);
+		super(columnLike_, value_);
 	}
 
 	override eval(val: AdapterValidKey): boolean {
 		return (
-			this.negated !==
-			this.value.some(
+			this.negated_ !==
+			this.value_.some(
 				(comparisonValue) => compareAdapterKeys(val, comparisonValue) === 0,
 			)
 		);
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}_negated:[${this.negated}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated_}]`;
 	}
 }
 
@@ -368,28 +368,28 @@ export class LikeCondition
 	extends _ValueComparisonCondition
 	implements IsNegatableCondition, HasColumnLike
 {
-	override readonly type = "like";
+	override readonly type_ = "like";
 
 	constructor(
 		/** Column to make the comparison with */
-		columnLike: AnyQueryArgColumn,
+		columnLike_: AnyQueryArgColumn,
 
 		/** Arbitrary regex for string matching. The source is reused as the comparison value. */
-		readonly regex: RegExp,
+		readonly regex_: RegExp,
 
-		readonly negated = false,
+		readonly negated_ = false,
 	) {
-		super(columnLike, regex.source);
+		super(columnLike_, regex_.source);
 	}
 
 	override eval(val: AdapterValidKey): boolean {
 		if (typeof val !== "string") return false;
 
-		return this.negated !== this.regex.test(val);
+		return this.negated_ !== this.regex_.test(val);
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.columnLikeId}_${this.valueId}_negated:[${this.negated}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated_}]`;
 	}
 }
 
@@ -397,38 +397,38 @@ export class IsNullCondition
 	extends BaseCondition
 	implements IsNegatableCondition, HasColumnLike
 {
-	override readonly type = "isNull";
-	readonly columnLikeId: ConditionColumnLikeId;
+	override readonly type_ = "isNull";
+	readonly columnLikeId_: ConditionColumnLikeId;
 
 	constructor(
 		/** Column to make the comparison with */
-		readonly columnLike: AnyQueryArgColumn,
+		readonly columnLike_: AnyQueryArgColumn,
 
-		readonly negated = false,
+		readonly negated_ = false,
 	) {
 		super();
 
-		this.columnLikeId = getIdFromColumnLike(this.columnLike);
+		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 	}
 
 	eval(val: AdapterValidKey | null): boolean {
-		return this.negated !== (val === null);
+		return this.negated_ !== (val === null);
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.columnLikeId}_negated:[${this.negated}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.columnLikeId_}_negated:[${this.negated_}]`;
 	}
 }
 
 export class NotCondition extends BaseCondition {
-	override readonly type = "not";
+	override readonly type_ = "not";
 
-	constructor(readonly condition: QueryCondition) {
+	constructor(readonly condition_: QueryCondition) {
 		super();
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${this.condition.id}`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${this.condition_.id}`;
 	}
 }
 
@@ -436,12 +436,12 @@ export class FullyBoundedRangeCondition
 	extends BaseCondition
 	implements HasColumnLike
 {
-	readonly columnLike: AnyQueryArgColumn;
-	readonly columnLikeId: ConditionColumnLikeId;
-	readonly min: RangeBoundary;
-	readonly max: RangeBoundary;
+	readonly columnLike_: AnyQueryArgColumn;
+	readonly columnLikeId_: ConditionColumnLikeId;
+	readonly min_: RangeBoundary;
+	readonly max_: RangeBoundary;
 
-	override readonly type = "range";
+	override readonly type_ = "range";
 
 	constructor(
 		gtCondition: GreaterThanCondition,
@@ -449,8 +449,12 @@ export class FullyBoundedRangeCondition
 	) {
 		super();
 
-		const gtConditionColumnLikeId = getIdFromColumnLike(gtCondition.columnLike);
-		const ltConditionColumnLikeId = getIdFromColumnLike(ltCondition.columnLike);
+		const gtConditionColumnLikeId = getIdFromColumnLike(
+			gtCondition.columnLike_,
+		);
+		const ltConditionColumnLikeId = getIdFromColumnLike(
+			ltCondition.columnLike_,
+		);
 
 		if (gtConditionColumnLikeId !== ltConditionColumnLikeId)
 			throw new DrizzlidbError({
@@ -458,56 +462,59 @@ export class FullyBoundedRangeCondition
 				message: `Expected same columns (and paths). Got: ${gtConditionColumnLikeId} & ${ltConditionColumnLikeId}`,
 			});
 
-		if (compareAdapterKeys(gtCondition.value, ltCondition.value) > 0)
+		if (compareAdapterKeys(gtCondition.value_, ltCondition.value_) > 0)
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `Expected value "${gtCondition.value}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value}" of lesser-than condition "${ltCondition.id}"`,
+				message: `Expected value "${gtCondition.value_}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value_}" of lesser-than condition "${ltCondition.id}"`,
 			});
 
-		this.columnLike = gtCondition.columnLike;
-		this.columnLikeId = getIdFromColumnLike(this.columnLike);
+		this.columnLike_ = gtCondition.columnLike_;
+		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 
 		// If it's shaped like a duck, it's a duck
-		this.min = gtCondition;
-		this.max = ltCondition;
+		this.min_ = gtCondition;
+		this.max_ = ltCondition;
 	}
 
 	/** Returns the `and` condition form of a range. Useful for stuff like negation normalization */
 	get asBoundedAnd(): AndCondition {
 		return new AndCondition([
 			new GreaterThanCondition(
-				this.columnLike,
-				this.min.value,
-				this.min.inclusive,
+				this.columnLike_,
+				this.min_.value_,
+				this.min_.inclusive_,
 			),
 			new LessThanCondition(
-				this.columnLike,
-				this.max.value,
-				this.max.inclusive,
+				this.columnLike_,
+				this.max_.value_,
+				this.max_.inclusive_,
 			),
 		]);
 	}
 
 	eval(val: AdapterValidKey): boolean {
-		const minComparison = compareAdapterKeys(val, this.min.value);
-		const maxComparison = compareAdapterKeys(val, this.max.value);
+		const minComparison = compareAdapterKeys(val, this.min_.value_);
+		const maxComparison = compareAdapterKeys(val, this.max_.value_);
 
-		const satisfiesMin = this.min.inclusive
+		const satisfiesMin = this.min_.inclusive_
 			? minComparison >= 0
 			: minComparison > 0;
-		const satisfiesMax = this.max.inclusive
+		const satisfiesMax = this.max_.inclusive_
 			? maxComparison <= 0
 			: maxComparison < 0;
 
 		return satisfiesMin && satisfiesMax;
 	}
 
-	static #getRangeBoundaryId({ inclusive, value }: RangeBoundary): string {
-		return `value:[${getIdFromAdapterKey(value)}]_inclusive:[${inclusive}]`;
+	private static getRangeBoundaryId_({
+		inclusive_,
+		value_,
+	}: RangeBoundary): string {
+		return `value:[${getIdFromAdapterKey(value_)}]_inclusive:[${inclusive_}]`;
 	}
 
-	protected override _getId(): string {
-		return `${this._idPrefix}_${getIdFromColumnLike(this.columnLike)}_max:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.max)}]_min:[${FullyBoundedRangeCondition.#getRangeBoundaryId(this.min)}]`;
+	protected override getId_(): string {
+		return `${this.idPrefix_}_${getIdFromColumnLike(this.columnLike_)}_max:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.min_)}]`;
 	}
 }
 

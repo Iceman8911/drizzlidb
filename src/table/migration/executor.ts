@@ -51,13 +51,13 @@ type SecondaryKeyBuilderResultMap = ReadonlyMap<
 >;
 
 interface MigrationContext {
-	adapter: StorageAdapter;
-	migrations: ReadonlyArray<Migration>;
-	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>;
-	secondaryKeyMap: SecondaryKeyBuilderResultMap;
-	table: Table;
-	trx: StorageTransaction;
-	verifyHash: boolean;
+	adapter_: StorageAdapter;
+	migrations_: ReadonlyArray<Migration>;
+	primaryKey_: ReadonlyDeep<PrimaryKeyBuilderResult>;
+	secondaryKeyMap_: SecondaryKeyBuilderResultMap;
+	table_: Table;
+	trx_: StorageTransaction;
+	verifyHash_: boolean;
 }
 
 type RowDependentMigrationOperation = Exclude<
@@ -115,22 +115,22 @@ export const evolveColumnRecordFromOperation = (
 
 interface SharedMigrationHashContext {
 	/** The initial column record from before any migrations were applied */
-	columnRecord: Readonly<TableColumnRecord>;
+	columnRecord_: Readonly<TableColumnRecord>;
 
 	/** All the previous migrations */
-	migrations: ReadonlyArray<Migration>;
+	migrations_: ReadonlyArray<Migration>;
 }
 
 interface PreviousMigrationHashVerificationContext
 	extends SharedMigrationHashContext {
 	/** A persisted list of hashes to compare against */
-	hashes: ReadonlyArray<MigrationHash>;
+	hashes_: ReadonlyArray<MigrationHash>;
 }
 
 const verifyHashForPreviousMigrations = ({
-	columnRecord,
-	hashes,
-	migrations,
+	columnRecord_: columnRecord,
+	hashes_: hashes,
+	migrations_: migrations,
 }: PreviousMigrationHashVerificationContext): void => {
 	const migrationCount = migrations.length,
 		hashCount = hashes.length;
@@ -190,27 +190,27 @@ const verifyHashForPreviousMigrations = ({
 
 interface OperationSnapshot {
 	/** Expected column strucutre before the operation starts */
-	columns: TableColumnRecord;
+	columnRecord_: TableColumnRecord;
 
 	/** Operation to run */
-	op: RowDependentMigrationOperation;
+	operation_: RowDependentMigrationOperation;
 }
 
 interface PreliminaryWorkResult {
 	/** The final column record schema as result of successfully completing all migrations */
-	evolvedColumns: TableColumnRecord;
+	evolvedColumnRecord_: TableColumnRecord;
 
 	/** The finalized secondary keys from adding / dropping indexes */
-	evolvedSecondaryKeyMap: SecondaryKeyBuilderResultMap;
+	evolvedSecondaryKeyMap_: SecondaryKeyBuilderResultMap;
 
 	/** Resolved migration hashes */
-	hashes: ReadonlyArray<MigrationHash>;
+	hashes_: ReadonlyArray<MigrationHash>;
 
 	/** The indexes to drop first, and those to add later */
-	indexDiff: SecondaryKeyDiff;
+	indexDiff_: SecondaryKeyDiff;
 
 	/** An array of pairs of operations and the associated column record schema to work on */
-	opSnapshots: ReadonlyArray<OperationSnapshot>;
+	operationSnapshots_: ReadonlyArray<OperationSnapshot>;
 }
 
 /** True if any of `columnLikes` resolves to one of `columnNames`. */
@@ -474,39 +474,35 @@ const reconcileIndexDiff = (
 	return { toCreate, toDrop };
 };
 
+type PreliminaryWorkContext = Omit<MigrationContext, "adapter_" | "trx_">;
+
 /** PURE: migrates column record and indexes (no adapter calls). */
 const performPreliminaryPendingMigrationWork = ({
-	migrations,
-	primaryKey,
-	secondaryKeyMap,
-	table,
-	verifyHash,
-}: {
-	migrations: ReadonlyArray<Migration>;
-	primaryKey: ReadonlyDeep<PrimaryKeyBuilderResult>;
-	secondaryKeyMap: SecondaryKeyBuilderResultMap;
-	table: Table;
-	verifyHash: boolean;
-}): PreliminaryWorkResult => {
+	migrations_,
+	primaryKey_,
+	secondaryKeyMap_,
+	table_,
+	verifyHash_,
+}: PreliminaryWorkContext): PreliminaryWorkResult => {
 	const opSnapshots: OperationSnapshot[] = [];
 	const migrationHashes: MigrationHash[] = [];
-	let evolvingColumnRecord: TableColumnRecord = { ...table.c };
+	let evolvingColumnRecord: TableColumnRecord = { ...table_.c };
 	let evolvingDesiredSecondaryKeys: DesiredSecondaryKeyMap =
-		createDesiredSecondaryKeysFromIndexes(secondaryKeyMap);
+		createDesiredSecondaryKeysFromIndexes(secondaryKeyMap_);
 
-	for (const migration of migrations) {
+	for (const migration of migrations_) {
 		const migrationHash: MigrationOperationHash[] = [];
 
 		for (const op of migration) {
 			const columns = evolvingColumnRecord;
 
-			if (verifyHash) migrationHash.push(hashMigrationOperation(op, columns));
+			if (verifyHash_) migrationHash.push(hashMigrationOperation(op, columns));
 
 			evolvingDesiredSecondaryKeys = evolveDesiredIndexesForOperation({
 				columns,
 				desired: evolvingDesiredSecondaryKeys,
 				op,
-				pk: primaryKey,
+				pk: primaryKey_,
 			});
 
 			switch (op.type) {
@@ -518,7 +514,7 @@ const performPreliminaryPendingMigrationWork = ({
 				case "alterColumn":
 				case "addColumn":
 				case "renameColumn":
-					opSnapshots.push({ columns, op });
+					opSnapshots.push({ columnRecord_: columns, operation_: op });
 					evolvingColumnRecord = evolveColumnRecordFromOperation(
 						evolvingColumnRecord,
 						op,
@@ -534,37 +530,37 @@ const performPreliminaryPendingMigrationWork = ({
 	}
 
 	return {
-		evolvedColumns: evolvingColumnRecord,
-		evolvedSecondaryKeyMap: extractIndexesFromDesiredSecondaryKeys(
+		evolvedColumnRecord_: evolvingColumnRecord,
+		evolvedSecondaryKeyMap_: extractIndexesFromDesiredSecondaryKeys(
 			evolvingDesiredSecondaryKeys,
 		),
-		hashes: migrationHashes,
-		indexDiff: reconcileIndexDiff(
-			secondaryKeyMap,
+		hashes_: migrationHashes,
+		indexDiff_: reconcileIndexDiff(
+			secondaryKeyMap_,
 			evolvingDesiredSecondaryKeys,
 		),
-		opSnapshots,
+		operationSnapshots_: opSnapshots,
 	};
 };
 
 /** Any function that executes an operation on a row, with the column record schema, to produce a migrated row */
 type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
-	op: Operation;
+	operation_: Operation;
 	/** To minimize garbage, this can be mutated directly */
-	row: StorageTableRow;
-	columns: TableColumnRecord;
-	table: string;
+	row_: StorageTableRow;
+	columnRecord_: TableColumnRecord;
+	tableName_: string;
 }) => StorageTableRow;
 
 const executeAddColumnOperation: RowOperationExecutor<
 	MigrationAddColumnOperation
 > = ({
-	columns,
-	op: {
+	columnRecord_: columns,
+	operation_: {
 		op: { backfiller, column },
 	},
-	row,
-	table,
+	row_: row,
+	tableName_: table,
 }): StorageTableRow => {
 	const { name: columnName } = column;
 
@@ -590,7 +586,7 @@ const executeAddColumnOperation: RowOperationExecutor<
 
 const executeDropColumnOperation: RowOperationExecutor<
 	MigrationDropColumnOperation
-> = ({ op: { op: columnNamesToDrop }, row }) => {
+> = ({ operation_: { op: columnNamesToDrop }, row_: row }) => {
 	// `delete`ing data will tank perf in js
 	const newRow: StorageTableRow = {};
 
@@ -606,12 +602,12 @@ const executeDropColumnOperation: RowOperationExecutor<
 const executeAlterColumnOperation: RowOperationExecutor<
 	MigrationAlterColumnOperation
 > = ({
-	columns,
-	op: {
+	columnRecord_: columns,
+	operation_: {
 		op: { column: newColumn, transform },
 	},
-	row,
-	table,
+	row_: row,
+	tableName_: table,
 }) => {
 	const {
 		name: columnName,
@@ -646,10 +642,10 @@ const executeAlterColumnOperation: RowOperationExecutor<
 const executeRenameColumnOperation: RowOperationExecutor<
 	MigrationRenameColumnOperation
 > = ({
-	op: {
+	operation_: {
 		op: { newName, oldName },
 	},
-	row,
+	row_: row,
 }) => {
 	const { [oldName]: columnValue, ...rest } = row;
 
@@ -672,38 +668,38 @@ const runMigrationOperationsOnTable = async (
 		let migratedRow = row;
 		const tableName = table.name;
 
-		for (const { columns, op } of opSnapshots) {
+		for (const { columnRecord_: columnRecord, operation_: op } of opSnapshots) {
 			switch (op.type) {
 				case "addColumn":
 					migratedRow = executeAddColumnOperation({
-						columns,
-						op,
-						row: migratedRow,
-						table: tableName,
+						columnRecord_: columnRecord,
+						operation_: op,
+						row_: migratedRow,
+						tableName_: tableName,
 					});
 					break;
 				case "dropColumn":
 					migratedRow = executeDropColumnOperation({
-						columns,
-						op,
-						row: migratedRow,
-						table: tableName,
+						columnRecord_: columnRecord,
+						operation_: op,
+						row_: migratedRow,
+						tableName_: tableName,
 					});
 					break;
 				case "alterColumn":
 					migratedRow = executeAlterColumnOperation({
-						columns,
-						op,
-						row: migratedRow,
-						table: tableName,
+						columnRecord_: columnRecord,
+						operation_: op,
+						row_: migratedRow,
+						tableName_: tableName,
 					});
 					break;
 				case "renameColumn":
 					migratedRow = executeRenameColumnOperation({
-						columns,
-						op,
-						row: migratedRow,
-						table: tableName,
+						columnRecord_: columnRecord,
+						operation_: op,
+						row_: migratedRow,
+						tableName_: tableName,
 					});
 					break;
 
@@ -724,8 +720,8 @@ export interface RehashMigrationsFromScratchContext
  * Intended for the `false → true` transition where no prior hashes exist.
  */
 export const rehashMigrationsFromScratch = ({
-	columnRecord,
-	migrations,
+	columnRecord_: columnRecord,
+	migrations_: migrations,
 }: RehashMigrationsFromScratchContext): ReadonlyArray<MigrationHash> => {
 	const migrationHashes: MigrationHash[] = [];
 
@@ -752,19 +748,19 @@ export const rehashMigrationsFromScratch = ({
 };
 
 interface MigrationExecutionResult {
-	columns: TableColumnRecord;
-	secondaryKeyMap: SecondaryKeyBuilderResultMap;
-	version: number;
+	columnRecord_: TableColumnRecord;
+	secondaryKeyMap_: SecondaryKeyBuilderResultMap;
+	version_: number;
 }
 
 export const executeMigrations = async ({
-	adapter,
-	migrations: allMigrations,
-	primaryKey,
-	secondaryKeyMap,
-	table,
-	trx,
-	verifyHash,
+	adapter_: adapter,
+	migrations_: allMigrations,
+	primaryKey_: primaryKey,
+	secondaryKeyMap_: secondaryKeyMap,
+	table_: table,
+	trx_: trx,
+	verifyHash_: verifyHash,
 }: MigrationContext): Promise<MigrationExecutionResult> => {
 	const { c: originalColumnRecord, name: tableName } = table;
 
@@ -791,10 +787,10 @@ export const executeMigrations = async ({
 	// Verifying previous hashes is only relevant if the previous setting and the current one are both true, otherwise we explicitly should not / there's no point in doing so
 	if (verifyHash && persistedMigrationVerificationSetting) {
 		verifyHashForPreviousMigrations({
-			columnRecord: originalColumnRecord,
-			hashes: persistedMigrationHashes,
+			columnRecord_: originalColumnRecord,
+			hashes_: persistedMigrationHashes,
 			// Get all "previous" migrations
-			migrations: allMigrations.slice(0, migrationListIndexToContinueFrom),
+			migrations_: allMigrations.slice(0, migrationListIndexToContinueFrom),
 		});
 	}
 
@@ -806,9 +802,9 @@ export const executeMigrations = async ({
 	// No work to do
 	if (versionToMigrateTo === persistedVersion && !didVerifySettingChange)
 		return {
-			columns: originalColumnRecord,
-			secondaryKeyMap,
-			version: persistedVersion,
+			columnRecord_: originalColumnRecord,
+			secondaryKeyMap_: secondaryKeyMap,
+			version_: persistedVersion,
 		};
 
 	if (persistedVersion > versionToMigrateTo)
@@ -822,18 +818,17 @@ export const executeMigrations = async ({
 	);
 
 	const {
-		indexDiff: { toCreate, toDrop },
-		evolvedColumns,
-		evolvedSecondaryKeyMap,
-		hashes: newlyComputedMigrationHashes,
-		opSnapshots,
+		indexDiff_: { toCreate, toDrop },
+		evolvedColumnRecord_: evolvedColumnRecord,
+		evolvedSecondaryKeyMap_: evolvedSecondaryKeyMap,
+		hashes_: newlyComputedMigrationHashes,
+		operationSnapshots_: operationSnapshots,
 	} = performPreliminaryPendingMigrationWork({
-		migrations: pendingMigrations,
-		primaryKey,
-		// Assumption: secondaryKeyMap matches the adapter's actual indexes at run start.
-		secondaryKeyMap,
-		table,
-		verifyHash,
+		migrations_: pendingMigrations,
+		primaryKey_: primaryKey,
+		secondaryKeyMap_: secondaryKeyMap,
+		table_: table,
+		verifyHash_: verifyHash,
 	});
 
 	// Drop affected indexes, migrate rows, then recreate indexes.
@@ -843,7 +838,7 @@ export const executeMigrations = async ({
 		),
 	);
 
-	await runMigrationOperationsOnTable(trx.table(tableName), opSnapshots);
+	await runMigrationOperationsOnTable(trx.table(tableName), operationSnapshots);
 
 	await ensureIndexesAndConstraintsExist({
 		adapter,
@@ -865,8 +860,8 @@ export const executeMigrations = async ({
 	// false -> true, so rebuild the entire migration graph from scratch
 	else if (!persistedMigrationVerificationSetting && verifyHash)
 		finalizedMigrationHashes = rehashMigrationsFromScratch({
-			columnRecord: originalColumnRecord,
-			migrations: allMigrations,
+			columnRecord_: originalColumnRecord,
+			migrations_: allMigrations,
 		});
 
 	await internalMetadataTable.put({
@@ -879,8 +874,8 @@ export const executeMigrations = async ({
 	});
 
 	return {
-		columns: evolvedColumns,
-		secondaryKeyMap: evolvedSecondaryKeyMap,
-		version: versionToMigrateTo,
+		columnRecord_: evolvedColumnRecord,
+		secondaryKeyMap_: evolvedSecondaryKeyMap,
+		version_: versionToMigrateTo,
 	};
 };

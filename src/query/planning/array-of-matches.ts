@@ -56,7 +56,7 @@ const getShouldHaveNormalizedAwayError = (
 ) =>
 	new DrizzlidbError({
 		code: DrizzlidbErrorCodeEnum.InternalError,
-		message: `"${condition.type}" should've been normalized away. Got '${condition.id}'`,
+		message: `"${condition.type_}" should've been normalized away. Got '${condition.id}'`,
 	});
 
 /** Since the algo is pretty much the same (the only notable difference being in `query.eval()` but that's abstracted away), why not share it? */
@@ -95,8 +95,8 @@ const createValueComparisonConditionExecutor =
 		GenericObjectArray
 	>): QueryExecutor<TCondition, GenericObjectArray> =>
 	async ({ query, trx, limit, offset }) => {
-		const column = getColumnFromAnyQueryArgColumn(query.columnLike);
-		const path = getPathFromAnyQueryArgColumn(query.columnLike);
+		const column = getColumnFromAnyQueryArgColumn(query.columnLike_);
+		const path = getPathFromAnyQueryArgColumn(query.columnLike_);
 		const table = trx.table(column.table.name);
 		const idxType = column["~getQueryableIdx"](path);
 
@@ -153,7 +153,7 @@ const getMatchesFromEq =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { only: [query.value] },
+				range: { only: [query.value_] },
 			});
 
 			return values;
@@ -162,7 +162,7 @@ const getMatchesFromEq =
 			table.getAll({
 				limit,
 				offset,
-				range: { only: [query.value] },
+				range: { only: [query.value_] },
 			}),
 		onFullScan: valueComparisonConditionFullScanHandler,
 		async onIdx({ idxName, query, table, limit, offset }) {
@@ -171,7 +171,7 @@ const getMatchesFromEq =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { only: query.value },
+				range: { only: query.value_ },
 			});
 
 			return values;
@@ -180,7 +180,7 @@ const getMatchesFromEq =
 			table.getAll({
 				limit,
 				offset,
-				range: { only: query.value },
+				range: { only: query.value_ },
 			}),
 	});
 
@@ -192,7 +192,7 @@ const getMatchesFromGt =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { gt: { key: [query.value], open: !query.inclusive } },
+				range: { gt: { key: [query.value_], open: !query.inclusive_ } },
 			});
 
 			return values;
@@ -201,7 +201,7 @@ const getMatchesFromGt =
 			table.getAll({
 				limit,
 				offset,
-				range: { gt: { key: [query.value], open: !query.inclusive } },
+				range: { gt: { key: [query.value_], open: !query.inclusive_ } },
 			}),
 		onFullScan: valueComparisonConditionFullScanHandler,
 		async onIdx({ idxName, query, table, limit, offset }) {
@@ -210,7 +210,7 @@ const getMatchesFromGt =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { gt: { key: query.value, open: !query.inclusive } },
+				range: { gt: { key: query.value_, open: !query.inclusive_ } },
 			});
 
 			return values;
@@ -219,7 +219,7 @@ const getMatchesFromGt =
 			table.getAll({
 				limit,
 				offset,
-				range: { gt: { key: query.value, open: !query.inclusive } },
+				range: { gt: { key: query.value_, open: !query.inclusive_ } },
 			}),
 	});
 
@@ -231,7 +231,7 @@ const getMatchesFromLt =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { lt: { key: [query.value], open: !query.inclusive } },
+				range: { lt: { key: [query.value_], open: !query.inclusive_ } },
 			});
 
 			return values;
@@ -240,7 +240,7 @@ const getMatchesFromLt =
 			table.getAll({
 				limit,
 				offset,
-				range: { lt: { key: [query.value], open: !query.inclusive } },
+				range: { lt: { key: [query.value_], open: !query.inclusive_ } },
 			}),
 		onFullScan: valueComparisonConditionFullScanHandler,
 		async onIdx({ idxName, query, table, limit, offset }) {
@@ -249,7 +249,7 @@ const getMatchesFromLt =
 			const values = await index.getAll({
 				limit,
 				offset,
-				range: { lt: { key: query.value, open: !query.inclusive } },
+				range: { lt: { key: query.value_, open: !query.inclusive_ } },
 			});
 
 			return values;
@@ -258,7 +258,7 @@ const getMatchesFromLt =
 			table.getAll({
 				limit,
 				offset,
-				range: { lt: { key: query.value, open: !query.inclusive } },
+				range: { lt: { key: query.value_, open: !query.inclusive_ } },
 			}),
 	});
 
@@ -268,7 +268,7 @@ const getMatchesFromRange =
 			idxName,
 			limit,
 			offset,
-			query: { max, min },
+			query: { max_, min_ },
 			table,
 		}) {
 			const index = table.index(idxName);
@@ -277,44 +277,44 @@ const getMatchesFromRange =
 				limit,
 				offset,
 				range: {
-					gt: { key: [min.value], open: !min.inclusive },
-					lt: { key: [max.value], open: !max.inclusive },
+					gt: { key: [min_.value_], open: !min_.inclusive_ },
+					lt: { key: [max_.value_], open: !max_.inclusive_ },
 				},
 			});
 
 			return values;
 		},
-		onCompositePrimary: ({ limit, offset, query: { max, min }, table }) =>
+		onCompositePrimary: ({ limit, offset, query: { max_, min_ }, table }) =>
 			table.getAll({
 				limit,
 				offset,
 				range: {
-					gt: { key: [min.value], open: !min.inclusive },
-					lt: { key: [max.value], open: !max.inclusive },
+					gt: { key: [min_.value_], open: !min_.inclusive_ },
+					lt: { key: [max_.value_], open: !max_.inclusive_ },
 				},
 			}),
 		onFullScan: valueComparisonConditionFullScanHandler,
-		async onIdx({ idxName, query: { max, min }, table, limit, offset }) {
+		async onIdx({ idxName, query: { max_, min_ }, table, limit, offset }) {
 			const index = table.index(idxName);
 
 			const values = await index.getAll({
 				limit,
 				offset,
 				range: {
-					gt: { key: min.value, open: !min.inclusive },
-					lt: { key: max.value, open: !max.inclusive },
+					gt: { key: min_.value_, open: !min_.inclusive_ },
+					lt: { key: max_.value_, open: !max_.inclusive_ },
 				},
 			});
 
 			return values;
 		},
-		onPrimary: ({ query: { max, min }, table, limit, offset }) =>
+		onPrimary: ({ query: { max_, min_ }, table, limit, offset }) =>
 			table.getAll({
 				limit,
 				offset,
 				range: {
-					gt: { key: min.value, open: !min.inclusive },
-					lt: { key: max.value, open: !max.inclusive },
+					gt: { key: min_.value_, open: !min_.inclusive_ },
+					lt: { key: max_.value_, open: !max_.inclusive_ },
 				},
 			}),
 	});
@@ -392,7 +392,7 @@ const getMatchesFromInArray =
 			idxName,
 			limit,
 			offset,
-			query: { value: comparisonValues, negated },
+			query: { value_: comparisonValues, negated_ },
 			table,
 		}) {
 			const index = table.index(idxName);
@@ -408,14 +408,14 @@ const getMatchesFromInArray =
 				getMany: index.getMany.bind(index),
 				limit,
 				matchedKeysPromise,
-				negated,
+				negated: negated_,
 				offset,
 			});
 		},
 		onCompositePrimary: ({
 			limit,
 			offset,
-			query: { value: comparisonValues, negated },
+			query: { value_: comparisonValues, negated_ },
 			table,
 		}) => {
 			const matchedKeysPromise = Promise.all(
@@ -429,14 +429,14 @@ const getMatchesFromInArray =
 				getMany: table.getMany.bind(table),
 				limit,
 				matchedKeysPromise,
-				negated,
+				negated: negated_,
 				offset,
 			});
 		},
 		onFullScan: valueComparisonConditionFullScanHandler,
 		onIdx({
 			idxName,
-			query: { value: comparisonValues, negated },
+			query: { value_: comparisonValues, negated_ },
 			table,
 			limit,
 			offset,
@@ -454,12 +454,12 @@ const getMatchesFromInArray =
 				getMany: index.getMany.bind(index),
 				limit,
 				matchedKeysPromise,
-				negated,
+				negated: negated_,
 				offset,
 			});
 		},
 		onPrimary: ({
-			query: { value: comparisonValues, negated },
+			query: { value_: comparisonValues, negated_ },
 			table,
 			limit,
 			offset,
@@ -475,7 +475,7 @@ const getMatchesFromInArray =
 				getMany: table.getMany.bind(table),
 				limit,
 				matchedKeysPromise,
-				negated,
+				negated: negated_,
 				offset,
 			});
 		},
@@ -505,10 +505,10 @@ const doesObjectFulfillValueComparisonCondition = (
 	obj: GenericObject,
 	condition: ValueComparisonCondition,
 ): boolean => {
-	const { columnLike } = condition;
+	const { columnLike_ } = condition;
 
-	const column = getColumnFromAnyQueryArgColumn(columnLike);
-	const path = getPathFromAnyQueryArgColumn(columnLike);
+	const column = getColumnFromAnyQueryArgColumn(columnLike_);
+	const path = getPathFromAnyQueryArgColumn(columnLike_);
 
 	const relevantObjPropVal = obj[column.name];
 
@@ -527,7 +527,7 @@ const doesObjectFulfillConditions = (
 	conditions: Iterable<QueryCondition>,
 ): boolean => {
 	for (const condition of conditions) {
-		switch (condition.type) {
+		switch (condition.type_) {
 			case "eq":
 			case "gt":
 			case "lt":
@@ -548,8 +548,8 @@ const doesObjectFulfillConditions = (
 			case "not":
 				throw getShouldHaveNormalizedAwayError(condition);
 			case "or": {
-				for (const subConditionInOr of condition.conditions.values()) {
-					switch (subConditionInOr.type) {
+				for (const subConditionInOr of condition.conditions_.values()) {
+					switch (subConditionInOr.type_) {
 						case "eq":
 						case "gt":
 						case "lt":
@@ -557,21 +557,21 @@ const doesObjectFulfillConditions = (
 						case "like":
 						case "range":
 						case "isNull": {
-							const didSucceed = doesObjectFulfillValueComparisonCondition(
+							const didSatisfy = doesObjectFulfillValueComparisonCondition(
 								obj,
 								subConditionInOr,
 							);
 
-							if (didSucceed) return true;
+							if (didSatisfy) return true;
 							break;
 						}
 						case "and": {
-							const didSucceed = doesObjectFulfillConditions(
+							const didSatisfy = doesObjectFulfillConditions(
 								obj,
-								subConditionInOr.conditions.values(),
+								subConditionInOr.conditions_.values(),
 							);
 
-							if (didSucceed) return true;
+							if (didSatisfy) return true;
 							break;
 						}
 						case "or":
@@ -595,7 +595,7 @@ const getMatchesFromAnd: QueryExecutor<
 	const narrowestCondition = getNarrowestCondition(andCondition);
 	const otherConditions: QueryCondition[] = [];
 
-	for (const [id, condition] of andCondition.conditions) {
+	for (const [id, condition] of andCondition.conditions_) {
 		if (id !== narrowestCondition.id) otherConditions.push(condition);
 	}
 
@@ -640,7 +640,7 @@ const dedupeRowsByPk = (
 
 const resolveTableFromConditions = (conds: Iterable<QueryCondition>): Table => {
 	for (const c of conds) {
-		switch (c.type) {
+		switch (c.type_) {
 			case "eq":
 			case "gt":
 			case "lt":
@@ -648,10 +648,10 @@ const resolveTableFromConditions = (conds: Iterable<QueryCondition>): Table => {
 			case "like":
 			case "range":
 			case "isNull":
-				return getColumnFromAnyQueryArgColumn(c.columnLike).table;
+				return getColumnFromAnyQueryArgColumn(c.columnLike_).table;
 			case "and":
 			case "or":
-				return resolveTableFromConditions(c.conditions.values());
+				return resolveTableFromConditions(c.conditions_.values());
 			case "not":
 				// `or` is flattened by the normalizer; `not` shouldn't exist
 				break;
@@ -671,11 +671,11 @@ const getMatchesFromOr: QueryExecutor<
 	GenericObjectArray
 > = async ({ query, trx, limit, offset }) => {
 	const allMatchesPromises: Promise<GenericObjectArray>[] = [];
-	const pkKeyPaths = resolveTableFromConditions(query.conditions.values())[
+	const pkKeyPaths = resolveTableFromConditions(query.conditions_.values())[
 		"~getPkKeyPaths"
 	]();
 
-	for (const condition of query.conditions.values()) {
+	for (const condition of query.conditions_.values()) {
 		allMatchesPromises.push(
 			getArrayOfMatchesFromQuery({ query: condition, trx }),
 		);
@@ -692,7 +692,7 @@ export const getArrayOfMatchesFromQuery: QueryExecutor<
 	QueryCondition,
 	GenericObjectArray
 > = async ({ query, trx, limit, offset }) => {
-	switch (query.type) {
+	switch (query.type_) {
 		case "eq":
 			return getMatchesFromEq({ limit, offset, query, trx });
 		case "gt":

@@ -69,18 +69,21 @@ export class Table<
 
 	declare $inferUpdate: InferTableColumnRecordType<this["columns"], "update">;
 
-	#columnRecord: TableColumnRecord;
+	private columnRecord_: TableColumnRecord;
 	/** Keyed by the column name */
-	#columnToKeys: ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>>;
-	#initPromise?: Promise<this>;
-	#isInitialized = false;
-	#secondaryKeyMap: ReadonlyMap<IdxName, SecondaryKeyBuilderResult>;
-	#name: TName;
-	readonly #options: TableOptions;
-	#pendingMigrations: Migration[] = [];
-	#primaryKey: PrimaryKeyBuilderResult;
+	private columnToKeys_: ReadonlyMap<
+		string,
+		ReadonlyArray<AnyIdxBuilderResult>
+	>;
+	private initializationPromise_?: Promise<this>;
+	private isInitialized_ = false;
+	private secondaryKeyMap_: ReadonlyMap<IdxName, SecondaryKeyBuilderResult>;
+	private name_: TName;
+	private readonly options_: TableOptions;
+	private pendingMigrations_: Migration[] = [];
+	private primaryKey_: PrimaryKeyBuilderResult;
 	/** Updated after migrations are ran */
-	#version = MIN_TABLE_VERSION;
+	private version_ = MIN_TABLE_VERSION;
 
 	constructor(
 		name: TName,
@@ -88,21 +91,21 @@ export class Table<
 		idxCb?: IdxBuilderCallback,
 		options: TableOptions = DEFAULT_TABLE_OPTIONS,
 	) {
-		this.#name = name;
-		this.#options = options;
+		this.name_ = name;
+		this.options_ = options;
 
-		const cols = this.#processColumnBuilders(columnBuilders);
+		const cols = this.processColumnBuilders_(columnBuilders);
 
-		this.#columnRecord = cols;
+		this.columnRecord_ = cols;
 
 		const idxBuilders = idxCb?.(cols, IDX_BUILDER_INITIALIZERS) ?? [];
 
-		const { sks, pk } = this.#processIndexesAndConstraints(idxBuilders);
+		const { sks, pk } = this.processIndexesAndConstraints_(idxBuilders);
 
-		this.#secondaryKeyMap = sks;
-		this.#primaryKey = pk;
+		this.secondaryKeyMap_ = sks;
+		this.primaryKey_ = pk;
 
-		this.#columnToKeys = this.#getColumnToKeysMapping(pk, ...sks.values());
+		this.columnToKeys_ = this.getColumnToKeysMapping_(pk, ...sks.values());
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations
@@ -110,30 +113,30 @@ export class Table<
 	 * Alias of `columns`
 	 */
 	get c(): this["columns"] {
-		return this.#getColumns();
+		return this.getColumns_();
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
 	get columns(): TColumns {
-		return this.#getColumns();
+		return this.getColumns_();
 	}
 
 	get name(): TName {
-		return this.#name;
+		return this.name_;
 	}
 
 	/** Readonly accessor for the table's primary key */
 	get pk(): Readonly<PrimaryKeyBuilderResult> {
-		return this.#primaryKey;
+		return this.primaryKey_;
 	}
 
 	/** Readonly accessor for the table's secondary-key map. */
 	get skMap(): ReadonlyMap<IdxName, Readonly<SecondaryKeyBuilderResult>> {
-		return this.#secondaryKeyMap;
+		return this.secondaryKeyMap_;
 	}
 
 	get version(): number {
-		return this.#version;
+		return this.version_;
 	}
 
 	/**
@@ -150,7 +153,7 @@ export class Table<
 				? columnThing
 				: getColumnFromColumnLike(columnThing).name;
 
-		return this.#columnToKeys.get(columnName) ?? [];
+		return this.columnToKeys_.get(columnName) ?? [];
 	}
 
 	/** Chainable migrations.
@@ -168,13 +171,13 @@ export class Table<
 	): Table<TName, TColumnBuilders, TMigratedColumns> {
 		const pkColumnNames = new Set<string>();
 
-		for (const columnLike of this.#primaryKey.columnLikes) {
+		for (const columnLike of this.primaryKey_.columnLikes) {
 			pkColumnNames.add(getColumnFromColumnLike(columnLike).name);
 		}
 
-		const migration = migrator(new MigrationBuilder(this.#name, pkColumnNames));
+		const migration = migrator(new MigrationBuilder(this.name_, pkColumnNames));
 
-		this.#pendingMigrations.push(migration["~build"]());
+		this.pendingMigrations_.push(migration["~build"]());
 
 		return this as never;
 	}
@@ -186,13 +189,13 @@ export class Table<
 		// TODO
 	}
 
-	async #ensureTableSchemaExists(
+	private async ensureTableSchemaExists_(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
 	): Promise<void> {
 		if (await adapter.schema.hasTable({ name: this.name, trx })) return;
 
-		const [firstColumnLike, ...otherColumnLikes] = this.#primaryKey.columnLikes;
+		const [firstColumnLike, ...otherColumnLikes] = this.primaryKey_.columnLikes;
 
 		const isCompositePk = !!otherColumnLikes.length;
 
@@ -213,12 +216,12 @@ export class Table<
 		});
 	}
 
-	#getColumns(): TColumns;
-	#getColumns() {
-		return this.#columnRecord;
+	private getColumns_(): TColumns;
+	private getColumns_() {
+		return this.columnRecord_;
 	}
 
-	#getColumnToKeysMapping(
+	private getColumnToKeysMapping_(
 		...idxs: ReadonlyArray<AnyIdxBuilderResult>
 	): ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>> {
 		const mapping = new Map<string, ReadonlyArray<AnyIdxBuilderResult>>();
@@ -234,7 +237,7 @@ export class Table<
 		return mapping;
 	}
 
-	#processColumnBuilders(
+	private processColumnBuilders_(
 		builders: TableColumnBuilderRecord,
 	): TableColumnRecord {
 		const builtColumns: TableColumnRecord = {};
@@ -260,7 +263,7 @@ export class Table<
 		return builtColumns;
 	}
 
-	#processIndexesAndConstraints(idxs: ReadonlyArray<IdxBuilder>): {
+	private processIndexesAndConstraints_(idxs: ReadonlyArray<IdxBuilder>): {
 		sks: Map<IdxName, SecondaryKeyBuilderResult>;
 		pk: PrimaryKeyBuilderResult;
 	} {
@@ -316,52 +319,52 @@ export class Table<
 		trx: StorageTransaction,
 		migrationExecutor?: typeof executeMigrations,
 	): Promise<this> {
-		if (this.#isInitialized) return this;
+		if (this.isInitialized_) return this;
 
-		if (this.#initPromise) return this.#initPromise;
+		if (this.initializationPromise_) return this.initializationPromise_;
 
-		this.#initPromise = new Promise<this>((res, rej) =>
+		this.initializationPromise_ = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
-					await this.#ensureTableSchemaExists(adapter, trx);
+					await this.ensureTableSchemaExists_(adapter, trx);
 
 					await ensureIndexesAndConstraintsExist({
 						adapter,
-						secondaryKeys: this.#secondaryKeyMap.values(),
-						table: this.#name,
+						secondaryKeys: this.secondaryKeyMap_.values(),
+						table: this.name_,
 						trx,
 					});
 
 					// If migrations exist, this will be defined
 					if (migrationExecutor) {
 						const {
-							columns: migratedColumnRecord,
-							secondaryKeyMap: migratedSecondaryKeyMap,
-							version: updatedVersion,
+							columnRecord_: migratedColumnRecord,
+							secondaryKeyMap_: migratedSecondaryKeyMap,
+							version_: updatedVersion,
 						} = await migrationExecutor({
-							adapter,
-							migrations: this.#pendingMigrations,
-							primaryKey: this.#primaryKey,
-							secondaryKeyMap: this.#secondaryKeyMap,
-							table: this,
-							trx,
-							verifyHash: this.#options.verifyMigrations,
+							adapter_: adapter,
+							migrations_: this.pendingMigrations_,
+							primaryKey_: this.primaryKey_,
+							secondaryKeyMap_: this.secondaryKeyMap_,
+							table_: this,
+							trx_: trx,
+							verifyHash_: this.options_.verifyMigrations,
 						});
 
 						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
-						this.#columnRecord = migratedColumnRecord;
-						this.#secondaryKeyMap = migratedSecondaryKeyMap;
-						this.#columnToKeys = this.#getColumnToKeysMapping(
-							this.#primaryKey,
+						this.columnRecord_ = migratedColumnRecord;
+						this.secondaryKeyMap_ = migratedSecondaryKeyMap;
+						this.columnToKeys_ = this.getColumnToKeysMapping_(
+							this.primaryKey_,
 							...migratedSecondaryKeyMap.values(),
 						);
-						this.#version = updatedVersion;
+						this.version_ = updatedVersion;
 
 						// After a successful migration, no need for keeping the migration details
-						this.#pendingMigrations = [];
+						this.pendingMigrations_ = [];
 					}
 
-					this.#isInitialized = true;
+					this.isInitialized_ = true;
 
 					res(this);
 				} catch (e) {
@@ -370,12 +373,12 @@ export class Table<
 			})(),
 		);
 
-		return this.#initPromise;
+		return this.initializationPromise_;
 	}
 
 	/** @internal */
 	get "~pendingMigrations"(): ReadonlyArray<Migration> {
-		return this.#pendingMigrations;
+		return this.pendingMigrations_;
 	}
 }
 

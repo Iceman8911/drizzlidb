@@ -6,17 +6,17 @@ type QueryOrderDirection = "asc" | "desc";
 
 export interface QueryOrderShape {
 	columnLike: AnyQueryArgColumn;
-	dir: QueryOrderDirection;
+	dir_: QueryOrderDirection;
 }
 
 const asc = (columnLike: AnyQueryArgColumn): QueryOrderShape => ({
 	columnLike,
-	dir: "asc",
+	dir_: "asc",
 });
 
 const desc = (columnLike: AnyQueryArgColumn): QueryOrderShape => ({
 	columnLike,
-	dir: "desc",
+	dir_: "desc",
 });
 
 /** Small object for containing the helper query ordering methods */

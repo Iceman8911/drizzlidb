@@ -32,19 +32,19 @@ export class SelectQueryBuilder<
 		"select"
 	> = InferTableColumnRecordType<TReturnShape, "select">,
 > extends SharedQueryBuilder<TTable> {
-	protected override _state: SelectQueryBuilderState = {};
+	protected override state_: SelectQueryBuilderState = {};
 
 	constructor(
-		_table: TTable,
-		_trxOrAdpter: QueryTransactionOrAdapter,
+		table_: TTable,
+		trxOrAdapter_: QueryTransactionOrAdapter,
 
 		/** The DTO format to return at the end of the query
 		 *
 		 * @default the column record of the given table
 		 */
-		protected readonly _shape: TReturnShape = _table.columns as TReturnShape,
+		protected readonly shape_: TReturnShape = table_.columns as TReturnShape,
 	) {
-		super(_table, _trxOrAdpter);
+		super(table_, trxOrAdapter_);
 	}
 
 	// as() {}
@@ -79,22 +79,22 @@ export class SelectQueryBuilder<
 
 	/** If the terminal method returns an array, caps it's maximum size */
 	limit(limit: number): SelectQueryBuilder<TTable, TReturnShape> {
-		this._protectState("limit");
+		this.protectState_("limit");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.limit = limit;
+		clone.state_.limit = limit;
 
 		return clone;
 	}
 
 	/** Skips the given amount of rows before the query is applied. */
 	offset(offset: number): SelectQueryBuilder<TTable, TReturnShape> {
-		this._protectState("offset");
+		this.protectState_("offset");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.offset = offset;
+		clone.state_.offset = offset;
 
 		return clone;
 	}
@@ -112,12 +112,12 @@ export class SelectQueryBuilder<
 			helpers: QueryOrderMethods;
 		}) => ReadonlyArray<QueryOrderShape>,
 	): SelectQueryBuilder<TTable, TReturnShape> {
-		this._protectState("orderBy");
+		this.protectState_("orderBy");
 
-		const clone = this._clone();
+		const clone = this.clone_();
 
-		clone._state.orderBy = orderRules({
-			cols: this._table.columns,
+		clone.state_.orderBy = orderRules({
+			cols: this.table_.columns,
 			helpers: QueryOrderMethods,
 		});
 
@@ -142,18 +142,18 @@ export class SelectQueryBuilder<
 		yield {} as TReturnShapeType;
 	}
 
-	protected override _clone<
+	protected override clone_<
 		TSelf extends SelectQueryBuilder<TTable, TReturnShape>,
 	>(): TSelf;
-	protected override _clone<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
-	protected override _clone(): SelectQueryBuilder<TTable, TReturnShape> {
+	protected override clone_<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
+	protected override clone_(): SelectQueryBuilder<TTable, TReturnShape> {
 		const instance = new SelectQueryBuilder(
-			this._table,
-			this._trxOrAdapter,
-			this._shape,
+			this.table_,
+			this.trxOrAdapter_,
+			this.shape_,
 		);
 
-		instance._state = clone(this._state);
+		instance.state_ = clone(this.state_);
 
 		return instance;
 	}

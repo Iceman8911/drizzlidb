@@ -335,8 +335,8 @@ describe(normalizeAndCondition.name, () => {
 				and(gte(mockColumn, 5), lte(mockColumn, 20)),
 			) as FullyBoundedRangeCondition;
 
-			expect(normalized.min.inclusive).toBeTrue();
-			expect(normalized.max.inclusive).toBeTrue();
+			expect(normalized.min_.inclusive_).toBeTrue();
+			expect(normalized.max_.inclusive_).toBeTrue();
 		});
 	});
 });

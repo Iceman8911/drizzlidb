@@ -22,7 +22,7 @@ const CONDITION_SCORES = {
 	not: 20,
 	or: 50,
 	range: 90,
-} as const satisfies Record<QueryCondition["type"], number>;
+} as const satisfies Record<QueryCondition["type_"], number>;
 
 const IDX_TYPE_SCORES = {
 	[ColumnIndexTypeEnum.Primary]: 100,
@@ -38,27 +38,27 @@ const IDX_TYPE_SCORES = {
 } as const satisfies Record<ColumnIndexTypeEnum, number>;
 
 const scoreCondition = (condition: QueryCondition): number => {
-	const conditionScore = CONDITION_SCORES[condition.type];
+	const conditionScore = CONDITION_SCORES[condition.type_];
 
 	let idxTypeScore: number = IDX_TYPE_SCORES[ColumnIndexTypeEnum.NA];
 
-	switch (condition.type) {
+	switch (condition.type_) {
 		case "eq":
 		case "gt":
 		case "lt":
 		case "inArray":
 		case "range": {
-			const { columnLike, type } = condition;
+			const { columnLike_, type_ } = condition;
 
-			const relevantIdx = getColumnFromAnyQueryArgColumn(columnLike)[
+			const relevantIdx = getColumnFromAnyQueryArgColumn(columnLike_)[
 				"~getQueryableIdx"
-			](getPathFromAnyQueryArgColumn(columnLike));
+			](getPathFromAnyQueryArgColumn(columnLike_));
 
 			if (relevantIdx) idxTypeScore = IDX_TYPE_SCORES[relevantIdx.type];
 
 			// Penalized the score by 5 for every extra value beyond 2
-			if (type === "inArray") {
-				idxTypeScore -= Math.max(condition.value.length - 2, 0) * 5;
+			if (type_ === "inArray") {
+				idxTypeScore -= Math.max(condition.value_.length - 2, 0) * 5;
 			}
 
 			break;
@@ -87,11 +87,11 @@ const scoreCondition = (condition: QueryCondition): number => {
 export const getNarrowestCondition = (
 	andCondition: AndCondition,
 ): QueryCondition => {
-	const { conditions } = andCondition;
+	const { conditions_ } = andCondition;
 
 	let conditionAndScore: [QueryCondition, number] | undefined;
 
-	for (const condition of conditions.values()) {
+	for (const condition of conditions_.values()) {
 		if (!conditionAndScore)
 			conditionAndScore = [condition, scoreCondition(condition)];
 		else {

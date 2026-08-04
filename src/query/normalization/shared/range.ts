@@ -15,11 +15,11 @@ const flattenConditions = (
 ): QueryCondition[] => {
 	const expandedConditions: QueryCondition[] = [];
 
-	for (const nestedCondition of condition.conditions.values()) {
+	for (const nestedCondition of condition.conditions_.values()) {
 		// Only unnest nested `and` within a parent `and` / nested `or` within a parent `or` but don;t mix em
 		if (
-			(nestedCondition.type === "and" && condition.type === "and") ||
-			(nestedCondition.type === "or" && condition.type === "or")
+			(nestedCondition.type_ === "and" && condition.type_ === "and") ||
+			(nestedCondition.type_ === "or" && condition.type_ === "or")
 		) {
 			expandedConditions.push(...flattenConditions(nestedCondition));
 		} else {
@@ -38,7 +38,7 @@ export function expandNestedConditions(
 ): LogicalComparisonCondition {
 	const flattened = flattenConditions(condition);
 
-	return condition.type === "and"
+	return condition.type_ === "and"
 		? new AndCondition(flattened)
 		: new OrCondition(flattened);
 }
@@ -61,10 +61,10 @@ export function deduplicatePartiallyBoundedRangeConditions(
 		readonly [LessThanCondition]
 	>();
 
-	const { nonValueConditions, type, valueConditions } =
+	const { nonValueConditions_, type_, valueConditions_ } =
 		logicalComparisonCondition;
 
-	for (const [affectedColumnLikeId, gtConditions] of valueConditions.gt) {
+	for (const [affectedColumnLikeId, gtConditions] of valueConditions_.gt) {
 		let deduped: GreaterThanCondition | undefined;
 
 		for (const gtCondition of gtConditions) {
@@ -73,15 +73,15 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = compareAdapterKeys(gtCondition.value, deduped.value);
+			const comparison = compareAdapterKeys(gtCondition.value_, deduped.value_);
 
-			if (type === "and") {
+			if (type_ === "and") {
 				// Pick the narrower range `and(gt(foo, 3), gte(foo, 5))` -> `gte(foo, 5)`
 				if (
 					// `gt(foo, 5)` is narrower than `gt(foo, 3)`
 					comparison === 1 ||
 					// `gt(foo, 5)` is narrower than `gte(foo, 5)`
-					(comparison === 0 && !gtCondition.inclusive)
+					(comparison === 0 && !gtCondition.inclusive_)
 				) {
 					deduped = gtCondition;
 				}
@@ -91,7 +91,7 @@ export function deduplicatePartiallyBoundedRangeConditions(
 					// `gt(foo, 3)` is wider than `gt(foo, 5)`
 					comparison === -1 ||
 					// `gte(foo, 5)` is wider than `gt(foo, 5)`
-					(comparison === 0 && gtCondition.inclusive)
+					(comparison === 0 && gtCondition.inclusive_)
 				) {
 					deduped = gtCondition;
 				}
@@ -101,7 +101,7 @@ export function deduplicatePartiallyBoundedRangeConditions(
 		if (deduped) dedupedGtConditions.set(affectedColumnLikeId, [deduped]);
 	}
 
-	for (const [affectedColumnLikeId, ltConditions] of valueConditions.lt) {
+	for (const [affectedColumnLikeId, ltConditions] of valueConditions_.lt) {
 		let deduped: LessThanCondition | undefined;
 
 		for (const ltCondition of ltConditions) {
@@ -110,15 +110,15 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = compareAdapterKeys(ltCondition.value, deduped.value);
+			const comparison = compareAdapterKeys(ltCondition.value_, deduped.value_);
 
-			if (type === "and") {
+			if (type_ === "and") {
 				// Pick the narrower range `and(lt(foo, 3), lte(foo, 5))` -> `lt(foo, 3)`
 				if (
 					// `lt(foo, 3)` is narrower than `lt(foo, 5)`
 					comparison === -1 ||
 					// `lt(foo, 5)` is narrower than `lte(foo, 5)`
-					(comparison === 0 && !ltCondition.inclusive)
+					(comparison === 0 && !ltCondition.inclusive_)
 				) {
 					deduped = ltCondition;
 				}
@@ -128,7 +128,7 @@ export function deduplicatePartiallyBoundedRangeConditions(
 					// `lt(foo, 5)` is wider than `lt(foo, 3)`
 					comparison === 1 ||
 					// `lte(foo, 5)` is wider than `lt(foo, 5)`
-					(comparison === 0 && ltCondition.inclusive)
+					(comparison === 0 && ltCondition.inclusive_)
 				) {
 					deduped = ltCondition;
 				}
@@ -139,12 +139,12 @@ export function deduplicatePartiallyBoundedRangeConditions(
 	}
 
 	const newValueConditions = {
-		...valueConditions,
+		...valueConditions_,
 		gt: dedupedGtConditions,
 		lt: dedupedLtConditions,
 	};
 
-	return type === "and"
-		? AndCondition.from(newValueConditions, nonValueConditions)
-		: OrCondition.from(newValueConditions, nonValueConditions);
+	return type_ === "and"
+		? AndCondition.from(newValueConditions, nonValueConditions_)
+		: OrCondition.from(newValueConditions, nonValueConditions_);
 }

@@ -276,7 +276,7 @@ describe(normalizeOrCondition.name, () => {
 
 			// The result is an or with the gt preserved and a trimmed inArray.
 			expect(normalized).toBeDefined();
-			expect(normalized!.type).toBe("or");
+			expect(normalized!.type_).toBe("or");
 		});
 
 		// Spec: "or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10)) -> or(gt(foo, 5), lte(bar, 10))".

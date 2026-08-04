@@ -21,16 +21,16 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	implements StorageTable<T>
 {
 	readonly name: string;
-	#objectStore: IDBObjectStore;
+	private objectStore_: IDBObjectStore;
 
 	constructor(objectStore: IDBObjectStore) {
 		this.name = objectStore.name;
-		this.#objectStore = objectStore;
+		this.objectStore_ = objectStore;
 	}
 
 	async add(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			const addRequest = this.#objectStore.add(
+			const addRequest = this.objectStore_.add(
 				row,
 				key as IDBValidKey | undefined,
 			) as IDBRequest<AdapterValidKey>;
@@ -47,14 +47,14 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 
 	async clear(): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			await promisifyIdbRequest(this.#objectStore.clear());
+			await promisifyIdbRequest(this.objectStore_.clear());
 		});
 	}
 
 	async count(range?: StorageKeyRange): Promise<number> {
 		return catchAndRethrowSynchronousErrors(() =>
 			promisifyIdbRequest(
-				this.#objectStore.count(resolveStorageKeyRangeToIdbRange(range)),
+				this.objectStore_.count(resolveStorageKeyRangeToIdbRange(range)),
 			),
 		);
 	}
@@ -62,7 +62,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	async delete(key: AdapterValidKey): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
 			await promisifyIdbRequest(
-				this.#objectStore.delete(coerceToValidKey(key)),
+				this.objectStore_.delete(coerceToValidKey(key)),
 			);
 		});
 	}
@@ -76,17 +76,17 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 			const query = resolveStorageKeyRangeToIdbRange(range);
 
 			if (!query) {
-				await promisifyIdbRequest(this.#objectStore.clear());
+				await promisifyIdbRequest(this.objectStore_.clear());
 				return;
 			}
 
-			await promisifyIdbRequest(this.#objectStore.delete(query));
+			await promisifyIdbRequest(this.objectStore_.delete(query));
 		});
 	}
 
 	async get(key: AdapterValidKey): Promise<T | undefined> {
 		return catchAndRethrowSynchronousErrors(() =>
-			promisifyIdbRequest(this.#objectStore.get(coerceToValidKey(key))),
+			promisifyIdbRequest(this.objectStore_.get(coerceToValidKey(key))),
 		);
 	}
 
@@ -95,7 +95,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 			mode: "value",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#objectStore,
+			storeLike: this.objectStore_,
 		});
 	}
 
@@ -106,7 +106,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 			mode: "key",
 			options,
 			scanner: (opts) => this.scan(opts),
-			storeLike: this.#objectStore,
+			storeLike: this.objectStore_,
 		});
 	}
 
@@ -123,12 +123,12 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	index<TIndex extends StorageTableRow = T>(
 		name: string,
 	): IdbStorageIndex<TIndex> {
-		return new IdbStorageIndex(this.#objectStore.index(name));
+		return new IdbStorageIndex(this.objectStore_.index(name));
 	}
 
 	async put(row: T, key?: AdapterValidKey): Promise<AdapterValidKey> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			const putReq = this.#objectStore.put(
+			const putReq = this.objectStore_.put(
 				row,
 				key as IDBValidKey | undefined,
 			) as IDBRequest<AdapterValidKey>;
@@ -147,7 +147,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 		options: StorageScanOptions<TKeysOnly> = {},
 	): AsyncGenerator<StorageRecord<T, TKeysOnly>> {
 		for await (const record of scanUsingCursor<T, TKeysOnly>(
-			this.#objectStore,
+			this.objectStore_,
 			{ ...options },
 		)) {
 			yield record;

@@ -19,7 +19,7 @@ const getErr = (
 	new DrizzlidbError({
 		// InternalError > InvalidQuery since this is a bug from the library itself
 		code: DrizzlidbErrorCodeEnum.InternalError,
-		message: `Nested "${logicalCondition.type}" conditions should be flattened. Got "${condition.id}" in "${logicalCondition.id}"`,
+		message: `Nested "${logicalCondition.type_}" conditions should be flattened. Got "${condition.id}" in "${logicalCondition.id}"`,
 	});
 
 export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
@@ -31,13 +31,13 @@ export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
 export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
 	logicalCondition: LogicalCondition,
 ): LogicalCondition {
-	const isParentAndCondition = logicalCondition.type === "and";
+	const isParentAndCondition = logicalCondition.type_ === "and";
 	const isParentOrCondition = !isParentAndCondition;
 
 	const normalizedConditions: QueryCondition[] = [];
 
-	for (const condition of logicalCondition.conditions.values()) {
-		switch (condition.type) {
+	for (const condition of logicalCondition.conditions_.values()) {
+		switch (condition.type_) {
 			case "or": {
 				// Nested `or`s should've been flattened beforehand
 				if (isParentOrCondition) throw getErr(condition, logicalCondition);
