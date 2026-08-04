@@ -7,7 +7,7 @@ import {
 	it,
 } from "bun:test";
 import { InMemoryStorageDriver } from "@/adapter/memory";
-import { boolean, date, number, string } from "../column";
+import { boolean, date, number, serial, string } from "../column";
 import { createDatabase, type DrizzlidbDatabase } from "../database";
 import { createTable } from "../table";
 import { QueryBuilderContext } from "./context";
@@ -16,19 +16,24 @@ import { InsertQueryBuilder } from "./insert";
 import { SelectQueryBuilder } from "./select";
 import { UpdateQueryBuilder } from "./update";
 
-const UserTable = createTable("UserTable", {
-	age: number().validate((age) => age > 0 || age <= 120),
-	createdOn: date().defaultNow(),
-	gender: string().enum("M", "F", "NB", "N/A"),
-	id: number().primary().autoIncrement(),
-	isVerified: boolean().default(false),
-	name: string(),
-	seed: number().generated("insert").readonly(),
-});
+const UserTable = createTable(
+	"UserTable",
+	{
+		age: number().validate((age) => age > 0 && age <= 120),
+		createdOn: date().defaultNow(),
+		gender: string().enum("M", "F", "NB", "N/A"),
+		id: serial(),
+		isVerified: boolean().default(false),
+		name: string(),
+		seed: number().generated("insert").readonly(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
+
 type UserTable = typeof UserTable;
-type UserTableInsert = UserTable["$infer"]["insert"];
-type UserTableSelect = UserTable["$infer"]["select"];
-type UserTableUpdate = UserTable["$infer"]["update"];
+type UserTableInsert = UserTable["$inferInsert"];
+type UserTableSelect = UserTable["$inferSelect"];
+type UserTableUpdate = UserTable["$inferUpdate"];
 
 let db!: DrizzlidbDatabase<[typeof UserTable]>;
 

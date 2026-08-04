@@ -18,11 +18,15 @@ import {
 	QueryConditionMethods,
 } from "./where";
 
-const TestTable = createTable("test", {
-	label: string(),
-	nested: json<{ foo: string; bar: { baz: number } }>(),
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		label: string(),
+		nested: json<{ foo: string; bar: { baz: number } }>(),
+		value: number(),
+	},
+	({ label }, { pk }) => [pk().on(label)],
+);
 
 const column = TestTable.columns.value;
 const labelColumn = TestTable.columns.label;
