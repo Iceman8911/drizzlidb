@@ -1,284 +1,211 @@
 import { describe, expectTypeOf, it } from "bun:test";
-import type { AdapterBinaryValue } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
-import {
-	array,
-	bigint,
-	binary,
-	boolean,
-	date,
-	json,
-	number,
-	string,
-} from "./../column";
-import { createTable } from "./table";
+import { array } from "@/column/array";
+import { bigint } from "@/column/bigint";
+import { boolean } from "@/column/boolean";
+import { bytes } from "@/column/bytes";
+import { date } from "@/column/date";
+import { json } from "@/column/json";
+import { number } from "@/column/number";
+import { serial } from "@/column/serial";
+import { string } from "@/column/string";
+import { createTable } from "@/entrypoints";
 
 describe("Complex multi-column migrations (real-world-like)", () => {
 	type Address = { street: string; city: string; zip: string };
 
-	const Accounts = createTable("Accounts", {
-		active: boolean().default(true),
-		combinedName: string().computed((computer) =>
-			computer
-				.from(Accounts.columns.username, Accounts.columns.profile)
-				.map((username, profile) =>
-					profile
-						? `Display: ${profile}. User: ${username}`
-						: `User: ${username}`,
-				),
-		),
-		createdAt: date().defaultNow(),
-		email: string().nullable().default(null),
-		flags: array(ColumnTypeEnum.String).nullable(),
-		id: number().primary().autoIncrement(),
-		lastSeen: date().nullable(),
-		profile: json<{ displayName: string }>().nullable(),
-		rev: bigint().generated(),
-		score: number().default(0),
-		username: string(),
-	});
+	const Accounts = createTable(
+		"Accounts",
+		{
+			active: boolean().default(true),
+			combinedName: string().computed((computer) =>
+				computer
+					.from(Accounts.columns.username, Accounts.columns.profile)
+					.map((username, profile) =>
+						profile
+							? `Display: ${profile}. User: ${username}`
+							: `User: ${username}`,
+					),
+			),
+			createdAt: date().defaultNow(),
+			email: string().nullable().default(null),
+			flags: array<string>().nullable(),
+			id: serial(),
+			lastSeen: date().nullable(),
+			profile: json<{ displayName: string }>().nullable(),
+			rev: bigint().generated(),
+			score: number().default(0),
+			username: string(),
+		},
+		({ id }, { pk }) => [pk().on(id)],
+	);
 
 	it("infers initial shapes correctly (key fields)", () => {
-		type Infer = typeof Accounts.$infer;
-
-		expectTypeOf<Infer["insert"]["username"]>().toEqualTypeOf<string>();
-		expectTypeOf<Infer["insert"]["email"]>().toEqualTypeOf<
+		expectTypeOf<
+			(typeof Accounts)["$inferInsert"]["username"]
+		>().toEqualTypeOf<string>();
+		expectTypeOf<(typeof Accounts)["$inferInsert"]["email"]>().toEqualTypeOf<
 			string | null | undefined
 		>();
 
-		expectTypeOf<Infer["select"]["id"]>().toEqualTypeOf<number>();
-		expectTypeOf<Infer["select"]["rev"]>().toEqualTypeOf<bigint>();
-		expectTypeOf<Infer["select"]["createdAt"]>().toEqualTypeOf<Date>();
-		expectTypeOf<Infer["select"]["active"]>().toEqualTypeOf<boolean>();
-		expectTypeOf<Infer["select"]["combinedName"]>().toEqualTypeOf<string>();
+		expectTypeOf<
+			(typeof Accounts)["$inferSelect"]["id"]
+		>().toEqualTypeOf<number>();
+		expectTypeOf<
+			(typeof Accounts)["$inferSelect"]["rev"]
+		>().toEqualTypeOf<bigint>();
+		expectTypeOf<
+			(typeof Accounts)["$inferSelect"]["createdAt"]
+		>().toEqualTypeOf<Date>();
+		expectTypeOf<
+			(typeof Accounts)["$inferSelect"]["active"]
+		>().toEqualTypeOf<boolean>();
+		expectTypeOf<
+			(typeof Accounts)["$inferSelect"]["combinedName"]
+		>().toEqualTypeOf<string>();
 	});
 	it("applies complex migrations and preserves typing across chained changes", () => {
 		const AccountsV1 = Accounts.migrate((m) =>
 			m
-				.add((cols, adder) =>
-					adder
-						.column("fullName", string())
-						.from(cols.username, cols.profile)
-						.map((username, profile) =>
-							profile ? `${profile.displayName} (${username})` : username,
-						)
-						.build(),
+				.addColumn("fullName", string(), (row) =>
+					row.profile
+						? `${row.profile.displayName} (${row.username})`
+						: row.username,
 				)
-				.add((_cols, adder) =>
-					adder
-						.column("address", json<Address>().nullable())
-						.from()
-						.map(() => null)
-						.build(),
-				),
+				.addColumn("address", json<Address>().nullable(), null),
 		);
 
-		type V1 = typeof AccountsV1.$infer;
-
-		expectTypeOf<V1["insert"]["fullName"]>().toEqualTypeOf<string>();
-		expectTypeOf<V1["insert"]["address"]>().toEqualTypeOf<Address | null>();
-		expectTypeOf<V1["select"]["fullName"]>().toEqualTypeOf<string>();
-		expectTypeOf<V1["select"]["address"]>().toEqualTypeOf<Address | null>();
+		expectTypeOf<
+			(typeof AccountsV1)["$inferInsert"]["fullName"]
+		>().toEqualTypeOf<string>();
+		expectTypeOf<
+			(typeof AccountsV1)["$inferInsert"]["address"]
+		>().toEqualTypeOf<Address | null>();
+		expectTypeOf<
+			(typeof AccountsV1)["$inferSelect"]["fullName"]
+		>().toEqualTypeOf<string>();
+		expectTypeOf<
+			(typeof AccountsV1)["$inferSelect"]["address"]
+		>().toEqualTypeOf<Address | null>();
 
 		const AccountsV2 = AccountsV1.migrate((m) =>
 			m
-				.add((cols, adder) =>
-					adder
-						.column("loginCount", bigint().default(0n))
-						.from(cols.rev)
-						.map(() => 0n)
-						.build(),
-				)
-				.add((_cols, adder) =>
-					adder
-						.column("status", string().enum("ok", "suspended").nullable())
-						.from()
-						.map(() => "ok")
-						.build(),
-				)
-				.add((_cols, adder) =>
-					adder
-						.column("checksum", binary())
-						.from()
-						.map(() => new Uint8Array())
-						.build(),
-				)
-				.drop((cols) => [cols.profile]),
+				.addColumn("loginCount", bigint().default(0n), (row) => row.rev)
+				.addColumn("status", string().enum("ok", "suspended").nullable(), "ok")
+				.addColumn("checksum", bytes<Uint8Array>(), () => new Uint8Array())
+				.dropColumn("profile"),
 		);
 
-		type V2 = typeof AccountsV2.$infer;
-
-		expectTypeOf<V2["insert"]["loginCount"]>().toEqualTypeOf<
-			bigint | undefined
-		>();
-		expectTypeOf<V2["select"]["loginCount"]>().toEqualTypeOf<bigint>();
-		expectTypeOf<V2["insert"]["status"]>().toEqualTypeOf<
+		expectTypeOf<
+			(typeof AccountsV2)["$inferInsert"]["loginCount"]
+		>().toEqualTypeOf<bigint | undefined>();
+		expectTypeOf<
+			(typeof AccountsV2)["$inferSelect"]["loginCount"]
+		>().toEqualTypeOf<bigint>();
+		expectTypeOf<(typeof AccountsV2)["$inferInsert"]["status"]>().toEqualTypeOf<
 			"ok" | "suspended" | null
 		>();
 		expectTypeOf<
-			V2["select"]["checksum"]
-		>().toEqualTypeOf<AdapterBinaryValue>();
+			(typeof AccountsV2)["$inferSelect"]["checksum"]
+		>().toEqualTypeOf<Uint8Array>();
 
 		// Negative tests: ensure incorrect migration calls are rejected by types
+		// @ts-expect-error — can't re-declare existing column `username`
+		Accounts.migrate((m) => m.addColumn("username", string(), () => "x"));
 		Accounts.migrate((m) =>
-			m
-				.add((_cols, adder) =>
-					// @ts-expect-error can't re-declare existing column `username`
-					adder
-						.column("username", string())
-						.map(() => "x")
-						.build(),
-				)
-				.add((_cols, adder) =>
-					// @ts-expect-error `.map()` requires `.from()` for required-insert columns
-					adder
-						.column("checksum2", binary())
-						.map(() => new Uint8Array())
-						.build(),
-				)
-				.add((_cols, adder) =>
-					// @ts-expect-error non-nullable column without initializer
-					adder.column("mustHave", string()).build(),
-				)
-				// @ts-expect-error can't drop non-existing column
-				.drop((_cols) => AccountsV1.columns.nonExistent),
+			// @ts-expect-error — generated columns have no input shape, so a backfiller is rejected
+			m.addColumn("rev2", bigint().generated("always"), () => 1n),
 		);
+		// @ts-expect-error — non-nullable column without a default requires a backfiller
+		Accounts.migrate((m) => m.addColumn("mustHave", string()));
+		// @ts-expect-error — can't drop a non-existing column
+		Accounts.migrate((m) => m.dropColumn("nonExistent"));
 
 		// V3: add meta, tagCounts, epoch; drop flags
 		const AccountsV3 = AccountsV2.migrate((m) =>
 			m
-				.add((cols, adder) =>
-					adder
-						.column("meta", json<{ x: number }>().nullable())
-						.from(cols.address, cols.status, cols.loginCount)
-						.map((address, _status, loginCount) => ({
-							x: address ? 1 : loginCount ? 1 : 0,
-						}))
-						.build(),
+				.addColumn("meta", json<{ x: number }>().nullable(), (row) => ({
+					x: row.address ? 1 : row.loginCount !== null ? 1 : 0,
+				}))
+				.addColumn(
+					"tagCounts",
+					array<number>(),
+					(row) => row.flags?.map(() => 1) ?? [],
 				)
-				.add((cols, adder) =>
-					adder
-						.column(
-							"tagCounts",
-							array(ColumnTypeEnum.Number).computed((computer) =>
-								computer
-									.from(cols.flags)
-									.map((flags) => flags?.map(() => 1) ?? []),
-							),
-						)
-						.build(),
-				)
-				.add((_cols, adder) =>
-					adder.column("epoch", number().generated("always")).build(),
-				)
-				.drop((cols) => [cols.flags]),
+				.addColumn("epoch", number().generated("always"))
+				.dropColumn("flags"),
 		);
 
-		type V3 = typeof AccountsV3.$infer;
-
-		expectTypeOf<V3["select"]["epoch"]>().toEqualTypeOf<number>();
-		expectTypeOf<V3["select"]["tagCounts"]>().toEqualTypeOf<number[]>();
-		expectTypeOf<V3["select"]["meta"]>().toEqualTypeOf<{ x: number } | null>();
+		expectTypeOf<
+			(typeof AccountsV3)["$inferSelect"]["epoch"]
+		>().toEqualTypeOf<number>();
+		expectTypeOf<
+			(typeof AccountsV3)["$inferSelect"]["tagCounts"]
+		>().toEqualTypeOf<number[]>();
+		expectTypeOf<(typeof AccountsV3)["$inferSelect"]["meta"]>().toEqualTypeOf<{
+			x: number;
+		} | null>();
 
 		// V4: re-normalize email, add lookupKey, add scoreHistory, drop address then re-add differently
 		const AccountsV4 = AccountsV3.migrate((m) =>
 			m
-				.add((cols, adder) =>
-					adder
-						.column("emailNorm", string().nullable())
-						.from(cols.email)
-						.map((email) => (email ? (email as string).toLowerCase() : null))
-						.build(),
+				.addColumn("emailNorm", string().nullable(), (row) =>
+					row.email ? row.email.toLowerCase() : null,
 				)
-				.add((cols, adder) =>
-					adder
-						.column("lookupKey", binary())
-						.from(cols.username, cols.id)
-						.map(() => new Uint8Array())
-						.build(),
-				)
-				.add((_cols, adder) =>
-					adder
-						.column("scoreHistory", array(ColumnTypeEnum.Number))
-						.from()
-						.map(() => [])
-						.build(),
-				)
-				.drop((cols) => [cols.address])
-				.add((_cols, adder) =>
-					adder
-						.column("address", json<Address>().nullable())
-						.from()
-						.map(() => null)
-						.build(),
-				)
-				.index((cols, { index, unique }) => [
-					index(
-						"accounts_v4_lookup_key_username_idx",
+				.addColumn("lookupKey", bytes<Uint8Array>(), () => new Uint8Array())
+				.addColumn("scoreHistory", array<number>(), [])
+				.dropColumn("address")
+				.addColumn("address", json<Address>().nullable(), null)
+				.addIndex((cols, { index, unique }) => [
+					index("accounts_v4_lookup_key_username_idx").on(
 						cols.lookupKey,
 						cols.username,
 					),
-					index("accounts_v4_last_seen_score_idx", cols.lastSeen, cols.score),
-					unique(
-						"accounts_v4_username_full_name_unique_idx",
+					index("accounts_v4_last_seen_score_idx").on(
+						cols.lastSeen,
+						cols.score,
+					),
+					unique("accounts_v4_username_full_name_unique_idx").on(
 						cols.username,
 						cols.fullName,
 					),
 				]),
 		);
 
-		type V4 = typeof AccountsV4.$infer;
-
 		expectTypeOf<
-			V4["select"]["lookupKey"]
-		>().toEqualTypeOf<AdapterBinaryValue>();
-		expectTypeOf<V4["insert"]["scoreHistory"]>().toEqualTypeOf<number[]>();
+			(typeof AccountsV4)["$inferSelect"]["lookupKey"]
+		>().toEqualTypeOf<Uint8Array>();
+		expectTypeOf<
+			(typeof AccountsV4)["$inferInsert"]["scoreHistory"]
+		>().toEqualTypeOf<number[]>();
 
 		// V5: more chaining, dependant on newly added columns
 		const AccountsV5 = AccountsV4.migrate((m) =>
 			m
-				.add((cols, adder) =>
-					adder
-						.column("lastSeenEpoch", number())
-						.from(cols.lastSeen)
-						.map((lastSeen) => (lastSeen ? lastSeen.getTime() : Date.now()))
-						.build(),
+				.addColumn("lastSeenEpoch", number(), (row) =>
+					row.lastSeen ? row.lastSeen.getTime() : Date.now(),
 				)
-				.add((cols, adder) =>
-					adder
-						.column("flagsCount", number())
-						.from(cols.tagCounts)
-						.map((arr) => (arr ? arr.length : 0))
-						.build(),
+				.addColumn("flagsCount", number(), (row) =>
+					row.tagCounts ? row.tagCounts.length : 0,
 				)
-				.add((cols, adder) =>
-					adder
-						.column("isActive", boolean())
-						.from(cols.status, cols.active)
-						.map((status, active) => (status === "suspended" ? false : active))
-						.build(),
+				.addColumn("isActive", boolean(), (row) =>
+					row.status === "suspended" ? false : row.active,
 				)
-				.drop((cols) => [cols.status, cols.loginCount]),
+				.dropColumn("status", "loginCount"),
 		);
 
-		type V5 = typeof AccountsV5.$infer;
-
-		expectTypeOf<V5["select"]["flagsCount"]>().toEqualTypeOf<number>();
-		expectTypeOf<V5["insert"]["isActive"]>().toEqualTypeOf<boolean>();
+		expectTypeOf<
+			(typeof AccountsV5)["$inferSelect"]["flagsCount"]
+		>().toEqualTypeOf<number>();
+		expectTypeOf<
+			(typeof AccountsV5)["$inferInsert"]["isActive"]
+		>().toEqualTypeOf<boolean>();
 
 		// Negative: attempt invalid operations that should be type errors
 		AccountsV4.migrate((m) =>
-			m
-				.add((_cols, adder) =>
-					// @ts-expect-error generated-only columns cannot use `.from()` or `.map()`
-					adder
-						.column("rev2", bigint().generated())
-						.from()
-						.map(() => 1n)
-						.build(),
-				)
-				// @ts-expect-error can't drop non-existing column
-				.drop((_cols) => AccountsV4.columns.nonExistent as unknown as never),
+			// @ts-expect-error — generated columns have no input shape, so a backfiller is rejected
+			m.addColumn("rev2", bigint().generated("always"), () => 1n),
 		);
+		// @ts-expect-error — can't drop a non-existing column
+		AccountsV4.migrate((m) => m.dropColumn("nonExistent"));
 	});
 });

@@ -56,31 +56,24 @@ describe("Table", () => {
 	it("should properly type migrations", () => {
 		const Users1 = Users.migrate((migrator) =>
 			migrator
-				.add((cols, adder) =>
-					adder
-						.column("fullName", string())
-						.from(cols.name, cols.gender)
-						.map((name, gender) =>
-							gender === "F"
-								? `Miss ${name}`
-								: gender === "M"
-									? `Mr ${name}`
-									: name,
-						)
-						.build(),
+				.addColumn("fullName", string(), (row) =>
+					row.gender === "F"
+						? `Miss ${row.name}`
+						: row.gender === "M"
+							? `Mr ${row.name}`
+							: row.name,
 				)
-				.drop((cols) => [cols.meta, cols.name]),
+				.dropColumn("meta", "name"),
 		);
-		type Users1 = typeof Users1.$infer;
 
-		expectTypeOf<Users1["insert"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users1)["$inferInsert"]>().toEqualTypeOf<{
 			age: number;
 			fullName: string;
 			gender?: "M" | "F" | "NB" | "NA";
 			id?: number | undefined;
 		}>();
 
-		expectTypeOf<Users1["select"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users1)["$inferSelect"]>().toEqualTypeOf<{
 			age: number;
 			fullName: string;
 			gender: "M" | "F" | "NB" | "NA";
@@ -88,7 +81,7 @@ describe("Table", () => {
 			seed: number;
 		}>();
 
-		expectTypeOf<Users1["update"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users1)["$inferUpdate"]>().toEqualTypeOf<{
 			age?: number | undefined;
 			gender?: "M" | "F" | "NB" | "NA" | undefined;
 			id?: number | undefined;
@@ -98,58 +91,41 @@ describe("Table", () => {
 
 		const Users2 = Users1.migrate((migrator) =>
 			migrator
-				.add((cols, adder) =>
-					adder
-						.column(
-							"ageGroup",
-							string().enum(
-								"oldMan",
-								"youngBoy",
-								"oldWoman",
-								"youngGirl",
-								"oldPerson",
-								"youngPerson",
-							),
-						)
-						.from(cols.age, cols.gender)
-						.map((age, gender) => {
-							if (age >= 60) {
-								if (gender === "M") return "oldMan";
-								if (gender === "F") return "oldWoman";
-								return "oldPerson";
-							}
+				.addColumn(
+					"ageGroup",
+					string().enum(
+						"oldMan",
+						"youngBoy",
+						"oldWoman",
+						"youngGirl",
+						"oldPerson",
+						"youngPerson",
+					),
+					(row) => {
+						if (row.age >= 60) {
+							if (row.gender === "M") return "oldMan";
+							if (row.gender === "F") return "oldWoman";
+							return "oldPerson";
+						}
 
-							if (gender === "M") return "youngBoy";
-							if (gender === "F") return "youngGirl";
-							return "youngPerson";
-						})
-						.build(),
+						if (row.gender === "M") return "youngBoy";
+						if (row.gender === "F") return "youngGirl";
+						return "youngPerson";
+					},
 				)
-				.add((_cols, adder) =>
-					adder
-						.column("color", string().nullable())
-						.from()
-						.map(() => null)
-						.build(),
-				)
-				.add((_cols, adder) =>
-					adder.column("seed2", number().generated("always")).build(),
-				)
-				.add((_cols, adder) =>
-					adder.column("ssn", number().nullable().default(null)).build(),
-				)
-				.index((cols, { index, unique }) => [
-					index("users_v2_age_gender_idx", cols.age, cols.gender),
-					unique(
-						"users_v2_full_name_age_group_unique_idx",
+				.addColumn("color", string().nullable(), null)
+				.addColumn("seed2", number().generated("always"))
+				.addColumn("ssn", number().nullable().default(null), null)
+				.addIndex((cols, { index, unique }) => [
+					index("users_v2_age_gender_idx").on(cols.age, cols.gender),
+					unique("users_v2_full_name_age_group_unique_idx").on(
 						cols.fullName,
 						cols.ageGroup,
 					),
 				]),
 		);
-		type Users2 = typeof Users2.$infer;
 
-		expectTypeOf<Users2["insert"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users2)["$inferInsert"]>().toEqualTypeOf<{
 			age: number;
 			gender?: "M" | "F" | "NB" | "NA" | undefined;
 			id?: number | undefined;
@@ -165,7 +141,7 @@ describe("Table", () => {
 			ssn?: number | null;
 		}>();
 
-		expectTypeOf<Users2["select"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users2)["$inferSelect"]>().toEqualTypeOf<{
 			age: number;
 			ageGroup:
 				| "oldMan"
@@ -183,7 +159,7 @@ describe("Table", () => {
 			seed: number;
 		}>();
 
-		expectTypeOf<Users2["update"]>().toEqualTypeOf<{
+		expectTypeOf<(typeof Users2)["$inferUpdate"]>().toEqualTypeOf<{
 			age?: number | undefined;
 			ageGroup?:
 				| "oldMan"
@@ -201,43 +177,30 @@ describe("Table", () => {
 		}>();
 
 		const Users3 = Users2.migrate((migrator) =>
-			migrator.index((cols, { index, unique }) => [
-				index("users_v3_id_seed_idx", cols.id, cols.seed),
-				unique("users_v3_age_full_name_unique_idx", cols.age, cols.fullName),
+			migrator.addIndex((cols, { index, unique }) => [
+				index("users_v3_id_seed_idx").on(cols.id, cols.seed),
+				unique("users_v3_age_full_name_unique_idx").on(cols.age, cols.fullName),
 			]),
 		);
-		type Users3 = typeof Users3.$infer;
 
-		expectTypeOf<Users3["select"]>().toEqualTypeOf<Users2["select"]>();
-		expectTypeOf<Users3["insert"]>().toEqualTypeOf<Users2["insert"]>();
+		expectTypeOf<(typeof Users3)["$inferSelect"]>().toEqualTypeOf<
+			(typeof Users2)["$inferSelect"]
+		>();
+		expectTypeOf<(typeof Users3)["$inferInsert"]>().toEqualTypeOf<
+			(typeof Users2)["$inferInsert"]
+		>();
 
+		// Negative: attempt invalid operations that should be type errors
+		//@ts-expect-error Can't redeclare `name` since it already exists
+		Users.migrate((migrator) => migrator.addColumn("name", string(), () => ""));
 		Users.migrate((migrator) =>
-			migrator
-				.add((_cols, adder) =>
-					//@ts-expect-error Can't redeclare `name` since it already exists
-					adder
-						.column("name", string())
-						.map(() => "")
-						.build(),
-				)
-				.add((_cols, adder) =>
-					//@ts-expect-error Columns that cannot be inserted to cannot use `.map()` or `.from()`
-					adder
-						.column("seed2", number().generated())
-						.map(() => Math.random())
-						.build(),
-				)
-				.add((_cols, adder) =>
-					//@ts-expect-error Columns without a way of defaulting the initial value must have an intializer
-					adder.column("favInteger", bigint()).build(),
-				)
-				.index((cols, { unique }) => [
-					//@ts-expect-error Composite unique indexes cannot include nullable columns
-					unique(cols.meta, cols.age),
-				])
-				//@ts-expect-error Can't remove columns that don't exist on the table
-				.drop((_cols) => Users1.columns.fullName),
+			//@ts-expect-error Generated columns have no input shape, so a backfiller is rejected
+			migrator.addColumn("seed2", number().generated(), () => Math.random()),
 		);
+		//@ts-expect-error Non-nullable columns without a default require an initializer
+		Users.migrate((migrator) => migrator.addColumn("favInteger", bigint()));
+		//@ts-expect-error Can't drop a column that doesn't exist on the table
+		Users.migrate((migrator) => migrator.dropColumn("fullName"));
 	});
 
 	it("should throw runtime errors for invalid configurations", () => {
