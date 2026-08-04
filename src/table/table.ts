@@ -302,7 +302,7 @@ export class Table<
 
 		if (!existingPkConstraint)
 			throw createInvalidSchemaError(
-				"A primary key was no supplied but is required",
+				"A primary key was not supplied but is required",
 			);
 
 		return { pk: existingPkConstraint, sks: secondaryKeys };
