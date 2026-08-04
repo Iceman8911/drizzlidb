@@ -24,8 +24,7 @@ export class SelectQueryBuilder<
 	const TTable extends Table,
 	const TReturnShape extends QueryBuilderSelectReturnShape<
 		TTable["columns"]
-	> = //@ts-expect-error Inference Limitation
-	TTable["columns"],
+	> = TTable["columns"],
 	// Generic helpers
 	const TReturnShapeType extends InferTableColumnRecordType<
 		TReturnShape,
@@ -126,12 +125,15 @@ export class SelectQueryBuilder<
 
 	/** Same behaviour with `.all()` */
 	override async returning<
-		const TSelectObjectType extends QueryBuilderSelectReturnShape<
+		const TReturnValueShape extends QueryBuilderSelectReturnShape<
 			TTable["columns"]
-			//@ts-expect-error ts-limitation
 		> = TTable["columns"],
-	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>> {
-		return [];
+	>(
+		dtoShape: TReturnValueShape,
+	): Promise<
+		ReadonlyArray<InferTableColumnRecordType<TReturnValueShape, "select">>
+	> {
+		return [] as never;
 	}
 
 	override async run(): Promise<void> {}

@@ -27,9 +27,9 @@ interface InsertQueryBuilderState extends SharedQueryBuilderState {
 export class InsertQueryBuilder<
 	const TTable extends Table,
 	const TInputObjectType extends InferTableColumnRecordType<
-		TTable["cols"],
+		TTable["columns"],
 		"insert"
-	> = InferTableColumnRecordType<TTable["cols"], "insert">,
+	> = InferTableColumnRecordType<TTable["columns"], "insert">,
 > extends SharedQueryBuilder<TTable> {
 	protected override state_: InsertQueryBuilderState = {};
 
@@ -47,12 +47,13 @@ export class InsertQueryBuilder<
 	}
 
 	override async returning<
-		const TSelectObjectType extends QueryBuilderSelectReturnShape<
-			TTable["cols"]
-			//@ts-expect-error Inference Limitation
-		> = TTable["cols"],
-	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>> {
-		return [];
+		const TReturnValueShape extends QueryBuilderSelectReturnShape<
+			TTable["columns"]
+		> = TTable["columns"],
+	>(
+		dtoShape: TReturnValueShape,
+	): Promise<InferTableColumnRecordType<TReturnValueShape, "select">> {
+		return [] as never;
 	}
 
 	override async run(): Promise<void> {}

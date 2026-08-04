@@ -57,11 +57,14 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 
 	/** Returns the inserted / selected / updated / deleted rows. */
 	abstract returning<
-		const TSelectObjectType extends QueryBuilderSelectReturnShape<
+		const TReturnValueShape extends QueryBuilderSelectReturnShape<
 			TTable["columns"]
-			//@ts-expect-error Inference limitation
 		> = TTable["columns"],
-	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>>;
+	>(
+		dtoShape: TReturnValueShape,
+	): Promise<
+		ReadonlyArray<InferTableColumnRecordType<TReturnValueShape, "select">>
+	>;
 
 	/** Runs the built query without returning anything */
 	abstract run(): Promise<void>;

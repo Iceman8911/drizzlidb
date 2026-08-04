@@ -1,3 +1,4 @@
+import type { InferTableColumnRecordType } from "@/table/shared/types/column";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
 import { SharedQueryBuilder } from "./shared/builder";
@@ -7,12 +8,15 @@ export class DeleteQueryBuilder<
 	const TTable extends Table,
 > extends SharedQueryBuilder<TTable> {
 	override async returning<
-		const TSelectObjectType extends QueryBuilderSelectReturnShape<
-			TTable["cols"]
-			//@ts-expect-error Inference Limitation
-		> = TTable["cols"],
-	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>> {
-		return [];
+		const TReturnValueShape extends QueryBuilderSelectReturnShape<
+			TTable["columns"]
+		> = TTable["columns"],
+	>(
+		dtoShape: TReturnValueShape,
+	): Promise<
+		ReadonlyArray<InferTableColumnRecordType<TReturnValueShape, "select">>
+	> {
+		return [] as never;
 	}
 
 	override async run(): Promise<void> {}
