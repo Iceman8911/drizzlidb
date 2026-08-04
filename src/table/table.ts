@@ -82,6 +82,7 @@ export class Table<
 	private readonly options_: TableOptions;
 	private pendingMigrations_: Migration[] = [];
 	private primaryKey_: PrimaryKeyBuilderResult;
+	private primaryKeyColumnNames_: ReadonlySet<string>;
 	/** Updated after migrations are ran */
 	private version_ = MIN_TABLE_VERSION;
 
@@ -104,6 +105,12 @@ export class Table<
 
 		this.secondaryKeyMap_ = sks;
 		this.primaryKey_ = pk;
+
+		const pkColumnNames = new Set<string>();
+		for (const columnLike of this.primaryKey_.columnLikes) {
+			pkColumnNames.add(getColumnFromColumnLike(columnLike).name);
+		}
+		this.primaryKeyColumnNames_ = pkColumnNames;
 
 		this.columnToKeys_ = this.getColumnToKeysMapping_(pk, ...sks.values());
 	}
@@ -169,13 +176,9 @@ export class Table<
 			migrator: MigrationBuilder<TColumns>,
 		) => MigrationBuilder<TMigratedColumns>,
 	): Table<TName, TColumnBuilders, TMigratedColumns> {
-		const pkColumnNames = new Set<string>();
-
-		for (const columnLike of this.primaryKey_.columnLikes) {
-			pkColumnNames.add(getColumnFromColumnLike(columnLike).name);
-		}
-
-		const migration = migrator(new MigrationBuilder(this.name_, pkColumnNames));
+		const migration = migrator(
+			new MigrationBuilder(this.name_, this.primaryKeyColumnNames_),
+		);
 
 		this.pendingMigrations_.push(migration["~build"]());
 
