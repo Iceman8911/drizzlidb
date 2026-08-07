@@ -1,28 +1,27 @@
-import { type AnyQueryArgColumn, path } from "../shared/utils";
-
 // TODO: Allow custom js callbacks
+
+import type { ColumnLike } from "@/column/shared/column-like";
 
 type QueryOrderDirection = "asc" | "desc";
 
 export interface QueryOrderShape {
-	columnLike: AnyQueryArgColumn;
-	dir_: QueryOrderDirection;
+	columnLike: ColumnLike;
+	dir: QueryOrderDirection;
 }
 
-const asc = (columnLike: AnyQueryArgColumn): QueryOrderShape => ({
+const asc = (columnLike: ColumnLike): QueryOrderShape => ({
 	columnLike,
-	dir_: "asc",
+	dir: "asc",
 });
 
-const desc = (columnLike: AnyQueryArgColumn): QueryOrderShape => ({
+const desc = (columnLike: ColumnLike): QueryOrderShape => ({
 	columnLike,
-	dir_: "desc",
+	dir: "desc",
 });
 
 /** Small object for containing the helper query ordering methods */
 export const QueryOrderMethods = {
 	asc,
 	desc,
-	path,
 } as const;
 export type QueryOrderMethods = typeof QueryOrderMethods;
