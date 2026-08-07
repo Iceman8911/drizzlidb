@@ -48,7 +48,7 @@ describe("Like", () => {
 		const iliked = ilike(mockColumn, /^lorem/i) as LikeCondition;
 
 		expect(iliked.regex_).toStrictEqual(/^lorem/i);
-		expect(iliked.negated_).toBeFalse();
+		expect(iliked.negated).toBeFalse();
 		expect(iliked.columnLike_).toBe(mockColumn);
 	});
 

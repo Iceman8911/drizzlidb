@@ -56,7 +56,7 @@ const getShouldHaveNormalizedAwayError = (
 ) =>
 	new DrizzlidbError({
 		code: DrizzlidbErrorCodeEnum.InternalError,
-		message: `"${condition.type_}" should've been normalized away. Got '${condition.id}'`,
+		message: `"${condition.type}" should've been normalized away. Got '${condition.id}'`,
 	});
 
 /** Since the algo is pretty much the same (the only notable difference being in `query.eval()` but that's abstracted away), why not share it? */
@@ -392,7 +392,7 @@ const getMatchesFromInArray =
 			idxName,
 			limit,
 			offset,
-			query: { value_: comparisonValues, negated_ },
+			query: { value_: comparisonValues, negated: negated_ },
 			table,
 		}) {
 			const index = table.index(idxName);
@@ -415,7 +415,7 @@ const getMatchesFromInArray =
 		onCompositePrimary: ({
 			limit,
 			offset,
-			query: { value_: comparisonValues, negated_ },
+			query: { value_: comparisonValues, negated: negated_ },
 			table,
 		}) => {
 			const matchedKeysPromise = Promise.all(
@@ -436,7 +436,7 @@ const getMatchesFromInArray =
 		onFullScan: valueComparisonConditionFullScanHandler,
 		onIdx({
 			idxName,
-			query: { value_: comparisonValues, negated_ },
+			query: { value_: comparisonValues, negated: negated_ },
 			table,
 			limit,
 			offset,
@@ -459,7 +459,7 @@ const getMatchesFromInArray =
 			});
 		},
 		onPrimary: ({
-			query: { value_: comparisonValues, negated_ },
+			query: { value_: comparisonValues, negated: negated_ },
 			table,
 			limit,
 			offset,
@@ -527,7 +527,7 @@ const doesObjectFulfillConditions = (
 	conditions: Iterable<QueryCondition>,
 ): boolean => {
 	for (const condition of conditions) {
-		switch (condition.type_) {
+		switch (condition.type) {
 			case "eq":
 			case "gt":
 			case "lt":
@@ -549,7 +549,7 @@ const doesObjectFulfillConditions = (
 				throw getShouldHaveNormalizedAwayError(condition);
 			case "or": {
 				for (const subConditionInOr of condition.conditions_.values()) {
-					switch (subConditionInOr.type_) {
+					switch (subConditionInOr.type) {
 						case "eq":
 						case "gt":
 						case "lt":
@@ -640,7 +640,7 @@ const dedupeRowsByPk = (
 
 const resolveTableFromConditions = (conds: Iterable<QueryCondition>): Table => {
 	for (const c of conds) {
-		switch (c.type_) {
+		switch (c.type) {
 			case "eq":
 			case "gt":
 			case "lt":
@@ -692,7 +692,7 @@ export const getArrayOfMatchesFromQuery: QueryExecutor<
 	QueryCondition,
 	GenericObjectArray
 > = async ({ query, trx, limit, offset }) => {
-	switch (query.type_) {
+	switch (query.type) {
 		case "eq":
 			return getMatchesFromEq({ limit, offset, query, trx });
 		case "gt":

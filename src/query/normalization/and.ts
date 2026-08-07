@@ -144,7 +144,7 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 				)[0] === equalityCondition.value_;
 
 			// `and(eq(foo, 7), not(inArray(foo, [1, 2, 3, 4])))` -> `eq(foo, 7)`.
-			const doesPassComparison = inArrayCondition.negated_
+			const doesPassComparison = inArrayCondition.negated
 				? !doesIntersectWithArrayValues
 				: doesIntersectWithArrayValues;
 
@@ -263,7 +263,7 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		const negatedInArrayConditionValues: AdapterValidKey[][] = [];
 
 		for (const condition of inArrayConditions) {
-			if (condition.negated_)
+			if (condition.negated)
 				negatedInArrayConditionValues.push(condition.value_);
 			else regularInArrayConditionValues.push(condition.value_);
 		}
@@ -317,9 +317,9 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 			new InArrayCondition(columnLike_, resolvedRegularInArrayValues),
 		);
 
-		if (normalizedCondition?.type_ === "inArray")
+		if (normalizedCondition?.type === "inArray")
 			newInArrayConditions.set(columnLikeId, [normalizedCondition]);
-		else if (normalizedCondition?.type_ === "eq")
+		else if (normalizedCondition?.type === "eq")
 			newEqConditions.set(columnLikeId, [normalizedCondition]);
 	}
 

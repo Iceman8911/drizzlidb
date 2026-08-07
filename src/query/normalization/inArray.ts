@@ -32,7 +32,7 @@ export const normalizeInArrayCondition = (
 		return new InArrayCondition(
 			inArrayCondition.columnLike_,
 			dedupedValues,
-			inArrayCondition.negated_,
+			inArrayCondition.negated,
 		);
 
 	// A single comparison value is equivalent to `eq(<column>, <value>)`
@@ -43,6 +43,6 @@ export const normalizeInArrayCondition = (
 			dedupedValues[0]!,
 		);
 
-		return inArrayCondition.negated_ ? new NotCondition(eq) : eq;
+		return inArrayCondition.negated ? new NotCondition(eq) : eq;
 	}
 };

@@ -21,14 +21,14 @@ export const normalizeNotCondition = (
 ): QueryCondition | undefined => {
 	const { condition_: conditionToNegate } = notCondition;
 
-	switch (conditionToNegate.type_) {
+	switch (conditionToNegate.type) {
 		case "not": {
 			// Iteratively unwrap nested `not`s
 			// `not(not(not(eq(foo, 1))))` -> `not(eq(foo, 1))``
 			let innerCondition: QueryCondition = conditionToNegate;
 			let negationCount = 0;
 
-			while (innerCondition.type_ === "not") {
+			while (innerCondition.type === "not") {
 				negationCount++;
 				innerCondition = innerCondition.condition_;
 			}
@@ -95,20 +95,20 @@ export const normalizeNotCondition = (
 			return new InArrayCondition(
 				conditionToNegate.columnLike_,
 				conditionToNegate.value_,
-				!conditionToNegate.negated_,
+				!conditionToNegate.negated,
 			);
 		// These cannot be expressed with complement toggling for use in filtering
 		case "like":
 			return new LikeCondition(
 				conditionToNegate.columnLike_,
 				conditionToNegate.regex_,
-				!conditionToNegate.negated_,
+				!conditionToNegate.negated,
 			);
 		// `not(isNull(foo))` toggled via the internal negated flag, mirroring `like` and `inArray`
 		case "isNull":
 			return new IsNullCondition(
 				conditionToNegate.columnLike_,
-				!conditionToNegate.negated_,
+				!conditionToNegate.negated,
 			);
 		default:
 			throw DrizzlidbError.fromNever(conditionToNegate);

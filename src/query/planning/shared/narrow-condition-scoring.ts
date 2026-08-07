@@ -22,7 +22,7 @@ const CONDITION_SCORES = {
 	not: 20,
 	or: 50,
 	range: 90,
-} as const satisfies Record<QueryCondition["type_"], number>;
+} as const satisfies Record<QueryCondition["type"], number>;
 
 const IDX_TYPE_SCORES = {
 	[ColumnIndexTypeEnum.Primary]: 100,
@@ -38,17 +38,17 @@ const IDX_TYPE_SCORES = {
 } as const satisfies Record<ColumnIndexTypeEnum, number>;
 
 const scoreCondition = (condition: QueryCondition): number => {
-	const conditionScore = CONDITION_SCORES[condition.type_];
+	const conditionScore = CONDITION_SCORES[condition.type];
 
 	let idxTypeScore: number = IDX_TYPE_SCORES[ColumnIndexTypeEnum.NA];
 
-	switch (condition.type_) {
+	switch (condition.type) {
 		case "eq":
 		case "gt":
 		case "lt":
 		case "inArray":
 		case "range": {
-			const { columnLike_, type_ } = condition;
+			const { columnLike_, type: type_ } = condition;
 
 			const relevantIdx = getColumnFromAnyQueryArgColumn(columnLike_)[
 				"~getQueryableIdx"

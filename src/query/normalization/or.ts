@@ -313,7 +313,7 @@ const combineEqAndInArray = ({
 		const negatedInArrayConditions: InArrayCondition[] = [];
 
 		for (const inArrayCondition of inArrayConditions) {
-			if (inArrayCondition.negated_)
+			if (inArrayCondition.negated)
 				negatedInArrayConditions.push(inArrayCondition);
 			else regularInArrayConditions.push(inArrayCondition);
 		}
@@ -386,7 +386,7 @@ const filterAwayRedundantInArrayValues = ({
 		const ltConditions = lt.get(columnLikeId) ?? [];
 
 		const allInArrayValues = inArrayConditions.flatMap((c) =>
-			c.negated_ ? [] : c.value_,
+			c.negated ? [] : c.value_,
 		);
 
 		for (const inArrayValue of allInArrayValues) {
@@ -450,7 +450,7 @@ const filterAwayRedundantInArrayValues = ({
 		const negatedInArrayConditions: InArrayCondition[] = []; // This will not be normalized
 
 		for (const inArrayCondition of inArrayConditions) {
-			if (inArrayCondition.negated_)
+			if (inArrayCondition.negated)
 				negatedInArrayConditions.push(inArrayCondition);
 			else regularInArrayConditions.push(inArrayCondition);
 		}

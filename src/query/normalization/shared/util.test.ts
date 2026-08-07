@@ -73,7 +73,7 @@ describe(
 			// not(eq(c, 10)) -> or(gt(c, 10), lt(c, 10)) — the normalized result is
 			// a new And wrapping the inverted leaf.
 			expect(normalized).toBeDefined();
-			expect(normalized.type_).toBe("and");
+			expect(normalized.type).toBe("and");
 			const child = normalized.conditions_.values().next().value;
 			expect(child).toBeDefined();
 		});
@@ -88,7 +88,7 @@ describe(
 				normalizeOtherRelevantConditionsInLogicalComparisonCondition(and);
 
 			expect(normalized).toBeDefined();
-			expect(normalized.type_).toBe("and");
+			expect(normalized.type).toBe("and");
 			// or(eq, eq) normalizes to inArray via combineEqAndInArray.
 			const child = normalized.conditions_.values().next().value;
 			expect(child).toBeDefined();

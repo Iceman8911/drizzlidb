@@ -18,8 +18,8 @@ const flattenConditions = (
 	for (const nestedCondition of condition.conditions_.values()) {
 		// Only unnest nested `and` within a parent `and` / nested `or` within a parent `or` but don;t mix em
 		if (
-			(nestedCondition.type_ === "and" && condition.type_ === "and") ||
-			(nestedCondition.type_ === "or" && condition.type_ === "or")
+			(nestedCondition.type === "and" && condition.type === "and") ||
+			(nestedCondition.type === "or" && condition.type === "or")
 		) {
 			expandedConditions.push(...flattenConditions(nestedCondition));
 		} else {
@@ -38,7 +38,7 @@ export function expandNestedConditions(
 ): LogicalComparisonCondition {
 	const flattened = flattenConditions(condition);
 
-	return condition.type_ === "and"
+	return condition.type === "and"
 		? new AndCondition(flattened)
 		: new OrCondition(flattened);
 }
@@ -61,8 +61,11 @@ export function deduplicatePartiallyBoundedRangeConditions(
 		readonly [LessThanCondition]
 	>();
 
-	const { nonValueConditions_, type_, valueConditions_ } =
-		logicalComparisonCondition;
+	const {
+		nonValueConditions_,
+		type: type_,
+		valueConditions_,
+	} = logicalComparisonCondition;
 
 	for (const [affectedColumnLikeId, gtConditions] of valueConditions_.gt) {
 		let deduped: GreaterThanCondition | undefined;

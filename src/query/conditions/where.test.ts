@@ -38,7 +38,7 @@ describe("ValueComparisonCondition base behavior", () => {
 	it("EqualityCondition stores columnLike by reference, value snapshot, and type", () => {
 		const condition = new EqualityCondition(column, 10);
 
-		expect(condition.type_).toBe("eq");
+		expect(condition.type).toBe("eq");
 		expect(condition.columnLike_).toBe(column);
 		expect(condition.value_).toBe(10);
 	});
@@ -46,7 +46,7 @@ describe("ValueComparisonCondition base behavior", () => {
 	it("GreaterThanCondition stores inclusive flag and value", () => {
 		const condition = new GreaterThanCondition(column, 5, true);
 
-		expect(condition.type_).toBe("gt");
+		expect(condition.type).toBe("gt");
 		expect(condition.value_).toBe(5);
 		expect(condition.inclusive_).toBeTrue();
 	});
@@ -54,7 +54,7 @@ describe("ValueComparisonCondition base behavior", () => {
 	it("LessThanCondition stores inclusive flag and value", () => {
 		const condition = new LessThanCondition(column, 5, false);
 
-		expect(condition.type_).toBe("lt");
+		expect(condition.type).toBe("lt");
 		expect(condition.value_).toBe(5);
 		expect(condition.inclusive_).toBeFalse();
 	});
@@ -194,7 +194,7 @@ describe("InArrayCondition", () => {
 		const condition = new InArrayCondition(column, values);
 
 		expect(condition.value_).toBe(values);
-		expect(condition.type_).toBe("inArray");
+		expect(condition.type).toBe("inArray");
 	});
 
 	it("id encodes the negated flag", () => {
@@ -216,7 +216,7 @@ describe("LikeCondition", () => {
 
 		expect(condition.regex_).toBe(regex);
 		expect(condition.value_).toBe(regex.source);
-		expect(condition.type_).toBe("like");
+		expect(condition.type).toBe("like");
 	});
 
 	it("eval(true) returns true when regex matches, false otherwise", () => {
@@ -266,7 +266,7 @@ describe("IsNullCondition", () => {
 		});
 
 		it("type is 'isNull'", () => {
-			expect(condition.type_).toBe("isNull");
+			expect(condition.type).toBe("isNull");
 		});
 
 		it("eval(null) returns true, eval(5) returns false, eval('x') returns false", () => {
@@ -280,7 +280,7 @@ describe("IsNullCondition", () => {
 		it("constructor accepts explicit negated=true", () => {
 			const condition = new IsNullCondition(column, true);
 
-			expect(condition.negated_).toBeTrue();
+			expect(condition.negated).toBeTrue();
 			expect(condition.eval(null)).toBeFalse();
 			expect(condition.eval(5)).toBeTrue();
 		});
@@ -302,7 +302,7 @@ describe("NotCondition", () => {
 	});
 
 	it("type is 'not'", () => {
-		expect(condition.type_).toBe("not");
+		expect(condition.type).toBe("not");
 	});
 
 	it("id is prefixed by type and proxies to inner condition id", () => {
@@ -358,7 +358,7 @@ describe("FullyBoundedRangeCondition", () => {
 		});
 
 		it("type is 'range'", () => {
-			expect(condition.type_).toBe("range");
+			expect(condition.type).toBe("range");
 		});
 	});
 

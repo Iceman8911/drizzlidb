@@ -2,18 +2,19 @@ import type { Tagged } from "type-fest";
 import {
 	type AdapterValidKey,
 	compareAdapterKeys,
-	type GetTypeAtPathInObject,
 	getIdFromAdapterKey,
 } from "@/adapter/shared";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import { Column } from "../../column/base";
-import type { InferColumnSelectType as _InferColumnSelectType } from "../../column/shared/types/column-helpers";
-import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
+import type {
+	ColumnLike,
+	InferOutputTypeFromColumnLike,
+} from "@/column/shared/column-like";
 import {
-	type AnyQueryArgColumn,
-	path,
-	type QueryArgColumnWithPath,
-} from "../shared/utils";
+	type CreateDrizzlidbErrorMessage,
+	DrizzlidbError,
+	DrizzlidbErrorCodeEnum,
+} from "@/error";
+import { Column } from "../../column/base";
+import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
 export type ConditionColumnLikeId = Tagged<string, "condition-column-like-id">;
@@ -31,12 +32,10 @@ type ConditionType =
 	| "inArray"
 	| "isNull";
 
-const getIdFromColumnLike = (
-	columnLike: AnyQueryArgColumn,
-): ConditionColumnLikeId =>
+const getIdFromColumnLike = (columnLike: ColumnLike): ConditionColumnLikeId =>
 	(columnLike instanceof Column
 		? columnLike.id
-		: `${columnLike.column.id}_path:[${columnLike.path}]`) as ConditionColumnLikeId;
+		: `${columnLike.column.id}_path:[${columnLike.keyPath}]`) as ConditionColumnLikeId;
 
 /** For conditions that cannot be transformed into other conditions when negated because determining their complement condition is infeasible or non-performant.
  *
@@ -44,7 +43,7 @@ const getIdFromColumnLike = (
  */
 interface IsNegatableCondition {
 	/** If `true`, the query algo should use a full scan and use the negation of the evaluated conditions */
-	negated_: boolean;
+	negated: boolean;
 }
 
 /** Basic data that must exist in each condition */
@@ -53,7 +52,7 @@ abstract class BaseCondition {
 	private idCache_: string = "";
 
 	/** Discriminator for type unions */
-	abstract readonly type_: ConditionType;
+	abstract readonly type: ConditionType;
 
 	/** Method for generating unique ids */
 	protected abstract getId_(): string;
@@ -66,7 +65,7 @@ abstract class BaseCondition {
 
 	/** To reduce repetition */
 	protected get idPrefix_(): string {
-		return `conditionType:[${this.type_}]`;
+		return `conditionType:[${this.type}]`;
 	}
 }
 
@@ -135,7 +134,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 		};
 
 		for (const condition of conditionArgs) {
-			switch (condition.type_) {
+			switch (condition.type) {
 				case "gt":
 				case "eq":
 				case "like":
@@ -143,7 +142,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 				case "isNull":
 				case "lt":
 				case "range": {
-					const { columnLikeId_, type_ } = condition;
+					const { columnLikeId_, type: type_ } = condition;
 					const existing = valueConditions[type_].get(columnLikeId_) ?? [];
 
 					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
@@ -158,7 +157,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 				case "or":
 				case "not":
 					//@ts-expect-error Typescript can't narrow it properly but this is logically alright
-					nonValueConditions[condition.type_].set(condition.id, condition);
+					nonValueConditions[condition.type].set(condition.id, condition);
 					break;
 				default:
 					throw DrizzlidbError.fromNever(condition);
@@ -221,7 +220,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 }
 
 export class AndCondition extends _LogicalComparisonCondition {
-	override readonly type_ = "and";
+	override readonly type = "and";
 
 	static from(
 		valueConditions: PartialValueConditionMap,
@@ -236,7 +235,7 @@ export class AndCondition extends _LogicalComparisonCondition {
 }
 
 export class OrCondition extends _LogicalComparisonCondition {
-	override readonly type_ = "or";
+	override readonly type = "or";
 
 	static from(
 		valueConditions: PartialValueConditionMap,
@@ -259,7 +258,7 @@ abstract class _ValueComparisonCondition
 
 	constructor(
 		/** Column to make the comparison with */
-		readonly columnLike_: AnyQueryArgColumn,
+		readonly columnLike_: ColumnLike,
 
 		/** A sortable value to make the comparison */
 		readonly value_: AdapterValidKey,
@@ -280,7 +279,7 @@ abstract class _ValueComparisonCondition
 }
 
 export class EqualityCondition extends _ValueComparisonCondition {
-	override readonly type_ = "eq";
+	override readonly type = "eq";
 
 	override eval(val: AdapterValidKey): boolean {
 		return compareAdapterKeys(val, this.value_) === 0;
@@ -298,7 +297,7 @@ abstract class PartiallyBoundedRangeCondition
 	implements RangeBoundary
 {
 	constructor(
-		columnLike_: AnyQueryArgColumn,
+		columnLike_: ColumnLike,
 
 		value_: AdapterValidKey,
 
@@ -313,7 +312,7 @@ abstract class PartiallyBoundedRangeCondition
 }
 
 export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type_ = "gt";
+	override readonly type = "gt";
 
 	override eval(val: AdapterValidKey): boolean {
 		const comparison = compareAdapterKeys(val, this.value_);
@@ -323,7 +322,7 @@ export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 }
 
 export class LessThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type_ = "lt";
+	override readonly type = "lt";
 
 	override eval(val: AdapterValidKey): boolean {
 		const comparison = compareAdapterKeys(val, this.value_);
@@ -336,23 +335,23 @@ export class InArrayCondition
 	extends _ValueComparisonCondition
 	implements IsNegatableCondition
 {
-	override readonly type_ = "inArray";
+	override readonly type = "inArray";
 
 	constructor(
 		/** Column to make the comparison with */
-		columnLike_: AnyQueryArgColumn,
+		columnLike_: ColumnLike,
 
 		/** An array of values to make the comparison */
 		override readonly value_: AdapterValidKey[],
 
-		readonly negated_ = false,
+		readonly negated = false,
 	) {
 		super(columnLike_, value_);
 	}
 
 	override eval(val: AdapterValidKey): boolean {
 		return (
-			this.negated_ !==
+			this.negated !==
 			this.value_.some(
 				(comparisonValue) => compareAdapterKeys(val, comparisonValue) === 0,
 			)
@@ -360,7 +359,7 @@ export class InArrayCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated_}]`;
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
 }
 
@@ -368,16 +367,16 @@ export class LikeCondition
 	extends _ValueComparisonCondition
 	implements IsNegatableCondition, HasColumnLike
 {
-	override readonly type_ = "like";
+	override readonly type = "like";
 
 	constructor(
 		/** Column to make the comparison with */
-		columnLike_: AnyQueryArgColumn,
+		columnLike_: ColumnLike,
 
 		/** Arbitrary regex for string matching. The source is reused as the comparison value. */
 		readonly regex_: RegExp,
 
-		readonly negated_ = false,
+		readonly negated = false,
 	) {
 		super(columnLike_, regex_.source);
 	}
@@ -385,11 +384,11 @@ export class LikeCondition
 	override eval(val: AdapterValidKey): boolean {
 		if (typeof val !== "string") return false;
 
-		return this.negated_ !== this.regex_.test(val);
+		return this.negated !== this.regex_.test(val);
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated_}]`;
+		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
 }
 
@@ -397,14 +396,14 @@ export class IsNullCondition
 	extends BaseCondition
 	implements IsNegatableCondition, HasColumnLike
 {
-	override readonly type_ = "isNull";
+	override readonly type = "isNull";
 	readonly columnLikeId_: ConditionColumnLikeId;
 
 	constructor(
 		/** Column to make the comparison with */
-		readonly columnLike_: AnyQueryArgColumn,
+		readonly columnLike_: ColumnLike,
 
-		readonly negated_ = false,
+		readonly negated = false,
 	) {
 		super();
 
@@ -412,16 +411,16 @@ export class IsNullCondition
 	}
 
 	eval(val: AdapterValidKey | null): boolean {
-		return this.negated_ !== (val === null);
+		return this.negated !== (val === null);
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_negated:[${this.negated_}]`;
+		return `${this.idPrefix_}_${this.columnLikeId_}_negated:[${this.negated}]`;
 	}
 }
 
 export class NotCondition extends BaseCondition {
-	override readonly type_ = "not";
+	override readonly type = "not";
 
 	constructor(readonly condition_: QueryCondition) {
 		super();
@@ -436,12 +435,12 @@ export class FullyBoundedRangeCondition
 	extends BaseCondition
 	implements HasColumnLike
 {
-	readonly columnLike_: AnyQueryArgColumn;
+	readonly columnLike_: ColumnLike;
 	readonly columnLikeId_: ConditionColumnLikeId;
 	readonly min_: RangeBoundary;
 	readonly max_: RangeBoundary;
 
-	override readonly type_ = "range";
+	override readonly type = "range";
 
 	constructor(
 		gtCondition: GreaterThanCondition,
@@ -536,42 +535,40 @@ export type QueryCondition =
 	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
-type InferColumnSelectType<TColumnLike extends AnyQueryArgColumn> =
-	TColumnLike extends Column
-		? _InferColumnSelectType<TColumnLike>
-		: TColumnLike extends QueryArgColumnWithPath
-			? GetTypeAtPathInObject<
-					_InferColumnSelectType<TColumnLike["column"]>,
-					TColumnLike["path"]
-				>
-			: never;
-
-const eq = <const TColumnLike extends AnyQueryArgColumn>(
+const eq = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
-	value: InferColumnSelectType<TColumnLike>,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): EqualityCondition => new EqualityCondition(columnLike, value);
 
-const gt = <const TColumnLike extends AnyQueryArgColumn>(
+type InvalidValueComparisonType<
+	TInvalidType,
+	TConditionName extends string,
+> = CreateDrizzlidbErrorMessage<`The value '${TInvalidType & string}' cannot be used for comparison in a '${TConditionName}' condition.`>;
+
+const gt = <
+	const TColumnLike extends ColumnLike,
+	const TComparisonType = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
 ): GreaterThanCondition => new GreaterThanCondition(columnLike, value, false);
 
-const gte = <const TColumnLike extends AnyQueryArgColumn>(
+const gte = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
 ): GreaterThanCondition => new GreaterThanCondition(columnLike, value, true);
 
-const lt = <const TColumnLike extends AnyQueryArgColumn>(
+const lt = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
 ): LessThanCondition => new LessThanCondition(columnLike, value, false);
 
-const lte = <const TColumnLike extends AnyQueryArgColumn>(
+const lte = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	value: InferColumnSelectType<TColumnLike>,
 ): LessThanCondition => new LessThanCondition(columnLike, value, true);
 
-const inArray = <const TColumnLike extends AnyQueryArgColumn>(
+const inArray = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	value: [
 		InferColumnSelectType<TColumnLike>,
@@ -579,7 +576,7 @@ const inArray = <const TColumnLike extends AnyQueryArgColumn>(
 	],
 ): InArrayCondition => new InArrayCondition(columnLike, value);
 
-const isNull = <const TColumnLike extends AnyQueryArgColumn>(
+const isNull = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 ): IsNullCondition => new IsNullCondition(columnLike);
 
@@ -615,7 +612,7 @@ type StringComparisonPattern = `${string}%` | RegExp;
  *
  * NOTE: If given a regexp that ignores case sensitivity, it follows the regex's rule.
  */
-const like = <const TColumnLike extends AnyQueryArgColumn>(
+const like = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	pattern: StringComparisonPattern,
 ): AndCondition | LikeCondition => {
@@ -634,7 +631,7 @@ const like = <const TColumnLike extends AnyQueryArgColumn>(
  *
  * NOTE: If given a regexp that enforces case sensitivity, it follows the regex's rule.
  */
-const ilike = <const TColumnLike extends AnyQueryArgColumn>(
+const ilike = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	pattern: StringComparisonPattern,
 ): OrCondition | LikeCondition => {
