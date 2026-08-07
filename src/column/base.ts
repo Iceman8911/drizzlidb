@@ -8,8 +8,9 @@ import {
 	createValidationError,
 } from "@/shared/error";
 import { isNotUndefined } from "../shared/util";
+import type { ColumnLike } from "./shared/column-like";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
-import type { ColumnLike, KeyPathableColumn } from "./shared/keypath";
+import type { KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";

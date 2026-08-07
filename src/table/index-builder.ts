@@ -1,5 +1,6 @@
 import { MinimalEnumBuilder } from "better-ts-enum/minimal-enum";
 import type { Tagged } from "type-fest";
+import type { ColumnLike } from "@/column/shared/column-like";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import type { ArrayColumn } from "../column/array";
 import {
@@ -8,7 +9,6 @@ import {
 	isColumnLikeIndexable,
 } from "../column/base";
 import { SerialColumn } from "../column/serial";
-import type { ColumnLike } from "../column/shared/keypath";
 import { createInvalidSchemaError } from "../shared/error";
 import type { TableColumnRecord } from "./shared/types/column";
 

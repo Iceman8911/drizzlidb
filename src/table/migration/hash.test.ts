@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { number, string } from "@/column";
-import type { ColumnLike } from "@/column/shared/keypath";
+import type { ColumnLike } from "@/column/shared/column-like";
 import * as Result from "@/result";
 import type { TableColumnRecord } from "@/table/shared/types/column";
 import type { IdxName } from "../index-builder";

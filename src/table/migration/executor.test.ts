@@ -23,8 +23,8 @@ import {
 	getFullKeyPathFromColumnLike,
 } from "@/column/base";
 import { custom } from "@/column/custom";
+import type { ColumnLike } from "@/column/shared/column-like";
 import type { ColumnBuilderComputedCallbackArgBuilder } from "@/column/shared/computed";
-import type { ColumnLike } from "@/column/shared/keypath";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";

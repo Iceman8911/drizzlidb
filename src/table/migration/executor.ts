@@ -10,7 +10,7 @@ import {
 	getColumnFromColumnLike,
 	getKeyPathFromColumnLike,
 } from "@/column/base";
-import type { ColumnLike } from "@/column/shared/keypath";
+import type { ColumnLike } from "@/column/shared/column-like";
 import { DrizzlidbError } from "@/error";
 import * as Result from "@/result";
 import { ColumnTypeEnum } from "@/shared/column";

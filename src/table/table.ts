@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <due to funky inference with the heavily generic builder, `any` is required to quench It> */
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
-import type { ColumnLike } from "@/column/shared/keypath";
+import type { ColumnLike } from "@/column/shared/column-like";
 import {
 	type ColumnBuilder,
 	getColumnFromColumnLike,
