@@ -47,7 +47,7 @@ export type AdapterValidKeyEnum =
 	| typeof ColumnTypeEnum.Bytes
 	| typeof ColumnTypeEnum.Date
 	| typeof ColumnTypeEnum.Number
-	// | typeof ColumnTypeEnum.Serial
+	| typeof ColumnTypeEnum.Serial
 	| typeof ColumnTypeEnum.String;
 
 /** Returns all the indexable paths in an object.

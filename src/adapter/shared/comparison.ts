@@ -15,6 +15,7 @@ export type AdapterKeyComparator = (
 
 const SORTING_RANK = {
 	[ColumnTypeEnum.Number]: 0,
+	[ColumnTypeEnum.Serial]: 0,
 	[ColumnTypeEnum.Date]: 1,
 	[ColumnTypeEnum.String]: 2,
 	[ColumnTypeEnum.Bytes]: 3,
@@ -37,6 +38,7 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 
 	switch (key1Type) {
 		case ColumnTypeEnum.Number:
+		case ColumnTypeEnum.Serial:
 		case ColumnTypeEnum.Date:
 		case ColumnTypeEnum.String:
 			return key1 > key2 ? 1 : key1 < key2 ? -1 : 0;
