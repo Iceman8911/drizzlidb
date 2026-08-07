@@ -66,6 +66,18 @@ describe(BytesColumn, () => {
 		expect(kp.column).toBe(col);
 		expect(kp.keyPath).toBe("length");
 	});
+
+	it("should preserve the concrete column and literal keyPath types", () => {
+		const col = bytes<Uint8Array>()["~build"]("table", "x");
+
+		const kp = col.keyPath("length");
+		expectTypeOf<typeof kp.column>().toExtend<typeof col>();
+		expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"length">();
+
+		const { column, keyPath } = kp;
+		expectTypeOf(column).toExtend(col);
+		expectTypeOf(keyPath).toEqualTypeOf<"length">();
+	});
 });
 
 describe(`${BytesColumn.name} ~check`, () => {

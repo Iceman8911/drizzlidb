@@ -49,6 +49,18 @@ describe(ArrayColumn.name, () => {
 		expect(kp.column).toBe(col);
 		expect(kp.keyPath).toBe("length");
 	});
+
+	it("should preserve the concrete column and literal keyPath types", () => {
+		const col = array<string>()["~build"]("table", "x");
+
+		const kp = col.keyPath("length");
+		expectTypeOf<typeof kp.column>().toExtend<typeof col>();
+		expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"length">();
+
+		const { column, keyPath } = kp;
+		expectTypeOf(column).toExtend(col);
+		expectTypeOf(keyPath).toEqualTypeOf<"length">();
+	});
 });
 
 describe(`${ArrayColumn.name} ~check`, () => {

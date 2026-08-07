@@ -162,6 +162,24 @@ describe(CustomColumn, () => {
 			);
 		});
 
+		it("should preserve the concrete column and literal keyPath types", () => {
+			const col = custom({
+				decode: NestedClass.fromIdb,
+				encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
+				isDecoded: (val) => val instanceof NestedClass,
+			})["~build"]("mock", "nested");
+
+			const kp = col.keyPath("tags.length");
+			expectTypeOf<typeof kp.column>().toExtend<typeof col>();
+			expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"tags.length">();
+
+			const kpEmail = col.keyPath("user.profile.email");
+			expectTypeOf<typeof kpEmail.column>().toExtend<typeof col>();
+			expectTypeOf<
+				typeof kpEmail.keyPath
+			>().toEqualTypeOf<"user.profile.email">();
+		});
+
 		describe(CustomClass, () => {
 			it("should validate valid top-level paths", () => {
 				const col = custom({

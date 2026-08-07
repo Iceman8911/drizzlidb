@@ -65,8 +65,11 @@ export class BytesColumn<
 		return super["~check"](value);
 	}
 
-	keyPath(keyPath: "length"): ColumnWithKeyPath {
-		return { column: this, keyPath: keyPath };
+	keyPath<TSelf extends BytesColumn>(
+		this: TSelf,
+		keyPath: "length",
+	): ColumnWithKeyPath<TSelf, "length"> {
+		return { column: this, keyPath };
 	}
 }
 

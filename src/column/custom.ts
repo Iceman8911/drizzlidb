@@ -73,13 +73,14 @@ export class CustomColumn<
 		this["~cfg"] = config;
 	}
 
-	keyPath(
-		keyPath: GetIndexablePathsFromObject<this["~state"]["dbType"]>,
-	): ColumnWithKeyPath {
+	keyPath<
+		TSelf extends CustomColumn,
+		TKeyPath extends GetIndexablePathsFromObject<this["~state"]["dbType"]>,
+	>(this: TSelf, keyPath: TKeyPath): ColumnWithKeyPath<TSelf, TKeyPath> {
 		if (!keyPath)
 			throw createInvalidSchemaError("An empty keypath is disallowed");
 
-		return { column: this, keyPath: keyPath };
+		return { column: this, keyPath };
 	}
 }
 

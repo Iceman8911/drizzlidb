@@ -154,6 +154,21 @@ describe(JsonColumn, () => {
 		col.keyPath("a.nested");
 	});
 
+	it("should preserve the concrete column and literal keyPath types", () => {
+		const col = json<{
+			user: { id: string; age: number };
+			meta: { region: string };
+		}>()["~build"]("table", "data");
+
+		const kp = col.keyPath("user.id");
+		expectTypeOf<typeof kp.column>().toExtend<typeof col>();
+		expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"user.id">();
+
+		const kpRegion = col.keyPath("meta.region");
+		expectTypeOf<typeof kpRegion.column>().toExtend<typeof col>();
+		expectTypeOf<typeof kpRegion.keyPath>().toEqualTypeOf<"meta.region">();
+	});
+
 	it("should have Json discriminant on built column", () => {
 		const col = json()["~build"]("mock", "data");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Json);

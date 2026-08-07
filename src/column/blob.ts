@@ -62,9 +62,10 @@ export class BlobColumn<
 		return super["~check"](value);
 	}
 
-	keyPath(
-		keyPath: GetIndexablePathsFromObject<TState["outputType"]>,
-	): ColumnWithKeyPath {
+	keyPath<
+		TSelf extends BlobColumn,
+		TKeyPath extends GetIndexablePathsFromObject<TState["outputType"]>,
+	>(this: TSelf, keyPath: TKeyPath): ColumnWithKeyPath<TSelf, TKeyPath> {
 		return { column: this, keyPath: keyPath };
 	}
 }

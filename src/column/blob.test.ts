@@ -93,6 +93,23 @@ describe(BlobColumn.name, () => {
 			blobCol.keyPath("unknown key path");
 		});
 
+		it("should preserve the concrete column and literal keyPath types", () => {
+			const blobCol = blob<Blob>()["~build"]("table", "blob");
+
+			const kpSize = blobCol.keyPath("size");
+			expectTypeOf<typeof kpSize.column>().toExtend<typeof blobCol>();
+			expectTypeOf<typeof kpSize.keyPath>().toEqualTypeOf<"size">();
+
+			const kpType = blobCol.keyPath("type");
+			expectTypeOf<typeof kpType.column>().toExtend<typeof blobCol>();
+			expectTypeOf<typeof kpType.keyPath>().toEqualTypeOf<"type">();
+
+			const fileCol = blob<File>()["~build"]("table", "blob");
+			const kpLast = fileCol.keyPath("lastModified");
+			expectTypeOf<typeof kpLast.column>().toExtend<typeof fileCol>();
+			expectTypeOf<typeof kpLast.keyPath>().toEqualTypeOf<"lastModified">();
+		});
+
 		it("should validate files", () => {
 			const fileCol = blob<File>()["~build"]("table", "blob");
 

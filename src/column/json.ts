@@ -133,12 +133,13 @@ export class JsonColumn<
 		this["~cfg"] = config;
 	}
 
-	keyPath(
-		keyPath: GetIndexablePathsFromObject<this["~state"]["outputType"]>,
-	): ColumnWithKeyPath {
+	keyPath<
+		TSelf extends JsonColumn,
+		TKeyPath extends GetIndexablePathsFromObject<this["~state"]["outputType"]>,
+	>(this: TSelf, keyPath: TKeyPath): ColumnWithKeyPath<TSelf, TKeyPath> {
 		if (!keyPath)
 			throw createInvalidSchemaError("An empty keypath is disallowed");
 
-		return { column: this, keyPath: keyPath };
+		return { column: this, keyPath };
 	}
 }
