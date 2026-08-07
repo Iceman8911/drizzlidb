@@ -42,6 +42,13 @@ export type AdapterValidKey =
 	| TypedArray
 	| AdapterValidKey[];
 
+/** Any value has a total order (ValidKey + bool + bigint) */
+export type AdapterSortableValue =
+	| AdapterValidKey
+	| boolean
+	| bigint
+	| AdapterSortableValue[];
+
 export type AdapterValidKeyEnum =
 	| typeof ColumnTypeEnum.Array
 	| typeof ColumnTypeEnum.Bytes
@@ -49,6 +56,11 @@ export type AdapterValidKeyEnum =
 	| typeof ColumnTypeEnum.Number
 	| typeof ColumnTypeEnum.Serial
 	| typeof ColumnTypeEnum.String;
+
+export type AdapterSortableValueEnum =
+	| AdapterValidKeyEnum
+	| typeof ColumnTypeEnum.Bigint
+	| typeof ColumnTypeEnum.Boolean;
 
 /** Returns all the indexable paths in an object.
  *
