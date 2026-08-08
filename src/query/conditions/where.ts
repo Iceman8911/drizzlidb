@@ -1,8 +1,8 @@
 import type { Tagged } from "type-fest";
 import {
-	type AdapterValidKey,
-	compareAdapterKeys,
-	getIdFromAdapterKey,
+	type AdapterSortableValue,
+	compareSortableValues,
+	getIdFromAdapterSortableValue,
 } from "@/adapter/shared";
 import type {
 	ColumnLike,
@@ -261,17 +261,17 @@ abstract class _ValueComparisonCondition
 		readonly columnLike_: ColumnLike,
 
 		/** A sortable value to make the comparison */
-		readonly value_: AdapterValidKey,
+		readonly value_: AdapterSortableValue,
 	) {
 		super();
 
 		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 		this.valueId_ =
-			`value:[${getIdFromAdapterKey(this.value_)}]` as ConditionValueId;
+			`value:[${getIdFromAdapterSortableValue(this.value_)}]` as ConditionValueId;
 	}
 
 	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
-	abstract eval(val: AdapterValidKey): boolean;
+	abstract eval(val: AdapterSortableValue): boolean;
 
 	protected override getId_(): string {
 		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}`;
@@ -281,15 +281,15 @@ abstract class _ValueComparisonCondition
 export class EqualityCondition extends _ValueComparisonCondition {
 	override readonly type = "eq";
 
-	override eval(val: AdapterValidKey): boolean {
-		return compareAdapterKeys(val, this.value_) === 0;
+	override eval(val: AdapterSortableValue): boolean {
+		return compareSortableValues(val, this.value_) === 0;
 	}
 }
 
 interface RangeBoundary {
 	/** If `true`, includes the given value in the range (`gte` / `lte) else excludes it (`gt` / `lt`) */
 	inclusive_: boolean;
-	value_: AdapterValidKey;
+	value_: AdapterSortableValue;
 }
 
 abstract class PartiallyBoundedRangeCondition
@@ -299,7 +299,7 @@ abstract class PartiallyBoundedRangeCondition
 	constructor(
 		columnLike_: ColumnLike,
 
-		value_: AdapterValidKey,
+		value_: AdapterSortableValue,
 
 		readonly inclusive_: boolean,
 	) {
@@ -314,8 +314,8 @@ abstract class PartiallyBoundedRangeCondition
 export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "gt";
 
-	override eval(val: AdapterValidKey): boolean {
-		const comparison = compareAdapterKeys(val, this.value_);
+	override eval(val: AdapterSortableValue): boolean {
+		const comparison = compareSortableValues(val, this.value_);
 
 		return this.inclusive_ ? comparison >= 0 : comparison > 0;
 	}
@@ -324,8 +324,8 @@ export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 export class LessThanCondition extends PartiallyBoundedRangeCondition {
 	override readonly type = "lt";
 
-	override eval(val: AdapterValidKey): boolean {
-		const comparison = compareAdapterKeys(val, this.value_);
+	override eval(val: AdapterSortableValue): boolean {
+		const comparison = compareSortableValues(val, this.value_);
 
 		return this.inclusive_ ? comparison <= 0 : comparison < 0;
 	}
@@ -342,18 +342,18 @@ export class InArrayCondition
 		columnLike_: ColumnLike,
 
 		/** An array of values to make the comparison */
-		override readonly value_: AdapterValidKey[],
+		override readonly value_: AdapterSortableValue[],
 
 		readonly negated = false,
 	) {
 		super(columnLike_, value_);
 	}
 
-	override eval(val: AdapterValidKey): boolean {
+	override eval(val: AdapterSortableValue): boolean {
 		return (
 			this.negated !==
 			this.value_.some(
-				(comparisonValue) => compareAdapterKeys(val, comparisonValue) === 0,
+				(comparisonValue) => compareSortableValues(val, comparisonValue) === 0,
 			)
 		);
 	}
@@ -381,7 +381,7 @@ export class LikeCondition
 		super(columnLike_, regex_.source);
 	}
 
-	override eval(val: AdapterValidKey): boolean {
+	override eval(val: AdapterSortableValue): boolean {
 		if (typeof val !== "string") return false;
 
 		return this.negated !== this.regex_.test(val);
@@ -410,7 +410,7 @@ export class IsNullCondition
 		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 	}
 
-	eval(val: AdapterValidKey | null): boolean {
+	eval(val: AdapterSortableValue | null): boolean {
 		return this.negated !== (val === null);
 	}
 
@@ -461,7 +461,7 @@ export class FullyBoundedRangeCondition
 				message: `Expected same columns (and paths). Got: ${gtConditionColumnLikeId} & ${ltConditionColumnLikeId}`,
 			});
 
-		if (compareAdapterKeys(gtCondition.value_, ltCondition.value_) > 0)
+		if (compareSortableValues(gtCondition.value_, ltCondition.value_) > 0)
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InvalidQuery,
 				message: `Expected value "${gtCondition.value_}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value_}" of lesser-than condition "${ltCondition.id}"`,
@@ -491,9 +491,9 @@ export class FullyBoundedRangeCondition
 		]);
 	}
 
-	eval(val: AdapterValidKey): boolean {
-		const minComparison = compareAdapterKeys(val, this.min_.value_);
-		const maxComparison = compareAdapterKeys(val, this.max_.value_);
+	eval(val: AdapterSortableValue): boolean {
+		const minComparison = compareSortableValues(val, this.min_.value_);
+		const maxComparison = compareSortableValues(val, this.max_.value_);
 
 		const satisfiesMin = this.min_.inclusive_
 			? minComparison >= 0
@@ -509,7 +509,7 @@ export class FullyBoundedRangeCondition
 		inclusive_,
 		value_,
 	}: RangeBoundary): string {
-		return `value:[${getIdFromAdapterKey(value_)}]_inclusive:[${inclusive_}]`;
+		return `value:[${getIdFromAdapterSortableValue(value_)}]_inclusive:[${inclusive_}]`;
 	}
 
 	protected override getId_(): string {
@@ -535,46 +535,104 @@ export type QueryCondition =
 	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
-const eq = <const TColumnLike extends ColumnLike>(
-	columnLike: TColumnLike,
-	value: InferOutputTypeFromColumnLike<TColumnLike>,
-): EqualityCondition => new EqualityCondition(columnLike, value);
+type InvalidValueComparisonType<TInvalidType> =
+	CreateDrizzlidbErrorMessage<`The value '${TInvalidType & string}' cannot be used for comparison since it lacks sensible sortable semantics`>;
 
-type InvalidValueComparisonType<
-	TInvalidType,
-	TConditionName extends string,
-> = CreateDrizzlidbErrorMessage<`The value '${TInvalidType & string}' cannot be used for comparison in a '${TConditionName}' condition.`>;
-
-const gt = <
+const eq = function <
 	const TColumnLike extends ColumnLike,
-	const TComparisonType = InferOutputTypeFromColumnLike<TColumnLike>,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
 >(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
 	columnLike: TColumnLike,
-	value: InferColumnSelectType<TColumnLike>,
-): GreaterThanCondition => new GreaterThanCondition(columnLike, value, false);
+	value: TValue,
+): EqualityCondition {
+	return new EqualityCondition(columnLike, value as AdapterSortableValue);
+};
 
-const gte = <const TColumnLike extends ColumnLike>(
+const gt = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
 	columnLike: TColumnLike,
-	value: InferColumnSelectType<TColumnLike>,
-): GreaterThanCondition => new GreaterThanCondition(columnLike, value, true);
+	value: TValue,
+): GreaterThanCondition {
+	return new GreaterThanCondition(
+		columnLike,
+		value as AdapterSortableValue,
+		false,
+	);
+};
 
-const lt = <const TColumnLike extends ColumnLike>(
+const gte = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
 	columnLike: TColumnLike,
-	value: InferColumnSelectType<TColumnLike>,
-): LessThanCondition => new LessThanCondition(columnLike, value, false);
+	value: TValue,
+): GreaterThanCondition {
+	return new GreaterThanCondition(
+		columnLike,
+		value as AdapterSortableValue,
+		true,
+	);
+};
 
-const lte = <const TColumnLike extends ColumnLike>(
+const lt = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
 	columnLike: TColumnLike,
-	value: InferColumnSelectType<TColumnLike>,
-): LessThanCondition => new LessThanCondition(columnLike, value, true);
+	value: TValue,
+): LessThanCondition {
+	return new LessThanCondition(
+		columnLike,
+		value as AdapterSortableValue,
+		false,
+	);
+};
 
-const inArray = <const TColumnLike extends ColumnLike>(
+const lte = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
 	columnLike: TColumnLike,
-	value: [
-		InferColumnSelectType<TColumnLike>,
-		...InferColumnSelectType<TColumnLike>[],
-	],
-): InArrayCondition => new InArrayCondition(columnLike, value);
+	value: TValue,
+): LessThanCondition {
+	return new LessThanCondition(columnLike, value as AdapterSortableValue, true);
+};
+
+const inArray = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
+	columnLike: TColumnLike,
+	value: [TValue, ...TValue[]],
+): InArrayCondition {
+	return new InArrayCondition(columnLike, value as AdapterSortableValue[]);
+};
 
 const isNull = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
@@ -622,8 +680,12 @@ const like = <const TColumnLike extends ColumnLike>(
 
 	// Use a range scan between "foo" and "foo￿" (the latter of which is ALWAYS last lexicographically)
 	return and(
-		gte(columnLike, prefix as never),
-		lte(columnLike, `${prefix}\uffff` as never),
+		new GreaterThanCondition(columnLike, prefix as AdapterSortableValue, true),
+		new LessThanCondition(
+			columnLike,
+			`${prefix}\uffff` as AdapterSortableValue,
+			true,
+		),
 	);
 };
 
@@ -647,8 +709,16 @@ const ilike = <const TColumnLike extends ColumnLike>(
 		return new OrCondition(
 			combos.map<AndCondition>((str) =>
 				and(
-					gte(columnLike, str as never),
-					lte(columnLike, `${str}\uffff` as never),
+					new GreaterThanCondition(
+						columnLike,
+						str as AdapterSortableValue,
+						true,
+					),
+					new LessThanCondition(
+						columnLike,
+						`${str}\uffff` as AdapterSortableValue,
+						true,
+					),
 				),
 			),
 		);
@@ -683,6 +753,5 @@ export const QueryConditionMethods = {
 	lte,
 	not,
 	or,
-	path,
 } as const;
 export type QueryConditionMethods = typeof QueryConditionMethods;
