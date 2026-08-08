@@ -1,14 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { ColumnTypeEnum } from "@/shared/column";
 import {
 	dedupeAdapterKeys,
+	getAdapterKeyType,
+	getAdapterSortableValueType,
 	getDifferenceOfAdapterKeys,
 	getIdFromAdapterKey,
+	getIdFromAdapterSortableValue,
 	getIntersectionOfAdapterKeys,
 	getKeyPathFragments,
 	getUnionOfAdapterKeys,
 	getValueAtKeyPathInObject,
+	isSortableAdapterValue,
 	isValidAdapterKey,
 	normalizeKeyPath,
 } from "./util";
@@ -510,5 +515,192 @@ describe(dedupeAdapterKeys.name, () => {
 		const date = new Date(1);
 		const input = [1, "1", 1, "1", date, date, buf, buf];
 		expect(dedupeAdapterKeys(input)).toEqual([1, "1", date, buf]);
+	});
+});
+describe(getAdapterSortableValueType.name, () => {
+	it("identifies booleans", () => {
+		expect(getAdapterSortableValueType(true)).toBe(ColumnTypeEnum.Boolean);
+		expect(getAdapterSortableValueType(false)).toBe(ColumnTypeEnum.Boolean);
+	});
+
+	it("identifies bigints", () => {
+		expect(getAdapterSortableValueType(0n)).toBe(ColumnTypeEnum.Bigint);
+		expect(getAdapterSortableValueType(-1n)).toBe(ColumnTypeEnum.Bigint);
+		expect(getAdapterSortableValueType(1n)).toBe(ColumnTypeEnum.Bigint);
+		// Precision ceiling of number must not matter for bigint typing
+		expect(getAdapterSortableValueType(2n ** 1000n)).toBe(
+			ColumnTypeEnum.Bigint,
+		);
+		expect(getAdapterSortableValueType(9_999_999_999_999_999_999n)).toBe(
+			ColumnTypeEnum.Bigint,
+		);
+	});
+
+	it("delegates AdapterValidKey types to getAdapterKeyType", () => {
+		// One spot-check per ValidKey category
+		expect(getAdapterSortableValueType("x")).toBe(ColumnTypeEnum.String);
+		expect(getAdapterSortableValueType(1)).toBe(ColumnTypeEnum.Number);
+		expect(getAdapterSortableValueType(new Date(0))).toBe(ColumnTypeEnum.Date);
+		expect(getAdapterSortableValueType(new ArrayBuffer(0))).toBe(
+			ColumnTypeEnum.Bytes,
+		);
+		expect(getAdapterSortableValueType(new Uint8Array())).toBe(
+			ColumnTypeEnum.Bytes,
+		);
+		expect(getAdapterSortableValueType([])).toBe(ColumnTypeEnum.Array);
+		expect(getAdapterSortableValueType([1, ["a"]])).toBe(ColumnTypeEnum.Array);
+	});
+
+	it("returns null for NaN (not a valid numeric key)", () => {
+		expect(getAdapterSortableValueType(Number.NaN)).toBeNull();
+	});
+
+	it("delegates arrays containing invalid element to null", () => {
+		// bool/bigint are not AdapterValidKey, so arrays holding them aren't valid
+		// key arrays according to the strict key checker
+		expect(getAdapterSortableValueType([1, true])).toBeNull();
+		expect(getAdapterSortableValueType([1, 2n])).toBeNull();
+		expect(getAdapterSortableValueType([1, null])).toBeNull();
+	});
+
+	it("returns null for unsupported types", () => {
+		expect(getAdapterSortableValueType(null)).toBeNull();
+		expect(getAdapterSortableValueType(undefined)).toBeNull();
+		expect(getAdapterSortableValueType({})).toBeNull();
+		expect(getAdapterSortableValueType(new Set())).toBeNull();
+		expect(getAdapterSortableValueType(new Map())).toBeNull();
+		expect(getAdapterSortableValueType(new Blob([]))).toBeNull();
+		expect(getAdapterSortableValueType(Symbol())).toBeNull();
+		expect(getAdapterSortableValueType(() => 0)).toBeNull();
+	});
+
+	it("returns null for boxed primitives", () => {
+		// Boxed primitives are not sortable values; consistency with IDB's no-boxed-key rule.
+		expect(getAdapterSortableValueType(Object(true))).toBeNull();
+		expect(getAdapterSortableValueType(Object(false))).toBeNull();
+		expect(getAdapterSortableValueType(Object(5n))).toBeNull();
+	});
+
+	it("agrees with getAdapterKeyType for all AdapterValidKey inputs", () => {
+		const keys = [
+			1,
+			-0,
+			"a",
+			new Date(1),
+			new ArrayBuffer(1),
+			new Uint8Array([1]),
+			[],
+			[1, [2, new Date(0)]],
+		];
+		for (const k of keys) {
+			expect(getAdapterSortableValueType(k)).toBe(getAdapterKeyType(k));
+		}
+	});
+});
+
+describe(isSortableAdapterValue.name, () => {
+	it("returns true for sortable values", () => {
+		expect(isSortableAdapterValue(1)).toBeTrue();
+		expect(isSortableAdapterValue("x")).toBeTrue();
+		expect(isSortableAdapterValue(new Date(0))).toBeTrue();
+		expect(isSortableAdapterValue(new Uint8Array())).toBeTrue();
+		expect(isSortableAdapterValue([])).toBeTrue();
+		expect(isSortableAdapterValue(true)).toBeTrue();
+		expect(isSortableAdapterValue(false)).toBeTrue();
+		expect(isSortableAdapterValue(5n)).toBeTrue();
+		expect(isSortableAdapterValue(0n)).toBeTrue();
+	});
+
+	it("returns false for non-sortable values", () => {
+		expect(isSortableAdapterValue(null)).toBeFalse();
+		expect(isSortableAdapterValue(undefined)).toBeFalse();
+		expect(isSortableAdapterValue(Number.NaN)).toBeFalse();
+		expect(isSortableAdapterValue({})).toBeFalse();
+		expect(isSortableAdapterValue(new Set())).toBeFalse();
+		expect(isSortableAdapterValue(new Blob([]))).toBeFalse();
+		expect(isSortableAdapterValue(Symbol())).toBeFalse();
+		expect(isSortableAdapterValue(() => 0)).toBeFalse();
+	});
+
+	it("returns false for arrays containing non-sortable elements", () => {
+		expect(isSortableAdapterValue([1, {}])).toBeFalse();
+		expect(isSortableAdapterValue([1, null])).toBeFalse();
+		expect(isSortableAdapterValue([1, new Blob([])])).toBeFalse();
+	});
+});
+
+describe(getIdFromAdapterSortableValue.name, () => {
+	it("produces type-discriminated ids for booleans", () => {
+		expect(getIdFromAdapterSortableValue(true)).toBe("boolean:true");
+		expect(getIdFromAdapterSortableValue(false)).toBe("boolean:false");
+	});
+
+	it("produces type-discriminated ids for bigints at full precision", () => {
+		expect(getIdFromAdapterSortableValue(0n)).toBe("bigint:0");
+		expect(getIdFromAdapterSortableValue(-1n)).toBe("bigint:-1");
+		// Must not truncate through Number coercion
+		expect(getIdFromAdapterSortableValue(9_999_999_999_999_999_999n)).toBe(
+			"bigint:9999999999999999999",
+		);
+		expect(getIdFromAdapterSortableValue(-(2n ** 100n))).toBe(
+			`bigint:-${2n ** 100n}`,
+		);
+	});
+
+	it("delegates AdapterValidKey ids to getIdFromAdapterKey", () => {
+		// One spot-check per ValidKey category
+		expect(getIdFromAdapterSortableValue("abc")).toBe(
+			getIdFromAdapterKey("abc"),
+		);
+		expect(getIdFromAdapterSortableValue(42)).toBe(getIdFromAdapterKey(42));
+
+		const d = new Date(12345);
+		expect(getIdFromAdapterSortableValue(d)).toBe(getIdFromAdapterKey(d));
+
+		const buf = new Uint8Array([1, 2, 3]).buffer;
+		expect(getIdFromAdapterSortableValue(buf)).toBe(getIdFromAdapterKey(buf));
+
+		expect(getIdFromAdapterSortableValue([1, [2]])).toBe(
+			getIdFromAdapterKey([1, [2]]),
+		);
+	});
+
+	it("booleans never collide with numeric ids", () => {
+		// Central design property: false must not be confused with 0, true with 1
+		expect(getIdFromAdapterSortableValue(false)).not.toBe(
+			getIdFromAdapterKey(0),
+		);
+		expect(getIdFromAdapterSortableValue(true)).not.toBe(
+			getIdFromAdapterKey(1),
+		);
+		expect(getIdFromAdapterSortableValue(false)).not.toBe(
+			getIdFromAdapterKey(-0),
+		);
+	});
+
+	it("bigints never collide with numeric ids", () => {
+		expect(getIdFromAdapterSortableValue(0n)).not.toBe(getIdFromAdapterKey(0));
+		expect(getIdFromAdapterSortableValue(1n)).not.toBe(getIdFromAdapterKey(1));
+		// A bigint whose value fits in number still must not collide
+		expect(getIdFromAdapterSortableValue(42n)).not.toBe(
+			getIdFromAdapterKey(42),
+		);
+	});
+
+	it("is stable (reflexive) for repeated calls", () => {
+		const values = [true, false, 0n, -5n, 1n] as const;
+		for (const v of values) {
+			expect(getIdFromAdapterSortableValue(v)).toBe(
+				getIdFromAdapterSortableValue(v),
+			);
+		}
+	});
+
+	it("throws on unknown types", () => {
+		const bad = { x: 1 };
+		expectToThrowDrizzlidbError(
+			() => getIdFromAdapterSortableValue(bad as never),
+			DrizzlidbErrorCodeEnum.InternalError,
+		);
 	});
 });

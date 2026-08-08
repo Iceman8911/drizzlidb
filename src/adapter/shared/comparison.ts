@@ -3,8 +3,12 @@
 import { DrizzlidbError } from "@/error";
 
 import { ColumnTypeEnum } from "@/shared/column";
-import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
-import { getAdapterKeyType } from "./util";
+import type {
+	AdapterSortableValue,
+	AdapterValidKey,
+	AdapterValidKeyEnum,
+} from "./types/adapter";
+import { getAdapterKeyType, getAdapterSortableValueType } from "./util";
 
 type ComparisonResult = -1 | 0 | 1;
 
@@ -13,9 +17,11 @@ export type AdapterKeyComparator = (
 	key2: AdapterValidKey,
 ) => ComparisonResult;
 
-const SORTING_RANK = {
-	[ColumnTypeEnum.Number]: 0,
-	[ColumnTypeEnum.Serial]: 0,
+const NUMERIC_SORTING_RANK = 0;
+
+const VALID_KEY_SORTING_RANK = {
+	[ColumnTypeEnum.Number]: NUMERIC_SORTING_RANK,
+	[ColumnTypeEnum.Serial]: NUMERIC_SORTING_RANK,
 	[ColumnTypeEnum.Date]: 1,
 	[ColumnTypeEnum.String]: 2,
 	[ColumnTypeEnum.Bytes]: 3,
@@ -33,7 +39,9 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 	const key2Type = getAdapterKeyType(key2);
 
 	if (key1Type !== key2Type) {
-		return SORTING_RANK[key1Type] < SORTING_RANK[key2Type] ? -1 : 1;
+		return VALID_KEY_SORTING_RANK[key1Type] < VALID_KEY_SORTING_RANK[key2Type]
+			? -1
+			: 1;
 	}
 
 	switch (key1Type) {
@@ -54,6 +62,49 @@ export const compareAdapterKeys: AdapterKeyComparator = (key1, key2) => {
 			// This will only happen if the user forgoes the function typing and forces a crappy input
 			throw DrizzlidbError.fromNever(key1Type as never);
 	}
+};
+
+// Booleans and bigints are treated as numbers
+const ANY_SORTABLE_VALUE_SORTING_RANK = {
+	...VALID_KEY_SORTING_RANK,
+	[ColumnTypeEnum.Boolean]: NUMERIC_SORTING_RANK,
+	[ColumnTypeEnum.Bigint]: NUMERIC_SORTING_RANK,
+} as const;
+
+export const compareSortableValues = (
+	val1: AdapterSortableValue,
+	val2: AdapterSortableValue,
+): ComparisonResult => {
+	const val1Type = getAdapterSortableValueType(val1);
+	const val2Type = getAdapterSortableValueType(val2);
+
+	if (val1Type !== val2Type) {
+		const val1Rank = ANY_SORTABLE_VALUE_SORTING_RANK[val1Type];
+		const val2Rank = ANY_SORTABLE_VALUE_SORTING_RANK[val2Type];
+
+		// bool/bigint/number/serial share rank 0. Comparing across them is just comparison by numeric value — and `>`/`<` already do the right thing. SQLite treats bool/bigint as numbers too; see datatype3.html §4.1.
+		if (
+			val1Rank === NUMERIC_SORTING_RANK &&
+			val2Rank === NUMERIC_SORTING_RANK
+		) {
+			return val1 > val2 ? 1 : val1 < val2 ? -1 : 0;
+		}
+
+		return val1Rank < val2Rank ? -1 : 1;
+	}
+
+	switch (val1Type) {
+		case ColumnTypeEnum.Number:
+		case ColumnTypeEnum.Serial:
+		case ColumnTypeEnum.Date:
+		case ColumnTypeEnum.String:
+
+		case ColumnTypeEnum.Bigint:
+		case ColumnTypeEnum.Boolean:
+			return val1 > val2 ? 1 : val1 < val2 ? -1 : 0;
+	}
+
+	return compareAdapterKeys(val1 as AdapterValidKey, val2 as AdapterValidKey);
 };
 
 const compareArrays = (

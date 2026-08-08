@@ -3,7 +3,12 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { createInternalError } from "@/shared/error";
 import type { GenericObject } from "@/shared/types/util";
 import { getValueTypeName } from "@/shared/util";
-import type { AdapterValidKey, AdapterValidKeyEnum } from "./types/adapter";
+import type {
+	AdapterSortableValue,
+	AdapterSortableValueEnum,
+	AdapterValidKey,
+	AdapterValidKeyEnum,
+} from "./types/adapter";
 
 /** @returns the name of the key's type */
 export function getAdapterKeyType(value: AdapterValidKey): AdapterValidKeyEnum;
@@ -39,8 +44,33 @@ export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 	}
 }
 
+/** @returns the name of the value's type */
+export function getAdapterSortableValueType(
+	value: AdapterSortableValue,
+): AdapterSortableValueEnum;
+/** @returns the name of the value's type if the value is a valid adapter key, else null */
+export function getAdapterSortableValueType(
+	value: unknown,
+): AdapterSortableValueEnum | null;
+export function getAdapterSortableValueType(
+	value: unknown,
+): AdapterSortableValueEnum | null {
+	switch (typeof value) {
+		case "bigint":
+			return ColumnTypeEnum.Bigint;
+		case "boolean":
+			return ColumnTypeEnum.Boolean;
+	}
+
+	return getAdapterKeyType(value);
+}
+
 export const isValidAdapterKey = (val: unknown): val is AdapterValidKey =>
 	!!getAdapterKeyType(val);
+
+export const isSortableAdapterValue = (
+	val: unknown,
+): val is AdapterSortableValue => !!getAdapterSortableValueType(val);
 
 export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	switch (typeof value) {
@@ -69,7 +99,20 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 	throw createInternalError(`Unknown value type. Got:${value}`);
 };
 
-type AdapterKeyComparisonUtility = (
+export const getIdFromAdapterSortableValue = (
+	value: AdapterSortableValue,
+): string => {
+	switch (typeof value) {
+		case "bigint":
+			return `bigint:${value}`;
+		case "boolean":
+			return `boolean:${value}`;
+	}
+
+	return getIdFromAdapterKey(value);
+};
+
+export type AdapterKeyComparisonUtility = (
 	...keys: ReadonlyArray<ReadonlyArray<AdapterValidKey>>
 ) => AdapterValidKey[];
 
