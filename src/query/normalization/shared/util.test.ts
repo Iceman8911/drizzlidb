@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { number } from "../../../column";
+import { number, serial } from "../../../column";
 import { createTable } from "../../../table";
 import {
 	AndCondition,
@@ -13,9 +13,14 @@ import {
 	normalizeOtherRelevantConditionsInLogicalComparisonCondition,
 } from "./util";
 
-const TestTable = createTable("test", {
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
 const mockColumn = TestTable.columns.value;
 

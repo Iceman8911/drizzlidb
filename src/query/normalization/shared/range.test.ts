@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { number } from "../../../column";
+import { number, serial } from "../../../column";
 import { createTable } from "../../../table";
 import {
 	AndCondition,
@@ -13,10 +13,15 @@ import {
 	expandNestedConditions,
 } from "./range";
 
-const TestTable = createTable("test", {
-	other: number(),
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		other: number(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.other;

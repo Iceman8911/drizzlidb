@@ -3,7 +3,6 @@ import type { AdapterValidKey } from "@/adapter/shared";
 import { DrizzlidbError } from "@/error";
 import { json, number, string } from "../../column";
 import { createTable } from "../../table";
-import { path } from "../shared/utils";
 import {
 	AndCondition,
 	EqualityCondition,
@@ -558,8 +557,8 @@ describe("Factory helpers: QueryConditionMethods", () => {
 
 describe("path-augmented columns", () => {
 	it("getIdFromColumnLike handles the path-augmented branch", () => {
-		const pathColumn = path(TestTable.columns.nested, "bar.baz");
-		expect(pathColumn.path).toBe("bar.baz");
+		const pathColumn = TestTable.columns.nested.keyPath("bar.baz");
+		expect(pathColumn.keyPath).toBe("bar.baz");
 
 		const condition = new EqualityCondition(pathColumn, "deep");
 

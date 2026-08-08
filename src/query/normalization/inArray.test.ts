@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { number } from "../../column";
-import { createTable } from "../../table";
+import { number, serial, string } from "@/column";
+import { createTable } from "@/table";
 import {
 	EqualityCondition,
 	InArrayCondition,
@@ -9,10 +9,15 @@ import {
 } from "../conditions/where";
 import { normalizeInArrayCondition } from "./inArray";
 
-const TestTable = createTable("test", {
-	value: number(),
-});
-
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		label: string(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 const mockColumn = TestTable.columns.value;
 
 const { inArray } = QueryConditionMethods;

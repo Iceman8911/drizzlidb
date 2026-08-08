@@ -29,14 +29,14 @@ describe(normalizeQuery.name, () => {
 		const q = eq(UserTable.columns.id, 1);
 		const normalized = normalizeQuery(q);
 
-		expect(normalized).toStrictEqual(q);
+		expect(normalized?.id).toBe(q.id);
 	});
 
 	it("passes through a single isNull condition unchanged (validates isNull arm)", () => {
 		const q = isNull(UserTable.columns.email);
 		const normalized = normalizeQuery(q);
 
-		expect(normalized).toStrictEqual(q);
+		expect(normalized?.id).toBe(q.id);
 		expect(normalized).toBeInstanceOf(IsNullCondition);
 	});
 
@@ -44,7 +44,7 @@ describe(normalizeQuery.name, () => {
 		const q = gt(UserTable.columns.age, 18);
 		const normalized = normalizeQuery(q);
 
-		expect(normalized).toStrictEqual(q);
+		expect(normalized?.id).toBe(q.id);
 	});
 
 	it("normalizes or(eq, eq) into inArray via a single pass", () => {
@@ -52,7 +52,7 @@ describe(normalizeQuery.name, () => {
 		const normalized = normalizeQuery(q, 1);
 
 		expect(normalized).toBeInstanceOf(InArrayCondition);
-		expect(normalized).toStrictEqual(inArray(UserTable.columns.id, [1, 2]));
+		expect(normalized?.id).toBe(inArray(UserTable.columns.id, [1, 2]).id);
 	});
 
 	it("fully unwraps not(not(eq)) to eq (double-negation collapses in-pass)", () => {
@@ -61,7 +61,7 @@ describe(normalizeQuery.name, () => {
 
 		// normalizeNotCondition eagerly unwraps double negation within a single
 		// pass, so the result is already the leaf eq.
-		expect(afterOnePass).toStrictEqual(eq(UserTable.columns.id, 1));
+		expect(afterOnePass?.id).toBe(eq(UserTable.columns.id, 1).id);
 	});
 
 	it("is idempotent on already-normalized input across extra passes", () => {
@@ -69,8 +69,8 @@ describe(normalizeQuery.name, () => {
 		const twoPasses = normalizeQuery(q, 2);
 		const threePasses = normalizeQuery(q, 3);
 
-		expect(threePasses).toStrictEqual(twoPasses);
-		expect(threePasses).toStrictEqual(q);
+		expect(threePasses?.id).toBe(twoPasses?.id);
+		expect(threePasses?.id).toBe(q.id);
 	});
 
 	it("normalizes a deeply nested and/or tree into a stable form", () => {

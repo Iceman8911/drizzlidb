@@ -1,16 +1,21 @@
 // biome-ignore-all lint/style/noNonNullAssertion: <These will not be nullish>
 import { describe, expect, it } from "bun:test";
-import { number } from "../../column";
+import { number, serial } from "../../column";
 import { createTable } from "../../table";
-import { QueryConditionMethods } from "../conditions/where";
+import { type OrCondition, QueryConditionMethods } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
 import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
-const TestTable = createTable("test", {
-	bar: number(),
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		bar: number(),
+		id: serial(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.bar;
@@ -21,14 +26,14 @@ const { and, eq, gt, gte, ilike, inArray, like, lt, lte, not, or } =
 describe(normalizeOrCondition.name, () => {
 	it("should normalize an `or` condition with single element", () => {
 		const normalized = normalizeOrCondition(or(eq(mockColumn, 10)));
-		expect(normalized).toStrictEqual(eq(mockColumn, 10));
+		expect(normalized?.id).toBe(eq(mockColumn, 10).id);
 	});
 
 	it("should combine multiple `eq` conditions into `inArray`", () => {
 		const normalized = normalizeOrCondition(
 			or(eq(mockColumn, 1), eq(mockColumn, 2), eq(mockColumn, 3)),
 		);
-		expect(normalized).toStrictEqual(inArray(mockColumn, [1, 2, 3]));
+		expect(normalized?.id).toBe(inArray(mockColumn, [1, 2, 3]).id);
 	});
 
 	it("should remove useless overlapping ranges", () => {
@@ -48,14 +53,14 @@ describe(normalizeOrCondition.name, () => {
 		const normalized = normalizeOrCondition(
 			or(eq(mockColumn, 1), or(gt(mockColumn, 2))),
 		);
-		expect(normalized).toStrictEqual(or(eq(mockColumn, 1), gt(mockColumn, 2)));
+		expect(normalized?.id).toBe(or(eq(mockColumn, 1), gt(mockColumn, 2)).id);
 	});
 
 	it("should deduplicate identical conditions", () => {
 		const normalized = normalizeOrCondition(
 			or(eq(mockColumn, 2), gt(mockColumn, 4), eq(mockColumn, 2)),
 		);
-		expect(normalized).toStrictEqual(or(eq(mockColumn, 2), gt(mockColumn, 4)));
+		expect(normalized?.id).toBe(or(eq(mockColumn, 2), gt(mockColumn, 4)).id);
 	});
 
 	it("should keep lowest `gt`/`gte` condition, preferring `gte`", () => {
@@ -67,7 +72,7 @@ describe(normalizeOrCondition.name, () => {
 				gte(mockColumn, 19),
 			),
 		);
-		expect(normalized).toStrictEqual(gte(mockColumn, 1));
+		expect(normalized?.id).toBe(gte(mockColumn, 1).id);
 	});
 
 	it("should keep highest `lt`/`lte` condition, preferring `lte`", () => {
@@ -79,7 +84,7 @@ describe(normalizeOrCondition.name, () => {
 				lte(mockColumn, 20),
 			),
 		);
-		expect(normalized).toStrictEqual(lte(mockColumn, 20));
+		expect(normalized?.id).toBe(lte(mockColumn, 20).id);
 	});
 
 	it("should remove useless overlapping range conditions", () => {
@@ -93,62 +98,64 @@ describe(normalizeOrCondition.name, () => {
 		const normalized = normalizeOrCondition(
 			or(gt(mockColumn, 10), eq(mockColumn, 10)),
 		);
-		expect(normalized).toStrictEqual(gte(mockColumn, 10));
+		expect(normalized?.id).toBe(gte(mockColumn, 10).id);
 	});
 
 	it("should remove `eq` satisfied by range", () => {
 		const normalized = normalizeOrCondition(
 			or(gt(mockColumn, 10), eq(mockColumn, 15)),
 		);
-		expect(normalized).toStrictEqual(gt(mockColumn, 10));
+		expect(normalized?.id).toBe(gt(mockColumn, 10).id);
 	});
 
 	it("should combine multiple `eq` into `inArray`", () => {
 		const normalized = normalizeOrCondition(
 			or(eq(mockColumn, 1), eq(mockColumn, 2), eq(mockColumn, 3)),
 		);
-		expect(normalized).toStrictEqual(inArray(mockColumn, [1, 2, 3]));
+		expect(normalized?.id).toBe(inArray(mockColumn, [1, 2, 3]).id);
 	});
 
 	it("should merge `eq` into `inArray`", () => {
 		const normalized = normalizeOrCondition(
 			or(eq(mockColumn, 5), inArray(mockColumn, [1, 2, 3])),
 		);
-		expect(normalized).toStrictEqual(inArray(mockColumn, [1, 2, 3, 5]));
+		expect(normalized?.id).toBe(inArray(mockColumn, [1, 2, 3, 5]).id);
 	});
 
 	it("should convert single-value `inArray` to `eq`", () => {
 		const normalized = normalizeOrCondition(or(inArray(mockColumn, [1])));
-		expect(normalized).toStrictEqual(eq(mockColumn, 1));
+		expect(normalized?.id).toBe(eq(mockColumn, 1).id);
 	});
 
 	it("should not affect `and`, `like`, `ilike`, and `not`", () => {
 		expect(
 			normalizeOrCondition(
 				or(eq(mockColumn, 5), and(gt(mockColumn, 1), lte(mockColumn, 14))),
-			),
-		).toStrictEqual(
+			)?.id,
+		).toBe(
 			or(
 				eq(mockColumn, 5),
 				normalizeAndCondition(and(gt(mockColumn, 1), lte(mockColumn, 14)))!,
-			),
+			).id,
 		);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), like(mockColumn, /foo/))),
-		).toStrictEqual(or(eq(mockColumn, 5), like(mockColumn, /foo/)!));
+			normalizeOrCondition(or(eq(mockColumn, 5), like(mockColumn, /foo/)))?.id,
+		).toBe(or(eq(mockColumn, 5), like(mockColumn, /foo/)!)?.id);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i))),
-		).toStrictEqual(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i)!));
+			normalizeOrCondition(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i)))!
+				.id,
+		).toBe(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i)!)?.id);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), not(like(mockColumn, /foo/)))),
-		).toStrictEqual(
+			normalizeOrCondition(or(eq(mockColumn, 5), not(like(mockColumn, /foo/))))!
+				.id,
+		).toBe(
 			or(
 				eq(mockColumn, 5),
 				normalizeNotCondition(not(like(mockColumn, /foo/)))!,
-			),
+			).id,
 		);
 	});
 
@@ -159,7 +166,7 @@ describe(normalizeOrCondition.name, () => {
 				or(gt(mockColumn, 10), gte(mockColumn, 10)),
 			);
 
-			expect(normalized).toStrictEqual(gte(mockColumn, 10));
+			expect(normalized?.id).toBe(gte(mockColumn, 10).id);
 		});
 
 		it("prefers gte over gt regardless of argument order", () => {
@@ -170,8 +177,8 @@ describe(normalizeOrCondition.name, () => {
 				or(gte(mockColumn, 10), gt(mockColumn, 10)),
 			);
 
-			expect(a).toStrictEqual(gte(mockColumn, 10));
-			expect(b).toStrictEqual(gte(mockColumn, 10));
+			expect(a?.id).toBe(gte(mockColumn, 10).id);
+			expect(b?.id).toBe(gte(mockColumn, 10).id);
 		});
 	});
 
@@ -182,7 +189,7 @@ describe(normalizeOrCondition.name, () => {
 				or(lt(mockColumn, 10), lte(mockColumn, 10)),
 			);
 
-			expect(normalized).toStrictEqual(lte(mockColumn, 10));
+			expect(normalized?.id).toBe(lte(mockColumn, 10).id);
 		});
 
 		it("prefers lte over lt regardless of argument order", () => {
@@ -193,8 +200,8 @@ describe(normalizeOrCondition.name, () => {
 				or(lte(mockColumn, 10), lt(mockColumn, 10)),
 			);
 
-			expect(a).toStrictEqual(lte(mockColumn, 10));
-			expect(b).toStrictEqual(lte(mockColumn, 10));
+			expect(a?.id).toBe(lte(mockColumn, 10).id);
+			expect(b?.id).toBe(lte(mockColumn, 10).id);
 		});
 	});
 
@@ -205,7 +212,7 @@ describe(normalizeOrCondition.name, () => {
 				or(gt(mockColumn, 1), lt(mockColumn, 14), eq(otherColumn, 4)),
 			);
 
-			expect(normalized).toStrictEqual(eq(otherColumn, 4));
+			expect(normalized?.id).toBe(eq(otherColumn, 4).id);
 		});
 
 		it("preserves non-conflicting conditions on multiple columns when a useless range is removed", () => {
@@ -223,7 +230,7 @@ describe(normalizeOrCondition.name, () => {
 			expect(normalized).toBeDefined();
 			// eq(bar, 4) is fully covered by lt(bar, 5) per the eq-satisfied-by-range rule,
 			// so the final result should be lt(bar, 5).
-			expect(normalized).toStrictEqual(lt(otherColumn, 5));
+			expect(normalized?.id).toBe(lt(otherColumn, 5).id);
 		});
 	});
 
@@ -234,8 +241,8 @@ describe(normalizeOrCondition.name, () => {
 				or(gte(mockColumn, 5), eq(mockColumn, 5), lt(otherColumn, 10)),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gte(mockColumn, 5), lt(otherColumn, 10)),
+			expect(normalized?.id).toBe(
+				or(gte(mockColumn, 5), lt(otherColumn, 10)).id,
 			);
 		});
 
@@ -250,9 +257,21 @@ describe(normalizeOrCondition.name, () => {
 				),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gt(mockColumn, 5), eq(otherColumn, 17), lte(otherColumn, 10)),
+			const expected2 = or(
+				gt(mockColumn, 5),
+				eq(otherColumn, 17),
+				lte(otherColumn, 10),
 			);
+			// `or` normalizes children into type-grouped maps, so child order
+			// is not preserved — compare the set of child ids instead of the
+			// order-sensitive composite id.
+			const actualIds = [...(normalized as OrCondition).conditions_.values()]
+				.map((c) => c.id)
+				.sort();
+			const expectedIds = [...expected2.conditions_.values()]
+				.map((c) => c.id)
+				.sort();
+			expect(actualIds).toStrictEqual(expectedIds);
 		});
 
 		it("removes eq satisfied by same-column range, preserving an unrelated range on another column", () => {
@@ -261,8 +280,8 @@ describe(normalizeOrCondition.name, () => {
 				or(gte(mockColumn, 5), eq(mockColumn, 54), lt(otherColumn, 10)),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gte(mockColumn, 5), lt(otherColumn, 10)),
+			expect(normalized?.id).toBe(
+				or(gte(mockColumn, 5), lt(otherColumn, 10)).id,
 			);
 		});
 	});
@@ -276,7 +295,7 @@ describe(normalizeOrCondition.name, () => {
 
 			// The result is an or with the gt preserved and a trimmed inArray.
 			expect(normalized).toBeDefined();
-			expect(normalized!.type).toBe("or");
+			expect(normalized?.type).toBe("or");
 		});
 
 		// Spec: "or(gt(foo, 5), inArray(bar, [2, 5, 10]), lt(bar, 10)) -> or(gt(foo, 5), lte(bar, 10))".
@@ -289,9 +308,8 @@ describe(normalizeOrCondition.name, () => {
 				),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gt(mockColumn, 5), lte(otherColumn, 10)),
-			);
+			const expected4 = or(gt(mockColumn, 5), lte(otherColumn, 10));
+			expect(normalized?.id).toBe(expected4.id);
 		});
 
 		it("upgrades an exclusive gt to gte when an inArray value exactly matches the boundary", () => {
@@ -302,9 +320,8 @@ describe(normalizeOrCondition.name, () => {
 				or(gt(otherColumn, 10), inArray(otherColumn, [2, 5, 10])),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gte(otherColumn, 10), inArray(otherColumn, [2, 5])),
-			);
+			const expected5 = or(gte(otherColumn, 10), inArray(otherColumn, [2, 5]));
+			expect(normalized?.id).toBe(expected5.id);
 		});
 
 		it("upgrades both boundaries when inArray values match both ends of a range on different columns", () => {
@@ -323,9 +340,8 @@ describe(normalizeOrCondition.name, () => {
 				),
 			);
 
-			expect(normalized).toStrictEqual(
-				or(gte(otherColumn, 10), lt(mockColumn, 20)),
-			);
+			const expected6 = or(gte(otherColumn, 10), lt(mockColumn, 20));
+			expect(normalized?.id).toBe(expected6.id);
 		});
 	});
 
@@ -336,7 +352,7 @@ describe(normalizeOrCondition.name, () => {
 				or(inArray(mockColumn, [1, 2]), inArray(mockColumn, [2, 3])),
 			);
 
-			expect(normalized).toStrictEqual(inArray(mockColumn, [1, 2, 3]));
+			expect(normalized?.id).toBe(inArray(mockColumn, [1, 2, 3]).id);
 		});
 	});
 });

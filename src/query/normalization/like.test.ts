@@ -1,13 +1,18 @@
 import { describe, expect, it } from "bun:test";
-import { string } from "../../column";
+import { serial, string } from "@/column";
 import { createTable } from "../../table";
 import { type LikeCondition, QueryConditionMethods } from "../conditions/where";
 
-const TestTable = createTable("test", {
-	value: string(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		label: string(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
-const mockColumn = TestTable.columns.value;
+const mockColumn = TestTable.columns.label;
 
 const { like, ilike, and, gte, lte, or } = QueryConditionMethods;
 

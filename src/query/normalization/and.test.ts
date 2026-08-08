@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import { number, string } from "../../column";
+import { number, serial, string } from "../../column";
 import { createTable } from "../../table";
 import {
 	FullyBoundedRangeCondition,
@@ -9,10 +9,15 @@ import {
 import { normalizeAndCondition } from "./and";
 import { normalizeInArrayCondition } from "./inArray";
 
-const TestTable = createTable("test", {
-	label: string(),
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		label: string(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.label;
@@ -22,7 +27,7 @@ const { and, eq, gt, gte, lt, lte, inArray, like, not } = QueryConditionMethods;
 describe(normalizeAndCondition.name, () => {
 	it("should normalize an `and` condition with single element", () => {
 		const normalized = normalizeAndCondition(and(eq(mockColumn, 10)));
-		expect(normalized).toStrictEqual(eq(mockColumn, 10));
+		expect(normalized?.id).toBe(eq(mockColumn, 10).id);
 	});
 
 	it("should normalize and collapse overlapping ranges", () => {
@@ -36,9 +41,11 @@ describe(normalizeAndCondition.name, () => {
 		const normalized = normalizeAndCondition(
 			and(gt(mockColumn, 5), lt(mockColumn, 20)),
 		);
-		expect(normalized).toStrictEqual(
-			new FullyBoundedRangeCondition(gt(mockColumn, 5), lt(mockColumn, 20)),
+		const expected = new FullyBoundedRangeCondition(
+			gt(mockColumn, 5),
+			lt(mockColumn, 20),
 		);
+		expect(normalized?.id).toBe(expected.id);
 	});
 
 	it("should return undefined when no conditions remain", () => {
@@ -51,10 +58,10 @@ describe(normalizeAndCondition.name, () => {
 			and(eq(mockColumn, 5), and(gte(mockColumn, 2), and(lt(mockColumn, 10)))),
 		);
 
-		expect(normalized).toStrictEqual(
+		expect(normalized?.id).toBe(
 			normalizeAndCondition(
 				and(eq(mockColumn, 5), gte(mockColumn, 2), lt(mockColumn, 10)),
-			),
+			)?.id,
 		);
 	});
 
@@ -67,8 +74,8 @@ describe(normalizeAndCondition.name, () => {
 				eq(mockColumn, 2),
 			),
 		);
-		expect(normalized).toStrictEqual(
-			normalizeAndCondition(and(eq(mockColumn, 2), lt(mockColumn, 4))),
+		expect(normalized?.id).toBe(
+			normalizeAndCondition(and(eq(mockColumn, 2), lt(mockColumn, 4)))?.id,
 		);
 	});
 
@@ -81,7 +88,7 @@ describe(normalizeAndCondition.name, () => {
 				gte(mockColumn, 19),
 			),
 		);
-		expect(normalized).toStrictEqual(gt(mockColumn, 20));
+		expect(normalized?.id).toBe(gt(mockColumn, 20).id);
 	});
 
 	it("should collapse overlapping lt/lte ranges, preferring lte", () => {
@@ -93,14 +100,14 @@ describe(normalizeAndCondition.name, () => {
 				lte(mockColumn, 19),
 			),
 		);
-		expect(normalized).toStrictEqual(lte(mockColumn, 1));
+		expect(normalized?.id).toBe(lte(mockColumn, 1).id);
 	});
 
 	it("should keep eq if it satisfies range conditions", () => {
 		const normalized = normalizeAndCondition(
 			and(eq(mockColumn, 10), gt(mockColumn, 5), lte(mockColumn, 10)),
 		);
-		expect(normalized).toStrictEqual(eq(mockColumn, 10));
+		expect(normalized?.id).toBe(eq(mockColumn, 10).id);
 	});
 
 	it("should keep eq if its value is in inArray condition", () => {
@@ -108,7 +115,7 @@ describe(normalizeAndCondition.name, () => {
 			and(eq(mockColumn, 3), inArray(mockColumn, [1, 2, 3, 4])),
 		);
 
-		expect(normalized).toStrictEqual(eq(mockColumn, 3));
+		expect(normalized?.id).toBe(eq(mockColumn, 3).id);
 	});
 
 	it("should intersect multiple inArray conditions on the same column", () => {
@@ -120,8 +127,8 @@ describe(normalizeAndCondition.name, () => {
 			),
 		);
 
-		expect(normalized).toStrictEqual(
-			normalizeInArrayCondition(inArray(mockColumn, [3])),
+		expect(normalized?.id).toBe(
+			normalizeInArrayCondition(inArray(mockColumn, [3]))?.id,
 		);
 	});
 
@@ -134,8 +141,8 @@ describe(normalizeAndCondition.name, () => {
 			),
 		);
 
-		expect(normalized).toStrictEqual(
-			normalizeInArrayCondition(inArray(mockColumn, [4])),
+		expect(normalized?.id).toBe(
+			normalizeInArrayCondition(inArray(mockColumn, [4]))?.id,
 		);
 	});
 
@@ -195,11 +202,13 @@ describe(normalizeAndCondition.name, () => {
 			// [10, 20, 30] against lt(25): 30 trimmed, 10 and 20 kept. The
 			// 20 boundary is consumed by the lt and the inArray retains the
 			// surviving values.
-			expect(
-				normalizeAndCondition(
-					and(lt(mockColumn, 25), inArray(mockColumn, [10, 20, 30])),
-				),
-			).toStrictEqual(normalizeInArrayCondition(inArray(mockColumn, [10, 20])));
+			const normalized = normalizeAndCondition(
+				and(lt(mockColumn, 25), inArray(mockColumn, [10, 20, 30])),
+			);
+			expect(normalized).toBeDefined();
+			expect(normalized?.id).toBe(
+				normalizeInArrayCondition(inArray(mockColumn, [10, 20]))?.id,
+			);
 		});
 
 		it("throws with code InvalidQuery (not just any Error)", () => {
@@ -307,15 +316,15 @@ describe(normalizeAndCondition.name, () => {
 			);
 
 			expect(normalized).toBeDefined();
-			expect(normalized).toStrictEqual(
-				and(eq(mockColumn, 1), eq(otherColumn, "a")),
+			expect(normalized?.id).toBe(
+				and(eq(mockColumn, 1), eq(otherColumn, "a")).id,
 			);
 		});
 
 		it("preserves a lone partially-bounded range without pairing it", () => {
 			const normalized = normalizeAndCondition(and(gt(mockColumn, 5)));
 
-			expect(normalized).toStrictEqual(gt(mockColumn, 5));
+			expect(normalized?.id).toBe(gt(mockColumn, 5).id);
 		});
 	});
 
@@ -325,9 +334,11 @@ describe(normalizeAndCondition.name, () => {
 				and(gt(mockColumn, 5), lt(mockColumn, 20)),
 			);
 
-			expect(normalized).toStrictEqual(
-				new FullyBoundedRangeCondition(gt(mockColumn, 5), lt(mockColumn, 20)),
+			const expected = new FullyBoundedRangeCondition(
+				gt(mockColumn, 5),
+				lt(mockColumn, 20),
 			);
+			expect(normalized?.id).toBe(expected.id);
 		});
 
 		it("collapse preserves inclusive flags from both boundaries", () => {

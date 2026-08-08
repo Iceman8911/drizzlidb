@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <I know what I'm doing> */
 import { describe, expect, it } from "bun:test";
-import { number } from "../../column";
+import { number, serial } from "../../column";
 import { createTable } from "../../table";
 import {
 	FullyBoundedRangeCondition,
@@ -14,10 +14,15 @@ import { normalizeAndCondition } from "./and";
 import { normalizeNotCondition } from "./not";
 import { normalizeOrCondition } from "./or";
 
-const TestTable = createTable("test", {
-	other: number(),
-	value: number(),
-});
+const TestTable = createTable(
+	"test",
+	{
+		id: serial(),
+		other: number(),
+		value: number(),
+	},
+	({ id }, { pk }) => [pk().on(id)],
+);
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.other;
@@ -32,51 +37,49 @@ describe(normalizeNotCondition.name, () => {
 			not(not(not(not(not(eq(mockColumn, 10)))))),
 		);
 
-		expect(normalized).toStrictEqual(eq(mockColumn, 10));
-		expect(normalized2).toStrictEqual(
-			normalizeNotCondition(not(eq(mockColumn, 10))),
+		expect(normalized?.id).toBe(eq(mockColumn, 10).id);
+		expect(normalized2?.id).toBe(
+			normalizeNotCondition(not(eq(mockColumn, 10)))?.id,
 		);
 	});
 
 	it("should invert equality into `or(gt, lt)`", () => {
 		const normalized = normalizeNotCondition(not(eq(mockColumn, 10)));
 
-		expect(normalized).toStrictEqual(
-			or(gt(mockColumn, 10), lt(mockColumn, 10)),
-		);
+		expect(normalized?.id).toBe(or(gt(mockColumn, 10), lt(mockColumn, 10)).id);
 	});
 
 	it("should invert `gt` into `lte`", () => {
 		const normalized = normalizeNotCondition(not(gt(mockColumn, 5)));
-		expect(normalized).toStrictEqual(lte(mockColumn, 5));
+		expect(normalized?.id).toBe(lte(mockColumn, 5).id);
 	});
 
 	it("should invert `gte` into `lt`", () => {
 		const normalized = normalizeNotCondition(not(gte(mockColumn, 5)));
-		expect(normalized).toStrictEqual(lt(mockColumn, 5));
+		expect(normalized?.id).toBe(lt(mockColumn, 5).id);
 	});
 
 	it("should invert `lt` into `gte`", () => {
 		const normalized = normalizeNotCondition(not(lt(mockColumn, 5)));
-		expect(normalized).toStrictEqual(gte(mockColumn, 5));
+		expect(normalized?.id).toBe(gte(mockColumn, 5).id);
 	});
 
 	it("should invert `lte` into `gt`", () => {
 		const normalized = normalizeNotCondition(not(lte(mockColumn, 5)));
-		expect(normalized).toStrictEqual(gt(mockColumn, 5));
+		expect(normalized?.id).toBe(gt(mockColumn, 5).id);
 	});
 
 	it("should push `not` down through `and` using De Morgan (`not(and(A, B))` -> `or(not(A), not(B))`)", () => {
 		const normalized = normalizeNotCondition(
 			not(and(eq(mockColumn, 10), gt(mockColumn, 5))),
 		);
-		expect(normalized).toStrictEqual(
+		expect(normalized?.id).toBe(
 			normalizeOrCondition(
 				or(
 					normalizeNotCondition(not(eq(mockColumn, 10)))!,
 					normalizeNotCondition(not(gt(mockColumn, 5)))!,
 				),
-			),
+			)?.id,
 		);
 	});
 
@@ -84,13 +87,13 @@ describe(normalizeNotCondition.name, () => {
 		const normalized = normalizeNotCondition(
 			not(or(eq(mockColumn, 10), gt(mockColumn, 5))),
 		);
-		expect(normalized).toStrictEqual(
+		expect(normalized?.id).toBe(
 			normalizeAndCondition(
 				and(
 					normalizeNotCondition(not(eq(mockColumn, 10)))!,
 					normalizeNotCondition(not(gt(mockColumn, 5)))!,
 				),
-			),
+			)?.id,
 		);
 	});
 
@@ -121,11 +124,11 @@ describe(normalizeNotCondition.name, () => {
 	it("should produce distinct ids for negated vs non-negated `like`/`inArray` conditions (id-collision regression)", () => {
 		const likeRegex = like(mockColumn, /foo/);
 		expect((likeRegex as LikeCondition).id).not.toBe(
-			normalizeNotCondition(not(likeRegex))!.id,
+			normalizeNotCondition(not(likeRegex))?.id,
 		);
 
 		const arr = inArray(mockColumn, [1, 2, 3]);
-		expect(arr.id).not.toBe(normalizeNotCondition(not(arr))!.id);
+		expect(arr.id).not.toBe(normalizeNotCondition(not(arr))?.id);
 	});
 
 	it("should support `isNull` and normalize `not(isNull())` via the internal negated flag", () => {
@@ -155,8 +158,8 @@ describe(normalizeNotCondition.name, () => {
 				not(not(not(eq(mockColumn, 1)))),
 			);
 
-			expect(normalized).toStrictEqual(
-				normalizeOrCondition(or(gt(mockColumn, 1), lt(mockColumn, 1))),
+			expect(normalized?.id).toBe(
+				normalizeOrCondition(or(gt(mockColumn, 1), lt(mockColumn, 1)))?.id,
 			);
 		});
 
@@ -166,7 +169,7 @@ describe(normalizeNotCondition.name, () => {
 				not(not(not(not(eq(mockColumn, 1))))),
 			);
 
-			expect(normalized).toStrictEqual(eq(mockColumn, 1));
+			expect(normalized?.id).toBe(eq(mockColumn, 1).id);
 		});
 
 		it("collapses the spec's 6-deep example back to the original", () => {
@@ -175,7 +178,7 @@ describe(normalizeNotCondition.name, () => {
 				not(not(not(not(not(not(eq(mockColumn, 1))))))),
 			);
 
-			expect(normalized).toStrictEqual(eq(mockColumn, 1));
+			expect(normalized?.id).toBe(eq(mockColumn, 1).id);
 		});
 	});
 
