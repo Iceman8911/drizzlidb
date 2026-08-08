@@ -1,4 +1,4 @@
-import { compareAdapterKeys } from "@/adapter/shared";
+import { compareSortableValues } from "@/adapter/shared";
 import {
 	type ConditionColumnLikeId,
 	type ConditionValueId,
@@ -81,7 +81,7 @@ const removeUselessRanges: OrConditionNormalizer = ({
 			continue;
 		} else if (!gtCondition || !ltCondition) continue;
 
-		const comparison = compareAdapterKeys(
+		const comparison = compareSortableValues(
 			gtCondition.value_,
 			ltCondition.value_,
 		);
@@ -125,7 +125,7 @@ const getNonRedundantEqualityConditions = (
 ): EqualityCondition[] =>
 	eqConditions.filter((eqCondition) => {
 		const doesGtConditionSatisfy = gtConditions.some((gtCondition) => {
-			const comparison = compareAdapterKeys(
+			const comparison = compareSortableValues(
 				gtCondition.value_,
 				eqCondition.value_,
 			);
@@ -139,7 +139,7 @@ const getNonRedundantEqualityConditions = (
 		});
 
 		const doesLtConditionSatisfy = ltConditions.some((ltCondition) => {
-			const comparison = compareAdapterKeys(
+			const comparison = compareSortableValues(
 				ltCondition.value_,
 				eqCondition.value_,
 			);
@@ -391,12 +391,12 @@ const filterAwayRedundantInArrayValues = ({
 
 		for (const inArrayValue of allInArrayValues) {
 			for (const { value_: gtValue, inclusive_ } of gtConditions) {
-				const comparison = compareAdapterKeys(gtValue, inArrayValue);
+				const comparison = compareSortableValues(gtValue, inArrayValue);
 				if (comparison === 0 && !inclusive_)
 					gtColumnsToUpgrade.add(columnLikeId);
 			}
 			for (const { value_: ltValue, inclusive_ } of ltConditions) {
-				const comparison = compareAdapterKeys(ltValue, inArrayValue);
+				const comparison = compareSortableValues(ltValue, inArrayValue);
 				if (comparison === 0 && !inclusive_)
 					ltColumnsToUpgrade.add(columnLikeId);
 			}
@@ -460,7 +460,7 @@ const filterAwayRedundantInArrayValues = ({
 				const trimmedComparisonValues = values.filter((inArrayValue) => {
 					const isCoveredByGtRange = gtConditions.some(
 						({ value_: gtValue, inclusive_ }) => {
-							const comparison = compareAdapterKeys(gtValue, inArrayValue);
+							const comparison = compareSortableValues(gtValue, inArrayValue);
 							return (
 								comparison < 0 ||
 								// After the upgrade the bound may now be inclusive.
@@ -471,7 +471,7 @@ const filterAwayRedundantInArrayValues = ({
 
 					const isCoveredByLtRange = ltConditions.some(
 						({ value_: ltValue, inclusive_ }) => {
-							const comparison = compareAdapterKeys(ltValue, inArrayValue);
+							const comparison = compareSortableValues(ltValue, inArrayValue);
 							return comparison > 0 || (comparison === 0 && inclusive_);
 						},
 					);

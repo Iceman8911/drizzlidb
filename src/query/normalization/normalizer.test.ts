@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { boolean, date, number, string } from "../../column";
+import { boolean, date, number, serial, string } from "../../column";
 import { createTable } from "../../table";
 import {
 	InArrayCondition,
@@ -9,14 +9,18 @@ import {
 } from "../conditions/where";
 import { normalizeQuery } from "./normalizer";
 
-const UserTable = createTable("users", {
-	age: number(),
-	createdAt: date(),
-	email: string().unique(),
-	id: number().primary(),
-	isActive: boolean(),
-	name: string(),
-});
+const UserTable = createTable(
+	"users",
+	{
+		age: number(),
+		createdAt: date(),
+		email: string(),
+		id: serial(),
+		isActive: boolean(),
+		name: string(),
+	},
+	({ email, id }, { unique, pk }) => [pk().on(id), unique().on(email)],
+);
 
 const { and, eq, gt, inArray, isNull, not, or } = QueryConditionMethods;
 

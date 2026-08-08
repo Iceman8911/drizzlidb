@@ -1,6 +1,6 @@
 import {
-	type AdapterValidKey,
-	compareAdapterKeys,
+	type AdapterSortableValue,
+	compareSortableValues,
 	getDifferenceOfSortableValues,
 	getIntersectionOfSortableValues,
 	getUnionOfSortableValues,
@@ -34,14 +34,14 @@ type AndConditionNormalizer =
 interface ConditionLike {
 	id: ConditionId;
 	inclusive_: boolean;
-	value_: AdapterValidKey;
+	value_: AdapterSortableValue;
 }
 
 const validateEqualityAndGreaterThanCondition = (
 	equalityCondition: EqualityCondition,
 	gtCondition: ConditionLike,
 ) => {
-	const comparison = compareAdapterKeys(
+	const comparison = compareSortableValues(
 		equalityCondition.value_,
 		gtCondition.value_,
 	);
@@ -68,7 +68,7 @@ const validateEqualityAndLessThanCondition = (
 	equalityCondition: EqualityCondition,
 	ltCondition: ConditionLike,
 ) => {
-	const comparison = compareAdapterKeys(
+	const comparison = compareSortableValues(
 		equalityCondition.value_,
 		ltCondition.value_,
 	);
@@ -184,11 +184,11 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 };
 
 const doesMatchGtCondition = (
-	valToCompare: AdapterValidKey,
-	gtValue: AdapterValidKey,
+	valToCompare: AdapterSortableValue,
+	gtValue: AdapterSortableValue,
 	inclusive: boolean,
 ): boolean => {
-	const comparison = compareAdapterKeys(valToCompare, gtValue);
+	const comparison = compareSortableValues(valToCompare, gtValue);
 
 	// `and(inArray(foo, [1, 2, 3]), gt(foo, 2))` -> `inArray(foo, [3])`
 	return (
@@ -199,11 +199,11 @@ const doesMatchGtCondition = (
 };
 
 const doesMatchLtCondition = (
-	valToCompare: AdapterValidKey,
-	ltValue: AdapterValidKey,
+	valToCompare: AdapterSortableValue,
+	ltValue: AdapterSortableValue,
 	inclusive: boolean,
 ): boolean => {
-	const comparison = compareAdapterKeys(valToCompare, ltValue);
+	const comparison = compareSortableValues(valToCompare, ltValue);
 
 	// `and(inArray(foo, [1, 2, 3]), lt(foo, 2))` -> `inArray(foo, [1])`
 	return (
@@ -259,8 +259,8 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		// No array conditions
 		if (!columnLike_) continue;
 
-		const regularInArrayConditionValues: AdapterValidKey[][] = [];
-		const negatedInArrayConditionValues: AdapterValidKey[][] = [];
+		const regularInArrayConditionValues: AdapterSortableValue[][] = [];
+		const negatedInArrayConditionValues: AdapterSortableValue[][] = [];
 
 		for (const condition of inArrayConditions) {
 			if (condition.negated)

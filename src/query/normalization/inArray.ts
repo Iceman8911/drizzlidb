@@ -1,4 +1,7 @@
-import { type AdapterValidKey, compareAdapterKeys } from "@/adapter/shared";
+import {
+	type AdapterSortableValue,
+	compareSortableValues,
+} from "@/adapter/shared";
 import {
 	EqualityCondition,
 	InArrayCondition,
@@ -6,13 +9,15 @@ import {
 } from "../conditions/where";
 
 const dedupeComparisonValues = (
-	values: AdapterValidKey[],
-): AdapterValidKey[] => {
-	const deduped: AdapterValidKey[] = [];
+	values: AdapterSortableValue[],
+): AdapterSortableValue[] => {
+	const deduped: AdapterSortableValue[] = [];
 
 	for (const val of values) {
 		if (
-			!deduped.some((dedupedVal) => compareAdapterKeys(val, dedupedVal) === 0)
+			!deduped.some(
+				(dedupedVal) => compareSortableValues(val, dedupedVal) === 0,
+			)
 		)
 			deduped.push(val);
 	}
