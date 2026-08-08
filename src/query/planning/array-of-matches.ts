@@ -1,8 +1,8 @@
 import type { StorageIndex, StorageTable } from "@/adapter/base";
 import {
 	type AdapterValidKey,
-	dedupeAdapterKeys,
-	getDifferenceOfAdapterKeys,
+	dedupeSortableValues,
+	getDifferenceOfSortableValues,
 	getIdFromAdapterKey,
 	getValueAtKeyPathInObject,
 	isValidAdapterKey,
@@ -373,14 +373,17 @@ const inArrayConditionHandler = async ({
 			matchedKeysPromise,
 		]);
 
-		const allOtherKeys = getDifferenceOfAdapterKeys(allKeys, flattenedMatches);
+		const allOtherKeys = getDifferenceOfSortableValues(
+			allKeys,
+			flattenedMatches,
+		);
 
 		return getMany(allOtherKeys).then((arr) =>
 			applyLimitAndOffset({ arr, limit, offset }),
 		);
 	} else {
 		return matchedKeysPromise
-			.then(dedupeAdapterKeys)
+			.then(dedupeSortableValues)
 			.then((arr) => getMany(...arr))
 			.then((arr) => applyLimitAndOffset({ arr, limit, offset }));
 	}

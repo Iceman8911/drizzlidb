@@ -1,9 +1,9 @@
 import {
 	type AdapterValidKey,
 	compareAdapterKeys,
-	getDifferenceOfAdapterKeys,
-	getIntersectionOfAdapterKeys,
-	getUnionOfAdapterKeys,
+	getDifferenceOfSortableValues,
+	getIntersectionOfSortableValues,
+	getUnionOfSortableValues,
 } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import {
@@ -138,7 +138,7 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 		for (const inArrayCondition of inArray.get(columnLikeId) ?? []) {
 			// `and(eq(foo, 3), inArray(foo, [1, 2, 3, 4]))` -> `eq(foo, 3)`.
 			const doesIntersectWithArrayValues =
-				getIntersectionOfAdapterKeys(
+				getIntersectionOfSortableValues(
 					[equalityCondition.value_],
 					inArrayCondition.value_,
 				)[0] === equalityCondition.value_;
@@ -269,17 +269,17 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		}
 
 		// `and(inArray(foo, [1, 2, 3]), inArray(foo, [2, 3, 4]))` -> `inArray(foo, [2, 3])`.
-		const intersectionOfRegularInArrayValues = getIntersectionOfAdapterKeys(
+		const intersectionOfRegularInArrayValues = getIntersectionOfSortableValues(
 			...regularInArrayConditionValues,
 		);
 
 		// `and(not(inArray(foo, [1, 2, 3])), not(inArray(foo, [2, 3, 4])))` -> `not(inArray(foo, [1, 2, 3, 4]))`.
-		const unionOfNegatedInArrayValues = getUnionOfAdapterKeys(
+		const unionOfNegatedInArrayValues = getUnionOfSortableValues(
 			...negatedInArrayConditionValues,
 		);
 
 		// `and(inArray(foo, [2, 3]), not(inArray(foo, [1, 2, 3, 4])))` -> `inArray(foo, [1, 4])`
-		let resolvedRegularInArrayValues = getDifferenceOfAdapterKeys(
+		let resolvedRegularInArrayValues = getDifferenceOfSortableValues(
 			intersectionOfRegularInArrayValues,
 			unionOfNegatedInArrayValues,
 		);

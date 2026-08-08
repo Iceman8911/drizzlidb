@@ -112,15 +112,15 @@ export const getIdFromAdapterSortableValue = (
 	return getIdFromAdapterKey(value);
 };
 
-export type AdapterKeyComparisonUtility = (
-	...keys: ReadonlyArray<ReadonlyArray<AdapterValidKey>>
-) => AdapterValidKey[];
+type AdapterKeyComparisonUtility = (
+	...keys: ReadonlyArray<ReadonlyArray<AdapterSortableValue>>
+) => AdapterSortableValue[];
 
 /** Guards against the caller spreading an empty rest (`getUnionOfAdapterKeys(...[])`)  */
 const collectValidKeys = (
-	...groups: ReadonlyArray<ReadonlyArray<AdapterValidKey | undefined>>
-): AdapterValidKey[] =>
-	groups.flat().filter((k): k is AdapterValidKey => isValidAdapterKey(k));
+	...groups: ReadonlyArray<ReadonlyArray<AdapterSortableValue | undefined>>
+): AdapterSortableValue[] =>
+	groups.flat().filter((k) => isSortableAdapterValue(k));
 
 /** The first prop is what the difference will be based off
  *
@@ -128,30 +128,31 @@ const collectValidKeys = (
  *
  * if a = [1, 2, 3], and b = [2, 3, 4], getDifference(a, b) -> [1]
  */
-export const getDifferenceOfAdapterKeys: AdapterKeyComparisonUtility = (
+export const getDifferenceOfSortableValues: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
 	const excludedIds = new Set(
-		collectValidKeys(...others).map(getIdFromAdapterKey),
+		collectValidKeys(...others).map(getIdFromAdapterSortableValue),
 	);
 	return collectValidKeys(a).filter(
-		(key) => !excludedIds.has(getIdFromAdapterKey(key)),
+		(key) => !excludedIds.has(getIdFromAdapterSortableValue(key)),
 	);
 };
 
-export const getIntersectionOfAdapterKeys: AdapterKeyComparisonUtility = (
+export const getIntersectionOfSortableValues: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
 	const othersIdSets = others.map(
-		(group) => new Set(collectValidKeys(group).map(getIdFromAdapterKey)),
+		(group) =>
+			new Set(collectValidKeys(group).map(getIdFromAdapterSortableValue)),
 	);
 	const added = new Set<string>();
-	const result: AdapterValidKey[] = [];
+	const result: AdapterSortableValue[] = [];
 
 	for (const key of collectValidKeys(a)) {
-		const id = getIdFromAdapterKey(key);
+		const id = getIdFromAdapterSortableValue(key);
 		if (added.has(id)) continue; // skip duplicates from `a` itself
 		if (othersIdSets.every((set) => set.has(id))) {
 			added.add(id);
@@ -162,15 +163,15 @@ export const getIntersectionOfAdapterKeys: AdapterKeyComparisonUtility = (
 	return result;
 };
 
-export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
+export const getUnionOfSortableValues: AdapterKeyComparisonUtility = (
 	a,
 	...others
 ) => {
 	const seen = new Set<string>();
-	const result: AdapterValidKey[] = [];
+	const result: AdapterSortableValue[] = [];
 
 	for (const key of collectValidKeys(a, ...others)) {
-		const id = getIdFromAdapterKey(key);
+		const id = getIdFromAdapterSortableValue(key);
 		if (!seen.has(id)) {
 			seen.add(id);
 			result.push(key);
@@ -184,8 +185,8 @@ export const getUnionOfAdapterKeys: AdapterKeyComparisonUtility = (
  *
  * Just a wrapper for clarity.
  */
-export const dedupeAdapterKeys = (a: ReadonlyArray<AdapterValidKey>) =>
-	getUnionOfAdapterKeys(a);
+export const dedupeSortableValues = (a: ReadonlyArray<AdapterSortableValue>) =>
+	getUnionOfSortableValues(a);
 
 const splitKeyPath = (keyPath: string): ReadonlyArray<string> =>
 	keyPath.split(".").map((str) => str.trim());

@@ -3,15 +3,15 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import {
-	dedupeAdapterKeys,
+	dedupeSortableValues,
 	getAdapterKeyType,
 	getAdapterSortableValueType,
-	getDifferenceOfAdapterKeys,
+	getDifferenceOfSortableValues,
 	getIdFromAdapterKey,
 	getIdFromAdapterSortableValue,
-	getIntersectionOfAdapterKeys,
+	getIntersectionOfSortableValues,
 	getKeyPathFragments,
-	getUnionOfAdapterKeys,
+	getUnionOfSortableValues,
 	getValueAtKeyPathInObject,
 	isSortableAdapterValue,
 	isValidAdapterKey,
@@ -257,36 +257,36 @@ describe(normalizeKeyPath.name, () => {
 	});
 });
 
-describe(getDifferenceOfAdapterKeys.name, () => {
+describe(getDifferenceOfSortableValues.name, () => {
 	it("returns elements in a not present in any other group", () => {
 		const a = [1, 2, 3];
 		const b = [2, 3, 4];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([1]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([1]);
 	});
 
 	it("returns all of a when there is no overlap", () => {
 		const a = [1, 2];
 		const b = [3, 4];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([1, 2]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([1, 2]);
 	});
 
 	it("returns empty when all elements overlap", () => {
 		const a = [1, 2];
 		const b = [2, 1];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([]);
 	});
 
 	it("handles multiple other groups", () => {
 		const a = [1, 2, 3, 4];
 		const b = [1, 2];
 		const c = [3, 4, 5];
-		expect(getDifferenceOfAdapterKeys(a, b, c)).toEqual([]);
+		expect(getDifferenceOfSortableValues(a, b, c)).toEqual([]);
 	});
 
 	it("works with string keys", () => {
 		const a = ["a", "b", "c"];
 		const b = ["b", "c", "d"];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual(["a"]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual(["a"]);
 	});
 
 	it("works with date keys", () => {
@@ -294,13 +294,13 @@ describe(getDifferenceOfAdapterKeys.name, () => {
 		const d2 = new Date(2);
 		const a = [d1];
 		const b = [d2];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([d1]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([d1]);
 	});
 
 	it("works with array keys", () => {
 		const a = [[1, 2], [3]];
 		const b = [[1, 2], [4]];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([[3]]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([[3]]);
 	});
 
 	it("works with buffer keys", () => {
@@ -308,46 +308,46 @@ describe(getDifferenceOfAdapterKeys.name, () => {
 		const buf2 = new Uint8Array([3, 4]).buffer;
 		const a = [buf1];
 		const b = [buf2];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([buf1]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([buf1]);
 	});
 
 	it("returns empty when a is empty", () => {
 		const a: number[] = [];
 		const b = [1, 2];
-		expect(getDifferenceOfAdapterKeys(a, b)).toEqual([]);
+		expect(getDifferenceOfSortableValues(a, b)).toEqual([]);
 	});
 });
 
-describe(getIntersectionOfAdapterKeys.name, () => {
+describe(getIntersectionOfSortableValues.name, () => {
 	it("returns elements common to all groups", () => {
 		const a = [1, 2, 3];
 		const b = [2, 3, 4];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([2, 3]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([2, 3]);
 	});
 
 	it("returns empty when there is no overlap", () => {
 		const a = [1, 2];
 		const b = [3, 4];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([]);
 	});
 
 	it("returns all of a when it is a subset of all others", () => {
 		const a = [1, 2];
 		const b = [1, 2, 3, 4];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([1, 2]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([1, 2]);
 	});
 
 	it("handles multiple other groups", () => {
 		const a = [1, 2, 3];
 		const b = [1, 2];
 		const c = [1, 2, 4];
-		expect(getIntersectionOfAdapterKeys(a, b, c)).toEqual([1, 2]);
+		expect(getIntersectionOfSortableValues(a, b, c)).toEqual([1, 2]);
 	});
 
 	it("works with string keys", () => {
 		const a = ["a", "b"];
 		const b = ["b", "c"];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual(["b"]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual(["b"]);
 	});
 
 	it("works with date keys", () => {
@@ -355,13 +355,13 @@ describe(getIntersectionOfAdapterKeys.name, () => {
 		const d2 = new Date(2);
 		const a = [d1];
 		const b = [d1, d2];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([d1]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([d1]);
 	});
 
 	it("works with array keys", () => {
 		const a = [[1, 2], [3]];
 		const b = [[1, 2], [4]];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([[1, 2]]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([[1, 2]]);
 	});
 
 	it("works with buffer keys", () => {
@@ -369,46 +369,46 @@ describe(getIntersectionOfAdapterKeys.name, () => {
 		const bufCopy = new Uint8Array([1, 2]).buffer;
 		const a = [buf];
 		const b = [bufCopy];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([buf]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([buf]);
 	});
 
 	it("returns empty when a is empty", () => {
 		const a: number[] = [];
 		const b = [1, 2];
-		expect(getIntersectionOfAdapterKeys(a, b)).toEqual([]);
+		expect(getIntersectionOfSortableValues(a, b)).toEqual([]);
 	});
 });
 
-describe(getUnionOfAdapterKeys.name, () => {
+describe(getUnionOfSortableValues.name, () => {
 	it("returns all unique elements from all groups", () => {
 		const a = [1, 2];
 		const b = [2, 3];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([1, 2, 3]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([1, 2, 3]);
 	});
 
 	it("returns all elements when there is no overlap", () => {
 		const a = [1, 2];
 		const b = [3, 4];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([1, 2, 3, 4]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([1, 2, 3, 4]);
 	});
 
 	it("returns all elements when they are identical", () => {
 		const a = [1, 2];
 		const b = [1, 2];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([1, 2]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([1, 2]);
 	});
 
 	it("handles multiple other groups", () => {
 		const a = [1, 2];
 		const b = [2, 3];
 		const c = [3, 4];
-		expect(getUnionOfAdapterKeys(a, b, c)).toEqual([1, 2, 3, 4]);
+		expect(getUnionOfSortableValues(a, b, c)).toEqual([1, 2, 3, 4]);
 	});
 
 	it("works with string keys", () => {
 		const a = ["a", "b"];
 		const b = ["b", "c"];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual(["a", "b", "c"]);
+		expect(getUnionOfSortableValues(a, b)).toEqual(["a", "b", "c"]);
 	});
 
 	it("works with date keys", () => {
@@ -416,13 +416,13 @@ describe(getUnionOfAdapterKeys.name, () => {
 		const d2 = new Date(2);
 		const a = [d1];
 		const b = [d2];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([d1, d2]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([d1, d2]);
 	});
 
 	it("works with array keys", () => {
 		const a = [[1]];
 		const b = [[2]];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([[1], [2]]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([[1], [2]]);
 	});
 
 	it("works with buffer keys", () => {
@@ -430,31 +430,31 @@ describe(getUnionOfAdapterKeys.name, () => {
 		const buf2 = new Uint8Array([2]).buffer;
 		const a = [buf1];
 		const b = [buf2];
-		expect(getUnionOfAdapterKeys(a, b)).toEqual([buf1, buf2]);
+		expect(getUnionOfSortableValues(a, b)).toEqual([buf1, buf2]);
 	});
 
 	it("returns elements from a when others is empty", () => {
 		const a = [1, 2, 3];
-		expect(getUnionOfAdapterKeys(a)).toEqual([1, 2, 3]);
+		expect(getUnionOfSortableValues(a)).toEqual([1, 2, 3]);
 	});
 
 	it("returns empty when all inputs are empty", () => {
-		expect(getUnionOfAdapterKeys([])).toEqual([]);
-		expect(getUnionOfAdapterKeys([], [])).toEqual([]);
+		expect(getUnionOfSortableValues([])).toEqual([]);
+		expect(getUnionOfSortableValues([], [])).toEqual([]);
 	});
 });
 
-describe(dedupeAdapterKeys.name, () => {
+describe(dedupeSortableValues.name, () => {
 	it("returns the array unchanged when there are no duplicates", () => {
-		expect(dedupeAdapterKeys([1, 2, 3])).toEqual([1, 2, 3]);
+		expect(dedupeSortableValues([1, 2, 3])).toEqual([1, 2, 3]);
 	});
 
 	it("removes duplicate numeric keys", () => {
-		expect(dedupeAdapterKeys([1, 2, 1, 3, 2])).toEqual([1, 2, 3]);
+		expect(dedupeSortableValues([1, 2, 1, 3, 2])).toEqual([1, 2, 3]);
 	});
 
 	it("removes duplicate string keys", () => {
-		expect(dedupeAdapterKeys(["a", "b", "a", "c", "b"])).toEqual([
+		expect(dedupeSortableValues(["a", "b", "a", "c", "b"])).toEqual([
 			"a",
 			"b",
 			"c",
@@ -462,30 +462,30 @@ describe(dedupeAdapterKeys.name, () => {
 	});
 
 	it("preserves the order of first occurrences", () => {
-		expect(dedupeAdapterKeys([3, 1, 2, 1, 3])).toEqual([3, 1, 2]);
+		expect(dedupeSortableValues([3, 1, 2, 1, 3])).toEqual([3, 1, 2]);
 	});
 
 	it("returns an empty array when given an empty array", () => {
-		expect(dedupeAdapterKeys([])).toEqual([]);
+		expect(dedupeSortableValues([])).toEqual([]);
 	});
 
 	it("returns a single element when all entries are duplicates", () => {
-		expect(dedupeAdapterKeys([1, 1, 1])).toEqual([1]);
+		expect(dedupeSortableValues([1, 1, 1])).toEqual([1]);
 	});
 
 	it("dedupes date keys by value", () => {
 		const d1 = new Date(1);
 		const d2 = new Date(2);
-		expect(dedupeAdapterKeys([d1, d2, d1, new Date(2)])).toEqual([d1, d2]);
+		expect(dedupeSortableValues([d1, d2, d1, new Date(2)])).toEqual([d1, d2]);
 	});
 
 	it("dedupes array keys structurally", () => {
-		expect(dedupeAdapterKeys([[1, 2], [1, 2], [3]])).toEqual([[1, 2], [3]]);
+		expect(dedupeSortableValues([[1, 2], [1, 2], [3]])).toEqual([[1, 2], [3]]);
 	});
 
 	it("dedupes nested array keys structurally", () => {
 		expect(
-			dedupeAdapterKeys([
+			dedupeSortableValues([
 				[1, [2]],
 				[1, [2]],
 				[1, [3]],
@@ -500,21 +500,21 @@ describe(dedupeAdapterKeys.name, () => {
 		const buf1 = new Uint8Array([1, 2]).buffer;
 		const buf2 = new Uint8Array([3, 4]).buffer;
 		const buf1Copy = new Uint8Array([1, 2]).buffer;
-		expect(dedupeAdapterKeys([buf1, buf2, buf1Copy])).toEqual([buf1, buf2]);
+		expect(dedupeSortableValues([buf1, buf2, buf1Copy])).toEqual([buf1, buf2]);
 	});
 
 	it("dedupes typed array keys by content", () => {
 		const ta1 = new Uint8Array([1, 2, 3]);
 		const ta1Copy = new Uint8Array([1, 2, 3]);
 		const ta2 = new Uint8Array([4, 5]);
-		expect(dedupeAdapterKeys([ta1, ta1Copy, ta2])).toEqual([ta1, ta2]);
+		expect(dedupeSortableValues([ta1, ta1Copy, ta2])).toEqual([ta1, ta2]);
 	});
 
 	it("dedupes mixed key types", () => {
 		const buf = new Uint8Array([1]).buffer;
 		const date = new Date(1);
 		const input = [1, "1", 1, "1", date, date, buf, buf];
-		expect(dedupeAdapterKeys(input)).toEqual([1, "1", date, buf]);
+		expect(dedupeSortableValues(input)).toEqual([1, "1", date, buf]);
 	});
 });
 describe(getAdapterSortableValueType.name, () => {
