@@ -13,6 +13,7 @@ import {
 	DrizzlidbError,
 	DrizzlidbErrorCodeEnum,
 } from "@/error";
+import { createInvalidQueryError } from "@/shared/error";
 import { Column } from "../../column/base";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 
@@ -456,16 +457,14 @@ export class FullyBoundedRangeCondition
 		);
 
 		if (gtConditionColumnLikeId !== ltConditionColumnLikeId)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `Expected same columns (and paths). Got: ${gtConditionColumnLikeId} & ${ltConditionColumnLikeId}`,
-			});
+			throw createInvalidQueryError(
+				`Expected same columns (and paths). Got: ${gtConditionColumnLikeId} & ${ltConditionColumnLikeId}`,
+			);
 
 		if (compareSortableValues(gtCondition.value_, ltCondition.value_) > 0)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `Expected value "${gtCondition.value_}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value_}" of lesser-than condition "${ltCondition.id}"`,
-			});
+			throw createInvalidQueryError(
+				`Expected value "${gtCondition.value_}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value_}" of lesser-than condition "${ltCondition.id}"`,
+			);
 
 		this.columnLike_ = gtCondition.columnLike_;
 		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
@@ -655,10 +654,9 @@ const extractValidPrefixFromString = (str: string): string => {
 	const prefix = str.match(PREFIX_FROM_PREFIX_STRING_REGEX)?.[1];
 
 	if (!prefix)
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidQuery,
-			message: `Expected a prefix string pattern, got: ${str}`,
-		});
+		throw createInvalidQueryError(
+			`Expected a prefix string pattern, got: ${str}`,
+		);
 
 	return prefix;
 };

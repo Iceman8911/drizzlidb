@@ -1,5 +1,6 @@
 import type { StorageTransaction } from "@/adapter/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import { createInvalidQueryError } from "@/shared/error";
 import {
 	type QueryCondition,
 	QueryConditionMethods,
@@ -98,10 +99,9 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 			const value = rowData[columnInDataShape.name];
 
 			if (!isNotUndefined(value))
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InvalidQuery,
-					message: `Column '${columnInDataShape.name}' from key '${String(dataShapeKey)}' doesn't exist in a row in table '${this.table_.name}'. Ensure that the custom return shape consists of columns that are from the table i.e don't use Orders.productId in a query for the Users table without a join.`,
-				});
+				throw createInvalidQueryError(
+					`Column '${columnInDataShape.name}' from key '${String(dataShapeKey)}' doesn't exist in a row in table '${this.table_.name}'. Ensure that the custom return shape consists of columns that are from the table i.e don't use Orders.productId in a query for the Users table without a join.`,
+				);
 
 			//@ts-expect-error too javascripty for typescript
 			dataAfterApplyingNewShape[dataShapeKey] = value;
@@ -123,10 +123,9 @@ export abstract class SharedQueryBuilder<const TTable extends Table> {
 	): void;
 	protected protectState_(name: keyof typeof this.state_) {
 		if (this.state_[name])
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `The builder state for "${name}" has been set. Cannot call ".${name}()" more than once`,
-			});
+			throw createInvalidQueryError(
+				`The builder state for "${name}" has been set. Cannot call ".${name}()" more than once`,
+			);
 	}
 
 	protected async runQueryOnTable_<TReturnVal>(

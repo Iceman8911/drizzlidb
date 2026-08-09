@@ -12,3 +12,5 @@ export const createValidationError = (message: string, field: string) =>
 		details: { field },
 		message,
 	});
+export const createInvalidQueryError = (message: string) =>
+	new DrizzlidbError({ code: DrizzlidbErrorCodeEnum.InvalidQuery, message });

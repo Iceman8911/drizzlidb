@@ -6,6 +6,7 @@ import {
 	getUnionOfSortableValues,
 } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import { createInvalidQueryError } from "@/shared/error";
 import {
 	AndCondition,
 	type ConditionColumnLikeId,
@@ -57,10 +58,9 @@ const validateEqualityAndGreaterThanCondition = (
 		)
 	) {
 		// `and(eq(foo, 10), gt(foo, 15))` -> throw error.
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidQuery,
-			message: `Equality condition '${equalityCondition.id}' exists outside of greater-than range '${gtCondition.id}'`,
-		});
+		throw createInvalidQueryError(
+			`Equality condition '${equalityCondition.id}' exists outside of greater-than range '${gtCondition.id}'`,
+		);
 	}
 };
 
@@ -84,10 +84,9 @@ const validateEqualityAndLessThanCondition = (
 		)
 	) {
 		// `and(eq(foo, 10), lt(foo, 5))` -> throw error.
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InvalidQuery,
-			message: `Equality condition '${equalityCondition.id}' exists outside of less-than range '${ltCondition.id}'`,
-		});
+		throw createInvalidQueryError(
+			`Equality condition '${equalityCondition.id}' exists outside of less-than range '${ltCondition.id}'`,
+		);
 	}
 };
 
@@ -110,16 +109,14 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 		const likeConditions = like.get(columnLikeId) ?? [];
 
 		if (likeConditions.length)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `Equality conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
-			});
+			throw createInvalidQueryError(
+				`Equality conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
+			);
 
 		if (equalityConditions.length > 1)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `Multiple equality conditions detected in "and" comparison condition. Got: ${equalityConditions.map((condition) => condition.id).join(", ")}`,
-			});
+			throw createInvalidQueryError(
+				`Multiple equality conditions detected in "and" comparison condition. Got: ${equalityConditions.map((condition) => condition.id).join(", ")}`,
+			);
 
 		const equalityCondition = equalityConditions[0];
 
@@ -149,10 +146,9 @@ const validateEqualityConditionsConstraint: AndConditionNormalizer = ({
 				: doesIntersectWithArrayValues;
 
 			if (!doesPassComparison) {
-				throw new DrizzlidbError({
-					code: DrizzlidbErrorCodeEnum.InvalidQuery,
-					message: `Equality condition '${equalityCondition.id}' exists outside of in-array range '${inArrayCondition.id}'`,
-				});
+				throw createInvalidQueryError(
+					`Equality condition '${equalityCondition.id}' exists outside of in-array range '${inArrayCondition.id}'`,
+				);
 			}
 		}
 		trimmedInArrayConditions.delete(columnLikeId);
@@ -249,10 +245,9 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		const likeConditions = like.get(columnLikeId) ?? [];
 
 		if (likeConditions.length)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InvalidQuery,
-				message: `In-array conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
-			});
+			throw createInvalidQueryError(
+				`In-array conditions are incompatible with like conditions. Got: ${likeConditions.map((condition) => condition.id).join(", ")}`,
+			);
 
 		const { columnLike_ } = inArrayConditions[0] ?? {};
 
