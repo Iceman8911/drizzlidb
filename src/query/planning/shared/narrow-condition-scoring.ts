@@ -1,10 +1,10 @@
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import { ColumnIndexTypeEnum } from "../../../column/shared/enum";
+import { DrizzlidbError } from "@/error";
+import { createInvalidQueryError } from "@/shared/error";
+import { isNotUndefined } from "@/shared/util";
+import type { Table } from "@/table";
+import { IdxBuilderTypeEnum } from "@/table/index-builder";
 import type { AndCondition, QueryCondition } from "../../conditions/where";
-import {
-	getColumnFromAnyQueryArgColumn,
-	getPathFromAnyQueryArgColumn,
-} from "../../shared/utils";
+import { findBestQueryableIndexForColumnLike } from "./index-optimization";
 
 const CONDITION_SCORES = {
 	// Nested `and`s should've normalized away before this stage so the score is meaningless
@@ -24,23 +24,26 @@ const CONDITION_SCORES = {
 	range: 90,
 } as const satisfies Record<QueryCondition["type"], number>;
 
-const IDX_TYPE_SCORES = {
-	[ColumnIndexTypeEnum.Primary]: 100,
-	[ColumnIndexTypeEnum.Unique]: 90,
-	[ColumnIndexTypeEnum.Index]: 80,
-	[ColumnIndexTypeEnum.MultiEntry]: 50,
+const INDEX_TYPE_SCORES = {
+	[IdxBuilderTypeEnum.PK]: 100,
+	[IdxBuilderTypeEnum.Uniq]: 90,
+	[IdxBuilderTypeEnum.Idx]: 80,
+	[IdxBuilderTypeEnum.MultiEntry]: 50,
+} as const satisfies Record<IdxBuilderTypeEnum, number>;
 
-	// These composites assume that the idx type has the condition's column leftmost
-	[ColumnIndexTypeEnum.CompositePrimary]: 90,
-	[ColumnIndexTypeEnum.CompositeIndex]: 70,
-	[ColumnIndexTypeEnum.CompositeUnique]: 80,
-	[ColumnIndexTypeEnum.NA]: 0,
-} as const satisfies Record<ColumnIndexTypeEnum, number>;
+/** Condition's column-like is leftmost in composite index */
+const COMPOSITE_INDEX_SCORE_REDUCTION_WHEN_DIRECTLY_QUERYABLE = 25;
 
-const scoreCondition = (condition: QueryCondition): number => {
+/** Condition's column-like is not leftmost in composite index */
+const COMPOSITE_INDEX_SCORE_REDUCTION_WHEN_INDIRECTLY_QUERYABLE = 50;
+
+/** The farther a column-like is from the leftmost element, the less desirable it is */
+const COMPOSITE_INDEX_SCORE_REDUCTION_PER_GAP_BETWEEN_LEFTMOST_INDEX = 2.5;
+
+const scoreCondition = (condition: QueryCondition, table: Table): number => {
 	const conditionScore = CONDITION_SCORES[condition.type];
 
-	let idxTypeScore: number = IDX_TYPE_SCORES[ColumnIndexTypeEnum.NA];
+	let idxTypeScore = 0;
 
 	switch (condition.type) {
 		case "eq":
@@ -50,11 +53,44 @@ const scoreCondition = (condition: QueryCondition): number => {
 		case "range": {
 			const { columnLike_, type: type_ } = condition;
 
-			const relevantIdx = getColumnFromAnyQueryArgColumn(columnLike_)[
-				"~getQueryableIdx"
-			](getPathFromAnyQueryArgColumn(columnLike_));
+			const bestQueryableIndex = findBestQueryableIndexForColumnLike(
+				columnLike_,
+				table,
+			);
 
-			if (relevantIdx) idxTypeScore = IDX_TYPE_SCORES[relevantIdx.type];
+			if (bestQueryableIndex) {
+				const { index_, columnPositionInCompositeIndex_ } = bestQueryableIndex;
+
+				const baselineIndexScoreBuff = INDEX_TYPE_SCORES[index_.type];
+
+				const isCompositeIndexAndDirectlyQueryable =
+					columnPositionInCompositeIndex_ === 0;
+
+				const isColumnPositionInCompositeIndexDefined = isNotUndefined(
+					columnPositionInCompositeIndex_,
+				);
+
+				const isCompositeIndexAndIndirectlyQueryable =
+					isColumnPositionInCompositeIndexDefined &&
+					columnPositionInCompositeIndex_ > 0;
+
+				// Penalty for having the column's position far from 0, and as such, progressively less useful in general
+				const compositeIndexScorePenaltyForMoreRightmostColumnPositions =
+					isColumnPositionInCompositeIndexDefined
+						? columnPositionInCompositeIndex_ *
+							COMPOSITE_INDEX_SCORE_REDUCTION_PER_GAP_BETWEEN_LEFTMOST_INDEX
+						: 0;
+
+				idxTypeScore =
+					baselineIndexScoreBuff -
+					(isCompositeIndexAndDirectlyQueryable
+						? COMPOSITE_INDEX_SCORE_REDUCTION_WHEN_DIRECTLY_QUERYABLE
+						: 0) -
+					(isCompositeIndexAndIndirectlyQueryable
+						? COMPOSITE_INDEX_SCORE_REDUCTION_WHEN_INDIRECTLY_QUERYABLE
+						: 0) -
+					compositeIndexScorePenaltyForMoreRightmostColumnPositions;
+			}
 
 			// Penalized the score by 5 for every extra value beyond 2
 			if (type_ === "inArray") {
@@ -63,7 +99,7 @@ const scoreCondition = (condition: QueryCondition): number => {
 
 			break;
 		}
-		// These usually force a full scan
+		// These usually force a full scan so no index score buff
 		case "like":
 		case "isNull":
 
@@ -86,6 +122,7 @@ const scoreCondition = (condition: QueryCondition): number => {
  */
 export const getNarrowestCondition = (
 	andCondition: AndCondition,
+	table: Table,
 ): QueryCondition => {
 	const { conditions_ } = andCondition;
 
@@ -93,19 +130,18 @@ export const getNarrowestCondition = (
 
 	for (const condition of conditions_.values()) {
 		if (!conditionAndScore)
-			conditionAndScore = [condition, scoreCondition(condition)];
+			conditionAndScore = [condition, scoreCondition(condition, table)];
 		else {
-			const score = scoreCondition(condition);
+			const score = scoreCondition(condition, table);
 
 			if (score > conditionAndScore[1]) conditionAndScore = [condition, score];
 		}
 	}
 
 	if (!conditionAndScore)
-		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.InternalError,
-			message: `No conditions present in logical condition '${andCondition.id}'`,
-		});
+		throw createInvalidQueryError(
+			`No conditions present in logical condition '${andCondition.id}'`,
+		);
 
 	return conditionAndScore[0];
 };

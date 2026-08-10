@@ -63,9 +63,8 @@ const isCompositeKeyEasierToQuery = (
  */
 export const findBestQueryableIndexForColumnLike = (
 	columnLike: ColumnLike,
-	table: Table,
 ): BestQueryableIndex | null => {
-	const { pk: primaryKey, skMap: secondaryKeys } = table;
+	const { pk: primaryKey, skMap: secondaryKeys } = columnLike.table;
 
 	// When composite keys are found, rather than directly returning them, they are stored in this variable if they're easier to query.
 	// This is to ensure that we don't skip a non-composite / easier to query index that *may* exist.

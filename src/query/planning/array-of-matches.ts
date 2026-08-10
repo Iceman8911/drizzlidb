@@ -8,6 +8,10 @@ import {
 	isValidAdapterKey,
 } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import {
+	getColumnFromColumnLike,
+	getKeyPathFromColumnLike,
+} from "../../column/base";
 import { ColumnIndexTypeEnum } from "../../column/shared/enum";
 import type { GenericObject } from "../../shared/types/util";
 import { isNotUndefined } from "../../shared/util";
@@ -27,10 +31,6 @@ import type {
 	QueryCondition,
 	ValueComparisonCondition,
 } from "../conditions/where";
-import {
-	getColumnFromAnyQueryArgColumn,
-	getPathFromAnyQueryArgColumn,
-} from "../shared/utils";
 import { resolveComputedTableColumns } from "./shared/computed";
 import { getNarrowestCondition } from "./shared/narrow-condition-scoring";
 import type {
@@ -95,8 +95,8 @@ const createValueComparisonConditionExecutor =
 		GenericObjectArray
 	>): QueryExecutor<TCondition, GenericObjectArray> =>
 	async ({ query, trx, limit, offset }) => {
-		const column = getColumnFromAnyQueryArgColumn(query.columnLike_);
-		const path = getPathFromAnyQueryArgColumn(query.columnLike_);
+		const column = getColumnFromColumnLike(query.columnLike_);
+		const path = getKeyPathFromColumnLike(query.columnLike_);
 		const table = trx.table(column.table.name);
 		const idxType = column["~getQueryableIdx"](path);
 
@@ -510,8 +510,8 @@ const doesObjectFulfillValueComparisonCondition = (
 ): boolean => {
 	const { columnLike_ } = condition;
 
-	const column = getColumnFromAnyQueryArgColumn(columnLike_);
-	const path = getPathFromAnyQueryArgColumn(columnLike_);
+	const column = getColumnFromColumnLike(columnLike_);
+	const path = getKeyPathFromColumnLike(columnLike_);
 
 	const relevantObjPropVal = obj[column.name];
 
@@ -651,7 +651,7 @@ const resolveTableFromConditions = (conds: Iterable<QueryCondition>): Table => {
 			case "like":
 			case "range":
 			case "isNull":
-				return getColumnFromAnyQueryArgColumn(c.columnLike_).table;
+				return getColumnFromColumnLike(c.columnLike_).table;
 			case "and":
 			case "or":
 				return resolveTableFromConditions(c.conditions_.values());

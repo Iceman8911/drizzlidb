@@ -16,6 +16,7 @@ import {
 	date,
 	json,
 	number,
+	serial,
 	string,
 } from "../../column";
 import { createTable } from "../../table";
@@ -26,7 +27,6 @@ import {
 	QueryConditionMethods,
 } from "../conditions/where";
 import { normalizeQuery } from "../normalization/normalizer";
-import { path } from "../shared/utils";
 import { getArrayOfMatchesFromQuery } from "./array-of-matches";
 
 const getRandomPoolSize = () => Math.round(Math.max(Math.random() * 50, 25));
@@ -90,24 +90,32 @@ const getRandomJson = <T>(make: () => T): T => make();
 const getRandomNullable = <T>(make: () => T): T | null =>
 	Math.random() < 0.2 ? null : make();
 
-const UsersTable = createTable("Users", {
-	accountBalance: number(),
-	age: number().nullable(),
-	avatarUrl: string().nullable(),
-	bio: string().nullable(),
-	createdAt: date().defaultNow(),
-	displayName: string().nullable(),
-	email: string().unique(),
-	id: number().primary().autoIncrement(),
-	isActive: boolean().default(true),
-	isAdmin: boolean().default(false),
-	lastLoginAt: date().nullable(),
-	referredByUserId: number().nullable(),
-	reputation: number(),
-	role: string().enum("user", "moderator", "admin").default("user"),
-	updatedAt: date().defaultNow(),
-	username: string().unique(),
-});
+const UsersTable = createTable(
+	"Users",
+	{
+		accountBalance: number(),
+		age: number().nullable(),
+		avatarUrl: string().nullable(),
+		bio: string().nullable(),
+		createdAt: date().defaultNow(),
+		displayName: string().nullable(),
+		email: string(),
+		id: serial(),
+		isActive: boolean().default(true),
+		isAdmin: boolean().default(false),
+		lastLoginAt: date().nullable(),
+		referredByUserId: number().nullable(),
+		reputation: number(),
+		role: string().enum("user", "moderator", "admin").default("user"),
+		updatedAt: date().defaultNow(),
+		username: string(),
+	},
+	({ email, id, username }, { pk, unique }) => [
+		pk().on(id),
+		unique().on(email),
+		unique().on(username),
+	],
+);
 type UsersTable = typeof UsersTable.$infer.select;
 
 const seedUsersTable = async (table: StorageTable<Omit<UsersTable, "id">>) => {
@@ -246,7 +254,7 @@ const AuditLogTable = createTable(
 		index("idx_audit_system_created", columns.isSystem, columns.createdAt),
 		index(
 			"idx_audit_metadata_region",
-			path(columns.metadata, "region"),
+			columns.metadata.keyPath("region"),
 			columns.createdAt,
 		),
 	],
