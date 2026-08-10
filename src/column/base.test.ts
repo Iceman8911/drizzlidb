@@ -369,17 +369,6 @@ describe(Column.name, () => {
 			// biome-ignore lint/style/useTemplate: <Testing purposes>
 			expect(col + "").toBe(COL_NAME);
 		});
-
-		it("should throw on numeric coercion", () => {
-			expectToThrowDrizzlidbError(
-				() => +col,
-				DrizzlidbErrorCodeEnum.InternalError,
-			);
-			expectToThrowDrizzlidbError(
-				() => Number(col),
-				DrizzlidbErrorCodeEnum.InternalError,
-			);
-		});
 	});
 
 	describe("write-path: ~onInsert / ~onUpdate", () => {

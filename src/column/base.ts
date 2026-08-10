@@ -285,17 +285,6 @@ export abstract class Column<
 		return this.name;
 	}
 
-	[Symbol.toPrimitive](hint: string) {
-		switch (hint) {
-			case "number":
-				throw createInternalError("A column cannot be converted to a number.");
-
-			// for "string" and "default"
-			default:
-				return this.name;
-		}
-	}
-
 	/**
 	 * Returns a new column instance matching the right subclass of the caller
 	 *
