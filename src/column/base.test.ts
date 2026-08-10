@@ -7,7 +7,8 @@ import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { createTable } from "../table/table";
-import { Column, ColumnBuilder } from "./base";
+import { areColumnLikesEqual, Column, ColumnBuilder } from "./base";
+import { json } from "./json";
 import { number } from "./number";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -56,7 +57,8 @@ const TestTable = createTable(
 	"Test",
 	{
 		bar: number(),
-		foo: string(),
+		baz: json<{ lorem: string }>(),
+		foo: string().nullable(),
 	},
 	({ bar }, { pk }) => [pk().on(bar)],
 );
@@ -447,5 +449,62 @@ describe(Column.name, () => {
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
+	});
+});
+
+describe(areColumnLikesEqual, () => {
+	it("returns `true` for equivalent column-likes", () => {
+		const columnLike1 = TestTable.c.foo;
+		const columnLike2 = string().nullable()["~build"]("Test", "foo");
+
+		expect(
+			areColumnLikesEqual(columnLike1, columnLike2, columnLike1, columnLike2),
+		).toBeTrue();
+
+		const columnLike3 = TestTable.c.baz.keyPath("lorem");
+		const columnLike4 = json<{ lorem: string }>()
+			["~build"]("Test", "baz")
+			.keyPath("lorem");
+
+		expect(
+			areColumnLikesEqual(columnLike3, columnLike4, columnLike3, columnLike4),
+		).toBeTrue();
+	});
+
+	it("returns `false` for non-equivalent column-likes", () => {
+		// Different table name → different column id
+		const differentTable1 = TestTable.c.foo;
+		const differentTable2 = string().nullable()["~build"]("Other", "foo");
+
+		expect(
+			areColumnLikesEqual(
+				differentTable1,
+				differentTable2,
+				differentTable1,
+				differentTable2,
+			),
+		).toBeFalse();
+
+		// Different column name → different column id
+		const differentName1 = TestTable.c.foo;
+		const differentName2 = string().nullable()["~build"]("Test", "bar");
+
+		expect(areColumnLikesEqual(differentName1, differentName2)).toBeFalse();
+
+		// Same column id but different key path
+		const differentKeyPath1 = TestTable.c.baz.keyPath("lorem");
+		const differentKeyPath2 = json<{ lorem: string; ipsum: number }>()
+			["~build"]("Test", "baz")
+			.keyPath("ipsum");
+
+		expect(
+			areColumnLikesEqual(differentKeyPath1, differentKeyPath2),
+		).toBeFalse();
+
+		// One has a key path, the other does not
+		const withKeyPath = TestTable.c.baz.keyPath("lorem");
+		const withoutKeyPath = json<{ lorem: string }>()["~build"]("Test", "baz");
+
+		expect(areColumnLikesEqual(withKeyPath, withoutKeyPath)).toBeFalse();
 	});
 });

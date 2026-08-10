@@ -7,6 +7,7 @@ import {
 	createInvalidSchemaError,
 	createValidationError,
 } from "@/shared/error";
+import type { AtLeastTwo } from "@/shared/types/util";
 import { isNotUndefined } from "../shared/util";
 import type { ColumnLike } from "./shared/column-like";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
@@ -493,4 +494,23 @@ export const isColumnLikeIndexable = (columnLike: ColumnLike): boolean => {
 	}
 	// Key paths in column-likes are constrained to natively indexable types so we can assume they're true (as long as the user doesn't forgoe typescript to do nonsense)
 	else return true;
+};
+
+export const areColumnLikesEqual = (
+	...[firstColumnLike, ...otherColumnLikes]: AtLeastTwo<ColumnLike>
+): boolean => {
+	const firstColumnId = getColumnFromColumnLike(firstColumnLike).id;
+	const firstColumnKeyPath = getKeyPathFromColumnLike(firstColumnLike);
+
+	for (const otherColumnLike of otherColumnLikes) {
+		const otherColumnId = getColumnFromColumnLike(otherColumnLike).id;
+
+		if (firstColumnId !== otherColumnId) return false;
+
+		const otherColumnKeyPath = getKeyPathFromColumnLike(otherColumnLike);
+
+		if (firstColumnKeyPath !== otherColumnKeyPath) return false;
+	}
+
+	return true;
 };
