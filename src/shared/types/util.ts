@@ -29,6 +29,8 @@ export type Patch<TState, TPatch> = Omit<TState, keyof TPatch> & TPatch;
 
 export type AtLeastOne<T> = readonly [T, ...T[]];
 
+export type AtLeastTwo<T> = readonly [T, T, ...T[]];
+
 /** Like Array.join() but works on arbitaray supported type unions */
 export type JoinUnion<
 	TUnion extends string | number | symbol,
