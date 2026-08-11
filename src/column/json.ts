@@ -5,6 +5,7 @@ import type {
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
+import type { Table } from "@/table";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -78,7 +79,7 @@ export class JsonColumnBuilder<
 
 	"~build"<TSelf extends JsonColumnBuilder<TState>, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): JsonColumn<TKey, TSelf["~state"]> {
 		return new JsonColumn(table, key, this["~cfg"]);
@@ -128,7 +129,7 @@ export class JsonColumn<
 	override "~cfg": JsonColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Json;
 
-	constructor(table: string, name: TName, config: JsonColumnConfig) {
+	constructor(table: Table, name: TName, config: JsonColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

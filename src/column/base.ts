@@ -8,6 +8,7 @@ import {
 	createValidationError,
 } from "@/shared/error";
 import type { AtLeastTwo } from "@/shared/types/util";
+import type { Table } from "@/table";
 import { isNotUndefined } from "../shared/util";
 import type { ColumnLike } from "./shared/column-like";
 import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
@@ -240,7 +241,7 @@ export abstract class ColumnBuilder<
 	 * @internal
 	 */
 	abstract "~build"(
-		table: string,
+		table: Table,
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
 	Column;
@@ -273,7 +274,7 @@ export abstract class Column<
 
 	constructor(
 		/** The name of the table this column belongs to */
-		readonly table: string,
+		readonly table: Table,
 		readonly name: TName,
 		config: ColumnConfig,
 	) {
@@ -292,7 +293,7 @@ export abstract class Column<
 	 */
 	"~clone"<TSelf extends Column>(
 		this: TSelf,
-		table?: string,
+		table?: Table,
 		name?: string,
 		config?: Partial<ColumnConfig>,
 	): TSelf {
@@ -391,7 +392,7 @@ export abstract class Column<
 					details: {
 						column: { base: [name], conflicts: [] },
 						kind: "nullability",
-						table,
+						table: table.name,
 					},
 					message: `Column '${name}' is not nullable`,
 				});

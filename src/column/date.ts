@@ -1,9 +1,9 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -46,7 +46,7 @@ export class DateColumnBuilder<
 
 	"~build"<TSelf extends DateColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): DateColumn<TKey, TSelf["~state"]> {
 		return new DateColumn(table, key, this["~cfg"]);
@@ -61,7 +61,7 @@ export class DateColumn<
 	override "~cfg": DateColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Date;
 
-	constructor(table: string, name: TName, config: DateColumnConfig) {
+	constructor(table: Table, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

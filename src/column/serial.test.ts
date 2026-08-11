@@ -3,11 +3,14 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { serial } from "./serial";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(serial.name, () => {
 	it("should produce correct bare column surface", () => {
-		const col = serial()["~build"]("mock", "x");
+		const col = serial()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -65,7 +68,7 @@ describe(serial.name, () => {
 	});
 
 	it("should reject non-integer values via the built-in validator", () => {
-		const col = serial()["~build"]("mock", "x");
+		const col = serial()["~build"](mockTable, "x");
 		const validate = col["~cfg"].validators?.[0];
 
 		expect(validate).toBeTypeOf("function");
@@ -78,7 +81,7 @@ describe(serial.name, () => {
 	});
 
 	it("should have Serial discriminant on built column", () => {
-		const col = serial()["~build"]("mock", "x");
+		const col = serial()["~build"](mockTable, "x");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Serial);
 		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Serial

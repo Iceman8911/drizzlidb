@@ -3,15 +3,18 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 import { StringColumn, string } from "./string";
+
+const mockTable = createMockTableReference();
 
 describe(string.name, () => {
 	it("should have `.enum()` narrow type and add validator", () => {
 		const strBuilder = string().enum("a", "b");
 		type strBuilderState = (typeof strBuilder)["~state"];
 
-		const strColumn = strBuilder["~build"]("mock", "status");
+		const strColumn = strBuilder["~build"](mockTable, "status");
 		type strColumn = typeof strColumn;
 
 		expect(strBuilder["~cfg"].validators?.[0]).toBeFunction();
@@ -35,9 +38,9 @@ describe(string.name, () => {
 
 		const insertConfig = insert["~cfg"];
 		const alwaysConfig = always["~cfg"];
-		const insertColumn = insert["~build"]("mock", "inserted_status");
+		const insertColumn = insert["~build"](mockTable, "inserted_status");
 		type insertColumn = typeof insertColumn;
-		const alwaysColumn = always["~build"]("mock", "updated_status");
+		const alwaysColumn = always["~build"](mockTable, "updated_status");
 		type alwaysColumn = typeof alwaysColumn;
 
 		expect(insertConfig.defaultVal).toBeDefined();
@@ -95,7 +98,7 @@ describe(string.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = string()["~build"]("mock", "x");
+		const col = string()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -110,21 +113,21 @@ describe(string.name, () => {
 	});
 	describe(StringColumn.name, () => {
 		it("accepts strings", () => {
-			expect(string()["~build"]("mock", "str")["~onInsert"]("hello")).toBe(
+			expect(string()["~build"](mockTable, "str")["~onInsert"]("hello")).toBe(
 				"hello",
 			);
 		});
 
 		it("rejects non-strings with the typeof tag in the message", () => {
 			const err = expectToThrowDrizzlidbError(
-				() => string()["~build"]("mock", "str")["~onInsert"](42),
+				() => string()["~build"](mockTable, "str")["~onInsert"](42),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 			expect(err.message).toContain("number");
 		});
 
 		it("should have String discriminant on built column", () => {
-			const col = string()["~build"]("mock", "str");
+			const col = string()["~build"](mockTable, "str");
 			expect(col["~type"]).toBe(ColumnTypeEnum.String);
 			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.String

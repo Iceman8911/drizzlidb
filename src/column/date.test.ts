@@ -3,13 +3,16 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { DateColumn, date } from "./date";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(date.name, () => {
 	it("should support chained `.defaultNow()` builders and built columns", () => {
 		const createdBuilder = date().defaultNow();
 		type createdBuilder = (typeof createdBuilder)["~state"];
-		const createdColumn = createdBuilder["~build"]("mock", "created");
+		const createdColumn = createdBuilder["~build"](mockTable, "created");
 		type createdColumn = typeof createdColumn;
 
 		expect(createdBuilder["~cfg"].defaultVal).toBeDefined();
@@ -36,7 +39,7 @@ describe(date.name, () => {
 	it("should support chained `.updateNow()` builders and built columns", () => {
 		const updatedBuilder = date().updateNow();
 		type updatedBuilder = (typeof updatedBuilder)["~state"];
-		const updatedColumn = updatedBuilder["~build"]("mock", "updated");
+		const updatedColumn = updatedBuilder["~build"](mockTable, "updated");
 		type updatedColumn = typeof updatedColumn;
 
 		expect(updatedBuilder["~cfg"].updater).toBeDefined();
@@ -61,7 +64,7 @@ describe(date.name, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = date()["~build"]("mock", "x");
+		const col = date()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -87,12 +90,12 @@ describe(date.name, () => {
 	describe(DateColumn.name, () => {
 		it("accepts valid Date instances", () => {
 			const d = new Date("2024-01-01");
-			expect(date()["~build"]("mock", "at")["~onInsert"](d)).toBe(d);
+			expect(date()["~build"](mockTable, "at")["~onInsert"](d)).toBe(d);
 		});
 
 		it("rejects non-Date values", () => {
 			expectToThrowDrizzlidbError(
-				() => date()["~build"]("mock", "at")["~onInsert"]("2024-01-01"),
+				() => date()["~build"](mockTable, "at")["~onInsert"]("2024-01-01"),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
@@ -100,13 +103,15 @@ describe(date.name, () => {
 		it("rejects Invalid Date even though it's a Date instance", () => {
 			expectToThrowDrizzlidbError(
 				() =>
-					date()["~build"]("mock", "at")["~onInsert"](new Date("not-a-date")),
+					date()
+						["~build"](mockTable, "at")
+						["~onInsert"](new Date("not-a-date")),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
 		it("should have Date discriminant on built column", () => {
-			const col = date()["~build"]("mock", "at");
+			const col = date()["~build"](mockTable, "at");
 			expect(col["~type"]).toBe(ColumnTypeEnum.Date);
 			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Date

@@ -2,9 +2,9 @@ import type { TypedArray } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -28,7 +28,7 @@ export class BytesColumnBuilder<
 
 	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): BytesColumn<TKey, TSelf["~state"]> {
 		return new BytesColumn(table, key, this["~cfg"]);
@@ -46,7 +46,7 @@ export class BytesColumn<
 	override "~cfg": BytesColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bytes;
 
-	constructor(table: string, name: TName, config: BytesColumnConfig) {
+	constructor(table: Table, name: TName, config: BytesColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

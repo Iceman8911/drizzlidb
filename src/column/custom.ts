@@ -4,6 +4,7 @@ import type {
 } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createInvalidSchemaError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
@@ -50,7 +51,7 @@ export class CustomColumnBuilder<
 
 	"~build"<TSelf extends CustomColumnBuilder<TState>, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): CustomColumn<TKey, TSelf["~state"]> {
 		return new CustomColumn(table, key, this["~cfg"]);
@@ -68,7 +69,7 @@ export class CustomColumn<
 	override "~cfg": CustomColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Custom;
 
-	constructor(table: string, name: TName, config: CustomColumnConfig) {
+	constructor(table: Table, name: TName, config: CustomColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

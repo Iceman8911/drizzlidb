@@ -5,7 +5,10 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { BIGINT_COLUMN_CODEC, BigIntColumn, bigint } from "./bigint";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(bigint, () => {
 	it("should preserve the builder type", () => {
@@ -24,8 +27,8 @@ describe(bigint, () => {
 
 		const onInsertConfig = onInsertBuilder["~cfg"];
 		const alwaysConfig = alwaysBuilder["~cfg"];
-		const onInsertColumn = onInsertBuilder["~build"]("mock", "inserted_id");
-		const alwaysColumn = alwaysBuilder["~build"]("mock", "updated_id");
+		const onInsertColumn = onInsertBuilder["~build"](mockTable, "inserted_id");
+		const alwaysColumn = alwaysBuilder["~build"](mockTable, "updated_id");
 
 		expect(onInsertConfig.defaultVal?.kind).toBe("cb");
 		expect(onInsertConfig.updater).toBeUndefined();
@@ -68,7 +71,7 @@ describe(bigint, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = bigint()["~build"]("mock", "x");
+		const col = bigint()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -233,11 +236,11 @@ describe("codec", () => {
 
 	describe(BigIntColumn, () => {
 		it("stores raw bigints by default (non-indexable)", () => {
-			expect(bigint()["~build"]("mock", "big")["~onInsert"](1n)).toBe(1n);
+			expect(bigint()["~build"](mockTable, "big")["~onInsert"](1n)).toBe(1n);
 		});
 
 		it("encodes bigints when indexable", () => {
-			const col = bigint({ indexable: true })["~build"]("mock", "big");
+			const col = bigint({ indexable: true })["~build"](mockTable, "big");
 			expect(col["~onInsert"](0n)).toEqual([0]);
 			// non-zero values encode to a sortable tuple, not the raw bigint
 			expect(col["~onInsert"](1n)).not.toBe(1n);
@@ -245,13 +248,13 @@ describe("codec", () => {
 
 		it("rejects non-bigints", () => {
 			expectToThrowDrizzlidbError(
-				() => bigint()["~build"]("mock", "big")["~onInsert"](1),
+				() => bigint()["~build"](mockTable, "big")["~onInsert"](1),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
 		it("should have Bigint discriminant on built column", () => {
-			const col = bigint()["~build"]("mock", "big");
+			const col = bigint()["~build"](mockTable, "big");
 			expect(col["~type"]).toBe(ColumnTypeEnum.Bigint);
 			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Bigint

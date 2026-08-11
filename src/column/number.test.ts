@@ -4,11 +4,14 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { NumberColumn, number } from "./number";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(number, () => {
 	it("should produce correct bare column surface", () => {
-		const col = number()["~build"]("mock", "x");
+		const col = number()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -31,8 +34,8 @@ describe(number, () => {
 
 		const insertConfig = insert["~cfg"];
 		const alwaysConfig = always["~cfg"];
-		const insertColumn = insert["~build"]("mock", "inserted_id");
-		const alwaysColumn = always["~build"]("mock", "updated_id");
+		const insertColumn = insert["~build"](mockTable, "inserted_id");
+		const alwaysColumn = always["~build"](mockTable, "updated_id");
 		type insertColumn = typeof insertColumn;
 		type alwaysColumn = typeof alwaysColumn;
 
@@ -88,7 +91,7 @@ describe(number, () => {
 
 	describe(NumberColumn.name, () => {
 		it("accepts numbers (including Infinity per design)", () => {
-			const col = number()["~build"]("mock", "num");
+			const col = number()["~build"](mockTable, "num");
 			expect(col["~onInsert"](5)).toBe(5);
 			expect(col["~onInsert"](Number.POSITIVE_INFINITY)).toBe(
 				Number.POSITIVE_INFINITY,
@@ -100,27 +103,27 @@ describe(number, () => {
 
 		it("rejects NaN on insert", () => {
 			expectToThrowDrizzlidbError(
-				() => number()["~build"]("mock", "num")["~onInsert"](Number.NaN),
+				() => number()["~build"](mockTable, "num")["~onInsert"](Number.NaN),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
 		it("rejects NaN on update", () => {
 			expectToThrowDrizzlidbError(
-				() => number()["~build"]("mock", "num")["~onUpdate"](Number.NaN),
+				() => number()["~build"](mockTable, "num")["~onUpdate"](Number.NaN),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
 		it("rejects non-numbers", () => {
 			expectToThrowDrizzlidbError(
-				() => number()["~build"]("mock", "num")["~onInsert"]("5"),
+				() => number()["~build"](mockTable, "num")["~onInsert"]("5"),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
 		});
 
 		it("should have Number discriminant on built column", () => {
-			const col = number()["~build"]("mock", "num");
+			const col = number()["~build"](mockTable, "num");
 			expect(col["~type"]).toBe(ColumnTypeEnum.Number);
 			expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 				typeof ColumnTypeEnum.Number

@@ -2,6 +2,7 @@ import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
 import { isValidAdapterKey } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
 import { Column, ColumnBuilder } from "./base";
@@ -42,7 +43,7 @@ export class ArrayColumnBuilder<
 
 	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): ArrayColumn<TKey, TSelf["~state"]> {
 		return new ArrayColumn(table, key, this["~cfg"]);
@@ -60,7 +61,7 @@ export class ArrayColumn<
 	override "~cfg": ArrayColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Array;
 
-	constructor(table: string, name: TName, config: ArrayColumnConfig) {
+	constructor(table: Table, name: TName, config: ArrayColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

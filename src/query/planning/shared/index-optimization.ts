@@ -1,7 +1,6 @@
-import { areColumnLikesEqual } from "@/column/base";
+import { areColumnLikesEqual, getColumnFromColumnLike } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/column-like";
 import { isNotUndefined } from "@/shared/util";
-import type { Table } from "@/table";
 import type { AnyIdxBuilderResult } from "@/table/index-builder";
 
 interface BestQueryableIndex {
@@ -64,7 +63,8 @@ const isCompositeKeyEasierToQuery = (
 export const findBestQueryableIndexForColumnLike = (
 	columnLike: ColumnLike,
 ): BestQueryableIndex | null => {
-	const { pk: primaryKey, skMap: secondaryKeys } = columnLike.table;
+	const { pk: primaryKey, skMap: secondaryKeys } =
+		getColumnFromColumnLike(columnLike).table;
 
 	// When composite keys are found, rather than directly returning them, they are stored in this variable if they're easier to query.
 	// This is to ensure that we don't skip a non-composite / easier to query index that *may* exist.

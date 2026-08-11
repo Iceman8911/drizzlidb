@@ -1,6 +1,7 @@
 import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
@@ -148,10 +149,10 @@ export class BigIntColumnBuilder<
 
 	"~build"<TSelf extends BigIntColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): BigIntColumn<TKey, TSelf["~state"]>;
-	"~build"(table: string, key: string) {
+	"~build"(table: Table, key: string) {
 		return new BigIntColumn(table, key, this["~cfg"]);
 	}
 }
@@ -164,7 +165,7 @@ export class BigIntColumn<
 	override "~cfg": BigIntColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bigint;
 
-	constructor(table: string, name: TName, config: BigIntColumnConfig) {
+	constructor(table: Table, name: TName, config: BigIntColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

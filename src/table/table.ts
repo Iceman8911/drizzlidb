@@ -177,7 +177,7 @@ export class Table<
 		) => MigrationBuilder<TMigratedColumns>,
 	): Table<TName, TColumnBuilders, TMigratedColumns> {
 		const migration = migrator(
-			new MigrationBuilder(this.name_, this.primaryKeyColumnNames_),
+			new MigrationBuilder(this, this.primaryKeyColumnNames_),
 		);
 
 		this.pendingMigrations_.push(migration["~build"]());
@@ -190,6 +190,10 @@ export class Table<
 	 */
 	recreate() {
 		// TODO
+	}
+
+	toString(): string {
+		return this.name;
 	}
 
 	private async ensureTableSchemaExists_(
@@ -249,7 +253,7 @@ export class Table<
 
 		for (const key in builders) {
 			// biome-ignore lint/style/noNonNullAssertion: <Bounded iteration so cannot be undefined>
-			const builtColumn = builders[key]!["~build"](this.name, key);
+			const builtColumn = builders[key]!["~build"](this, key);
 
 			if (builtColumn instanceof SerialColumn) {
 				if (foundSerialPkColumn)

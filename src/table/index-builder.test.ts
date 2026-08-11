@@ -15,6 +15,7 @@ import {
 } from "@/column";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
+import { createMockTableReference } from "../column/shared/test-util";
 import {
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilder,
@@ -26,6 +27,8 @@ import { createTable } from "./table";
 type UserMeta = { foo: string; bar: { baz: number } };
 
 const driver = new IdbStorageDriver();
+
+const mockTable = createMockTableReference("t");
 
 const Users = createTable(
 	"Users",
@@ -258,7 +261,7 @@ describe(IdxBuilder, () => {
 
 	describe("indexability acceptance (opt-in codec columns)", () => {
 		it("accepts an indexable boolean column as a regular index", () => {
-			const col = boolean({ indexable: true })["~build"]("t", "flag");
+			const col = boolean({ indexable: true })["~build"](mockTable, "flag");
 			const built = IDX_BUILDER_INITIALIZERS.idx().on(col)["~build"]();
 
 			expect(built.columnLikes).toHaveLength(1);
@@ -266,7 +269,7 @@ describe(IdxBuilder, () => {
 		});
 
 		it("accepts an indexable boolean column as a unique index", () => {
-			const col = boolean({ indexable: true })["~build"]("t", "flag");
+			const col = boolean({ indexable: true })["~build"](mockTable, "flag");
 			const built = IDX_BUILDER_INITIALIZERS.unique().on(col)["~build"]();
 
 			expect(built.columnLikes).toHaveLength(1);
@@ -275,7 +278,7 @@ describe(IdxBuilder, () => {
 		});
 
 		it("accepts an indexable bigint column as a primary key", () => {
-			const col = bigint({ indexable: true })["~build"]("t", "n");
+			const col = bigint({ indexable: true })["~build"](mockTable, "n");
 			const built = IDX_BUILDER_INITIALIZERS.pk().on(col)["~build"]();
 
 			expect(built.columnLikes).toHaveLength(1);
@@ -286,13 +289,13 @@ describe(IdxBuilder, () => {
 		it("accepts natively-indexable types without any opt-in", () => {
 			expect(() => {
 				IDX_BUILDER_INITIALIZERS.idx()
-					.on(string()["~build"]("t", "s"))
+					.on(string()["~build"](mockTable, "s"))
 					["~build"]();
 				IDX_BUILDER_INITIALIZERS.idx()
-					.on(number()["~build"]("t", "n"))
+					.on(number()["~build"](mockTable, "n"))
 					["~build"]();
 				IDX_BUILDER_INITIALIZERS.pk()
-					.on(date()["~build"]("t", "d"))
+					.on(date()["~build"](mockTable, "d"))
 					["~build"]();
 			}).not.toThrow();
 		});

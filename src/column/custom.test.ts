@@ -4,6 +4,7 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { CustomColumn, custom } from "./custom";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 
 type SerializedCustomClass = {
@@ -66,6 +67,8 @@ class NestedClass {
 
 type NestedIndexablePaths = GetIndexablePathsFromObject<NestedSerializedClass>;
 
+const mockTable = createMockTableReference();
+
 describe(custom, () => {
 	it("should strongly type itself with generics", () => {
 		const classBuilder = custom<CustomClass, SerializedCustomClass>({
@@ -73,7 +76,7 @@ describe(custom, () => {
 			encode: (val) => val.toIdb(),
 			isDecoded: (val) => val instanceof CustomClass,
 		});
-		const classColumn = classBuilder["~build"]("mock", "person");
+		const classColumn = classBuilder["~build"](mockTable, "person");
 
 		type ClassBuilder = (typeof classBuilder)["~state"];
 		type ClassColumn = typeof classColumn;
@@ -106,7 +109,7 @@ describe(custom, () => {
 			encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 			isDecoded: (val) => val instanceof CustomClass,
 		});
-		const classColumn = classBuilder["~build"]("mock", "custom_person");
+		const classColumn = classBuilder["~build"](mockTable, "custom_person");
 
 		type classBuilder = (typeof classBuilder)["~state"];
 		type classColumn = typeof classColumn;
@@ -153,7 +156,7 @@ describe(CustomColumn, () => {
 				decode: CustomClass.fromIdb,
 				encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 				isDecoded: (val) => val instanceof CustomClass,
-			})["~build"]("mock", "person");
+			})["~build"](mockTable, "person");
 
 			expectToThrowDrizzlidbError(
 				//@ts-expect-error — empty string is not a valid indexable path
@@ -167,7 +170,7 @@ describe(CustomColumn, () => {
 				decode: NestedClass.fromIdb,
 				encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 				isDecoded: (val) => val instanceof NestedClass,
-			})["~build"]("mock", "nested");
+			})["~build"](mockTable, "nested");
 
 			const kp = col.keyPath("tags.length");
 			expectTypeOf<typeof kp.column>().toExtend<typeof col>();
@@ -186,7 +189,7 @@ describe(CustomColumn, () => {
 					decode: CustomClass.fromIdb,
 					encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 					isDecoded: (val) => val instanceof CustomClass,
-				})["~build"]("mock", "pen");
+				})["~build"](mockTable, "pen");
 				expect(col.keyPath("name")).toStrictEqual({
 					column: col,
 					keyPath: "name",
@@ -203,7 +206,7 @@ describe(CustomColumn, () => {
 					decode: CustomClass.fromIdb,
 					encode: (val: CustomClass): SerializedCustomClass => val.toIdb(),
 					isDecoded: (val) => val instanceof CustomClass,
-				})["~build"]("mock", "person");
+				})["~build"](mockTable, "person");
 
 				//@ts-expect-error
 				col.keyPath("unknown");
@@ -219,7 +222,7 @@ describe(CustomColumn, () => {
 					decode: NestedClass.fromIdb,
 					encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 					isDecoded: (val) => val instanceof NestedClass,
-				})["~build"]("mock", "nested");
+				})["~build"](mockTable, "nested");
 
 				expect(col.keyPath("user.name")).toStrictEqual({
 					column: col,
@@ -247,7 +250,7 @@ describe(CustomColumn, () => {
 					decode: NestedClass.fromIdb,
 					encode: (val: NestedClass): NestedSerializedClass => val.toIdb(),
 					isDecoded: (val) => val instanceof NestedClass,
-				})["~build"]("mock", "nested");
+				})["~build"](mockTable, "nested");
 
 				//@ts-expect-error
 				col.keyPath("user.unknown");
@@ -273,7 +276,7 @@ describe(`${CustomColumn.name} ~check`, () => {
 				throw new Error("boom");
 			},
 			isDecoded: (v) => typeof v === "string",
-		})["~build"]("mock", "c");
+		})["~build"](mockTable, "c");
 
 		expectToThrowDrizzlidbError(
 			() => col["~onInsert"]("x"),
@@ -286,7 +289,7 @@ describe(`${CustomColumn.name} ~check`, () => {
 			decode: (v) => v,
 			encode: (v) => v,
 			isDecoded: (v) => typeof v === "string",
-		})["~build"]("mock", "c");
+		})["~build"](mockTable, "c");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Custom);
 		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Custom

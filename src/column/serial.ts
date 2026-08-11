@@ -1,7 +1,7 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { ColumnTypeEnum } from "@/shared/column";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -52,7 +52,7 @@ export class SerialColumnBuilder<
 
 	"~build"<TSelf extends SerialColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): SerialColumn<TKey, TSelf["~state"]> {
 		return new SerialColumn(table, key, this["~cfg"]);
@@ -78,7 +78,7 @@ export class SerialColumn<
 	override "~cfg": SerialColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Serial;
 
-	constructor(table: string, name: TName, config: SerialColumnConfig) {
+	constructor(table: Table, name: TName, config: SerialColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

@@ -9,7 +9,10 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { JsonColumn, json } from "./json";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(json, () => {
 	it("should add a type-level schema via generics", () => {
@@ -93,7 +96,7 @@ describe(json, () => {
 	});
 
 	it("should produce correct bare column surface with generic", () => {
-		const col = json<{ a: number }>()["~build"]("mock", "x");
+		const col = json<{ a: number }>()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -110,7 +113,7 @@ describe(json, () => {
 
 describe(JsonColumn, () => {
 	it("should reject an empty keypath at runtime", () => {
-		const col = json<{ a: number }>()["~build"]("table", "data");
+		const col = json<{ a: number }>()["~build"](mockTable, "data");
 
 		expectToThrowDrizzlidbError(
 			//@ts-expect-error — empty string is not a valid indexable path
@@ -123,7 +126,7 @@ describe(JsonColumn, () => {
 		const col = json<{
 			user: { id: string; age: number };
 			meta: { region: string };
-		}>()["~build"]("table", "data");
+		}>()["~build"](mockTable, "data");
 		const kpUser = col.keyPath("user.id");
 		expect(kpUser.column).toBe(col);
 		expect(kpUser.keyPath).toBe("user.id");
@@ -139,7 +142,7 @@ describe(JsonColumn, () => {
 	});
 
 	it("should enforce type-safe key paths from object structure", () => {
-		const col = json<{ a: number; b: string[] }>()["~build"]("table", "x");
+		const col = json<{ a: number; b: string[] }>()["~build"](mockTable, "x");
 
 		const kp1 = col.keyPath("a");
 		expect(kp1.keyPath).toBe("a");
@@ -158,7 +161,7 @@ describe(JsonColumn, () => {
 		const col = json<{
 			user: { id: string; age: number };
 			meta: { region: string };
-		}>()["~build"]("table", "data");
+		}>()["~build"](mockTable, "data");
 
 		const kp = col.keyPath("user.id");
 		expectTypeOf<typeof kp.column>().toExtend<typeof col>();
@@ -170,7 +173,7 @@ describe(JsonColumn, () => {
 	});
 
 	it("should have Json discriminant on built column", () => {
-		const col = json()["~build"]("mock", "data");
+		const col = json()["~build"](mockTable, "data");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Json);
 		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Json

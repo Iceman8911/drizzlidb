@@ -13,7 +13,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns the PK (non-composite, no columnPositionInCompositeIndex_) when the column matches the PK head", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.id, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.id);
 
 			expect(result).not.toBeNull();
 			expect(result?.index_).toBe(Users.pk);
@@ -21,7 +21,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns null for a column that is not part of any index", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.name, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.name);
 
 			expect(result).toBeNull();
 		});
@@ -39,7 +39,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns a non-composite secondary index when the column matches its head", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.email, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.email);
 
 			expect(result).not.toBeNull();
 			expect(result?.index_.type).toBe(IdxBuilderTypeEnum.Uniq);
@@ -50,7 +50,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns the index for the second secondary key", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.name, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.name);
 
 			expect(result?.index_).toBe(
 				Users.skMap.get("Users_name_unique_idx" as IdxName),
@@ -68,10 +68,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns the PK with columnPositionInCompositeIndex_ = 0 when matching the leftmost column", () => {
-			const result = findBestQueryableIndexForColumnLike(
-				Users.c.category,
-				Users,
-			);
+			const result = findBestQueryableIndexForColumnLike(Users.c.category);
 
 			expect(result).not.toBeNull();
 			expect(result?.index_).toBe(Users.pk);
@@ -79,17 +76,14 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns the PK with the correct position for a middle column", () => {
-			const result = findBestQueryableIndexForColumnLike(
-				Users.c.subcategory,
-				Users,
-			);
+			const result = findBestQueryableIndexForColumnLike(Users.c.subcategory);
 
 			expect(result?.index_).toBe(Users.pk);
 			expect(result?.columnPositionInCompositeIndex_).toBe(1);
 		});
 
 		it("returns the PK with the correct position for the last column", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.id, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.id);
 
 			expect(result?.index_).toBe(Users.pk);
 			expect(result?.columnPositionInCompositeIndex_).toBe(2);
@@ -102,9 +96,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 				({ a }, { pk }) => [pk().on(a)],
 			);
 
-			expect(
-				findBestQueryableIndexForColumnLike(Single.c.b, Single),
-			).toBeNull();
+			expect(findBestQueryableIndexForColumnLike(Single.c.b)).toBeNull();
 		});
 	});
 
@@ -121,7 +113,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("prefers the non-composite index over a composite one", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.name, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.name);
 
 			expect(result?.index_).toBe(Users.skMap.get("Users_name_idx" as IdxName));
 			expect(result?.columnPositionInCompositeIndex_).toBeUndefined();
@@ -142,7 +134,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("chooses the composite index where the column is closest to the head", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.name, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.name);
 
 			expect(result?.index_).toBe(
 				Users.skMap.get("Users_b_name_idx" as IdxName),
@@ -163,7 +155,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns the non-composite PK (id is head) even when a composite secondary covers id", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.id, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.id);
 
 			expect(result?.index_).toBe(Users.pk);
 			expect(result?.columnPositionInCompositeIndex_).toBeUndefined();
@@ -183,7 +175,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns the composite PK when its head matches, even before scanning secondary keys", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.a, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.a);
 
 			expect(result?.index_).toBe(Users.pk);
 			expect(result?.columnPositionInCompositeIndex_).toBe(0);
@@ -210,7 +202,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 
 		it("matches a non-composite keyPath secondary index", () => {
 			const kp = Users.c.meta.keyPath("foo");
-			const result = findBestQueryableIndexForColumnLike(kp, Users);
+			const result = findBestQueryableIndexForColumnLike(kp);
 
 			expect(result?.index_).toBe(
 				Users.skMap.get("Users_meta.foo_idx" as IdxName),
@@ -220,7 +212,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 
 		it("matches a nested keyPath secondary index", () => {
 			const kp = Users.c.meta.keyPath("nested.bar");
-			const result = findBestQueryableIndexForColumnLike(kp, Users);
+			const result = findBestQueryableIndexForColumnLike(kp);
 
 			expect(result?.index_).toBe(
 				Users.skMap.get("Users_meta.nested.bar_idx" as IdxName),
@@ -229,7 +221,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 
 		it("returns null for a keyPath that is not indexed", () => {
 			const kp = Users.c.meta.keyPath("unindexed");
-			const result = findBestQueryableIndexForColumnLike(kp, Users);
+			const result = findBestQueryableIndexForColumnLike(kp);
 
 			expect(result).toBeNull();
 		});
@@ -243,7 +235,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns position 0 for the head of a composite secondary", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.a, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.a);
 
 			expect(result?.index_).toBe(
 				Users.skMap.get("Users_a_b_c_idx" as IdxName),
@@ -252,13 +244,13 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns position 1 for the middle column of a composite secondary", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.b, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.b);
 
 			expect(result?.columnPositionInCompositeIndex_).toBe(1);
 		});
 
 		it("returns position 2 for the last column of a composite secondary", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.c, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.c);
 
 			expect(result?.columnPositionInCompositeIndex_).toBe(2);
 		});
@@ -282,10 +274,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		);
 
 		it("returns a regular index", () => {
-			const result = findBestQueryableIndexForColumnLike(
-				Users.c.regular,
-				Users,
-			);
+			const result = findBestQueryableIndexForColumnLike(Users.c.regular);
 
 			expect(result?.index_.type).toBe(IdxBuilderTypeEnum.Idx);
 			expect(result?.index_).toBe(
@@ -294,7 +283,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns a unique index", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.uniq, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.uniq);
 
 			expect(result?.index_.type).toBe(IdxBuilderTypeEnum.Uniq);
 			expect(result?.index_).toBe(
@@ -303,7 +292,7 @@ describe("findBestQueryableIndexForColumnLike", () => {
 		});
 
 		it("returns a multi-entry index", () => {
-			const result = findBestQueryableIndexForColumnLike(Users.c.multi, Users);
+			const result = findBestQueryableIndexForColumnLike(Users.c.multi);
 
 			expect(result?.index_.type).toBe(IdxBuilderTypeEnum.MultiEntry);
 			expect(result?.index_).toBe(

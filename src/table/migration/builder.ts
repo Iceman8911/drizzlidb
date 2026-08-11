@@ -13,6 +13,7 @@ import type {
 	InferTableColumnRecordType,
 	TableColumnRecord,
 } from "@/table/shared/types/column";
+import type { Table } from "@/table/table";
 
 // General utils
 
@@ -203,9 +204,9 @@ export class MigrationBuilder<
 > {
 	private operations_: MigrationOperation[] = [];
 	private pkColumnNames_: ReadonlySet<string>;
-	private table_: string;
+	private table_: Table;
 
-	constructor(table: string, pkColumnNames: ReadonlySet<string> = new Set()) {
+	constructor(table: Table, pkColumnNames: ReadonlySet<string> = new Set()) {
 		this.pkColumnNames_ = pkColumnNames;
 		this.table_ = table;
 	}

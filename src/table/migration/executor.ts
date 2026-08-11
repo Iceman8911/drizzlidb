@@ -1,4 +1,3 @@
-import type { ReadonlyDeep } from "type-fest";
 import type {
 	StorageAdapter,
 	StorageTable,
@@ -47,13 +46,13 @@ import {
 
 type SecondaryKeyBuilderResultMap = ReadonlyMap<
 	IdxName,
-	ReadonlyDeep<SecondaryKeyBuilderResult>
+	Readonly<SecondaryKeyBuilderResult>
 >;
 
 interface MigrationContext {
 	adapter_: StorageAdapter;
 	migrations_: ReadonlyArray<Migration>;
-	primaryKey_: ReadonlyDeep<PrimaryKeyBuilderResult>;
+	primaryKey_: Readonly<PrimaryKeyBuilderResult>;
 	secondaryKeyMap_: SecondaryKeyBuilderResultMap;
 	table_: Table;
 	trx_: StorageTransaction;
@@ -301,7 +300,7 @@ interface EvolveDesiredIndexesForOperation {
 	columns: TableColumnRecord;
 	desired: DesiredSecondaryKeyMap;
 	op: MigrationOperation;
-	pk: ReadonlyDeep<PrimaryKeyBuilderResult>;
+	pk: Readonly<PrimaryKeyBuilderResult>;
 }
 
 const getIndexCombinedColumnNames = (index: AnyIdxBuilderResult): string =>
@@ -453,7 +452,7 @@ const reconcileIndexDiff = (
 ): SecondaryKeyDiff => {
 	const allNames = new Set<IdxName>([...initial.keys(), ...desired.keys()]);
 	const toDrop = new Set<IdxName>();
-	const toCreate = new Map<IdxName, ReadonlyDeep<SecondaryKeyBuilderResult>>();
+	const toCreate = new Map<IdxName, Readonly<SecondaryKeyBuilderResult>>();
 
 	for (const name of allNames) {
 		const oldSpec = initial.get(name);
@@ -549,7 +548,6 @@ type RowOperationExecutor<Operation extends MigrationOperation> = (ctx: {
 	/** To minimize garbage, this can be mutated directly */
 	row_: StorageTableRow;
 	columnRecord_: TableColumnRecord;
-	tableName_: string;
 }) => StorageTableRow;
 
 const executeAddColumnOperation: RowOperationExecutor<
@@ -560,9 +558,8 @@ const executeAddColumnOperation: RowOperationExecutor<
 		op: { backfiller, column },
 	},
 	row_: row,
-	tableName_: table,
 }): StorageTableRow => {
-	const { name: columnName } = column;
+	const { name: columnName, table } = column;
 
 	if (columnName in row) {
 		throw createMigrationError(
@@ -607,11 +604,11 @@ const executeAlterColumnOperation: RowOperationExecutor<
 		op: { column: newColumn, transform },
 	},
 	row_: row,
-	tableName_: table,
 }) => {
 	const {
 		name: columnName,
 		"~cfg": { computation: newColumnComputation },
+		table,
 	} = newColumn;
 	const oldColumn = columns[columnName];
 
@@ -666,7 +663,6 @@ const runMigrationOperationsOnTable = async (
 	for await (const { value: row } of table.scan()) {
 		// We can freely mutate this since it's cloned from the table anyway
 		let migratedRow = row;
-		const tableName = table.name;
 
 		for (const { columnRecord_: columnRecord, operation_: op } of opSnapshots) {
 			switch (op.type) {
@@ -675,7 +671,6 @@ const runMigrationOperationsOnTable = async (
 						columnRecord_: columnRecord,
 						operation_: op,
 						row_: migratedRow,
-						tableName_: tableName,
 					});
 					break;
 				case "dropColumn":
@@ -683,7 +678,6 @@ const runMigrationOperationsOnTable = async (
 						columnRecord_: columnRecord,
 						operation_: op,
 						row_: migratedRow,
-						tableName_: tableName,
 					});
 					break;
 				case "alterColumn":
@@ -691,7 +685,6 @@ const runMigrationOperationsOnTable = async (
 						columnRecord_: columnRecord,
 						operation_: op,
 						row_: migratedRow,
-						tableName_: tableName,
 					});
 					break;
 				case "renameColumn":
@@ -699,7 +692,6 @@ const runMigrationOperationsOnTable = async (
 						columnRecord_: columnRecord,
 						operation_: op,
 						row_: migratedRow,
-						tableName_: tableName,
 					});
 					break;
 

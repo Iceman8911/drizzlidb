@@ -1,8 +1,8 @@
-import { describe, expectTypeOf, it } from "bun:test";
+import { describe, expect, expectTypeOf, it } from "bun:test";
 import { bigint, json, number, serial, string } from "./../column";
-import { createTable } from "./table";
+import { createTable, Table } from "./table";
 
-describe("Table", () => {
+describe(Table, () => {
 	type UserMeta = { foo: string; bar: { baz: number } };
 
 	const Users = createTable(
@@ -205,5 +205,13 @@ describe("Table", () => {
 
 	it("should throw runtime errors for invalid configurations", () => {
 		// TODO
+	});
+
+	it("should coerce to its name in string contexts", () => {
+		expect(`${Users}`).toBe(Users.name);
+		expect(Users.toString()).toBe(Users.name);
+		expect(String(Users)).toBe(Users.name);
+		// biome-ignore lint/style/useTemplate: <Testing purposes>
+		expect(Users + "").toBe(Users.name);
 	});
 });

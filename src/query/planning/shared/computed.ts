@@ -7,14 +7,12 @@ import type { Table } from "../../../table";
 interface ResolveColumnComputationCtx {
 	column: Column;
 	obj: Readonly<GenericObject>;
-	table: Table;
 }
 
 /** Returns a new obj containing the original props + the resolved computed one */
 const resolveColumnComputation = ({
 	column,
 	obj,
-	table,
 }: ResolveColumnComputationCtx): GenericObject => {
 	const { computation } = column["~cfg"];
 
@@ -33,15 +31,15 @@ const resolveColumnComputation = ({
 		// Dependency is also another computed column
 		if (dep["~cfg"].computation) {
 			// If this ends up in an infinite recursion, blame the user :p
-			objToCheck = resolveColumnComputation({ column: dep, obj, table });
+			objToCheck = resolveColumnComputation({ column: dep, obj });
 		}
 
 		const val = objToCheck[dep.name];
 
-		if (!isNotUndefined(val) || dep.table.name !== table.name)
+		if (!isNotUndefined(val) || dep.table.name !== column.table.name)
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.InvalidSchema,
-				message: `Dependency '${dep.name}' is not valid. It either doesn't exist in the raw adapter payload or is from another table besides '${table.name}'`,
+				message: `Dependency '${dep.name}' is not valid. It either doesn't exist in the raw adapter payload or is from another table besides '${column.table.name}'`,
 			});
 
 		return val;
@@ -85,7 +83,7 @@ export const resolveComputedTableColumns = (
 
 	// Evaluate the computations
 	for (const column of computedColumns) {
-		computedObj = resolveColumnComputation({ column, obj: computedObj, table });
+		computedObj = resolveColumnComputation({ column, obj: computedObj });
 	}
 
 	return { ...obj, ...computedObj };

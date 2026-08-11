@@ -3,11 +3,14 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { BOOLEAN_COLUMN_CODEC, BooleanColumn, boolean } from "./boolean";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(boolean, () => {
 	it("should produce correct bare column surface", () => {
-		const col = boolean()["~build"]("mock", "x");
+		const col = boolean()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -64,26 +67,26 @@ describe("codec", () => {
 
 describe(BooleanColumn.name, () => {
 	it("stores raw booleans by default (non-indexable)", () => {
-		const col = boolean()["~build"]("mock", "flag");
+		const col = boolean()["~build"](mockTable, "flag");
 		expect(col["~onInsert"](true)).toBe(true);
 		expect(col["~onInsert"](false)).toBe(false);
 	});
 
 	it("encodes booleans when indexable", () => {
-		const col = boolean({ indexable: true })["~build"]("mock", "flag");
+		const col = boolean({ indexable: true })["~build"](mockTable, "flag");
 		expect(col["~onInsert"](true)).toBe(1);
 		expect(col["~onInsert"](false)).toBe(0);
 	});
 
 	it("rejects non-booleans (no 0/1 coercion)", () => {
 		expectToThrowDrizzlidbError(
-			() => boolean()["~build"]("mock", "flag")["~onInsert"](1),
+			() => boolean()["~build"](mockTable, "flag")["~onInsert"](1),
 			DrizzlidbErrorCodeEnum.ValidationError,
 		);
 	});
 
 	it("should have Boolean discriminant on built column", () => {
-		const col = boolean()["~build"]("mock", "flag");
+		const col = boolean()["~build"](mockTable, "flag");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Boolean);
 		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Boolean

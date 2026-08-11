@@ -1,6 +1,7 @@
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
+import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
@@ -46,7 +47,7 @@ export class BooleanColumnBuilder<
 
 	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
 		this: TSelf,
-		table: string,
+		table: Table,
 		key: TKey,
 	): BooleanColumn<TKey, TSelf["~state"]> {
 		return new BooleanColumn(table, key, this["~cfg"]);
@@ -61,7 +62,7 @@ export class BooleanColumn<
 	override "~cfg": BooleanColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Boolean;
 
-	constructor(table: string, name: TName, config: BooleanColumnConfig) {
+	constructor(table: Table, name: TName, config: BooleanColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
 	}

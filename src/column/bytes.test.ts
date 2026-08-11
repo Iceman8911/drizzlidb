@@ -3,13 +3,16 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
 import { BytesColumn, bytes } from "./bytes";
+import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
+
+const mockTable = createMockTableReference();
 
 describe(bytes, () => {
 	it("should preserve typed array and buffer types through builder → column", () => {
 		const uint8Builder = bytes<Uint8Array>().nullable();
 		type uint8Builder = (typeof uint8Builder)["~state"];
-		const uint8Col = uint8Builder["~build"]("mock", "payload");
+		const uint8Col = uint8Builder["~build"](mockTable, "payload");
 		type uint8Col = typeof uint8Col;
 
 		expectTypeOf<uint8Builder["inputType"]>().toEqualTypeOf<Uint8Array>();
@@ -26,7 +29,7 @@ describe(bytes, () => {
 
 		const bufferBuilder = bytes<ArrayBuffer>().default(new ArrayBuffer(0));
 		type bufferBuilder = (typeof bufferBuilder)["~state"];
-		const bufferCol = bufferBuilder["~build"]("mock", "buffer");
+		const bufferCol = bufferBuilder["~build"](mockTable, "buffer");
 		type bufferCol = typeof bufferCol;
 
 		expectTypeOf<bufferBuilder["inputType"]>().toEqualTypeOf<ArrayBuffer>();
@@ -43,7 +46,7 @@ describe(bytes, () => {
 	});
 
 	it("should produce correct bare column surface", () => {
-		const col = bytes<Uint8Array>()["~build"]("mock", "x");
+		const col = bytes<Uint8Array>()["~build"](mockTable, "x");
 		type col = typeof col;
 
 		expectTypeOf<InferColumnTypeAsObject<col, "insert">>().toEqualTypeOf<{
@@ -60,7 +63,7 @@ describe(bytes, () => {
 
 describe(BytesColumn, () => {
 	it("should return valid column with key path for length", () => {
-		const col = bytes<Uint8Array>()["~build"]("table", "x");
+		const col = bytes<Uint8Array>()["~build"](mockTable, "x");
 		const kp = col.keyPath("length");
 
 		expect(kp.column).toBe(col);
@@ -68,7 +71,7 @@ describe(BytesColumn, () => {
 	});
 
 	it("should preserve the concrete column and literal keyPath types", () => {
-		const col = bytes<Uint8Array>()["~build"]("table", "x");
+		const col = bytes<Uint8Array>()["~build"](mockTable, "x");
 
 		const kp = col.keyPath("length");
 		expectTypeOf<typeof kp.column>().toExtend<typeof col>();
@@ -82,7 +85,7 @@ describe(BytesColumn, () => {
 
 describe(`${BytesColumn.name} ~check`, () => {
 	it("accepts ArrayBuffer, and TypedArray", () => {
-		const col = bytes()["~build"]("mock", "raw");
+		const col = bytes()["~build"](mockTable, "raw");
 		const buf = new ArrayBuffer(4);
 		const u8 = new Uint8Array([1, 2, 3]);
 		expect(col["~onInsert"](buf)).toBe(buf);
@@ -91,14 +94,14 @@ describe(`${BytesColumn.name} ~check`, () => {
 
 	it("rejects non-bytes with the type tag", () => {
 		const err = expectToThrowDrizzlidbError(
-			() => bytes()["~build"]("mock", "raw")["~onInsert"]("foo"),
+			() => bytes()["~build"](mockTable, "raw")["~onInsert"]("foo"),
 			DrizzlidbErrorCodeEnum.ValidationError,
 		);
 		expect(err.message).toContain("String");
 	});
 
 	it("should have Bytes discriminant on built column", () => {
-		const col = bytes()["~build"]("mock", "raw");
+		const col = bytes()["~build"](mockTable, "raw");
 		expect(col["~type"]).toBe(ColumnTypeEnum.Bytes);
 		expectTypeOf<(typeof col)["~type"]>().toEqualTypeOf<
 			typeof ColumnTypeEnum.Bytes

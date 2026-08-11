@@ -25,6 +25,7 @@ import {
 import { custom } from "@/column/custom";
 import type { ColumnLike } from "@/column/shared/column-like";
 import type { ColumnBuilderComputedCallbackArgBuilder } from "@/column/shared/computed";
+import { createMockTableReference } from "@/column/shared/test-util";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
@@ -109,7 +110,10 @@ type RunOpts = {
 	assert?: (args: {
 		result: {
 			columns: Record<string, unknown>;
-			secondaryKeyMap: ReadonlyMap<string, Readonly<SecondaryKeyBuilderResult>>;
+			secondaryKeyMap: ReadonlyMap<
+				IdxName,
+				Readonly<SecondaryKeyBuilderResult>
+			>;
 			version: number;
 		};
 		adapter: StorageAdapter;
@@ -239,16 +243,19 @@ const readTableMeta = async (
 
 const buildMigrations = (
 	build: (m: MigrationBuilder) => void,
-	tableName = TABLE_NAME,
+	table = createMockTableReference(TABLE_NAME),
 	pkColumnNames = new Set<string>(["id"]),
 ): Migration => {
-	const m = new MigrationBuilder(tableName, pkColumnNames);
+	const m = new MigrationBuilder(table, pkColumnNames);
 	build(m);
 	return m["~build"]();
 };
 
-const buildColumn = (builder: ColumnBuilder, name = "col"): Column =>
-	builder["~build"]("test-table", name);
+const buildColumn = (
+	builder: ColumnBuilder,
+	name = "col",
+	table = createMockTableReference(TABLE_NAME),
+): Column => builder["~build"](table, name);
 
 const freshBuilder = (type: ColumnTypeEnum): ColumnBuilder => {
 	switch (type) {
