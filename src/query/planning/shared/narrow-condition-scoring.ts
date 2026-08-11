@@ -1,7 +1,6 @@
 import { DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import { isNotUndefined } from "@/shared/util";
-import type { Table } from "@/table";
 import { IdxBuilderTypeEnum } from "@/table/index-builder";
 import type { AndCondition, QueryCondition } from "../../conditions/where";
 import { findBestQueryableIndexForColumnLike } from "./index-optimization";
@@ -40,7 +39,7 @@ const COMPOSITE_INDEX_SCORE_REDUCTION_WHEN_INDIRECTLY_QUERYABLE = 50;
 /** The farther a column-like is from the leftmost element, the less desirable it is */
 const COMPOSITE_INDEX_SCORE_REDUCTION_PER_GAP_BETWEEN_LEFTMOST_INDEX = 2.5;
 
-const scoreCondition = (condition: QueryCondition, table: Table): number => {
+const scoreCondition = (condition: QueryCondition): number => {
 	const conditionScore = CONDITION_SCORES[condition.type];
 
 	let idxTypeScore = 0;
@@ -53,10 +52,8 @@ const scoreCondition = (condition: QueryCondition, table: Table): number => {
 		case "range": {
 			const { columnLike_, type: type_ } = condition;
 
-			const bestQueryableIndex = findBestQueryableIndexForColumnLike(
-				columnLike_,
-				table,
-			);
+			const bestQueryableIndex =
+				findBestQueryableIndexForColumnLike(columnLike_);
 
 			if (bestQueryableIndex) {
 				const { index_, columnPositionInCompositeIndex_ } = bestQueryableIndex;
@@ -122,7 +119,6 @@ const scoreCondition = (condition: QueryCondition, table: Table): number => {
  */
 export const getNarrowestCondition = (
 	andCondition: AndCondition,
-	table: Table,
 ): QueryCondition => {
 	const { conditions_ } = andCondition;
 
@@ -130,9 +126,9 @@ export const getNarrowestCondition = (
 
 	for (const condition of conditions_.values()) {
 		if (!conditionAndScore)
-			conditionAndScore = [condition, scoreCondition(condition, table)];
+			conditionAndScore = [condition, scoreCondition(condition)];
 		else {
-			const score = scoreCondition(condition, table);
+			const score = scoreCondition(condition);
 
 			if (score > conditionAndScore[1]) conditionAndScore = [condition, score];
 		}
