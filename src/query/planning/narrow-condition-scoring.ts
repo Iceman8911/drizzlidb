@@ -2,7 +2,7 @@ import { DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import { isNotUndefined } from "@/shared/util";
 import { IdxBuilderTypeEnum } from "@/table/index-builder";
-import type { AndCondition, QueryCondition } from "../../conditions/where";
+import type { AndCondition, QueryCondition } from "../conditions/where";
 import { findBestQueryableIndexForColumnLike } from "./index-optimization";
 
 const CONDITION_SCORES = {

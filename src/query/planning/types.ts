@@ -3,7 +3,7 @@ import type { ColumnLike } from "@/column/shared/column-like";
 import type {
 	QueryCondition,
 	ValueComparisonCondition,
-} from "../../conditions/where";
+} from "../conditions/where";
 
 interface BaseQueryConfig {
 	limit_?: number;
