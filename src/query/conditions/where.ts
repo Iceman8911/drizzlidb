@@ -10,6 +10,7 @@ import type {
 } from "@/column/shared/column-like";
 import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
+import type { Satisfies } from "@/shared/types/util";
 import { Column } from "../../column/base";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 
@@ -17,17 +18,21 @@ export type ConditionId = Tagged<string, "condition-id">;
 export type ConditionColumnLikeId = Tagged<string, "condition-column-like-id">;
 export type ConditionValueId = Tagged<string, "condition-value-id">;
 
-type ConditionType =
-	| "and"
-	| "or"
-	| "not"
+type ValueComparisonConditionType =
 	| "gt"
 	| "lt"
 	| "eq"
 	| "range"
 	| "like"
 	| "inArray"
-	| "isNull";
+	| "isNull"
+	| "custom";
+
+type NonValueComparisonConditionType = "and" | "or" | "not";
+
+type ConditionType =
+	| ValueComparisonConditionType
+	| NonValueComparisonConditionType;
 
 const getIdFromColumnLike = (columnLike: ColumnLike): ConditionColumnLikeId =>
 	(columnLike instanceof Column
@@ -64,20 +69,39 @@ abstract class BaseCondition {
 
 type ConditionMap = ReadonlyMap<ConditionId, QueryCondition>;
 
-type ValueConditionMap = Readonly<{
-	eq: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<EqualityCondition>>;
-	gt: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<GreaterThanCondition>>;
-	inArray: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<InArrayCondition>>;
-	isNull: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<IsNullCondition>>;
-	like: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<LikeCondition>>;
-	lt: ReadonlyMap<ConditionColumnLikeId, ReadonlyArray<LessThanCondition>>;
-	range: ReadonlyMap<
-		ConditionColumnLikeId,
-		ReadonlyArray<FullyBoundedRangeCondition>
-	>;
-}>;
+type ValueComparisonConditionTypeToClass = Satisfies<
+	{
+		custom: CustomCondition;
+		eq: EqualityCondition;
+		gt: GreaterThanCondition;
+		inArray: InArrayCondition;
+		isNull: IsNullCondition;
+		like: LikeCondition;
+		lt: LessThanCondition;
+		range: FullyBoundedRangeCondition;
+	},
+	Record<ValueComparisonConditionType, ValueComparisonCondition>
+>;
 
-type PartialValueConditionMap = Partial<ValueConditionMap>;
+type CreateValueComparisonConditionMap<TMode extends "readonly" | "writable"> =
+	"readonly" extends TMode
+		? {
+				readonly [K in keyof ValueComparisonConditionTypeToClass]: ReadonlyMap<
+					ConditionColumnLikeId,
+					ReadonlyArray<ValueComparisonConditionTypeToClass[K]>
+				>;
+			}
+		: {
+				[K in keyof ValueComparisonConditionTypeToClass]: Map<
+					ConditionColumnLikeId,
+					Array<ValueComparisonConditionTypeToClass[K]>
+				>;
+			};
+
+type ValueComparisonConditionMap =
+	CreateValueComparisonConditionMap<"readonly">;
+
+type PartialValueConditionMap = Partial<ValueComparisonConditionMap>;
 
 type NonValueConditionMap = Readonly<{
 	and: ReadonlyMap<ConditionId, AndCondition>;
@@ -97,7 +121,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 	 */
 	readonly nonValueConditions_: NonValueConditionMap;
 	/** Logical grouping of value comparison condition types since they will be accessed frequently when normalizing. */
-	readonly valueConditions_: ValueConditionMap;
+	readonly valueConditions_: ValueComparisonConditionMap;
 
 	constructor(
 		/** Conditions to perform a logical comparison with */
@@ -107,17 +131,15 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 
 		const conditions = new Map<ConditionId, QueryCondition>();
 
-		const valueConditions = {
-			eq: new Map<ConditionColumnLikeId, Array<EqualityCondition>>(),
-			gt: new Map<ConditionColumnLikeId, Array<GreaterThanCondition>>(),
-			inArray: new Map<ConditionColumnLikeId, Array<InArrayCondition>>(),
-			isNull: new Map<ConditionColumnLikeId, Array<IsNullCondition>>(),
-			like: new Map<ConditionColumnLikeId, Array<LikeCondition>>(),
-			lt: new Map<ConditionColumnLikeId, Array<LessThanCondition>>(),
-			range: new Map<
-				ConditionColumnLikeId,
-				Array<FullyBoundedRangeCondition>
-			>(),
+		const valueConditions: CreateValueComparisonConditionMap<"writable"> = {
+			custom: new Map(),
+			eq: new Map(),
+			gt: new Map(),
+			inArray: new Map(),
+			isNull: new Map(),
+			like: new Map(),
+			lt: new Map(),
+			range: new Map(),
 		};
 
 		const nonValueConditions = {
@@ -128,6 +150,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 
 		for (const condition of conditionArgs) {
 			switch (condition.type) {
+				case "custom":
 				case "gt":
 				case "eq":
 				case "like":
@@ -513,6 +536,37 @@ export class FullyBoundedRangeCondition
 	}
 }
 
+type CustomConditionCallback<
+	TArgument extends AdapterSortableValue = AdapterSortableValue,
+> = (value: TArgument) => boolean;
+
+export class CustomCondition
+	extends BaseCondition
+	implements HasColumnLike, IsEvaluable
+{
+	override readonly type = "custom";
+
+	readonly columnLikeId_: ConditionColumnLikeId;
+
+	constructor(
+		readonly columnLike_: ColumnLike,
+		private readonly callback_: CustomConditionCallback,
+	) {
+		super();
+
+		this.columnLikeId_ = getIdFromColumnLike(columnLike_);
+	}
+
+	eval(val: AdapterSortableValue): boolean {
+		return this.callback_(val);
+	}
+
+	protected override getId_(): string {
+		// We can rely on the function string as a unique value since we never persist
+		return `${this.columnLikeId_}_callback:[${this.callback_}]`;
+	}
+}
+
 export type ValueComparisonCondition =
 	| EqualityCondition
 	| GreaterThanCondition
@@ -520,7 +574,8 @@ export type ValueComparisonCondition =
 	| InArrayCondition
 	| LikeCondition
 	| FullyBoundedRangeCondition
-	| IsNullCondition;
+	| IsNullCondition
+	| CustomCondition;
 
 export type LogicalComparisonCondition = AndCondition | OrCondition;
 
@@ -630,6 +685,22 @@ const inArray = function <
 	return new InArrayCondition(columnLike, value as AdapterSortableValue[]);
 };
 
+const custom = function <
+	const TColumnLike extends ColumnLike,
+	const TValue extends
+		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
+>(
+	this: TValue extends AdapterSortableValue
+		? void
+		: InvalidValueComparisonType<TValue>,
+	columnLike: TColumnLike,
+	callback: TValue extends AdapterSortableValue
+		? CustomConditionCallback<TValue>
+		: never,
+): CustomCondition {
+	return new CustomCondition(columnLike, callback);
+};
+
 const isNull = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 ): IsNullCondition => new IsNullCondition(columnLike);
@@ -737,6 +808,7 @@ const not = (condition: QueryCondition): NotCondition =>
 
 export const QueryConditionMethods = {
 	and,
+	custom,
 	eq,
 	gt,
 	gte,

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import type { AdapterValidKey } from "@/adapter/shared";
+import type { AdapterSortableValue, AdapterValidKey } from "@/adapter/shared";
 import { DrizzlidbError } from "@/error";
 import { json, number, string } from "../../column";
 import { createTable } from "../../table";
 import {
 	AndCondition,
+	CustomCondition,
 	EqualityCondition,
 	FullyBoundedRangeCondition,
 	GreaterThanCondition,
@@ -30,8 +31,21 @@ const TestTable = createTable(
 const column = TestTable.columns.value;
 const labelColumn = TestTable.columns.label;
 
-const { and, eq, gt, gte, ilike, inArray, isNull, like, lt, lte, not, or } =
-	QueryConditionMethods;
+const {
+	and,
+	eq,
+	gt,
+	gte,
+	ilike,
+	inArray,
+	isNull,
+	like,
+	lt,
+	lte,
+	not,
+	or,
+	custom,
+} = QueryConditionMethods;
 
 describe("ValueComparisonCondition base behavior", () => {
 	it("EqualityCondition stores columnLike by reference, value snapshot, and type", () => {
@@ -310,6 +324,71 @@ describe("NotCondition", () => {
 	});
 });
 
+describe("CustomCondition", () => {
+	const callback = (value: AdapterSortableValue) => (value as number) % 2 === 0;
+
+	it("constructor stores columnLike by reference and sets columnLikeId", () => {
+		const condition = new CustomCondition(column, callback);
+
+		expect(condition.columnLike_).toBe(column);
+		expect(condition.columnLikeId_).toBeDefined();
+	});
+
+	it("type is 'custom'", () => {
+		const condition = new CustomCondition(column, callback);
+
+		expect(condition.type).toBe("custom");
+	});
+
+	it("eval delegates to the callback and returns its boolean result", () => {
+		const condition = new CustomCondition(column, callback);
+
+		expect(condition.eval(2)).toBeTrue();
+		expect(condition.eval(4)).toBeTrue();
+		expect(condition.eval(1)).toBeFalse();
+		expect(condition.eval(3)).toBeFalse();
+	});
+
+	it("eval works with string columns and arbitrary predicates", () => {
+		const condition = new CustomCondition(labelColumn, (v) =>
+			(v as string).startsWith("foo"),
+		);
+
+		expect(condition.eval("foobar")).toBeTrue();
+		expect(condition.eval("barfoo")).toBeFalse();
+	});
+
+	it("id is stable across repeated reads (cache identity)", () => {
+		const condition = new CustomCondition(column, callback);
+
+		expect(condition.id).toBe(condition.id);
+	});
+
+	it("id encodes the callback and is distinct across different callbacks", () => {
+		const isEven = new CustomCondition(column, callback);
+		const isOdd = new CustomCondition(column, (v) => (v as number) % 2 === 1);
+
+		expect(isEven.id).not.toBe(isOdd.id);
+	});
+
+	it("id encodes the column and is distinct across different columns", () => {
+		const onValue = new CustomCondition(column, callback);
+		const onLabel = new CustomCondition(labelColumn, callback);
+
+		expect(onValue.id).not.toBe(onLabel.id);
+	});
+
+	it("id starts with the 'custom' condition type discriminator", () => {
+		const condition = new CustomCondition(column, callback);
+
+		expect(condition.id.startsWith("conditionType:[custom]")).toBeTrue();
+	});
+
+	it("factory custom(col, cb) returns a CustomCondition instance", () => {
+		expect(custom(column, callback)).toBeInstanceOf(CustomCondition);
+	});
+});
+
 describe("FullyBoundedRangeCondition", () => {
 	describe("constructor invariants", () => {
 		it("throws InvalidQuery when column differs between gt and lt", () => {
@@ -442,6 +521,12 @@ describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () =
 		expect(condition.valueConditions_.like.size).toBe(1);
 	});
 
+	it("constructor routes custom value conditions into the valueConditions.custom map", () => {
+		const condition = and(custom(column, (v) => v > 0));
+
+		expect(condition.valueConditions_.custom.size).toBe(1);
+	});
+
 	it("constructor routes non-value conditions (and, or, not) into nonValueConditions maps", () => {
 		const condition = and(
 			and(eq(column, 1)),
@@ -528,6 +613,10 @@ describe("Factory helpers: QueryConditionMethods", () => {
 
 	it("not returns a NotCondition", () => {
 		expect(not(eq(column, 1))).toBeInstanceOf(NotCondition);
+	});
+
+	it("custom returns a CustomCondition", () => {
+		expect(custom(column, (v) => v === 1)).toBeInstanceOf(CustomCondition);
 	});
 
 	describe("like", () => {
