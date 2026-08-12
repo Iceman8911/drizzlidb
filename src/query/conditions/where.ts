@@ -8,11 +8,7 @@ import type {
 	ColumnLike,
 	InferOutputTypeFromColumnLike,
 } from "@/column/shared/column-like";
-import {
-	type CreateDrizzlidbErrorMessage,
-	DrizzlidbError,
-	DrizzlidbErrorCodeEnum,
-} from "@/error";
+import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import { Column } from "../../column/base";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
@@ -59,14 +55,10 @@ abstract class BaseCondition {
 	protected abstract getId_(): string;
 
 	get id(): ConditionId {
-		if (!this.idCache_) this.idCache_ = this.getId_();
+		if (!this.idCache_)
+			this.idCache_ = `conditionType:[${this.type}]_${this.getId_()}`;
 
 		return this.idCache_ as ConditionId;
-	}
-
-	/** To reduce repetition */
-	protected get idPrefix_(): string {
-		return `conditionType:[${this.type}]`;
 	}
 }
 
@@ -216,7 +208,7 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_conditionIds:[${[...this.conditions_.keys()].join("_")}]`;
+		return `conditionIds:[${[...this.conditions_.keys()].join("_")}]`;
 	}
 }
 
@@ -250,9 +242,14 @@ interface HasColumnLike {
 	readonly columnLikeId_: ConditionColumnLikeId;
 }
 
+interface IsEvaluable {
+	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
+	eval(val: AdapterSortableValue): boolean;
+}
+
 abstract class _ValueComparisonCondition
 	extends BaseCondition
-	implements HasColumnLike
+	implements HasColumnLike, IsEvaluable
 {
 	readonly columnLikeId_: ConditionColumnLikeId;
 	readonly valueId_: ConditionValueId;
@@ -275,7 +272,7 @@ abstract class _ValueComparisonCondition
 	abstract eval(val: AdapterSortableValue): boolean;
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}`;
+		return `${this.columnLikeId_}_${this.valueId_}`;
 	}
 }
 
@@ -308,7 +305,7 @@ abstract class PartiallyBoundedRangeCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]`;
+		return `${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]`;
 	}
 }
 
@@ -360,7 +357,7 @@ export class InArrayCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
+		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
 }
 
@@ -389,7 +386,7 @@ export class LikeCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
+		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
 }
 
@@ -416,7 +413,7 @@ export class IsNullCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.columnLikeId_}_negated:[${this.negated}]`;
+		return `${this.columnLikeId_}_negated:[${this.negated}]`;
 	}
 }
 
@@ -428,13 +425,13 @@ export class NotCondition extends BaseCondition {
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${this.condition_.id}`;
+		return `${this.condition_.id}`;
 	}
 }
 
 export class FullyBoundedRangeCondition
 	extends BaseCondition
-	implements HasColumnLike
+	implements HasColumnLike, IsEvaluable
 {
 	readonly columnLike_: ColumnLike;
 	readonly columnLikeId_: ConditionColumnLikeId;
@@ -512,7 +509,7 @@ export class FullyBoundedRangeCondition
 	}
 
 	protected override getId_(): string {
-		return `${this.idPrefix_}_${getIdFromColumnLike(this.columnLike_)}_max:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.min_)}]`;
+		return `${getIdFromColumnLike(this.columnLike_)}_max:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.min_)}]`;
 	}
 }
 
