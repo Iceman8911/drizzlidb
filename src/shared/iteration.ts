@@ -1,4 +1,5 @@
-type Iterables = ReadonlyArray<Iterable<unknown>>;
+type _Iterable = Iterable<unknown>;
+type Iterables = ReadonlyArray<_Iterable>;
 
 type ExtractIteratedType<TIterables extends Iterables> =
 	TIterables[number] extends Iterable<infer RIteratedType>
@@ -16,5 +17,14 @@ export function* chainIterables<TIterables extends Iterables>(
 		for (const x of iterable) {
 			yield x as never;
 		}
+	}
+}
+
+export function* mapIterable<TIterable extends _Iterable, TMappedType>(
+	iterable: TIterable,
+	mapper: (val: ExtractIteratedType<[TIterable]>) => TMappedType,
+): Generator<TMappedType> {
+	for (const x of iterable) {
+		yield mapper(x as never);
 	}
 }

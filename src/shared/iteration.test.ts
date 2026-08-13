@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { chainIterables } from "./iteration";
+import { chainIterables, mapIterable } from "./iteration";
 
 describe(chainIterables, () => {
 	it("chains multiple iterables in order", () => {
@@ -38,5 +38,86 @@ describe(chainIterables, () => {
 		];
 
 		expect(result).toEqual([1, 2, 3, 4, 5]);
+	});
+});
+
+describe(mapIterable, () => {
+	const testArray = [1, 2, 3, 4] as const;
+
+	it("maps an iterable to a new set of values of same type", () => {
+		expect([...mapIterable(testArray, (val) => val * 2)]).toEqual([2, 4, 6, 8]);
+	});
+
+	it("maps an iterable to a new set of values of different type", () => {
+		expect([...mapIterable(testArray, String)]).toEqual(["1", "2", "3", "4"]);
+	});
+
+	it("returns an empty sequence for an empty iterable", () => {
+		expect([...mapIterable([], (val) => val)]).toEqual([]);
+	});
+
+	it("works with a single element", () => {
+		expect([...mapIterable([42], (val) => val + 1)]).toEqual([43]);
+	});
+
+	it("works with a Set", () => {
+		expect([...mapIterable(new Set([1, 2, 3]), (val) => `n${val}`)]).toEqual([
+			"n1",
+			"n2",
+			"n3",
+		]);
+	});
+
+	it("works with a generator", () => {
+		const gen = (function* () {
+			yield 1;
+			yield 2;
+		})();
+		expect([...mapIterable(gen, (val) => val ** 2)]).toEqual([1, 4]);
+	});
+
+	it("preserves order", () => {
+		expect([...mapIterable([3, 1, 2], (val) => val)]).toEqual([3, 1, 2]);
+	});
+
+	it("is lazy and does not consume the iterable until iterated", () => {
+		let calls = 0;
+		const source = (function* () {
+			calls++;
+			yield 1;
+			calls++;
+			yield 2;
+		})();
+
+		const mapped = mapIterable(source, (val) => val * 10);
+
+		// Nothing consumed yet
+		expect(calls).toBe(0);
+
+		const first = mapped.next();
+		expect(first.value).toBe(10);
+		expect(first.done).toBe(false);
+		expect(calls).toBe(1);
+
+		const second = mapped.next();
+		expect(second.value).toBe(20);
+		expect(second.done).toBe(false);
+		expect(calls).toBe(2);
+
+		const third = mapped.next();
+		expect(third.done).toBe(true);
+	});
+
+	it("passes only the value to the mapper", () => {
+		const mapped = mapIterable(["a", "b"], (val) => val.toUpperCase());
+
+		expect([...mapped]).toEqual(["A", "B"]);
+	});
+
+	it("returns a generator that can be iterated multiple times via reconstruction", () => {
+		const source = [1, 2, 3];
+
+		expect([...mapIterable(source, (val) => val)]).toEqual([1, 2, 3]);
+		expect([...mapIterable(source, (val) => val)]).toEqual([1, 2, 3]);
 	});
 });
