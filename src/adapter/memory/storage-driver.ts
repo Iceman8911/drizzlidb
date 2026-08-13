@@ -138,16 +138,15 @@ export class MemoryStorageDriver implements StorageDriver {
 					}
 				}
 				dbRegistry.delete(name);
+				// A failed upgrade must not poison future opens: the partial store and version would otherwise be reused, silently skipping the upgrade (and the schema it creates).
+				dbStores.delete(name);
+				dbVersions.delete(name);
 
-				// onUpgrade aborts wrap into AdapterError to match the IDB driver's contract.
-				if (e instanceof DrizzlidbError)
-					throw new DrizzlidbError({
-						cause: e,
-						code: DrizzlidbErrorCodeEnum.AdapterError,
-						message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${currentVersion}' to '${requestedVersion}'`,
-					});
-
-				throw e;
+				throw new DrizzlidbError({
+					cause: e,
+					code: DrizzlidbErrorCodeEnum.AdapterError,
+					message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${currentVersion}' to '${requestedVersion}'`,
+				});
 			} finally {
 				adapter.markSchemaInUpgrade(false);
 			}

@@ -249,6 +249,48 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(fn).toHaveBeenCalledTimes(0);
 			});
 
+			it("should re-run the upgrade after a prior failed upgrade", async () => {
+				const dbName = createDbName();
+
+				// First open: upgrade aborts mid-way. A successful open must not
+				// leave the failure state behind. Implementations may surface the
+				// raw error or wrap it (e.g. "Upgrade aborted..."), so we only
+				// assert that the open rejects.
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						driver.open(dbName, {
+							onUpgrade: async ({ adapter, trx }) => {
+								await adapter.schema.createTable({
+									name: "users",
+									options: { pathData: ["id"] },
+									trx,
+								});
+								throw new Error("boom");
+							},
+							version: 1,
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+
+				// Second open: must re-run the upgrade and create the table. A
+				// stale store left behind by the failed open would silently skip
+				// the upgrade, leaving the table missing.
+				const reopened = await driver.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							options: { pathData: ["id"] },
+							trx,
+						});
+					},
+					version: 1,
+				});
+
+				expect(await reopened.schema.listTables({})).toContain("users");
+
+				await closeDbs(reopened);
+			});
+
 			it("should throw on successive multiple opens of the same database as long as it isn't closed", async () => {
 				await expectToThrowDrizzlidbErrorAsync(async () => {
 					await Promise.all([driver.open("foo"), driver.open("foo")]);
