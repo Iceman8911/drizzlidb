@@ -5,15 +5,17 @@ import type {
 	StorageTransaction,
 	StorageTransactionMode,
 } from "@/adapter/base";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import { DrizzlidbError } from "@/error";
+import { createInternalError, createInvalidSchemaError } from "@/shared/error";
+import { mapIterable } from "@/shared/iteration";
 import type { AtLeastOne } from "@/shared/types/util";
 import { InternalTableEnum } from "@/table/internal/enum";
 import type { GetInternalTableSchema } from "@/table/internal/schema";
 import { QueryBuilderContext } from "../query-builder/context";
 import type { executeMigrations } from "../table/migration/executor";
-import type { Table } from "../table/table";
+import { MIN_TABLE_VERSION, Table } from "../table/table";
 
-interface DrizzlidbDatabaseConfig<TTables extends ReadonlyArray<Table>> {
+interface DrizzlidbDatabaseConfig<TTables extends AtLeastOne<Table>> {
 	/** Abstracted driver implementation to support a variety of storage backends. */
 	driver: StorageDriver;
 
@@ -33,65 +35,131 @@ interface DrizzlidbDatabaseConfig<TTables extends ReadonlyArray<Table>> {
 	tables: TTables;
 }
 
-type DatabaseTrxCallback = <TTable extends Table>(
-	table: TTable,
-) => QueryBuilderContext<TTable>;
+type TableOrName = Table | string;
+
+type NormalizeToTableName<TNameOrType extends TableOrName> =
+	TNameOrType extends Table ? TNameOrType["name"] : TNameOrType;
+
+type GetTableFromDatabase<
+	TDbTables extends AtLeastOne<Table>,
+	TName extends string,
+	// Cached helpers
+	TPossiblyExtractedTable = Extract<TDbTables[number], { name: TName }>,
+> = TPossiblyExtractedTable extends Table ? TPossiblyExtractedTable : never;
+
+type DatabaseTransactionCallback<TScopedTables extends AtLeastOne<Table>> = <
+	TSelectedTableNameOrReference extends
+		| TScopedTables[number]
+		| TScopedTables[number]["name"],
+>(
+	table: TSelectedTableNameOrReference,
+) => QueryBuilderContext<
+	GetTableFromDatabase<
+		TScopedTables,
+		NormalizeToTableName<TSelectedTableNameOrReference>
+	>
+>;
 
 export class DrizzlidbDatabase<
-	TTables extends ReadonlyArray<Table>,
+	TTables extends AtLeastOne<Table>,
 	// Generic shortcuts
 	TAnyTable extends TTables[number] = TTables[number],
+	TAnyTableOrName extends TAnyTable | TAnyTable["name"] =
+		| TAnyTable
+		| TAnyTable["name"],
 > {
+	private adapter_?: StorageAdapter;
 	private readonly driver_: StorageDriver;
-	private readonly name_: string;
-	private readonly tables_: TTables;
-
-	adapter_?: StorageAdapter;
-	intializationPromise_?: Promise<this>;
+	private initializationPromise_?: Promise<this>;
 	private isInitialized_ = false;
+	private isOpen_ = false;
+	private readonly name_: string;
+	/** Indexed by the table name */
+	private readonly tables_: ReadonlyMap<string, Table>;
 
 	constructor({ driver, name, tables }: DrizzlidbDatabaseConfig<TTables>) {
+		const mappedTables = new Map<string, Table>();
+
+		for (const table of tables) {
+			const tableName = table.name;
+
+			if (mappedTables.has(tableName))
+				throw createInvalidSchemaError(`Duplicate table name '${tableName}'`);
+			else mappedTables.set(tableName, table);
+		}
+
 		this.name_ = name;
 		this.driver_ = driver;
-		this.tables_ = tables;
+		this.tables_ = mappedTables;
 	}
 
+	/** Is `true` only if the database has been initialized successfully and is open, else `false` */
+	get isOpen(): boolean {
+		return this.isOpen_;
+	}
+
+	/** Closes the database connection, waiting for in-flight transactions to complete */
 	async close(): Promise<void> {
+		if (this.isOpen_) return;
+
 		await this.assertAdapterExists_().close();
+
+		this.isOpen_ = false;
 	}
 
+	/** Deletes the database, only if closed.
+	 *
+	 * @throws {DrizzlidbError} if the database is currently open and in use.
+	 */
 	async delete(): Promise<void> {
-		await this.driver_.delete(this.name_);
+		if (this.isOpen_) {
+			await this.driver_.delete(this.name_);
+
+			this.isOpen_ = false;
+		}
 	}
 
+	/** Closes the database (waiting for in-flight transactions to finish), then deletes it. */
 	async destroy(): Promise<void> {
 		await this.driver_.destroy(this.name_);
+
+		this.isOpen_ = false;
 	}
 
-	/** Create a base query builder from a particular table.
+	/** Create a base query builder from the given table.
 	 *
-	 * May reuse a given transaction or create one internally.
+	 * Automatically creates an isolated transaction solely for this query.
+	 *
+	 * @throws {DrizzlidbError} if the database wasn't initialized properly.
 	 */
-	from<TTable extends TAnyTable>(
-		table: TTable,
-		trx?: StorageTransaction,
-	): QueryBuilderContext<TTable> {
+	from<
+		TSelectedTableNameOrReference extends TAnyTableOrName,
+		// Cached references
+		TNormalizedName extends
+			string = NormalizeToTableName<TSelectedTableNameOrReference>,
+	>(
+		tableNameOrReference: TSelectedTableNameOrReference,
+	): QueryBuilderContext<GetTableFromDatabase<TTables, TNormalizedName>> {
+		const adapter = this.assertAdapterExists_();
+
 		return new QueryBuilderContext(
-			table,
-			trx
-				? { trx, type: "trx" }
-				: { adapter: this.assertAdapterExists_(), type: "adapter" },
+			this.normalizeTableNameOrReference_(tableNameOrReference),
+			adapter,
 		);
 	}
 
 	/** Manually create a transaction and have all db calls within implictly use it instead of recreating new transactions per query.
 	 *
-	 * Useful for batch queries.
+	 * Useful for batch queries and ACID-compliant actions.
+	 *
+	 * @throws {DrizzlidbError} if the database wasn't initialized properly.
 	 */
-	trx<TReturnVal>(
-		[firstTable, ...otherTables]: AtLeastOne<TTables[number]>,
+	trx<TScopedTables extends AtLeastOne<TAnyTable>, TReturnVal>(
+		[firstTable, ...otherTables]: TScopedTables,
 		mode: StorageTransactionMode,
-		fn: (from: DatabaseTrxCallback) => Promise<TReturnVal>,
+		trxCallback: (
+			from: DatabaseTransactionCallback<TScopedTables>,
+		) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		const adapter = this.assertAdapterExists_();
 
@@ -99,28 +167,42 @@ export class DrizzlidbDatabase<
 			[
 				firstTable.name,
 				...otherTables.map((table) => table.name),
+
+				// Internal tables should always be available for any given transaction
 				...InternalTableEnum.$.values(),
 			],
 			mode,
-			(trx) => fn((table) => this.from(table as never, trx)),
+			(trx) =>
+				trxCallback(
+					(tableNameOrReference) =>
+						new QueryBuilderContext(
+							this.normalizeTableNameOrReference_(tableNameOrReference),
+							adapter,
+							trx,
+						),
+				),
 		);
 	}
 
 	private assertAdapterExists_(): StorageAdapter {
 		if (!this.adapter_)
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.InternalError,
-				message: `Missing adapter: ${this.name_}. Did you forget to await "['~init']()"?`,
-			});
+			throw createInternalError(
+				`Missing adapter: ${this.name_}. Did you forget to await "['~init']()"?`,
+			);
 
 		return this.adapter_;
 	}
 
-	private getVersionToOpen_(): number {
+	private getDatabaseVersionToOpen_(): number {
 		// To ensure that adding new migrations to tables trigger a version upgrade, use the sum of their combined
-		return this.tables_.reduce((totalVersionNumber, table) => {
-			return totalVersionNumber + table.version;
-		}, 0);
+		let totalVersionNumber = 0;
+
+		for (const table of this.tables_.values()) {
+			totalVersionNumber +=
+				MIN_TABLE_VERSION + table["~pendingMigrations"].length;
+		}
+
+		return totalVersionNumber;
 	}
 
 	private async initializeInternalTables_({
@@ -157,27 +239,42 @@ export class DrizzlidbDatabase<
 		trx: StorageTransaction,
 		migrationExecutor?: typeof executeMigrations,
 	): Promise<void> {
-		await Promise.all(
-			this.tables_.map((table) =>
+		await Promise.all([
+			...mapIterable(this.tables_.values(), (table) =>
 				table["~init"](adapter, trx, migrationExecutor),
 			),
-		);
+		]);
 	}
 
 	private shouldDynamicallyImportMigrationCode_(): boolean {
-		if (this.tables_.some((table) => table["~pendingMigrations"].length))
-			return true;
+		for (const table of this.tables_.values()) {
+			if (table["~pendingMigrations"].length) return true;
+		}
 
 		return false;
+	}
+
+	private normalizeTableNameOrReference_(nameOrTable: TableOrName): Table {
+		const tableName =
+			nameOrTable instanceof Table ? nameOrTable.name : nameOrTable;
+
+		const table = this.tables_.get(tableName);
+
+		if (!table)
+			throw createInvalidSchemaError(
+				`Table '${tableName}' is missing. Ensure it is included during database initialization`,
+			);
+
+		return table;
 	}
 
 	/** Initializes the adapter and underlying table structures. */
 	async "~init"(): Promise<this> {
 		if (this.isInitialized_) return this;
 
-		if (this.intializationPromise_) return this.intializationPromise_;
+		if (this.initializationPromise_) return this.initializationPromise_;
 
-		this.intializationPromise_ = new Promise((res, rej) => {
+		this.initializationPromise_ = new Promise((res, rej) => {
 			(async () => {
 				/** NOTE: The reason why we don't dynamically import this within the table's initialization code is because, for idb adapters as of May 2026, unrelated awaits in transactions cause them to auto commit, so we have to move the import before the upgrade method is called */
 				const migrationExecutor = this.shouldDynamicallyImportMigrationCode_()
@@ -192,22 +289,28 @@ export class DrizzlidbDatabase<
 
 							await this.initializeUserTables_(adapter, trx, migrationExecutor);
 						},
-						version: this.getVersionToOpen_(),
+						version: this.getDatabaseVersionToOpen_(),
 					})
 					.then((adapter) => {
 						this.adapter_ = adapter;
+						this.isInitialized_ = true;
+						this.isOpen_ = true;
 
 						res(this);
 					})
-					.catch(rej);
+					.catch((e) => {
+						this.initializationPromise_ = undefined;
+
+						rej(e);
+					});
 			})();
 		});
 
-		return this.intializationPromise_;
+		return this.initializationPromise_;
 	}
 }
 
-export const createDatabase = async <TTables extends ReadonlyArray<Table>>(
+export const createDatabase = async <TTables extends AtLeastOne<Table>>(
 	config: DrizzlidbDatabaseConfig<TTables>,
 ): Promise<DrizzlidbDatabase<TTables>> =>
 	new DrizzlidbDatabase<TTables>(config)["~init"]();

@@ -51,3 +51,8 @@
 - in addition to the .liveQuery() todo, add a way to get a stream of diffs from an observed query (arather than the full data on change)
  - in tests, try not to rely on auto-generated index names (unless we're actively checking them). Use explicit names instead
  - Add and explictly document MIN_KEY (-Infinity) and MAX_KEY ([[]]) constants for querying
+ - make the column builders immmutable
+ - the delte builder should return a type error and / or throw at runtime if without a "where" clause. Provide an explict `.all()` method
+ - Make the column and table names branded
+ - Maybe add a column method for validating that an arbitrary value matches it, and then use this in query code for opt-in validation
+ - add custom callback support to OrderByConditions

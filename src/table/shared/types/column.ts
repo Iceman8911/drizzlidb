@@ -4,6 +4,7 @@ import type {
 	InferBuiltColumnType,
 	InferColumnTypeAsObject,
 } from "@/column/shared/types/column-helpers";
+import type { Table } from "@/table/table";
 
 export type TableColumnBuilderRecord = Record<string, ColumnBuilder>;
 export type ReadonlyTableColumnBuilderRecord =
@@ -12,6 +13,9 @@ export type ReadonlyTableColumnBuilderRecord =
 export type TableColumnRecord = Record<string, Column>;
 export type ReadonlyTableColumnRecord = Readonly<TableColumnRecord>;
 
+export type TableRecord = Record<string, Table>;
+export type ReadonlyTableRecord = Readonly<TableRecord>;
+
 export type MapColumnBuilderToColumns<
 	TBuilders extends TableColumnBuilderRecord,
 > = {
@@ -19,7 +23,7 @@ export type MapColumnBuilderToColumns<
 };
 
 export type InferTableColumnRecordType<
-	TColumns extends TableColumnRecord,
+	TColumns extends ReadonlyTableColumnRecord,
 	TMode extends "insert" | "select" | "update",
 > = Simplify<
 	UnionToIntersection<

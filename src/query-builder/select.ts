@@ -1,41 +1,41 @@
+import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
+import type { AtLeastOne } from "@/shared/types/util";
 import {
+	type OrderByCondition,
 	QueryOrderMethods,
-	type QueryOrderShape,
 } from "../query/conditions/order-by";
 import { clone } from "../shared/util";
 import type { Table } from "../table";
-import type { InferTableColumnRecordType } from "../table/shared/types/column";
-import {
-	SharedQueryBuilder,
-	type SharedQueryBuilderState,
-} from "./shared/builder";
 import type {
-	QueryBuilderSelectReturnShape,
-	QueryTransactionOrAdapter,
-} from "./shared/types";
+	InferTableColumnRecordType,
+	ReadonlyTableRecord,
+} from "../table/shared/types/column";
+import { QueryBuilder, type SharedQueryBuilderState } from "./base";
+import type { QueryBuilderDataReturnShape } from "./shared/types";
 
 interface SelectQueryBuilderState extends SharedQueryBuilderState {
 	limit?: number;
 	offset?: number;
-	orderBy?: ReadonlyArray<QueryOrderShape>;
+	orderBy?: ReadonlyArray<OrderByCondition>;
 }
 
 export class SelectQueryBuilder<
-	const TTable extends Table,
-	const TReturnShape extends QueryBuilderSelectReturnShape<
-		TTable["columns"]
-	> = TTable["columns"],
+	const TTableRecord extends ReadonlyTableRecord,
+	const TReturnShape extends QueryBuilderDataReturnShape<
+		TTableRecord["columns"]
+	> = TTableRecord["columns"],
 	// Generic helpers
 	const TReturnShapeType extends InferTableColumnRecordType<
 		TReturnShape,
 		"select"
 	> = InferTableColumnRecordType<TReturnShape, "select">,
-> extends SharedQueryBuilder<TTable> {
+> extends QueryBuilder<TTableRecord> {
 	protected override state_: SelectQueryBuilderState = {};
 
 	constructor(
-		table_: TTable,
-		trxOrAdapter_: QueryTransactionOrAdapter,
+		table_: TTableRecord,
+		adapter: StorageAdapter,
+		transaction?: StorageTransaction,
 
 		/** The DTO format to return at the end of the query
 		 *
@@ -43,7 +43,7 @@ export class SelectQueryBuilder<
 		 */
 		protected readonly shape_: TReturnShape = table_.columns as TReturnShape,
 	) {
-		super(table_, trxOrAdapter_);
+		super(table_, adapter, transaction);
 	}
 
 	// as() {}
@@ -77,7 +77,7 @@ export class SelectQueryBuilder<
 	// leftJoin() {}
 
 	/** If the terminal method returns an array, caps it's maximum size */
-	limit(limit: number): SelectQueryBuilder<TTable, TReturnShape> {
+	limit(limit: number): SelectQueryBuilder<TTableRecord, TReturnShape> {
 		this.protectState_("limit");
 
 		const clone = this.clone_();
@@ -88,7 +88,7 @@ export class SelectQueryBuilder<
 	}
 
 	/** Skips the given amount of rows before the query is applied. */
-	offset(offset: number): SelectQueryBuilder<TTable, TReturnShape> {
+	offset(offset: number): SelectQueryBuilder<TTableRecord, TReturnShape> {
 		this.protectState_("offset");
 
 		const clone = this.clone_();
@@ -105,18 +105,18 @@ export class SelectQueryBuilder<
 	orderBy(
 		orderRules: (ctx: {
 			/** Helper reference to the columns of the table */
-			cols: TTable["columns"];
+			cols: TTableRecord["columns"];
 
 			/** Helper methods for ordering results */
 			helpers: QueryOrderMethods;
-		}) => ReadonlyArray<QueryOrderShape>,
-	): SelectQueryBuilder<TTable, TReturnShape> {
+		}) => ReadonlyArray<OrderByCondition>,
+	): SelectQueryBuilder<TTableRecord, TReturnShape> {
 		this.protectState_("orderBy");
 
 		const clone = this.clone_();
 
 		clone.state_.orderBy = orderRules({
-			cols: this.table_.columns,
+			cols: this.tableRecord_.columns,
 			helpers: QueryOrderMethods,
 		});
 
@@ -125,9 +125,9 @@ export class SelectQueryBuilder<
 
 	/** Same behaviour with `.all()` */
 	override async returning<
-		const TReturnValueShape extends QueryBuilderSelectReturnShape<
-			TTable["columns"]
-		> = TTable["columns"],
+		const TReturnValueShape extends QueryBuilderDataReturnShape<
+			TTableRecord["columns"]
+		> = TTableRecord["columns"],
 	>(
 		dtoShape: TReturnValueShape,
 	): Promise<
@@ -145,13 +145,13 @@ export class SelectQueryBuilder<
 	}
 
 	protected override clone_<
-		TSelf extends SelectQueryBuilder<TTable, TReturnShape>,
+		TSelf extends SelectQueryBuilder<TTableRecord, TReturnShape>,
 	>(): TSelf;
-	protected override clone_<TSelf extends SharedQueryBuilder<TTable>>(): TSelf;
-	protected override clone_(): SelectQueryBuilder<TTable, TReturnShape> {
+	protected override clone_<TSelf extends QueryBuilder<TTableRecord>>(): TSelf;
+	protected override clone_(): SelectQueryBuilder<TTableRecord, TReturnShape> {
 		const instance = new SelectQueryBuilder(
-			this.table_,
-			this.trxOrAdapter_,
+			this.tableRecord_,
+			this.transaction_,
 			this.shape_,
 		);
 

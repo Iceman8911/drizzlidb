@@ -1,24 +1,43 @@
-// TODO: Allow custom js callbacks
+import type {
+	ColumnLike,
+	DoesColumnLikeHaveOrderingSemantics,
+	GetColumnFromColumnLike,
+} from "@/column/shared/column-like";
+import type { CreateDrizzlidbErrorMessage } from "@/error";
 
-import type { ColumnLike } from "@/column/shared/column-like";
+type OrderByDirection = "asc" | "desc" | "custom";
 
-type QueryOrderDirection = "asc" | "desc";
-
-export interface QueryOrderShape {
+export interface OrderByCondition {
 	columnLike: ColumnLike;
-	dir: QueryOrderDirection;
+	dir: OrderByDirection;
 }
 
-const asc = (columnLike: ColumnLike): QueryOrderShape => ({
-	columnLike,
-	dir: "asc",
-});
+type InvalidColumnLikeForOrderingErrorMessage<TColumnLike extends ColumnLike> =
+	CreateDrizzlidbErrorMessage<`The column '${GetColumnFromColumnLike<TColumnLike>["name"]}' cannot be used for ordering since it lacks sensible sorting semantics`>;
 
-const desc = (columnLike: ColumnLike): QueryOrderShape => ({
-	columnLike,
-	dir: "desc",
-});
+const asc = function <TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
+		? void
+		: InvalidColumnLikeForOrderingErrorMessage<TColumnLike>,
+	columnLike: TColumnLike,
+): OrderByCondition {
+	return {
+		columnLike,
+		dir: "asc",
+	};
+};
 
+const desc = function <TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
+		? void
+		: InvalidColumnLikeForOrderingErrorMessage<TColumnLike>,
+	columnLike: TColumnLike,
+): OrderByCondition {
+	return {
+		columnLike,
+		dir: "desc",
+	};
+};
 /** Small object for containing the helper query ordering methods */
 export const QueryOrderMethods = {
 	asc,
