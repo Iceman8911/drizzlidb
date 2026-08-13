@@ -205,9 +205,10 @@ export class DrizzlidbDatabase<
 		return totalVersionNumber;
 	}
 
-	private async initializeInternalTables_({
-		schema,
-	}: StorageAdapter): Promise<void> {
+	private async initializeInternalTables_(
+		{ schema }: StorageAdapter,
+		trx: StorageTransaction,
+	): Promise<void> {
 		const promises: Promise<void>[] = [];
 
 		for (const internalTableName of InternalTableEnum.$.values()) {
@@ -220,6 +221,7 @@ export class DrizzlidbDatabase<
 						schema.createTable({
 							name: internalTableName,
 							options: { pathData: [pk] },
+							trx,
 						}),
 					);
 
@@ -285,7 +287,7 @@ export class DrizzlidbDatabase<
 					.open(this.name_, {
 						onUpgrade: async ({ adapter, trx }) => {
 							// Internal tables are initialized first since they store useful metadata that other tables use.
-							await this.initializeInternalTables_(adapter);
+							await this.initializeInternalTables_(adapter, trx);
 
 							await this.initializeUserTables_(adapter, trx, migrationExecutor);
 						},
