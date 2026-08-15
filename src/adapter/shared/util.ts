@@ -109,6 +109,9 @@ export const getIdFromAdapterSortableValue = (
 			return `boolean:${value}`;
 	}
 
+	if (Array.isArray(value))
+		return `array:${value.map(getIdFromAdapterSortableValue).join("_")}`;
+
 	return getIdFromAdapterKey(value);
 };
 
@@ -238,11 +241,18 @@ export const getValueAtKeyPathInObject = (
 	return val;
 };
 
-export const constructObjectWithKeyPathAndValue = (
+/**
+ *
+ * @param keyPath An IndexedDB-compliant keypath
+ * @param value The value to set
+ * @param obj The object to modify. Defaults to an empty object
+ * @returns The modified object
+ */
+export const setValueAtKeyPathInObject = (
 	keyPath: string,
 	value: unknown,
+	obj: GenericObject = {},
 ): GenericObject => {
-	const obj: GenericObject = {};
 	let level = obj;
 
 	getKeyPathFragments(keyPath).forEach((path, i, arr) => {
