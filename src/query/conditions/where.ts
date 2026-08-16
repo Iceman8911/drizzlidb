@@ -6,12 +6,18 @@ import {
 } from "@/adapter/shared";
 import type {
 	ColumnLike,
+	DoesColumnLikeHaveOrderingSemantics,
+	GetColumnFromColumnLike,
 	InferOutputTypeFromColumnLike,
 } from "@/column/shared/column-like";
 import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import type { Satisfies } from "@/shared/types/util";
-import { Column } from "../../column/base";
+import {
+	Column,
+	getColumnFromColumnLike,
+	isColumnLikeIndexable,
+} from "../../column/base";
 import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
@@ -286,6 +292,11 @@ abstract class _ValueComparisonCondition
 	) {
 		super();
 
+		if (!isColumnLikeIndexable(columnLike_))
+			throw createInvalidQueryError(
+				`Column '${getColumnFromColumnLike(columnLike_).name}' cannot be used in comparisons since it lacks sorting semantics`,
+			);
+
 		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 		this.valueId_ =
 			`value:[${getIdFromAdapterSortableValue(this.value_)}]` as ConditionValueId;
@@ -427,6 +438,11 @@ export class IsNullCondition
 		readonly negated = false,
 	) {
 		super();
+
+		// if (!isColumnLikeIndexable(columnLike_))
+		// 	throw createInvalidQueryError(
+		// 		`Column '${getColumnFromColumnLike(columnLike_).name}' cannot be used in comparisons since it lacks sorting semantics`,
+		// 	);
 
 		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 	}
@@ -586,33 +602,27 @@ export type QueryCondition =
 	| NotCondition;
 export type QueryConditions = ReadonlyArray<QueryCondition>;
 
-type InvalidValueComparisonType<TInvalidType> =
-	CreateDrizzlidbErrorMessage<`The value '${TInvalidType & string}' cannot be used for comparison since it lacks sensible sortable semantics`>;
+type IncompatibleColumnLikeForValueComparisonErrorMessage<
+	TColumnLike extends ColumnLike,
+> =
+	CreateDrizzlidbErrorMessage<`The column '${GetColumnFromColumnLike<TColumnLike>["name"]}' cannot be used for comparison since it lacks sensible sorting semantics`>;
 
-const eq = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const eq = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: TValue,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): EqualityCondition {
 	return new EqualityCondition(columnLike, value as AdapterSortableValue);
 };
 
-const gt = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const gt = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: TValue,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): GreaterThanCondition {
 	return new GreaterThanCondition(
 		columnLike,
@@ -621,16 +631,12 @@ const gt = function <
 	);
 };
 
-const gte = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const gte = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: TValue,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): GreaterThanCondition {
 	return new GreaterThanCondition(
 		columnLike,
@@ -639,16 +645,12 @@ const gte = function <
 	);
 };
 
-const lt = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const lt = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: TValue,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): LessThanCondition {
 	return new LessThanCondition(
 		columnLike,
@@ -657,48 +659,39 @@ const lt = function <
 	);
 };
 
-const lte = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const lte = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: TValue,
+	value: InferOutputTypeFromColumnLike<TColumnLike>,
 ): LessThanCondition {
 	return new LessThanCondition(columnLike, value as AdapterSortableValue, true);
 };
 
-const inArray = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const inArray = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: [TValue, ...TValue[]],
+	value: [
+		InferOutputTypeFromColumnLike<TColumnLike>,
+		...InferOutputTypeFromColumnLike<TColumnLike>[],
+	],
 ): InArrayCondition {
 	return new InArrayCondition(columnLike, value as AdapterSortableValue[]);
 };
 
-const custom = function <
-	const TColumnLike extends ColumnLike,
-	const TValue extends
-		InferOutputTypeFromColumnLike<TColumnLike> = InferOutputTypeFromColumnLike<TColumnLike>,
->(
-	this: TValue extends AdapterSortableValue
+const custom = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
 		? void
-		: InvalidValueComparisonType<TValue>,
+		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	callback: TValue extends AdapterSortableValue
-		? CustomConditionCallback<TValue>
-		: never,
+	callback: CustomConditionCallback<
+		InferOutputTypeFromColumnLike<TColumnLike> & AdapterSortableValue
+	>,
 ): CustomCondition {
-	return new CustomCondition(columnLike, callback);
+	return new CustomCondition(columnLike, callback as CustomConditionCallback);
 };
 
 const isNull = <const TColumnLike extends ColumnLike>(
