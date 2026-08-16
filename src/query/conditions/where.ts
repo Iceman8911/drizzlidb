@@ -790,7 +790,9 @@ const ilike = function <const TColumnLike extends ColumnLike>(
 
 	// NOTE: To avoid combinatorial explosions, limit to a relatively safe character length.
 	// Excluding the final "%", a string of 4 characters results in 16 (2 ^ 4) combinations / range scans :p
-	if (prefix.length < 5) {
+	const MAX_SAFE_PREFIX_LENGTH = 5;
+
+	if (prefix.length < MAX_SAFE_PREFIX_LENGTH) {
 		const combos = getAllUpperAndLowerCaseCombinations(prefix);
 
 		return new OrCondition(
