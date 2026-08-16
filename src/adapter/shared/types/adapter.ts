@@ -40,14 +40,14 @@ export type AdapterValidKey =
 	| Date
 	| ArrayBuffer
 	| TypedArray
-	| AdapterValidKey[];
+	| ReadonlyArray<AdapterValidKey>;
 
 /** Any value has a total order (ValidKey + bool + bigint) */
 export type AdapterSortableValue =
 	| AdapterValidKey
 	| boolean
 	| bigint
-	| AdapterSortableValue[];
+	| ReadonlyArray<AdapterSortableValue>;
 
 export type AdapterValidKeyEnum =
 	| typeof ColumnTypeEnum.Array
