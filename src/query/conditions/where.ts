@@ -725,15 +725,33 @@ const extractValidPrefixFromString = (str: string): string => {
 /** Supports an SQL-style prefix match string since that's the easiest and least expensive pattern to convert to a fully bounded ranged scan */
 type StringComparisonPattern = `${string}%` | RegExp;
 
+type DoesColumnLikeStoreStringValue<TColumnLike extends ColumnLike> =
+	InferOutputTypeFromColumnLike<TColumnLike> extends string ? true : false;
+
+type ColumnLikeIncompatibleWithPatternMatchingErrorMessage<
+	TColumnLike extends ColumnLike,
+> =
+	CreateDrizzlidbErrorMessage<`The column '${GetColumnFromColumnLike<TColumnLike>["name"]}' does not store strings and is incompatible with pattern matching`>;
+
 /** Case sensitive string comparison.
  *
- * NOTE: If given a regexp that ignores case sensitivity, it follows the regex's rule.
+ * @throws if the pattern is a regex that ignores casing.
  */
-const like = <const TColumnLike extends ColumnLike>(
+const like = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeStoreStringValue<TColumnLike> extends true
+		? void
+		: ColumnLikeIncompatibleWithPatternMatchingErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
 	pattern: StringComparisonPattern,
-): AndCondition | LikeCondition => {
-	if (pattern instanceof RegExp) return new LikeCondition(columnLike, pattern);
+): AndCondition | LikeCondition {
+	if (pattern instanceof RegExp) {
+		if (pattern.ignoreCase)
+			throw createInvalidQueryError(
+				`Regex '${pattern.source}' is not case-sensitive and is incompatible with 'like' conditions`,
+			);
+
+		return new LikeCondition(columnLike, pattern);
+	}
 
 	const prefix = extractValidPrefixFromString(pattern);
 
@@ -750,13 +768,23 @@ const like = <const TColumnLike extends ColumnLike>(
 
 /** Case insensitive string comparison.
  *
- * NOTE: If given a regexp that enforces case sensitivity, it follows the regex's rule.
+ * @throws if the pattern is a regex that doesn't ignore casing.
  */
-const ilike = <const TColumnLike extends ColumnLike>(
+const ilike = function <const TColumnLike extends ColumnLike>(
+	this: DoesColumnLikeStoreStringValue<TColumnLike> extends true
+		? void
+		: ColumnLikeIncompatibleWithPatternMatchingErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
 	pattern: StringComparisonPattern,
-): OrCondition | LikeCondition => {
-	if (pattern instanceof RegExp) return new LikeCondition(columnLike, pattern);
+): OrCondition | LikeCondition {
+	if (pattern instanceof RegExp) {
+		if (!pattern.ignoreCase)
+			throw createInvalidQueryError(
+				`Regex '${pattern.source}' is not case-insensitive and is incompatible with 'ilike' conditions`,
+			);
+
+		return new LikeCondition(columnLike, pattern);
+	}
 
 	const prefix = extractValidPrefixFromString(pattern);
 
