@@ -1,10 +1,10 @@
 import type { Column } from "../base";
 
 export interface ColumnWithKeyPath<
-	TColumn extends Column = Column,
+	TColumn extends Column & KeyPathableColumn = Column & KeyPathableColumn,
 	TKeyPath extends string = string,
 > {
-	column: TColumn & KeyPathableColumn;
+	column: TColumn;
 
 	/** Typically used for indexes or queries */
 	keyPath: TKeyPath;

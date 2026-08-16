@@ -5,8 +5,8 @@ import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
-import { Column, ColumnBuilder } from "./base";
-import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
+import { ColumnBuilder } from "./base";
+import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -51,12 +51,9 @@ export class ArrayColumnBuilder<
 }
 
 export class ArrayColumn<
-		TName extends string = string,
-		TState extends ArrayColumnState = ArrayColumnState,
-	>
-	extends Column<TName, TState>
-	implements KeyPathableColumn
-{
+	TName extends string = string,
+	TState extends ArrayColumnState = ArrayColumnState,
+> extends ColumnWithLength<TName, TState> {
 	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Array;
@@ -88,13 +85,6 @@ export class ArrayColumn<
 		}
 
 		return super["~check"](value);
-	}
-
-	keyPath<TSelf extends ArrayColumn>(
-		this: TSelf,
-		keyPath: "length",
-	): ColumnWithKeyPath<TSelf, "length"> {
-		return { column: this, keyPath };
 	}
 }
 

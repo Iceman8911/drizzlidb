@@ -5,8 +5,8 @@ import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
-import { Column, ColumnBuilder } from "./base";
-import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
+import { ColumnBuilder } from "./base";
+import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -36,12 +36,9 @@ export class BytesColumnBuilder<
 }
 
 export class BytesColumn<
-		TName extends string = string,
-		TState extends BytesColumnState = BytesColumnState,
-	>
-	extends Column<TName, TState>
-	implements KeyPathableColumn
-{
+	TName extends string = string,
+	TState extends BytesColumnState = BytesColumnState,
+> extends ColumnWithLength<TName, TState> {
 	declare "~builder": BytesColumnBuilder<TState>;
 	override "~cfg": BytesColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bytes;
@@ -63,13 +60,6 @@ export class BytesColumn<
 			);
 
 		return super["~check"](value);
-	}
-
-	keyPath<TSelf extends BytesColumn>(
-		this: TSelf,
-		keyPath: "length",
-	): ColumnWithKeyPath<TSelf, "length"> {
-		return { column: this, keyPath };
 	}
 }
 

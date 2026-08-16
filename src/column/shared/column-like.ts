@@ -35,5 +35,7 @@ export type DoesColumnLikeHaveOrderingSemantics<
 	TColumnLike extends ColumnLike,
 > =
 	InferOutputTypeFromColumnLike<TColumnLike> extends AdapterSortableValue
-		? true
+		? InferOutputTypeFromColumnLike<TColumnLike> extends never
+			? false
+			: true
 		: false;

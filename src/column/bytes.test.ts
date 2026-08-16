@@ -78,7 +78,7 @@ describe(BytesColumn, () => {
 		expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"length">();
 
 		const { column, keyPath } = kp;
-		expectTypeOf(column).toExtend(col);
+		expectTypeOf(column).toEqualTypeOf(col);
 		expectTypeOf(keyPath).toEqualTypeOf<"length">();
 	});
 });

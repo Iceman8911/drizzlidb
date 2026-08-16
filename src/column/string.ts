@@ -7,7 +7,8 @@ import {
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid } from "../shared/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
+import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
 	applyGeneratedStateToColumnBuilder,
@@ -98,7 +99,7 @@ type StringColumnDefaultState = Satisfies<
 export class StringColumn<
 	const TName extends string = string,
 	TState extends StringColumnState = StringColumnState,
-> extends Column<TName, TState> {
+> extends ColumnWithLength<TName, TState> {
 	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
 	readonly "~type" = ColumnTypeEnum.String;

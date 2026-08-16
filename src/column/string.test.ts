@@ -133,5 +133,24 @@ describe(string.name, () => {
 				typeof ColumnTypeEnum.String
 			>();
 		});
+
+		it("should return valid column with key path for length", () => {
+			const col = string()["~build"](mockTable, "x");
+			const kp = col.keyPath("length");
+
+			expect(kp.column).toBe(col);
+			expect(kp.keyPath).toBe("length");
+		});
+
+		it("should preserve the concrete column and literal keyPath types", () => {
+			const col = string()["~build"](mockTable, "x");
+
+			const kp = col.keyPath("length");
+			expectTypeOf<typeof kp.column>().toEqualTypeOf<typeof col>();
+			expectTypeOf<typeof kp.keyPath>().toEqualTypeOf<"length">();
+
+			//@ts-expect-error
+			col.keyPath("unknown key path");
+		});
 	});
 });
