@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { AdapterSortableValue, AdapterValidKey } from "@/adapter/shared";
-import { DrizzlidbError } from "@/error";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { json, number, string } from "../../column";
 import { createTable } from "../../table";
 import {
@@ -23,6 +24,7 @@ const TestTable = createTable(
 	{
 		label: string(),
 		nested: json<{ foo: string; bar: { baz: number } }>(),
+		nickname: string().nullable(),
 		value: number(),
 	},
 	({ label }, { pk }) => [pk().on(label)],
@@ -30,9 +32,12 @@ const TestTable = createTable(
 
 const column = TestTable.columns.value;
 const labelColumn = TestTable.columns.label;
+const nicknameColumn = TestTable.columns.nickname;
+const nestedColumn = TestTable.columns.nested;
 
 const {
 	and,
+	custom,
 	eq,
 	gt,
 	gte,
@@ -44,8 +49,10 @@ const {
 	lte,
 	not,
 	or,
-	custom,
 } = QueryConditionMethods;
+
+const expectInvalidQueryThrow = (fn: () => unknown) =>
+	expectToThrowDrizzlidbError(fn, DrizzlidbErrorCodeEnum.InvalidQuery);
 
 describe("ValueComparisonCondition base behavior", () => {
 	it("EqualityCondition stores columnLike by reference, value snapshot, and type", () => {
@@ -177,7 +184,7 @@ describe("LessThanCondition", () => {
 });
 
 describe("InArrayCondition", () => {
-	const values = [1, 2, 3];
+	const values = [1, 2, 3] as const;
 
 	describe("negated=false (default)", () => {
 		const condition = new InArrayCondition(column, values);
@@ -224,15 +231,21 @@ describe("InArrayCondition", () => {
 describe("LikeCondition", () => {
 	const regex = /^lorem/;
 
-	it("constructor stores regex reference and reuses source as value", () => {
+	it("constructor stores regex by reference", () => {
 		const condition = new LikeCondition(labelColumn, regex);
 
 		expect(condition.regex_).toBe(regex);
-		expect(condition.value_).toBe(regex.source);
 		expect(condition.type).toBe("like");
 	});
 
-	it("eval(true) returns true when regex matches, false otherwise", () => {
+	it("value is the wrapped regex id (contains source and flags)", () => {
+		const condition = new LikeCondition(labelColumn, regex);
+
+		expect(condition.value_).toContain(regex.source);
+		expect(condition.value_).toContain("regex:[source:");
+	});
+
+	it("eval returns true when regex matches, false otherwise", () => {
 		const condition = new LikeCondition(labelColumn, regex);
 
 		expect(condition.eval("lorem ipsum")).toBeTrue();
@@ -240,69 +253,106 @@ describe("LikeCondition", () => {
 	});
 
 	it("negated condition inverts eval result", () => {
+		const nonNegated = new LikeCondition(labelColumn, regex);
+		const negated = new LikeCondition(labelColumn, regex, true);
+
+		expect(nonNegated.eval("lorem ipsum")).toBeTrue();
+		expect(negated.eval("lorem ipsum")).toBeFalse();
+		expect(nonNegated.eval("dolor sit")).toBeFalse();
+		expect(negated.eval("dolor sit")).toBeTrue();
+	});
+
+	it("eval returns false for non-string values", () => {
+		const condition = new LikeCondition(labelColumn, regex);
+
+		expect(condition.eval(5 as AdapterSortableValue)).toBeFalse();
+		expect(condition.eval(null as unknown as AdapterSortableValue)).toBeFalse();
+	});
+
+	it("negated eval returns true for non-string values (non-matches flip under negation)", () => {
 		const condition = new LikeCondition(labelColumn, regex, true);
 
-		expect(condition.eval("lorem ipsum")).toBeFalse();
-		expect(condition.eval("dolor sit")).toBeTrue();
+		expect(condition.eval(5 as AdapterSortableValue)).toBeTrue();
+		expect(condition.eval(null as unknown as AdapterSortableValue)).toBeTrue();
+	});
+
+	it("throws for global or sticky (stateful) regexes", () => {
+		const expectStatefulThrow = (regex: RegExp) => {
+			const err = expectToThrowDrizzlidbError(
+				() => new LikeCondition(labelColumn, regex),
+				DrizzlidbErrorCodeEnum.InvalidQuery,
+			);
+
+			expect(err.message).toContain("Stateful");
+		};
+
+		expectStatefulThrow(/^a/g);
+		expectStatefulThrow(/^a/y);
+		expectStatefulThrow(/^a/gi);
+	});
+
+	it("id is distinct across regexes with identical sources but different flags", () => {
+		const caseSensitive = new LikeCondition(labelColumn, /^a/);
+		const caseInsensitive = new LikeCondition(labelColumn, /^a/i);
+
+		expect(caseSensitive.id).not.toBe(caseInsensitive.id);
+	});
+
+	it("id is distinct across different regex sources", () => {
+		expect(new LikeCondition(labelColumn, /^a/).id).not.toBe(
+			new LikeCondition(labelColumn, /^b/).id,
+		);
+	});
+
+	it("id encodes the negated flag", () => {
+		expect(new LikeCondition(labelColumn, regex, false).id).not.toBe(
+			new LikeCondition(labelColumn, regex, true).id,
+		);
 	});
 
 	it("factory like(col, /regex/) returns a LikeCondition", () => {
-		const condition = like(labelColumn, /foo/);
-
-		expect(condition).toBeInstanceOf(LikeCondition);
+		expect(like(labelColumn, /foo/)).toBeInstanceOf(LikeCondition);
 	});
 
 	it('factory like(col, "prefix%") expands to and(gte, lte)', () => {
-		const result = like(labelColumn, "foo%");
-
-		expect(result).toBeInstanceOf(AndCondition);
+		expect(like(labelColumn, "foo%")).toBeInstanceOf(AndCondition);
 	});
 
 	it("factory ilike(col, /regex/i) returns a LikeCondition", () => {
-		const condition = ilike(labelColumn, /^foo/i);
-
-		expect(condition).toBeInstanceOf(LikeCondition);
+		expect(ilike(labelColumn, /^foo/i)).toBeInstanceOf(LikeCondition);
 	});
 });
 
 describe("IsNullCondition", () => {
-	describe("negated=false (default)", () => {
-		const condition = new IsNullCondition(column);
+	const condition = new IsNullCondition(column);
 
-		it("factory isNull(col) returns an IsNullCondition instance", () => {
-			expect(isNull(column)).toBeInstanceOf(IsNullCondition);
-		});
-
-		it("constructor stores columnLike by reference and columnLikeId", () => {
-			expect(condition.columnLike_).toBe(column);
-			expect(condition.columnLikeId_).toBeDefined();
-		});
-
-		it("type is 'isNull'", () => {
-			expect(condition.type).toBe("isNull");
-		});
-
-		it("eval(null) returns true, eval(5) returns false, eval('x') returns false", () => {
-			expect(condition.eval(null)).toBeTrue();
-			expect(condition.eval(5)).toBeFalse();
-			expect(condition.eval("x")).toBeFalse();
-		});
+	it("constructor stores columnLike by reference and columnLikeId", () => {
+		expect(condition.columnLike_).toBe(column);
+		expect(condition.columnLikeId_).toBeDefined();
 	});
 
-	describe("negated=true", () => {
-		it("constructor accepts explicit negated=true", () => {
-			const condition = new IsNullCondition(column, true);
+	it("type is 'isNull'", () => {
+		expect(condition.type).toBe("isNull");
+	});
 
-			expect(condition.negated).toBeTrue();
-			expect(condition.eval(null)).toBeFalse();
-			expect(condition.eval(5)).toBeTrue();
-		});
+	it("eval(null) returns true, eval(5) returns false, eval('x') returns false", () => {
+		expect(condition.eval(null)).toBeTrue();
+		expect(condition.eval(5)).toBeFalse();
+		expect(condition.eval("x")).toBeFalse();
+	});
 
-		it("id encodes the negated flag", () => {
-			expect(new IsNullCondition(column, false).id).not.toBe(
-				new IsNullCondition(column, true).id,
-			);
-		});
+	it("negated=true inverts eval results", () => {
+		const negated = new IsNullCondition(column, true);
+
+		expect(negated.negated).toBeTrue();
+		expect(negated.eval(null)).toBeFalse();
+		expect(negated.eval(5)).toBeTrue();
+	});
+
+	it("id encodes the negated flag", () => {
+		expect(new IsNullCondition(column, false).id).not.toBe(
+			new IsNullCondition(column, true).id,
+		);
 	});
 });
 
@@ -325,7 +375,7 @@ describe("NotCondition", () => {
 });
 
 describe("CustomCondition", () => {
-	const callback = (value: AdapterSortableValue) => (value as number) % 2 === 0;
+	const callback = (value: unknown) => (value as number) % 2 === 0;
 
 	it("constructor stores columnLike by reference and sets columnLikeId", () => {
 		const condition = new CustomCondition(column, callback);
@@ -364,18 +414,43 @@ describe("CustomCondition", () => {
 		expect(condition.id).toBe(condition.id);
 	});
 
-	it("id encodes the callback and is distinct across different callbacks", () => {
+	it("id is distinct across different callbacks", () => {
 		const isEven = new CustomCondition(column, callback);
 		const isOdd = new CustomCondition(column, (v) => (v as number) % 2 === 1);
 
 		expect(isEven.id).not.toBe(isOdd.id);
 	});
 
-	it("id encodes the column and is distinct across different columns", () => {
+	it("id is distinct across different columns with the same callback", () => {
 		const onValue = new CustomCondition(column, callback);
 		const onLabel = new CustomCondition(labelColumn, callback);
 
 		expect(onValue.id).not.toBe(onLabel.id);
+	});
+
+	it("id is distinct for same-source closures capturing different values", () => {
+		const makeGt = (n: number) => (v: unknown) => (v as number) > n;
+
+		const gt1 = new CustomCondition(column, makeGt(1));
+		const gt2 = new CustomCondition(column, makeGt(2));
+
+		expect(gt1.id).not.toBe(gt2.id);
+	});
+
+	it("id is distinct per instance even for identical callbacks", () => {
+		const first = new CustomCondition(column, callback);
+		const second = new CustomCondition(column, callback);
+
+		expect(first.id).not.toBe(second.id);
+	});
+
+	it("logical conditions keep both conditions for identical callbacks", () => {
+		const condition = and(
+			new CustomCondition(column, callback),
+			new CustomCondition(column, callback),
+		);
+
+		expect(condition.conditions_.size).toBe(2);
 	});
 
 	it("id starts with the 'custom' condition type discriminator", () => {
@@ -392,22 +467,25 @@ describe("CustomCondition", () => {
 describe("FullyBoundedRangeCondition", () => {
 	describe("constructor invariants", () => {
 		it("throws InvalidQuery when column differs between gt and lt", () => {
-			const otherColumn = TestTable.columns.label;
 			const gtCond = new GreaterThanCondition(column, 1, false);
-			const ltCond = new LessThanCondition(otherColumn, 10, false);
+			const ltCond = new LessThanCondition(labelColumn, 10, false);
 
-			expect(() => new FullyBoundedRangeCondition(gtCond, ltCond)).toThrow(
-				DrizzlidbError,
+			const err = expectInvalidQueryThrow(
+				() => new FullyBoundedRangeCondition(gtCond, ltCond),
 			);
+
+			expect(err.message).toContain("same columns");
 		});
 
 		it("throws InvalidQuery when gt value is greater than lt value", () => {
 			const gtCond = new GreaterThanCondition(column, 20, false);
 			const ltCond = new LessThanCondition(column, 5, false);
 
-			expect(() => new FullyBoundedRangeCondition(gtCond, ltCond)).toThrow(
-				DrizzlidbError,
+			const err = expectInvalidQueryThrow(
+				() => new FullyBoundedRangeCondition(gtCond, ltCond),
 			);
+
+			expect(err.message).toContain("less than");
 		});
 
 		it("does not throw when values are equal (zero-width collapsed range)", () => {
@@ -461,6 +539,20 @@ describe("FullyBoundedRangeCondition", () => {
 
 			expect(condition.eval(4)).toBeFalse();
 			expect(condition.eval(11)).toBeFalse();
+		});
+
+		it("handles zero-width collapsed ranges", () => {
+			const inclusive = new FullyBoundedRangeCondition(
+				new GreaterThanCondition(column, 5, true),
+				new LessThanCondition(column, 5, true),
+			);
+			const exclusive = new FullyBoundedRangeCondition(
+				new GreaterThanCondition(column, 5, false),
+				new LessThanCondition(column, 5, false),
+			);
+
+			expect(inclusive.eval(5)).toBeTrue();
+			expect(exclusive.eval(5)).toBeFalse();
 		});
 	});
 
@@ -644,6 +736,55 @@ describe("Factory helpers: QueryConditionMethods", () => {
 	});
 });
 
+describe("Type-level guards (factory `this:` parameters)", () => {
+	it("reject non-sortable columns for value comparisons at compile time", () => {
+		// `@ts-expect-error` suppresses the type error but the expression still executes
+		// at runtime and would throw — keep the compile-time-only assertions unreachable.
+		const typeOnlyUsage = () => {
+			// @ts-expect-error - json columns lack sorting semantics
+			eq(nestedColumn, { foo: "x" });
+			// @ts-expect-error - json columns lack sorting semantics
+			gt(nestedColumn, { bar: 1 });
+			// @ts-expect-error - json columns lack sorting semantics
+			inArray(nestedColumn, [{ foo: "x" }]);
+		};
+
+		expect(typeof typeOnlyUsage).toBe("function");
+	});
+
+	it("at runtime, non-sortable columns throw InvalidQuery from sortable constructs", () => {
+		const err = expectInvalidQueryThrow(
+			() => new EqualityCondition(nestedColumn, { foo: "x" } as never),
+		);
+
+		expect(err.message).toContain("lacks sorting semantics");
+	});
+
+	it("reject non-string columns for pattern matching at compile time", () => {
+		// `@ts-expect-error` asserts the compile-time failure. The function is never
+		// invoked, so the runtime throws don't fire — it exists only for the type check.
+		const typeOnlyUsage = () => {
+			// @ts-expect-error number columns do not store strings
+			like(column, "10%");
+			// @ts-expect-error number columns do not store strings
+			ilike(column, /^1/i);
+		};
+
+		expect(typeof typeOnlyUsage).toBe("function");
+	});
+
+	it("reject nullable columns at compile time (ordering + pattern)", () => {
+		const neverCalled = () => {
+			// @ts-expect-error nullable columns have no ordering semantics
+			eq(nicknameColumn, "x");
+			// @ts-expect-error nullable columns have no ordering semantics
+			like(nicknameColumn, "x%");
+		};
+
+		expect(typeof neverCalled).toBe("function");
+	});
+});
+
 describe("path-augmented columns", () => {
 	it("getIdFromColumnLike handles the path-augmented branch", () => {
 		const pathColumn = TestTable.columns.nested.keyPath("bar.baz");
@@ -651,10 +792,10 @@ describe("path-augmented columns", () => {
 
 		const condition = new EqualityCondition(pathColumn, "deep");
 
-		// The id should embed the path, distinct from the bare column id.
+		// The id should embed the path, distinct from a different path on the same column.
 		expect(condition.id).toContain("path:");
 		expect(condition.id).not.toBe(
-			new EqualityCondition(TestTable.columns.nested, "deep").id,
+			new EqualityCondition(TestTable.columns.nested.keyPath("foo"), "deep").id,
 		);
 		expect(condition.eval("deep")).toBeTrue();
 		expect(condition.eval("shallow")).toBeFalse();

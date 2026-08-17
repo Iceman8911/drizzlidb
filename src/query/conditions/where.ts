@@ -423,7 +423,7 @@ export class LikeCondition
 		/** Column to make the comparison with */
 		columnLike_: ColumnLike,
 
-		/** Arbitrary regex for string matching. The source is reused as the comparison value. */
+		/** Arbitrary regex for string matching. Its id (source + flags) is reused as the comparison value. */
 		readonly regex_: RegExp,
 
 		readonly negated = false,
