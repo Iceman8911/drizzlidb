@@ -1,3 +1,4 @@
+import { isArray } from "@/shared/util";
 import type {
 	StorageKeyPath,
 	StorageKeyRange,
@@ -436,7 +437,7 @@ export class MemoryStore {
 		// read-back (e.g. get()) returns the full record.
 		if (table.keyPath_.length === 1) {
 			(row as Record<string, unknown>)[table.keyPath_[0] as string] = key;
-		} else if (table.keyPath_.length > 1 && Array.isArray(key)) {
+		} else if (table.keyPath_.length > 1 && isArray(key)) {
 			const paths = table.keyPath_;
 			const keyArr = key;
 			for (let i = 0; i < paths.length; i++) {
@@ -530,7 +531,7 @@ export class MemoryStore {
 		if (raw === undefined || raw === null) return [];
 
 		// For arrays: treat each element as a separate index entry
-		if (Array.isArray(raw)) {
+		if (isArray(raw)) {
 			return raw as (AdapterValidKey | undefined)[];
 		}
 

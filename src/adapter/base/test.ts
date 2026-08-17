@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
-import { getRandomUuid } from "@/shared/util";
+import { getRandomUuid, isArray } from "@/shared/util";
 import type { AdapterValidKey } from "../shared/types/adapter";
 import type {
 	StorageAdapter,
@@ -2532,7 +2532,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(idx.get).toBeFunction();
 					expect(idx.getAll).toBeFunction();
 					expect(
-						Array.isArray(idx.keyPath) || typeof idx.keyPath === "string",
+						isArray(idx.keyPath) || typeof idx.keyPath === "string",
 					).toBeTrue();
 					expect(idx.name).toBe("users_email_idx");
 					expect(idx.scan).toBeFunction();

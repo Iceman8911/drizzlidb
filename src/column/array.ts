@@ -4,7 +4,7 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { getValueTypeName } from "../shared/util";
+import { getValueTypeName, isArray } from "../shared/util";
 import { ColumnBuilder } from "./base";
 import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
@@ -67,7 +67,7 @@ export class ArrayColumn<
 		if (value !== null) {
 			const { name } = this;
 
-			if (!Array.isArray(value))
+			if (!isArray(value))
 				throw createValidationError(
 					`Column '${name}' expects an array. Got ${getValueTypeName(value)}`,
 					name,

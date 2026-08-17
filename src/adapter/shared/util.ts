@@ -2,7 +2,7 @@ import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { ColumnTypeEnum } from "@/shared/column";
 import { createInternalError } from "@/shared/error";
 import type { GenericObject } from "@/shared/types/util";
-import { getValueTypeName } from "@/shared/util";
+import { getValueTypeName, isArray } from "@/shared/util";
 import type {
 	AdapterSortableValue,
 	AdapterSortableValueEnum,
@@ -24,7 +24,7 @@ export function getAdapterKeyType(value: unknown): AdapterValidKeyEnum | null {
 			return ColumnTypeEnum.Number;
 	}
 
-	if (Array.isArray(value)) {
+	if (isArray(value)) {
 		for (const ele of value) {
 			if (!getAdapterKeyType(ele)) return null;
 		}
@@ -82,7 +82,7 @@ export const getIdFromAdapterKey = (value: AdapterValidKey): string => {
 
 	if (value instanceof Date) return `date:${value.getTime()}`;
 
-	if (Array.isArray(value)) {
+	if (isArray(value)) {
 		return `array:[${value.map(getIdFromAdapterKey).join(",")}]`;
 	}
 
@@ -109,7 +109,7 @@ export const getIdFromAdapterSortableValue = (
 			return `boolean:${value}`;
 	}
 
-	if (Array.isArray(value))
+	if (isArray(value))
 		return `array:${value.map(getIdFromAdapterSortableValue).join("_")}`;
 
 	return getIdFromAdapterKey(value);

@@ -1,6 +1,6 @@
 import { Column } from "@/column/base";
 import { LIBRARY_NAME } from "./constants";
-import { getValueTypeName } from "./util";
+import { getValueTypeName, isArray } from "./util";
 
 /**
  * Generates a stable identifier for a function without relying on
@@ -77,7 +77,7 @@ export const getStableStringId = (arg: unknown): string => {
 			return `typedArray:[type:[${getValueTypeName(arg)}],value:[${arg}]]`;
 		}
 
-		if (Array.isArray(arg)) {
+		if (isArray(arg)) {
 			blockSelfReferenceCycle();
 
 			const ids: string[] = [];

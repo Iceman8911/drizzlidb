@@ -1,7 +1,4 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <they'r all in bounded checks> */
-import type { AdapterCompatibleValue } from "@/adapter/shared";
-import type { Column } from "../column/base";
-import type { GenericObject } from "./types/util";
 
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
 	crypto.randomUUID();
@@ -58,3 +55,6 @@ export const getAllUpperAndLowerCaseCombinations = (
 
 	return res;
 };
+
+export const isArray = (val: unknown): val is readonly unknown[] =>
+	Array.isArray(val);
