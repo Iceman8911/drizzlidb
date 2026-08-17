@@ -434,7 +434,7 @@ class DummyColumn extends Column {
 	"~builder": ColumnBuilder;
 }
 
-const isColumn = (arg: unknown): arg is Column => arg instanceof Column;
+export const isColumn = (arg: unknown): arg is Column => arg instanceof Column;
 
 export const getColumnFromColumnLike = (
 	columnLike: ColumnLike,

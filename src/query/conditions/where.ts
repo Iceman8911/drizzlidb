@@ -12,13 +12,16 @@ import type {
 } from "@/column/shared/column-like";
 import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
-import type { Satisfies } from "@/shared/types/util";
+import type { AtLeastOne, Satisfies } from "@/shared/types/util";
 import {
-	Column,
 	getColumnFromColumnLike,
+	isColumn,
 	isColumnLikeIndexable,
 } from "../../column/base";
-import { getAllUpperAndLowerCaseCombinations } from "../../shared/util";
+import {
+	getAllUpperAndLowerCaseCombinations,
+	getRandomUuid,
+} from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
 export type ConditionColumnLikeId = Tagged<string, "condition-column-like-id">;
@@ -41,7 +44,7 @@ type ConditionType =
 	| NonValueComparisonConditionType;
 
 const getIdFromColumnLike = (columnLike: ColumnLike): ConditionColumnLikeId =>
-	(columnLike instanceof Column
+	(isColumn(columnLike)
 		? columnLike.id
 		: `${columnLike.column.id}_path:[${columnLike.keyPath}]`) as ConditionColumnLikeId;
 
@@ -70,6 +73,30 @@ abstract class BaseCondition {
 			this.idCache_ = `conditionType:[${this.type}]_${this.getId_()}`;
 
 		return this.idCache_ as ConditionId;
+	}
+}
+
+abstract class ConditionWithAnyColumnLike extends BaseCondition {
+	readonly columnLikeId_: ConditionColumnLikeId;
+
+	constructor(
+		/** Column-like to make the comparison with */
+		readonly columnLike_: ColumnLike,
+	) {
+		super();
+
+		this.columnLikeId_ = getIdFromColumnLike(columnLike_);
+	}
+}
+
+abstract class ConditionWithSortableColumnLike extends ConditionWithAnyColumnLike {
+	constructor(columnLike_: ColumnLike) {
+		if (!isColumnLikeIndexable(columnLike_))
+			throw createInvalidQueryError(
+				`Column '${getColumnFromColumnLike(columnLike_).name}' cannot be used in comparisons since it lacks sorting semantics`,
+			);
+
+		super(columnLike_);
 	}
 }
 
@@ -267,37 +294,25 @@ export class OrCondition extends _LogicalComparisonCondition {
 	}
 }
 
-interface HasColumnLike {
-	readonly columnLikeId_: ConditionColumnLikeId;
-}
-
 interface IsEvaluable {
 	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
 	eval(val: AdapterSortableValue): boolean;
 }
 
 abstract class _ValueComparisonCondition
-	extends BaseCondition
-	implements HasColumnLike, IsEvaluable
+	extends ConditionWithSortableColumnLike
+	implements IsEvaluable
 {
-	readonly columnLikeId_: ConditionColumnLikeId;
 	readonly valueId_: ConditionValueId;
 
 	constructor(
-		/** Column to make the comparison with */
-		readonly columnLike_: ColumnLike,
+		columnLike_: ColumnLike,
 
 		/** A sortable value to make the comparison */
 		readonly value_: AdapterSortableValue,
 	) {
-		super();
+		super(columnLike_);
 
-		if (!isColumnLikeIndexable(columnLike_))
-			throw createInvalidQueryError(
-				`Column '${getColumnFromColumnLike(columnLike_).name}' cannot be used in comparisons since it lacks sorting semantics`,
-			);
-
-		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
 		this.valueId_ =
 			`value:[${getIdFromAdapterSortableValue(this.value_)}]` as ConditionValueId;
 	}
@@ -374,7 +389,7 @@ export class InArrayCondition
 		columnLike_: ColumnLike,
 
 		/** An array of values to make the comparison */
-		override readonly value_: AdapterSortableValue[],
+		override readonly value_: AtLeastOne<AdapterSortableValue>,
 
 		readonly negated = false,
 	) {
@@ -395,9 +410,12 @@ export class InArrayCondition
 	}
 }
 
+const getIdFromRegex = (regex: RegExp) =>
+	`regex:[source:[${regex.source}]_flags:[${regex.flags}]]`;
+
 export class LikeCondition
 	extends _ValueComparisonCondition
-	implements IsNegatableCondition, HasColumnLike
+	implements IsNegatableCondition
 {
 	override readonly type = "like";
 
@@ -410,13 +428,18 @@ export class LikeCondition
 
 		readonly negated = false,
 	) {
-		super(columnLike_, regex_.source);
+		if (regex_.global || regex_.sticky)
+			throw createInvalidQueryError(
+				`Stateful regexes (global or sticky) are disallowed due to unintuitive semantics. Got '${getIdFromRegex(regex_)}'`,
+			);
+
+		super(columnLike_, getIdFromRegex(regex_));
 	}
 
 	override eval(val: AdapterSortableValue): boolean {
-		if (typeof val !== "string") return false;
-
-		return this.negated !== this.regex_.test(val);
+		return (
+			this.negated !== (typeof val === "string" ? this.regex_.test(val) : false)
+		);
 	}
 
 	protected override getId_(): string {
@@ -425,29 +448,20 @@ export class LikeCondition
 }
 
 export class IsNullCondition
-	extends BaseCondition
-	implements IsNegatableCondition, HasColumnLike
+	extends ConditionWithAnyColumnLike
+	implements IsNegatableCondition
 {
 	override readonly type = "isNull";
-	readonly columnLikeId_: ConditionColumnLikeId;
 
 	constructor(
-		/** Column to make the comparison with */
-		readonly columnLike_: ColumnLike,
+		columnLike_: ColumnLike,
 
 		readonly negated = false,
 	) {
-		super();
-
-		// if (!isColumnLikeIndexable(columnLike_))
-		// 	throw createInvalidQueryError(
-		// 		`Column '${getColumnFromColumnLike(columnLike_).name}' cannot be used in comparisons since it lacks sorting semantics`,
-		// 	);
-
-		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
+		super(columnLike_);
 	}
 
-	eval(val: AdapterSortableValue | null): boolean {
+	eval(val: unknown): boolean {
 		return this.negated !== (val === null);
 	}
 
@@ -469,11 +483,9 @@ export class NotCondition extends BaseCondition {
 }
 
 export class FullyBoundedRangeCondition
-	extends BaseCondition
-	implements HasColumnLike, IsEvaluable
+	extends ConditionWithSortableColumnLike
+	implements IsEvaluable
 {
-	readonly columnLike_: ColumnLike;
-	readonly columnLikeId_: ConditionColumnLikeId;
 	readonly min_: RangeBoundary;
 	readonly max_: RangeBoundary;
 
@@ -483,8 +495,6 @@ export class FullyBoundedRangeCondition
 		gtCondition: GreaterThanCondition,
 		ltCondition: LessThanCondition,
 	) {
-		super();
-
 		const gtConditionColumnLikeId = getIdFromColumnLike(
 			gtCondition.columnLike_,
 		);
@@ -502,10 +512,9 @@ export class FullyBoundedRangeCondition
 				`Expected value "${gtCondition.value_}" of greater-than condition "${gtCondition.id}" to be less than value "${ltCondition.value_}" of lesser-than condition "${ltCondition.id}"`,
 			);
 
-		this.columnLike_ = gtCondition.columnLike_;
-		this.columnLikeId_ = getIdFromColumnLike(this.columnLike_);
+		super(gtCondition.columnLike_);
 
-		// If it's shaped like a duck, it's a duck
+		// If it's shaped like a duck, it's a duck :3
 		this.min_ = gtCondition;
 		this.max_ = ltCondition;
 	}
@@ -552,34 +561,32 @@ export class FullyBoundedRangeCondition
 	}
 }
 
-type CustomConditionCallback<
-	TArgument extends AdapterSortableValue = AdapterSortableValue,
-> = (value: TArgument) => boolean;
+type CustomConditionCallback<TArgument = unknown> = (
+	value: TArgument,
+) => boolean;
 
 export class CustomCondition
-	extends BaseCondition
-	implements HasColumnLike, IsEvaluable
+	extends ConditionWithAnyColumnLike
+	implements IsEvaluable
 {
 	override readonly type = "custom";
 
-	readonly columnLikeId_: ConditionColumnLikeId;
+	/** Sure this makes every instance unique, even if they have the same callbacks, however, Function.toString() fails for closures (i.e `const f => n => v => v > n; and(custom(c, f(1)), custom(c, f(2)))`, so it's better to be conservative than not. This is an escape hatch anyway */
+	private instanceId_ = getRandomUuid();
 
 	constructor(
-		readonly columnLike_: ColumnLike,
+		columnLike_: ColumnLike,
 		private readonly callback_: CustomConditionCallback,
 	) {
-		super();
-
-		this.columnLikeId_ = getIdFromColumnLike(columnLike_);
+		super(columnLike_);
 	}
 
-	eval(val: AdapterSortableValue): boolean {
+	eval(val: unknown): boolean {
 		return this.callback_(val);
 	}
 
 	protected override getId_(): string {
-		// We can rely on the function string as a unique value since we never persist
-		return `${this.columnLikeId_}_callback:[${this.callback_}]`;
+		return `${this.columnLikeId_}_callback:[${this.instanceId_}]`;
 	}
 }
 
@@ -674,25 +681,19 @@ const inArray = function <const TColumnLike extends ColumnLike>(
 		? void
 		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
 	columnLike: TColumnLike,
-	value: [
-		InferOutputTypeFromColumnLike<TColumnLike>,
-		...InferOutputTypeFromColumnLike<TColumnLike>[],
-	],
+	value: AtLeastOne<InferOutputTypeFromColumnLike<TColumnLike>>,
 ): InArrayCondition {
-	return new InArrayCondition(columnLike, value as AdapterSortableValue[]);
+	return new InArrayCondition(
+		columnLike,
+		value as AtLeastOne<AdapterSortableValue>,
+	);
 };
 
-const custom = function <const TColumnLike extends ColumnLike>(
-	this: DoesColumnLikeHaveOrderingSemantics<TColumnLike> extends true
-		? void
-		: IncompatibleColumnLikeForValueComparisonErrorMessage<TColumnLike>,
+const custom = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
-	callback: CustomConditionCallback<
-		InferOutputTypeFromColumnLike<TColumnLike> & AdapterSortableValue
-	>,
-): CustomCondition {
-	return new CustomCondition(columnLike, callback as CustomConditionCallback);
-};
+	callback: CustomConditionCallback<InferOutputTypeFromColumnLike<TColumnLike>>,
+): CustomCondition =>
+	new CustomCondition(columnLike, callback as CustomConditionCallback);
 
 const isNull = <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
