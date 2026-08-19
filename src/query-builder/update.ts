@@ -1,60 +1,49 @@
+import type { SingleTableRowData } from "@/query/shared/row-data";
+import type { Table } from "@/table";
 import type { GenericObject } from "../shared/types/util";
-import { clone } from "../shared/util";
-import type { Table } from "../table";
-import type {
-	InferTableColumnRecordType,
-	ReadonlyTableRecord,
-} from "../table/shared/types/column";
-import { QueryBuilder, type SharedQueryBuilderState } from "./base";
-import type { QueryBuilderDataReturnShape } from "./shared/types";
+import type { InferTableColumnRecordType } from "../table/shared/types/column";
+import { QueryBuilderWithGenericExecutionAndOrdering } from "./with-execution";
+import type { OrderedQueryBuilderConfig } from "./with-ordering";
 
-interface UpdateQueryBuilderState extends SharedQueryBuilderState {
-	set?: GenericObject;
+interface UpdateQueryBuilderConfig extends OrderedQueryBuilderConfig {
+	/** The partial payload (or a callback resolving to it) to overwrite properties in affected rows */
+	set?: GenericObject | ((row: GenericObject) => GenericObject);
 }
 
 export class UpdateQueryBuilder<
-	const TTableRecord extends ReadonlyTableRecord,
-> extends QueryBuilder<TTableRecord> {
-	protected override state_: UpdateQueryBuilderState = {};
+	const TTable extends Table,
+> extends QueryBuilderWithGenericExecutionAndOrdering<TTable> {
+	protected override state_: UpdateQueryBuilderConfig = {};
 
-	override async returning<
-		const TSelectObjectType extends QueryBuilderDataReturnShape<
-			TTableRecord["cols"]
-			//@ts-expect-error Inference Limitation
-		> = TTableRecord["cols"],
-	>(dtoShape: TSelectObjectType): Promise<ReadonlyArray<TSelectObjectType>> {
-		return [];
-	}
-
-	override async run(): Promise<void> {}
-
-	/** Define the update payload */
+	/**
+	 * Set the partial payload for updating rows
+	 *
+	 * @param valueOrUpdater the partial payload to overwrite data with, or a callback called on relevant row that returns the aforementioned payload
+	 * @returns this instance
+	 */
 	set(
-		values: InferTableColumnRecordType<TTableRecord["cols"], "update">,
-	): UpdateQueryBuilder<TTableRecord> {
-		this.protectState_("set");
+		valueOrUpdater:
+			| InferTableColumnRecordType<TTable["columns"], "update">
+			| ((
+					row: InferTableColumnRecordType<TTable["columns"], "select">,
+			  ) => InferTableColumnRecordType<TTable["columns"], "update">),
+	): this {
+		if (this.state_.set) throw this.createDuplicateValueError_("set");
 
-		const clone = this.clone_();
+		this.state_.set = valueOrUpdater as never;
 
-		clone.state_.set = values;
-
-		return clone;
+		return this;
 	}
 
-	protected override clone_<TSelf extends UpdateQueryBuilder<TTableRecord>>(
-		this: TSelf,
-	): TSelf;
-	protected override clone_<TSelf extends QueryBuilder<TTableRecord>>(
-		this: TSelf,
-	): TSelf;
-	protected override clone_(): UpdateQueryBuilder<TTableRecord> {
-		const instance = new UpdateQueryBuilder(
-			this.tableRecord_,
-			this.transaction_,
-		);
+	async execute(): Promise<number> {
+		return 0;
+	}
 
-		instance.state_ = clone(this.state_);
+	async run(): Promise<void> {}
 
-		return instance;
+	protected override async runQueryOnTableWhileReturningAffectedValues_(): Promise<
+		ReadonlyArray<SingleTableRowData>
+	> {
+		return [];
 	}
 }

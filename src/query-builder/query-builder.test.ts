@@ -47,7 +47,7 @@ beforeEach(async () => {
 
 afterEach(() => db.destroy());
 
-describe(QueryBuilderContext.name, () => {
+describe(QueryBuilderContext, () => {
 	it("should propagate the table's type to the query builders", () => {
 		const builderContext = db.from(UserTable);
 
@@ -64,20 +64,20 @@ describe(QueryBuilderContext.name, () => {
 
 		const selectBuilder = builderContext.select();
 		expect(selectBuilder).toBeInstanceOf(SelectQueryBuilder);
-		expectTypeOf(selectBuilder).toEqualTypeOf<SelectQueryBuilder<UserTable>>;
+		expectTypeOf(selectBuilder).toEqualTypeOf<
+			SelectQueryBuilder<{ [K in UserTable["name"]]: UserTable }>
+		>;
 
 		const updateBuilder = builderContext.update();
 		expect(updateBuilder).toBeInstanceOf(UpdateQueryBuilder);
 		expectTypeOf(updateBuilder).toEqualTypeOf<UpdateQueryBuilder<UserTable>>;
 	});
-
-	it("should reuse transactions or create them from adapters", () => {});
 });
 
-describe(DeleteQueryBuilder.name, () => {});
+describe(DeleteQueryBuilder, () => {});
 
-describe(InsertQueryBuilder.name, () => {});
+describe(InsertQueryBuilder, () => {});
 
-describe(SelectQueryBuilder.name, () => {});
+describe(SelectQueryBuilder, () => {});
 
-describe(UpdateQueryBuilder.name, () => {});
+describe(UpdateQueryBuilder, () => {});

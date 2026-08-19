@@ -56,3 +56,14 @@
  - Make the column and table names branded
  - Maybe add a column method for validating that an arbitrary value matches it, and then use this in query code for opt-in validation
  - add custom callback support to OrderByConditions
+ - maybe, add the primary key (composite or not) into the table, and use it for a `.whereKey()` method on query builders
+ - encode column-like data into condition types, for type-level validation on query and ordering conditions
+ - support partial indexes
+ - add an `.explain()` for query builder plans
+ - Make the conditions `eq()`, `gt()`, `lt()`, `gte()`, and `lte()` accept another table's column in the value position and even expressions in the future like `add(col, 10)`, `lower(cols.name)`, etc
+ - on the select query builder, add the `.keys()` method for soelye returning primary keys/
+    - also add:
+        - after()     → useful pagination primitive, later after order/index API settles
+        - distinct()  → much lower priority; only add with clearly defined result equality
+ - make queries more composable
+ - maybe add queuing on updates affecting the smae primary keys

@@ -1,29 +1,26 @@
-import type {
-	InferTableColumnRecordType,
-	ReadonlyTableRecord,
-} from "@/table/shared/types/column";
-import { clone } from "../shared/util";
-import { QueryBuilder } from "./base";
-import { ReturningQueryBuilder } from "./returning-query-builder";
-import type { QueryBuilderDataReturnShape } from "./shared/types";
+import type { AnyTableRowData } from "@/query/shared/row-data";
+import type { Table } from "@/table";
+import { QueryBuilderWithGenericExecutionAndOrdering } from "./with-execution";
+import type { OrderedQueryBuilderConfig } from "./with-ordering";
+
+interface DeleteQueryBuilderConfig extends OrderedQueryBuilderConfig {}
 
 export class DeleteQueryBuilder<
-	const TTableRecord extends ReadonlyTableRecord,
-> extends ReturningQueryBuilder<TTableRecord> {
-	/** Deletes the rows using the given query and returns the number of rows deleted */
-	override async run(): Promise<number> {
+	const TTable extends Table,
+> extends QueryBuilderWithGenericExecutionAndOrdering<TTable> {
+	protected override state_: DeleteQueryBuilderConfig = {};
+
+	async execute(): Promise<number> {
 		return 0;
 	}
 
-	override clone(): DeleteQueryBuilder<TTableRecord> {
-		const instance = new DeleteQueryBuilder<TTableRecord>(
-			this.tableRecord_,
-			this.adapter_,
-			this.transaction_,
-		);
+	async run(): Promise<void> {
+		return;
+	}
 
-		instance.state_ = this.state_;
-
-		return instance;
+	protected async runQueryOnTableWhileReturningAffectedValues_(): Promise<
+		ReadonlyArray<AnyTableRowData>
+	> {
+		return [];
 	}
 }
