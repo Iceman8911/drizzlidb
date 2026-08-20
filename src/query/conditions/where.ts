@@ -695,9 +695,17 @@ const custom = <const TColumnLike extends ColumnLike>(
 ): CustomCondition =>
 	new CustomCondition(columnLike, callback as CustomConditionCallback);
 
-const isNull = <const TColumnLike extends ColumnLike>(
+type IncompatibleColumnLikeForNullability<TColumnLike extends ColumnLike> =
+	CreateDrizzlidbErrorMessage<`Column '${GetColumnFromColumnLike<TColumnLike>["name"]}' cannot be nullable`>;
+
+const isNull = function <const TColumnLike extends ColumnLike>(
+	this: null extends InferOutputTypeFromColumnLike<TColumnLike>
+		? void
+		: IncompatibleColumnLikeForNullability<TColumnLike>,
 	columnLike: TColumnLike,
-): IsNullCondition => new IsNullCondition(columnLike);
+): IsNullCondition {
+	return new IsNullCondition(columnLike);
+};
 
 // "foo%" -> GOOD
 // "foo%%" -> GOOD (The second-to-last "%" is treated like a regular character)

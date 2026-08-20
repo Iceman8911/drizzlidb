@@ -354,6 +354,16 @@ describe("IsNullCondition", () => {
 			new IsNullCondition(column, true).id,
 		);
 	});
+
+	describe(isNull, () => {
+		it("disallows non-nullable columns on the type-level", () => {
+			//@ts-expect-error
+			isNull(column);
+
+			// Alright!
+			isNull(nicknameColumn);
+		});
+	});
 });
 
 describe("NotCondition", () => {
@@ -601,7 +611,7 @@ describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () =
 			gt(column, 0),
 			lt(column, 10),
 			inArray(column, [1, 2]),
-			isNull(column),
+			isNull(nicknameColumn),
 			like(labelColumn, /test/),
 		);
 
@@ -700,7 +710,7 @@ describe("Factory helpers: QueryConditionMethods", () => {
 	});
 
 	it("isNull returns an IsNullCondition", () => {
-		expect(isNull(column)).toBeInstanceOf(IsNullCondition);
+		expect(isNull(nicknameColumn)).toBeInstanceOf(IsNullCondition);
 	});
 
 	it("not returns a NotCondition", () => {
