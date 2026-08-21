@@ -122,7 +122,7 @@ export class BigIntColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BigIntColumnConfig = {};
-	readonly "~column": BigIntColumn<string, TState>;
+	readonly "~column": BigIntColumn<string, string, TState>;
 
 	constructor({ indexable }: BigIntColumnBuilderOptions) {
 		super();
@@ -147,20 +147,28 @@ export class BigIntColumnBuilder<
 		});
 	}
 
-	"~build"<TSelf extends BigIntColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends BigIntColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): BigIntColumn<TKey, TSelf["~state"]>;
-	"~build"(table: Table, key: string) {
-		return new BigIntColumn(table, key, this["~cfg"]);
+	): BigIntColumn<TTableName, TKey, TSelf["~state"]> {
+		return new BigIntColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class BigIntColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends BigIntColumnState = BigIntColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": BigIntColumnBuilder<TState>;
 	override "~cfg": BigIntColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bigint;

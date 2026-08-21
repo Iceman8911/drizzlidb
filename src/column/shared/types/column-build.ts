@@ -19,7 +19,7 @@ export type PatchColumnBuilderState<
 	TBuilder,
 	{
 		"~state": Patch<TBuilder["~state"], TPatch>;
-		"~column": TBuilder["~column"] extends Column<string, infer _S>
+		"~column": TBuilder["~column"] extends Column<string, string, infer _S>
 			? ReplaceColumnState<
 					TBuilder["~column"],
 					Patch<TBuilder["~state"], TPatch>

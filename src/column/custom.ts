@@ -39,7 +39,7 @@ export class CustomColumnBuilder<
 	/**
 	 * @internal
 	 */
-	declare readonly "~column": CustomColumn<string, TState>;
+	declare readonly "~column": CustomColumn<string, string, TState>;
 
 	constructor(codec: ColumnCodec) {
 		super();
@@ -49,20 +49,29 @@ export class CustomColumnBuilder<
 		};
 	}
 
-	"~build"<TSelf extends CustomColumnBuilder<TState>, TKey extends string>(
+	"~build"<
+		TSelf extends CustomColumnBuilder<TState>,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): CustomColumn<TKey, TSelf["~state"]> {
-		return new CustomColumn(table, key, this["~cfg"]);
+	): CustomColumn<TTableName, TKey, TSelf["~state"]> {
+		return new CustomColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class CustomColumn<
+		const TTableName extends string = string,
 		TName extends string = string,
 		TState extends CustomColumnState = CustomColumnState,
 	>
-	extends Column<TName, TState>
+	extends Column<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": CustomColumnBuilder<TState>;

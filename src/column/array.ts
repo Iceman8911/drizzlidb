@@ -34,26 +34,35 @@ export class ArrayColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": ArrayColumnConfig;
-	readonly "~column": ArrayColumn<string, TState>;
+	readonly "~column": ArrayColumn<string, string, TState>;
 
 	constructor(config: ArrayColumnConfig = {}) {
 		super();
 		this["~cfg"] = config;
 	}
 
-	"~build"<TSelf extends ArrayColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends ArrayColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): ArrayColumn<TKey, TSelf["~state"]> {
-		return new ArrayColumn(table, key, this["~cfg"]);
+	): ArrayColumn<TTableName, TKey, TSelf["~state"]> {
+		return new ArrayColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class ArrayColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends ArrayColumnState = ArrayColumnState,
-> extends ColumnWithLength<TName, TState> {
+> extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Array;

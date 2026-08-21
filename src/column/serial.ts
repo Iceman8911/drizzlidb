@@ -23,7 +23,7 @@ export class SerialColumnBuilder<
 	override readonly "~cfg": SerialColumnConfig = {
 		validators: [Number.isInteger],
 	};
-	readonly "~column": SerialColumn<string, TState>;
+	readonly "~column": SerialColumn<string, string, TState>;
 
 	/** Unsupported by serial column builders */
 	override brand(): never {
@@ -50,12 +50,20 @@ export class SerialColumnBuilder<
 		throw getSerialColumnBuilderError(this.update);
 	}
 
-	"~build"<TSelf extends SerialColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends SerialColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): SerialColumn<TKey, TSelf["~state"]> {
-		return new SerialColumn(table, key, this["~cfg"]);
+	): SerialColumn<TTableName, TKey, TSelf["~state"]> {
+		return new SerialColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
@@ -71,9 +79,10 @@ type SerialColumnDefaultState = Satisfies<
 >;
 
 export class SerialColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends SerialColumnState = SerialColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": SerialColumnBuilder<TState>;
 	override "~cfg": SerialColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Serial;

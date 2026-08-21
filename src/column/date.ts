@@ -20,7 +20,7 @@ export class DateColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": DateColumnConfig = {};
-	readonly "~column": DateColumn<string, TState>;
+	readonly "~column": DateColumn<string, string, TState>;
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends DateColumnBuilder>(
@@ -44,19 +44,28 @@ export class DateColumnBuilder<
 		return this;
 	}
 
-	"~build"<TSelf extends DateColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends DateColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): DateColumn<TKey, TSelf["~state"]> {
-		return new DateColumn(table, key, this["~cfg"]);
+	): DateColumn<TTableName, TKey, TSelf["~state"]> {
+		return new DateColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class DateColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends DateColumnState = DateColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": DateColumnBuilder<TState>;
 	override "~cfg": DateColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Date;

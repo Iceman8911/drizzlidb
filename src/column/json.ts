@@ -51,7 +51,7 @@ export class JsonColumnBuilder<
 	/**
 	 * @internal
 	 */
-	declare readonly "~column": JsonColumn<string, TState>;
+	declare readonly "~column": JsonColumn<string, string, TState>;
 
 	constructor(schema?: StandardSchemaV1) {
 		super();
@@ -77,12 +77,20 @@ export class JsonColumnBuilder<
 		}
 	}
 
-	"~build"<TSelf extends JsonColumnBuilder<TState>, TKey extends string>(
+	"~build"<
+		TSelf extends JsonColumnBuilder<TState>,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): JsonColumn<TKey, TSelf["~state"]> {
-		return new JsonColumn(table, key, this["~cfg"]);
+	): JsonColumn<TTableName, TKey, TSelf["~state"]> {
+		return new JsonColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
@@ -119,10 +127,11 @@ export function json(
 }
 
 export class JsonColumn<
+		const TTableName extends string = string,
 		TName extends string = string,
 		TState extends JsonColumnState = JsonColumnState,
 	>
-	extends Column<TName, TState>
+	extends Column<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": JsonColumnBuilder<TState>;

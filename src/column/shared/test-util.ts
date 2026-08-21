@@ -9,10 +9,14 @@ import type { Table } from "@/table";
  *
  * @internal
  */
-export const createMockTableReference = (name = "Test"): Table =>
+export const createMockTableReference = <
+	const TTableName extends string = string,
+>(
+	name: TTableName = "Test" as TTableName,
+): Table<TTableName> =>
 	({
 		name,
 		toString() {
 			return name;
 		},
-	}) as unknown as Table;
+	}) as unknown as Table<TTableName>;

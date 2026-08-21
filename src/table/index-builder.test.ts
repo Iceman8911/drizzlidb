@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: <fake-indexeddb polyfills indexedDB globally>
 import "fake-indexeddb/auto";
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, expectTypeOf, it } from "bun:test";
 import { IdbStorageDriver } from "@/adapter/idb";
 import {
 	array,
@@ -416,6 +416,27 @@ describe(IdxBuilder, () => {
 			expect(true).toBe(true);
 
 			await driver.destroy(dbName);
+		});
+	});
+
+	describe("table-name threading (type-level)", () => {
+		it("built columns carry the table name as a literal", () => {
+			type UsersIdTableName = (typeof Users)["columns"]["id"]["table"]["name"];
+
+			expectTypeOf<UsersIdTableName>().toEqualTypeOf<"Users">();
+		});
+
+		it("created-table columns carry the table name as a literal", () => {
+			const LiteralTable = createTable(
+				"LitTable",
+				{ id: serial(), name: string() },
+				({ id }, { pk }) => [pk().on(id)],
+			);
+
+			type BuiltName =
+				(typeof LiteralTable)["columns"]["name"]["table"]["name"];
+
+			expectTypeOf<BuiltName>().toEqualTypeOf<"LitTable">();
 		});
 	});
 });

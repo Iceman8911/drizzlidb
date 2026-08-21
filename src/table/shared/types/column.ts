@@ -18,8 +18,13 @@ export type ReadonlyTableRecord = Readonly<TableRecord>;
 
 export type MapColumnBuilderToColumns<
 	TBuilders extends TableColumnBuilderRecord,
+	TTableName extends string = string,
 > = {
-	[K in keyof TBuilders & string]-?: InferBuiltColumnType<TBuilders[K], K>;
+	[K in keyof TBuilders & string]-?: InferBuiltColumnType<
+		TBuilders[K],
+		K,
+		TTableName
+	>;
 };
 
 export type InferTableColumnRecordType<

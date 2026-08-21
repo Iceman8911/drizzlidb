@@ -35,7 +35,7 @@ export class BooleanColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BooleanColumnConfig = {};
-	readonly "~column": BooleanColumn<string, TState>;
+	readonly "~column": BooleanColumn<string, string, TState>;
 
 	constructor({ indexable }: BooleanColumnBuilderOptions) {
 		super();
@@ -45,19 +45,28 @@ export class BooleanColumnBuilder<
 		}
 	}
 
-	"~build"<TSelf extends BooleanColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends BooleanColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): BooleanColumn<TKey, TSelf["~state"]> {
-		return new BooleanColumn(table, key, this["~cfg"]);
+	): BooleanColumn<TTableName, TKey, TSelf["~state"]> {
+		return new BooleanColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class BooleanColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends BooleanColumnState = BooleanColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Boolean;

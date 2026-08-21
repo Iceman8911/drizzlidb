@@ -30,26 +30,31 @@ type TestColumnState = Satisfies<
 class TestColumnBuilder<
 	const TState extends TestColumnState = TestColumnState,
 > extends ColumnBuilder<TState> {
-	readonly "~column": TestColumn<string, TState>;
+	readonly "~column": TestColumn<string, string, TState>;
 
-	"~build"<TSelf extends ColumnBuilder<ColumnState>, TKey extends string>(
+	"~build"<
+		TSelf extends ColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): TestColumn<TKey, TSelf["~state"]>;
-	"~build"<TKey extends string>(
-		table: Table,
+	): TestColumn<TTableName, TKey, TSelf["~state"]>;
+	"~build"<const TTableName extends string, TKey extends string>(
+		table: Table<TTableName>,
 		key: TKey,
-	): TestColumn<TKey, TState>;
+	): TestColumn<TTableName, TKey, TState>;
 	"~build"(table: Table, key: string) {
 		return new TestColumn(table, key, this["~cfg"]);
 	}
 }
 
 class TestColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	const TState extends ColumnState = ColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": TestColumnBuilder;
 	readonly "~type" = ColumnTypeEnum.String;
 }

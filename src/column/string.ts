@@ -32,7 +32,7 @@ export class StringColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": StringColumnConfig = {};
-	readonly "~column": StringColumn<string, TState>;
+	readonly "~column": StringColumn<string, string, TState>;
 
 	/** Narrow string type to a union of literal values. */
 	enum<
@@ -76,12 +76,20 @@ export class StringColumnBuilder<
 		});
 	}
 
-	"~build"<TSelf extends StringColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends StringColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): StringColumn<TKey, TSelf["~state"]> {
-		return new StringColumn(table, key, this["~cfg"]);
+	): StringColumn<TTableName, TKey, TSelf["~state"]> {
+		return new StringColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
@@ -97,9 +105,10 @@ type StringColumnDefaultState = Satisfies<
 >;
 
 export class StringColumn<
-	const TName extends string = string,
+	const TTableName extends string = string,
+	TName extends string = string,
 	TState extends StringColumnState = StringColumnState,
-> extends ColumnWithLength<TName, TState> {
+> extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
 	readonly "~type" = ColumnTypeEnum.String;

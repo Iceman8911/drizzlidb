@@ -3,7 +3,6 @@ import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { ColumnTypeEnum } from "@/shared/column";
 import {
-	createInternalError,
 	createInvalidSchemaError,
 	createValidationError,
 } from "@/shared/error";
@@ -22,7 +21,7 @@ type InferInputType<TState extends ColumnState> =
 		? TState["inputType"] | null
 		: TState["inputType"];
 
-/** Do not add private or protected properties to this or it's sub classes since it messes up with inference.
+/** Do not add private or protected properties to this or its subclasses since doing it messes up with inference.
  *
  * @internal
  *
@@ -240,11 +239,11 @@ export abstract class ColumnBuilder<
 	 *
 	 * @internal
 	 */
-	abstract "~build"(
-		table: Table,
+	abstract "~build"<const TTableName extends string>(
+		table: Table<TTableName>,
 		key: string,
 	): // If `string` extends name, it means it wasn't directly supplied / the actual name isn't important for the context so we fall back to the one from the key
-	Column;
+	Column<TTableName>;
 }
 
 export type ColumnId = Tagged<string, "column-id">;
@@ -254,10 +253,14 @@ export type ColumnId = Tagged<string, "column-id">;
  * @internal
  */
 export abstract class Column<
-	TName extends string = string,
+	const TTableName extends string = string,
+	const TName extends string = string,
 	TState extends ColumnState = ColumnState,
 > {
 	readonly id: ColumnId;
+
+	/** A reference to the parent table. */
+	readonly table: Table<TTableName>;
 
 	/** Discriminant indicating the concrete column implementation.
 	 */
@@ -273,12 +276,12 @@ export abstract class Column<
 	"~cfg": ColumnConfig;
 
 	constructor(
-		/** The name of the table this column belongs to */
-		readonly table: Table,
+		table: Table,
 		readonly name: TName,
 		config: ColumnConfig,
 	) {
 		this["~cfg"] = config;
+		this.table = table as Table<TTableName>;
 		this.id = `table:[${this.table}]_column:[${this.name}]` as ColumnId;
 	}
 

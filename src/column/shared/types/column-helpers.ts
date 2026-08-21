@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/complexity/noBannedTypes: <need to express empty objects> */
 
 import type { And, Simplify, ValueOf } from "type-fest";
+import type { Table } from "@/table";
 import type { Column, ColumnBuilder } from "../../base";
 
 type InferColumnInputType<TColumn extends Column> =
@@ -112,15 +113,25 @@ export type InferCombinedSelectTypeFromColumns<
 type _InferBuiltColumnType<
 	TBuilder extends ColumnBuilder,
 	TColumnKey extends string,
+	TTableName extends string = string,
 > = Omit<TBuilder["~column"], "name" | "~state"> & {
 	name: TColumnKey;
 	"~state": TBuilder["~state"];
-};
+} extends infer TColumn
+	? TColumn extends Column
+		? Omit<TColumn, "name" | "~state" | "table"> & {
+				readonly name: TColumnKey;
+				readonly table: Table<TTableName>;
+				"~state": TBuilder["~state"];
+			}
+		: never
+	: never;
 
 export type InferBuiltColumnType<
 	TBuilder extends ColumnBuilder,
 	TColumnKey extends string,
+	TTableName extends string = string,
 > =
-	_InferBuiltColumnType<TBuilder, TColumnKey> extends Column
-		? _InferBuiltColumnType<TBuilder, TColumnKey>
+	_InferBuiltColumnType<TBuilder, TColumnKey, TTableName> extends Column
+		? _InferBuiltColumnType<TBuilder, TColumnKey, TTableName>
 		: never;

@@ -26,22 +26,31 @@ export class BlobColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BlobColumnConfig = {};
-	readonly "~column": BlobColumn<string, TState>;
+	readonly "~column": BlobColumn<string, string, TState>;
 
-	"~build"<TSelf extends BlobColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends BlobColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): BlobColumn<TKey, TSelf["~state"]> {
-		return new BlobColumn(table, key, this["~cfg"]);
+	): BlobColumn<TTableName, TKey, TSelf["~state"]> {
+		return new BlobColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class BlobColumn<
+		const TTableName extends string = string,
 		TName extends string = string,
 		TState extends BlobColumnState = BlobColumnState,
 	>
-	extends Column<TName, TState>
+	extends Column<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": BlobColumnBuilder<TState>;

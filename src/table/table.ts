@@ -403,9 +403,13 @@ export function createTable<
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	idxCb: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders>>,
+	idxCb: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders, TName>>,
 	options: Partial<TableOptions> = {},
-): Table<TName, TColumnBuilders, MapColumnBuilderToColumns<TColumnBuilders>> {
+): Table<
+	TName,
+	TColumnBuilders,
+	MapColumnBuilderToColumns<TColumnBuilders, TName>
+> {
 	return new Table(name, columnBuilders, idxCb as never, {
 		...DEFAULT_TABLE_OPTIONS,
 		...options,

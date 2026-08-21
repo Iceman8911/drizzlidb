@@ -42,7 +42,7 @@ export class NumberColumnBuilder<
 {
 	declare readonly "~state": TState;
 	override readonly "~cfg": NumberColumnConfig = {};
-	readonly "~column": NumberColumn<string, TState>;
+	readonly "~column": NumberColumn<string, string, TState>;
 
 	generated<
 		TSelf extends NumberColumnBuilder,
@@ -61,12 +61,20 @@ export class NumberColumnBuilder<
 		});
 	}
 
-	"~build"<TSelf extends NumberColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends NumberColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): NumberColumn<TKey, TSelf["~state"]> {
-		return new NumberColumn(table, key, this["~cfg"]);
+	): NumberColumn<TTableName, TKey, TSelf["~state"]> {
+		return new NumberColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
@@ -82,9 +90,10 @@ type NumberColumnDefaultState = Satisfies<
 >;
 
 export class NumberColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends NumberColumnState = NumberColumnState,
-> extends Column<TName, TState> {
+> extends Column<TTableName, TName, TState> {
 	declare "~builder": NumberColumnBuilder<TState>;
 	override "~cfg": NumberColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Number;

@@ -24,21 +24,30 @@ export class BytesColumnBuilder<
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
 	override readonly "~cfg": BytesColumnConfig = {};
-	readonly "~column": BytesColumn<string, TState>;
+	readonly "~column": BytesColumn<string, string, TState>;
 
-	"~build"<TSelf extends BytesColumnBuilder, TKey extends string>(
+	"~build"<
+		TSelf extends BytesColumnBuilder,
+		const TTableName extends string,
+		TKey extends string,
+	>(
 		this: TSelf,
-		table: Table,
+		table: Table<TTableName>,
 		key: TKey,
-	): BytesColumn<TKey, TSelf["~state"]> {
-		return new BytesColumn(table, key, this["~cfg"]);
+	): BytesColumn<TTableName, TKey, TSelf["~state"]> {
+		return new BytesColumn<TTableName, TKey, TSelf["~state"]>(
+			table,
+			key,
+			this["~cfg"],
+		);
 	}
 }
 
 export class BytesColumn<
+	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends BytesColumnState = BytesColumnState,
-> extends ColumnWithLength<TName, TState> {
+> extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": BytesColumnBuilder<TState>;
 	override "~cfg": BytesColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bytes;
