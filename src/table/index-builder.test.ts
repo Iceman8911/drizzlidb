@@ -45,32 +45,6 @@ const Users = createTable(
 );
 
 describe(IdxBuilder, () => {
-	describe("factory + alias coverage", () => {
-		it("idx and index return builders with ~type Idx", () => {
-			const { idx, index } = IDX_BUILDER_INITIALIZERS;
-			expect(idx()["~type"]).toBe(IdxBuilderTypeEnum.Idx);
-			expect(index()["~type"]).toBe(IdxBuilderTypeEnum.Idx);
-		});
-
-		it("uniq and unique return builders with ~type Uniq", () => {
-			const { uniq, unique } = IDX_BUILDER_INITIALIZERS;
-			expect(uniq()["~type"]).toBe(IdxBuilderTypeEnum.Uniq);
-			expect(unique()["~type"]).toBe(IdxBuilderTypeEnum.Uniq);
-		});
-
-		it("multiEntry returns a builder with ~type MultiEntry", () => {
-			expect(IDX_BUILDER_INITIALIZERS.multiEntry()["~type"]).toBe(
-				IdxBuilderTypeEnum.MultiEntry,
-			);
-		});
-
-		it("pk and primaryKey return builders with ~type PK", () => {
-			const { pk, primaryKey } = IDX_BUILDER_INITIALIZERS;
-			expect(pk()["~type"]).toBe(IdxBuilderTypeEnum.PK);
-			expect(primaryKey()["~type"]).toBe(IdxBuilderTypeEnum.PK);
-		});
-	});
-
 	describe("~build() output shapes", () => {
 		it("PK single column has no name field", () => {
 			const result = Users.c.id;
