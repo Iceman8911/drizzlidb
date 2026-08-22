@@ -8,7 +8,11 @@ import type {
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import { createInvalidSchemaError } from "@/shared/error";
 import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
-import type { IdxBuilderCallback, IdxName } from "@/table/index-builder";
+import type {
+	IdxBuilderCallback,
+	IdxName,
+	SecondaryKeyRecord,
+} from "@/table/index-builder";
 import type {
 	InferTableColumnRecordType,
 	TableColumnRecord,
@@ -201,6 +205,7 @@ export type Migration = ReadonlyArray<MigrationOperation>;
 
 export class MigrationBuilder<
 	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TSecondaryKeyRecord extends SecondaryKeyRecord = SecondaryKeyRecord,
 > {
 	private operations_: MigrationOperation[] = [];
 	private pkColumnNames_: ReadonlySet<string>;

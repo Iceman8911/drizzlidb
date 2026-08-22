@@ -1,7 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <due to funky inference with the heavily generic builder, `any` is required to quench It> */
+
+import type { IsEqual, UnionLength } from "type-fest";
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/column-like";
+import type { CreateDrizzlidbErrorMessage } from "@/error";
+import type { AtLeastOne, JoinUnion } from "@/shared/types/util";
 import {
 	type ColumnBuilder,
 	getColumnFromColumnLike,
@@ -10,6 +14,7 @@ import {
 import { createInvalidSchemaError } from "../shared/error";
 import {
 	type AnyIdxBuilderResult,
+	type ExtractStringFromIdxName,
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
 	type IdxBuilderCallback,
@@ -17,6 +22,7 @@ import {
 	type IdxName,
 	type PrimaryKeyBuilderResult,
 	type SecondaryKeyBuilderResult,
+	type SecondaryKeyRecord,
 } from "./index-builder";
 import { type Migration, MigrationBuilder } from "./migration/builder";
 import type { executeMigrations } from "./migration/executor";
@@ -27,6 +33,22 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./shared/types/column";
+
+/** Maps can't be made as typesafe as records as easily in typescript, so this is a workaround */
+interface SecondaryKeyReadonlyMap<
+	TSecondaryKeyRecord extends SecondaryKeyRecord,
+	// Cached helpers
+	TAnyKey extends string = keyof TSecondaryKeyRecord & string,
+	TAnyValue extends SecondaryKeyBuilderResult = TSecondaryKeyRecord[TAnyKey],
+> extends ReadonlyMap<TAnyKey, TAnyValue> {
+	get<TKey extends TAnyKey>(key: TKey): TSecondaryKeyRecord[TKey];
+	get(key: string): TAnyValue | undefined;
+
+	has<TKey extends TAnyKey>(key: TKey): true;
+	has(key: string): boolean;
+
+	readonly size: UnionLength<TAnyValue>;
+}
 
 export const MIN_TABLE_VERSION = 1;
 
@@ -60,8 +82,10 @@ const DEFAULT_TABLE_OPTIONS = {
 /** Stores the static schema for a table; the columns, indexes and migrations that add or drop either */
 export class Table<
 	const TName extends string = string,
-	const TColumnBuilders extends TableColumnBuilderRecord = any,
-	const TColumns extends TableColumnRecord = any,
+	const TColumnBuilderRecord extends TableColumnBuilderRecord = any,
+	const TColumnRecord extends TableColumnRecord = any,
+	const TPrimaryKey extends PrimaryKeyBuilderResult = PrimaryKeyBuilderResult,
+	const TSecondaryKeyRecord extends SecondaryKeyRecord = SecondaryKeyRecord,
 > {
 	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
@@ -124,7 +148,7 @@ export class Table<
 	}
 
 	/** A record containing the columns; both those icnluded in the upfront definition, and those created or dropped during migrations or table recreations */
-	get columns(): TColumns {
+	get columns(): TColumnRecord {
 		return this.getColumns_();
 	}
 
@@ -133,13 +157,13 @@ export class Table<
 	}
 
 	/** Readonly accessor for the table's primary key */
-	get pk(): Readonly<PrimaryKeyBuilderResult> {
-		return this.primaryKey_;
+	get pk(): Readonly<TPrimaryKey> {
+		return this.primaryKey_ as TPrimaryKey;
 	}
 
 	/** Readonly accessor for the table's secondary-key map. */
-	get skMap(): ReadonlyMap<IdxName, Readonly<SecondaryKeyBuilderResult>> {
-		return this.secondaryKeyMap_;
+	get skMap(): SecondaryKeyReadonlyMap<TSecondaryKeyRecord> {
+		return this.secondaryKeyMap_ as never;
 	}
 
 	get version(): number {
@@ -171,11 +195,20 @@ export class Table<
 	 *
 	 * NOTE: Previously created migrations should not be changed! The engine uses the order of migration creation alongisde internal versioning metadata to determine what migrations to run, so changing previous migrations may cause unintended consequences and errors. Just chain a new migration on top of the previous ones instead.
 	 */
-	migrate<const TMigratedColumns extends TableColumnRecord>(
+	migrate<
+		const TMigratedColumns extends TableColumnRecord,
+		const TMigratedSecondaryKeys extends SecondaryKeyRecord,
+	>(
 		migrator: (
-			migrator: MigrationBuilder<TColumns>,
-		) => MigrationBuilder<TMigratedColumns>,
-	): Table<TName, TColumnBuilders, TMigratedColumns> {
+			migrator: MigrationBuilder<TColumnRecord, TMigratedSecondaryKeys>,
+		) => MigrationBuilder<TMigratedColumns, TMigratedSecondaryKeys>,
+	): Table<
+		TName,
+		TColumnBuilderRecord,
+		TMigratedColumns,
+		TPrimaryKey,
+		TMigratedSecondaryKeys
+	> {
 		const migration = migrator(
 			new MigrationBuilder(this, this.primaryKeyColumnNames_),
 		);
@@ -223,7 +256,7 @@ export class Table<
 		});
 	}
 
-	private getColumns_(): TColumns;
+	private getColumns_(): TColumnRecord;
 	private getColumns_() {
 		return this.columnRecord_;
 	}
@@ -389,6 +422,69 @@ export class Table<
 	}
 }
 
+type IdxBuilderResults = ReadonlyArray<AnyIdxBuilderResult>;
+type PrimaryKeyBuilderResults = ReadonlyArray<PrimaryKeyBuilderResult>;
+type SecondaryKeyBuilderResults = ReadonlyArray<SecondaryKeyBuilderResult>;
+type ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIdxs extends IdxBuilderResults> =
+	TBuiltIdxs extends readonly [
+		infer RFirstBuiltIdx extends AnyIdxBuilderResult,
+		...infer ROtherBuiltIdxs extends IdxBuilderResults,
+	]
+		? RFirstBuiltIdx extends PrimaryKeyBuilderResult
+			? readonly [
+					RFirstBuiltIdx,
+					...ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>,
+				]
+			: ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>
+		: readonly [];
+
+type DoesAnyPrimaryKeyExist<TPrimaryKeyCount extends number> =
+	TPrimaryKeyCount extends 0 ? false : true;
+
+type PrimaryKeyDoesNotExistError =
+	CreateDrizzlidbErrorMessage<"A primary key is required. Use '.pk().on(...)' or '.primaryKey().on(...)' from the second argument in the index callback (which itself is the third argument for the 'createTable()' function.">;
+
+type DoesOnePrimaryKeyExist<TPrimaryKeyCount extends number> =
+	TPrimaryKeyCount extends 1 ? true : false;
+
+type TooManyPrimaryKeysExistError<TPrimaryKeyCount extends number> =
+	CreateDrizzlidbErrorMessage<`Only one primary key is allowed, but got '${TPrimaryKeyCount}' keys. Remove excess '.pk().on(...)' or '.primaryKey().on(...)' from the result of the index callback (which itself is the third argument for the 'createTable()' function.`>;
+
+type ExtractAllSecondaryKeysFromBuiltIdxsAsArray<
+	TBuiltIdxs extends IdxBuilderResults,
+> = TBuiltIdxs extends readonly [
+	infer RFirstBuiltIdx extends AnyIdxBuilderResult,
+	...infer ROtherBuiltIdxs extends IdxBuilderResults,
+]
+	? RFirstBuiltIdx extends SecondaryKeyBuilderResult
+		? readonly [
+				RFirstBuiltIdx,
+				...ExtractAllSecondaryKeysFromBuiltIdxsAsArray<ROtherBuiltIdxs>,
+			]
+		: ExtractAllSecondaryKeysFromBuiltIdxsAsArray<ROtherBuiltIdxs>
+	: readonly [];
+
+type ExtractAllSecondaryKeysFromBuiltIdxsAsRecord<
+	TSecondaryKeys extends SecondaryKeyBuilderResults,
+> = {
+	[TSecondaryKey in TSecondaryKeys[number] as TSecondaryKey extends SecondaryKeyBuilderResult
+		? ExtractStringFromIdxName<TSecondaryKey["name"]>
+		: never]: TSecondaryKey;
+};
+
+/** If the raw array has the same size with the cleaned up record, then it means we have no duplicates.
+ *
+ * NOTE: Uniqueness is checked by name
+ */
+type AreAllSecondaryKeysUniquelyNamed<
+	TKeys extends SecondaryKeyBuilderResults,
+> = IsEqual<TKeys["length"], UnionLength<TKeys[number]["name"]>>;
+
+type DuplicateSecondaryKeyErrorMessage<
+	TKeys extends SecondaryKeyBuilderResults,
+> =
+	CreateDrizzlidbErrorMessage<`Multiple secondary keys share the same name. Found '${UnionLength<TKeys[number]["name"]>}' unique name(s). Expected '${TKeys["length"]}'. The index names are '${JoinUnion<TKeys[number]["name"]>}'`>;
+
 /**
  *
  * @param name The name of the table
@@ -400,18 +496,44 @@ export class Table<
 export function createTable<
 	const TName extends string,
 	const TColumnBuilders extends Record<string, ColumnBuilder>,
+	const TIdxBuilders extends AtLeastOne<IdxBuilder>,
+	//
+	// Cached generics
+	const TBuiltIdxs extends IdxBuilderResults = {
+		[K in keyof TIdxBuilders]: ReturnType<TIdxBuilders[K]["~build"]>;
+	},
+	const TAllPrimaryKeys extends
+		PrimaryKeyBuilderResults = ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIdxs>,
+	const TNumberOfPrimaryKeys extends number = TAllPrimaryKeys["length"],
+	const TAnyPrimaryKey extends
+		PrimaryKeyBuilderResult = TAllPrimaryKeys[number],
+	const TAllSecondaryKeys extends
+		SecondaryKeyBuilderResults = ExtractAllSecondaryKeysFromBuiltIdxsAsArray<TBuiltIdxs>,
+	const TSecondaryKeysAsRecord extends
+		SecondaryKeyRecord = ExtractAllSecondaryKeysFromBuiltIdxsAsRecord<TAllSecondaryKeys>,
 >(
 	name: TName,
 	columnBuilders: TColumnBuilders,
-	idxCb: IdxBuilderCallback<MapColumnBuilderToColumns<TColumnBuilders, TName>>,
+	idxCb: IdxBuilderCallback<
+		MapColumnBuilderToColumns<TColumnBuilders, TName>,
+		TIdxBuilders
+	>,
 	options: Partial<TableOptions> = {},
-): Table<
-	TName,
-	TColumnBuilders,
-	MapColumnBuilderToColumns<TColumnBuilders, TName>
-> {
+): DoesAnyPrimaryKeyExist<TNumberOfPrimaryKeys> extends true
+	? DoesOnePrimaryKeyExist<TNumberOfPrimaryKeys> extends true
+		? AreAllSecondaryKeysUniquelyNamed<TAllSecondaryKeys> extends true
+			? Table<
+					TName,
+					TColumnBuilders,
+					MapColumnBuilderToColumns<TColumnBuilders, TName>,
+					TAnyPrimaryKey,
+					TSecondaryKeysAsRecord
+				>
+			: DuplicateSecondaryKeyErrorMessage<TAllSecondaryKeys>
+		: TooManyPrimaryKeysExistError<TNumberOfPrimaryKeys>
+	: PrimaryKeyDoesNotExistError {
 	return new Table(name, columnBuilders, idxCb as never, {
 		...DEFAULT_TABLE_OPTIONS,
 		...options,
-	});
+	}) as never;
 }

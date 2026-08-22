@@ -1,6 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: <fake-indexeddb polyfills indexedDB globally>
 import "fake-indexeddb/auto";
-
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { IdbStorageDriver } from "@/adapter/idb";
 import {
@@ -17,10 +16,10 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { createMockTableReference } from "../column/shared/test-util";
 import {
+	createIdxName,
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilder,
 	IdxBuilderTypeEnum,
-	type IdxName,
 } from "./index-builder";
 import { createTable } from "./table";
 
@@ -63,7 +62,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.age],
-				name: "custom_name_age_idx" as IdxName,
+				name: createIdxName("custom_name_age_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
 		});
@@ -75,7 +74,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.seed],
-				name: "Users_name_seed_unique_idx" as IdxName,
+				name: createIdxName("Users_name_seed_unique_idx"),
 				type: IdxBuilderTypeEnum.Uniq,
 			});
 		});
@@ -86,7 +85,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [kp],
-				name: "Users_meta.bar.baz_idx" as IdxName,
+				name: createIdxName("Users_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
 		});
@@ -101,7 +100,7 @@ describe(IdxBuilder, () => {
 					Users.c.meta.keyPath("foo"),
 					Users.c.meta.keyPath("bar.baz"),
 				],
-				name: "Users_meta.foo_meta.bar.baz_idx" as IdxName,
+				name: createIdxName("Users_meta.foo_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
 		});
@@ -113,7 +112,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.tags],
-				name: "Users_tags_multi_entry_idx" as IdxName,
+				name: createIdxName("Users_tags_multi_entry_idx"),
 				type: IdxBuilderTypeEnum.MultiEntry,
 			});
 		});

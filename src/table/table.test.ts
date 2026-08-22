@@ -1,5 +1,12 @@
 import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
 import { bigint, json, number, serial, string } from "./../column";
+import {
+	createIdxName,
+	type IdxName,
+	type SecondaryKeyBuilderResult,
+} from "./index-builder";
 import { createTable, Table } from "./table";
 
 describe(Table, () => {
@@ -22,6 +29,29 @@ describe(Table, () => {
 			index().on(meta.keyPath("foo"), meta.keyPath("bar.baz")),
 		],
 	);
+
+	it("should give exact types for known skMap keys", () => {
+		expectTypeOf(Users.skMap.get("Users_seed_unique_idx").name).toEqualTypeOf<
+			IdxName<"Users_seed_unique_idx">
+		>();
+
+		expectTypeOf(Users.skMap.get("Users_name_idx").name).toEqualTypeOf<
+			IdxName<"Users_name_idx">
+		>();
+
+		// composite index: 2 column-likes
+		expectTypeOf(
+			Users.skMap.get("Users_meta.foo_meta.bar.baz_idx").columnLikes.length,
+		).toEqualTypeOf<2>();
+
+		expectTypeOf(Users.skMap.has("Users_name_idx")).toEqualTypeOf<true>();
+		expectTypeOf(Users.skMap.has("bogus")).toEqualTypeOf<boolean>();
+
+		// unknown names fall back to the union | undefined, never `unknown`
+		expectTypeOf(Users.skMap.get("")).toMatchTypeOf<
+			SecondaryKeyBuilderResult | undefined
+		>();
+	});
 
 	it("should create tables with accurate type inference", () => {
 		type Infer = typeof Users;
@@ -213,5 +243,145 @@ describe(Table, () => {
 		expect(String(Users)).toBe(Users.name);
 		// biome-ignore lint/style/useTemplate: <Testing purposes>
 		expect(Users + "").toBe(Users.name);
+	});
+
+	it("should expose the same index keys and values at runtime", () => {
+		const { skMap } = Users;
+
+		expect(skMap.has("Users_name_idx")).toBe(true);
+		expect(skMap.has("Users_seed_unique_idx")).toBe(true);
+		expect(skMap.has("bogus")).toBe(false);
+
+		expect(skMap.get("Users_name_idx")?.name).toBe(
+			createIdxName("Users_name_idx"),
+		);
+		expect(skMap.get("Users_seed_unique_idx")?.name).toBe(
+			createIdxName("Users_seed_unique_idx"),
+		);
+
+		const composite = skMap.get("Users_meta.foo_meta.bar.baz_idx");
+		expect(composite?.columnLikes).toHaveLength(2);
+
+		expect([...skMap.values()]).toContain(skMap.get("Users_name_idx"));
+	});
+});
+
+describe("create-table type gates", () => {
+	// Invalid tables are wrapped in lambdas so createTable only runs when
+	// invoked. Missing-PK and multi-PK tables ALSO throw InvalidSchema at
+	// runtime; duplicate secondary-key names are only caught by the type gate
+	// (runtime silently overwrites), so those have no runtime assertion.
+	it("rejects a missing primary key", () => {
+		const noPk = () =>
+			createTable("NoPk", { a: number() }, ({ a }, { index }) => [
+				index().on(a),
+			]);
+
+		expectToThrowDrizzlidbError(
+			() => noPk(),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
+	it("rejects more than one primary key", () => {
+		const twoPks = () =>
+			createTable(
+				"TwoPks",
+				{ a: number(), b: number() },
+				({ a, b }, { pk }) => [pk().on(a), pk().on(b)],
+			);
+
+		expectToThrowDrizzlidbError(
+			() => twoPks(),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+
+		// @ts-expect-error — createTable('TwoPks') returns the branded error type, not a Table
+		type _ = ReturnType<typeof twoPks>["columns"];
+	});
+
+	it("rejects duplicate secondary-key names (same variant)", () => {
+		const dupSame = () =>
+			createTable(
+				"DupSame",
+				{ a: string(), b: string(), id: serial() },
+				({ id, a, b }, { pk, unique }) => [
+					pk().on(id),
+					unique("dup").on(a),
+					unique("dup").on(b),
+				],
+			);
+
+		// @ts-expect-error — duplicate name `dup` returns the branded error type
+		type _ = ReturnType<typeof dupSame>["columns"];
+	});
+
+	it("rejects duplicate secondary-key names (cross-variant)", () => {
+		const dupCross = () =>
+			createTable(
+				"DupCross",
+				{ a: string(), b: string(), id: serial() },
+				({ id, a, b }, { pk, index, unique }) => [
+					pk().on(id),
+					index("dup").on(a),
+					unique("dup").on(b),
+				],
+			);
+
+		// @ts-expect-error — duplicate name `dup` returns the branded error type
+		type _ = ReturnType<typeof dupCross>["columns"];
+	});
+
+	it("rejects an empty index-builder array", () => {
+		expectToThrowDrizzlidbError(
+			() =>
+				createTable(
+					"EmptyIdx",
+					{ id: serial() },
+					// @ts-expect-error — at least one index builder is required
+					() => [],
+				),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
+	it("rejects a non-index member in the returned array", () => {
+		expect(() =>
+			createTable(
+				"NotIdx",
+				{ a: string(), id: serial() },
+				// @ts-expect-error — every callback member must be an index builder
+				({ id, a }, { pk, index }) => [pk().on(id), index().on(a), "nope"],
+			),
+		).toThrow();
+	});
+
+	it("rejects pk().on() with no columns", () => {
+		// Type-only: `.on()` needs at least one column.
+		createTable("NoPkCol", { id: serial() }, (_, { pk }) => [
+			// @ts-expect-error — pk needs at least one column
+			pk().on(),
+		]);
+	});
+
+	it("still accepts unique + index secondary keys with distinct names", () => {
+		const T = createTable(
+			"OkUniqueIdx",
+			{ a: number(), b: number(), id: serial() },
+			({ id, a, b }, { pk, unique }) => [
+				pk().on(id),
+				unique("my_name_idx").on(a),
+				unique().on(b),
+			],
+		);
+
+		// explicit name is kept verbatim
+		expectTypeOf(T.skMap.get("my_name_idx").name).toEqualTypeOf<
+			IdxName<"my_name_idx">
+		>();
+		// auto name follows the `${table}_${col}_unique_idx` template
+		expectTypeOf(T.skMap.get("OkUniqueIdx_b_unique_idx").name).toEqualTypeOf<
+			IdxName<"OkUniqueIdx_b_unique_idx">
+		>();
 	});
 });
