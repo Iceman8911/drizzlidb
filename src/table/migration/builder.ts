@@ -1,16 +1,36 @@
+import type { ValueOf } from "type-fest";
 import type { Column, ColumnBuilder } from "@/column/base";
 import { type SerialColumn, SerialColumnBuilder } from "@/column/serial";
+import type {
+	ColumnLike,
+	GetColumnFromColumnLike,
+} from "@/column/shared/column-like";
+import type {
+	ColumnWithKeyPath,
+	KeyPathableColumn,
+} from "@/column/shared/keypath";
 import type {
 	InferBuiltColumnType,
 	InferColumnTypeAsObject,
 	InferColumnTypeAsValue,
+	ResetColumnGenerics,
 } from "@/column/shared/types/column-helpers";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import { createInvalidSchemaError } from "@/shared/error";
-import type { AtLeastOne, JoinUnion, Patch } from "@/shared/types/util";
 import type {
+	AtLeastOne,
+	HasOverlap,
+	JoinUnion,
+	Patch,
+	Satisfies,
+} from "@/shared/types/util";
+import type {
+	ExtractStringFromIdxName,
+	GetBuiltIdxType,
+	IdxBuilder,
 	IdxBuilderCallback,
 	IdxName,
+	SecondaryKeyBuilderResult,
 	SecondaryKeyRecord,
 } from "@/table/index-builder";
 import type {
@@ -31,7 +51,14 @@ type AtLeastOneColumnName<TColumnRecord extends TableColumnRecord> = AtLeastOne<
 	keyof TColumnRecord & string
 >;
 
-type AtLeastOneIdxName = AtLeastOne<IdxName>;
+type AtLeastOneString = AtLeastOne<string>;
+// `string` is preferred over `IdxName` cus of user autocomplete
+type AtLeastOneIndexNameString<
+	TIndexRecord extends SecondaryKeyRecord = SecondaryKeyRecord,
+> = AtLeastOne<keyof TIndexRecord & string>;
+type AtLeastOneIndexBuilder = AtLeastOne<IdxBuilder>;
+type AtLeastOneIndex = AtLeastOne<SecondaryKeyBuilderResult>;
+type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
 
 type IsColumnNameInUse<
 	TName extends string,
@@ -87,6 +114,32 @@ type CreateDuplicateColumnErrorMessage<
 	TColumnRecord extends TableColumnRecord,
 > = CreateDrizzlidbErrorMessage<`Duplicate column '${TColumnName}'. Existing columns: '${JoinUnion<keyof TColumnRecord>}'.`>;
 
+// Add index
+
+type DoesIndexExistInIndexRecord<
+	TRecord extends SecondaryKeyRecord,
+	TIndex extends SecondaryKeyBuilderResult,
+> = HasOverlap<keyof TRecord, ExtractStringFromIdxName<TIndex["name"]>>;
+
+type CannotOverwriteExistingIndexErrorMessage<
+	TRecord extends SecondaryKeyRecord,
+	TIndex extends SecondaryKeyBuilderResult,
+	// Cached helpers
+	TExistingIndexNameUnion extends string = Extract<
+		keyof TRecord,
+		ExtractStringFromIdxName<TIndex["name"]>
+	>,
+> = CreateDrizzlidbErrorMessage<`Index(es) '${JoinUnion<TExistingIndexNameUnion>}' cannot be overwritten. Drop them first via '.dropIndex(...indexNames).'`>;
+
+type AddIndexesToIndexRecord<
+	TRecord extends SecondaryKeyRecord,
+	TIndexBuilders extends AtLeastOneIndex,
+> = TRecord & {
+	[KBuiltIdx in TIndexBuilders[number] as KBuiltIdx extends SecondaryKeyBuilderResult
+		? ExtractStringFromIdxName<KBuiltIdx["name"]>
+		: never]: KBuiltIdx;
+};
+
 // Alter column
 
 type AlterExistingColumnInColumnRecord<
@@ -106,6 +159,61 @@ type DoesAlteredColumnRequireDataTransformation<
 		? false
 		: true;
 
+/** Should reflect the runtime behaviour in the migration executor */
+type ShouldPreserveIndexAfterColumnAlteration<
+	TOldColumn extends Column,
+	TNewColumn extends Column,
+	// Cached aliases
+	TAreColumnsOfSameType extends boolean = HasOverlap<
+		ResetColumnGenerics<TOldColumn>,
+		ResetColumnGenerics<TNewColumn>
+	>,
+	TIsNewColumnIndexable extends boolean = TNewColumn["~state"]["isIndexable"],
+> = TAreColumnsOfSameType extends true ? TIsNewColumnIndexable : false;
+
+type AlterColumnLikesInIndexIfNeeded<
+	TIndex extends SecondaryKeyBuilderResult,
+	TNewColumn extends Column,
+	// Cached aliases
+	TColumnLikes extends AtLeastOneColumnLike = TIndex["columnLikes"],
+	TColumnName extends string = TNewColumn["name"],
+	TShouldAlterColumnLikes extends boolean = HasOverlap<
+		GetColumnFromColumnLike<TColumnLikes[number]>["name"],
+		TColumnName
+	>,
+> = TShouldAlterColumnLikes extends true
+	? Patch<
+			TIndex,
+			Satisfies<
+				{
+					columnLikes: {
+						[K in keyof TColumnLikes]: TColumnLikes[K] extends Column
+							? TNewColumn
+							: TColumnLikes[K] extends ColumnWithKeyPath
+								? ColumnWithKeyPath<
+										TNewColumn & KeyPathableColumn,
+										TColumnLikes[K]["keyPath"]
+									>
+								: never;
+					};
+				},
+				Partial<SecondaryKeyBuilderResult>
+			>
+		>
+	: TIndex;
+
+type AlterColumnLikesInIndexRecord<
+	TIndexRecord extends SecondaryKeyRecord,
+	TNewColumn extends Column,
+	// Cached aliases
+	TAlteredRecord = {
+		[KIdxName in keyof TIndexRecord]: AlterColumnLikesInIndexIfNeeded<
+			TIndexRecord[KIdxName],
+			TNewColumn
+		>;
+	},
+> = TAlteredRecord extends SecondaryKeyRecord ? TAlteredRecord : never;
+
 // Drop column
 
 type CanColumnsBeDropped<
@@ -114,9 +222,8 @@ type CanColumnsBeDropped<
 > = TColumnNames[number] extends keyof TColumnRecord ? true : false;
 
 type DropColumnsFromColumnRecord<
-	TColumnRecord extends TableColumnRecord = TableColumnRecord,
-	TColumnNames extends
-		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
+	TColumnRecord extends TableColumnRecord,
+	TColumnNames extends AtLeastOneColumnName<TColumnRecord>,
 > = Omit<TColumnRecord, TColumnNames[number]>;
 
 type CreateUnableToDropNonExistentColumnErrorMessage<
@@ -124,6 +231,44 @@ type CreateUnableToDropNonExistentColumnErrorMessage<
 	TColumnNames extends
 		AtLeastOneColumnName<TColumnRecord> = AtLeastOneColumnName<TColumnRecord>,
 > = CreateDrizzlidbErrorMessage<`Cannot drop a column named '${JoinUnion<TColumnNames[number], " OR ">}'. At least one is missing in the existing columns '${JoinUnion<keyof TColumnRecord>}'`>;
+
+type FindIndexNameUnionToDropFromColumnRecord<
+	TIndexRecord extends SecondaryKeyRecord,
+	TColumnRecord extends TableColumnRecord,
+	TColumnNamesToDrop extends AtLeastOneString,
+	// Cached helpers
+	TAnyColumnToDrop extends Column = TColumnRecord[TColumnNamesToDrop[number]],
+	TRecordOfIndexesToDrop extends SecondaryKeyRecord = {
+		[KIndex in ValueOf<TIndexRecord> as HasOverlap<
+			// If this is true, then the current index needs to be dropped
+			GetColumnFromColumnLike<KIndex["columnLikes"][number]>,
+			TAnyColumnToDrop
+		> extends true
+			? ExtractStringFromIdxName<KIndex["name"]>
+			: never]: KIndex;
+	},
+	TIndexNamesToDrop = keyof TRecordOfIndexesToDrop,
+> = TIndexNamesToDrop & string;
+
+// Drop index
+
+type DropIndexNameUnionFromIndexRecord<
+	TRecord extends SecondaryKeyRecord,
+	TIndexNameUnion extends string,
+> = Omit<TRecord, TIndexNameUnion>;
+
+type DropIndexesRelatedToColumns<
+	TIndexRecord extends SecondaryKeyRecord,
+	TColumnRecord extends TableColumnRecord,
+	TColumnNames extends AtLeastOneString,
+> = DropIndexNameUnionFromIndexRecord<
+	TIndexRecord,
+	FindIndexNameUnionToDropFromColumnRecord<
+		TIndexRecord,
+		TColumnRecord,
+		TColumnNames
+	>
+>;
 
 // Rename column
 
@@ -137,6 +282,59 @@ type RenameColumnInColumnRecord<
 		{ readonly name: TNewName }
 	>;
 };
+
+type RenameColumn<TColumn extends Column, TNewName extends string> = Patch<
+	TColumn,
+	Satisfies<{ name: TNewName }, Partial<Column>>
+>;
+
+type RenameColumnLike<
+	TColumnLike extends ColumnLike,
+	TNewName extends string,
+> = TColumnLike extends ColumnWithKeyPath
+	? ColumnWithKeyPath<
+			RenameColumn<TColumnLike["column"], TNewName>,
+			TColumnLike["keyPath"]
+		>
+	: TColumnLike extends Column
+		? RenameColumn<TColumnLike, TNewName>
+		: never;
+
+type RenameColumnLikesInIndexRecordIfNecessary<
+	TIndex extends SecondaryKeyBuilderResult,
+	TOldColumnName extends string,
+	TNewColumnName extends string,
+	// Cached helpers
+	TColumnLikes extends AtLeastOneColumnLike = TIndex["columnLikes"],
+> = Patch<
+	TIndex,
+	Satisfies<
+		{
+			columnLikes: {
+				[K in keyof TColumnLikes]: GetColumnFromColumnLike<
+					TColumnLikes[K]
+				>["name"] extends TOldColumnName
+					? RenameColumnLike<TColumnLikes[K], TNewColumnName>
+					: TColumnLikes[K];
+			};
+		},
+		Partial<SecondaryKeyBuilderResult>
+	>
+>;
+
+type RenameColumnLikesInIndexRecordForAffectedColumns<
+	TIndexRecord extends SecondaryKeyRecord,
+	TOldColumnName extends string,
+	TNewColumnName extends string,
+	// Cached helpers
+	TRenamedRecord = {
+		[KIndexName in keyof TIndexRecord]: RenameColumnLikesInIndexRecordIfNecessary<
+			TIndexRecord[KIndexName],
+			TOldColumnName,
+			TNewColumnName
+		>;
+	},
+> = TRenamedRecord extends SecondaryKeyRecord ? TRenamedRecord : never;
 
 type CreateUnableToRenameColumnErrorMessage<
 	TColumnRecord extends TableColumnRecord,
@@ -217,10 +415,10 @@ export class MigrationBuilder<
 	}
 
 	addColumn<
-		TColumnName extends string,
-		TColumnBuilder extends ColumnBuilder,
+		const TColumnName extends string,
+		const TColumnBuilder extends ColumnBuilder,
 		// Cached alias to reduce repetition
-		TColumnToAdd extends Column = InferBuiltColumnType<
+		const TColumnToAdd extends Column = InferBuiltColumnType<
 			TColumnBuilder,
 			TColumnName
 		>,
@@ -244,7 +442,8 @@ export class MigrationBuilder<
 						backfiller: AddColumnBackfillInput<TColumnToAdd, TColumnRecord>,
 					]
 	): MigrationBuilder<
-		AddColumnToColumnRecord<TColumnName, TColumnToAdd, TColumnRecord>
+		AddColumnToColumnRecord<TColumnName, TColumnToAdd, TColumnRecord>,
+		TSecondaryKeyRecord
 	>;
 
 	addColumn(
@@ -274,11 +473,11 @@ export class MigrationBuilder<
 	}
 
 	alterColumn<
-		TColumnName extends keyof TColumnRecord & string,
-		TNewBuilderToUse extends ColumnBuilder,
+		const TColumnName extends keyof TColumnRecord & string,
+		const TNewBuilderToUse extends ColumnBuilder,
 		// Cached aliases to reduce repetition
-		TOriginalColumn extends Column = TColumnRecord[TColumnName],
-		TNewColumnToUse extends Column = InferBuiltColumnType<
+		const TOriginalColumn extends Column = TColumnRecord[TColumnName],
+		const TNewColumnToUse extends Column = InferBuiltColumnType<
 			TNewBuilderToUse,
 			TColumnName
 		>,
@@ -311,7 +510,17 @@ export class MigrationBuilder<
 			TColumnRecord,
 			TColumnName,
 			TNewColumnToUse
-		>
+		>,
+		ShouldPreserveIndexAfterColumnAlteration<
+			TOriginalColumn,
+			TNewColumnToUse
+		> extends true
+			? AlterColumnLikesInIndexRecord<TSecondaryKeyRecord, TNewColumnToUse>
+			: DropIndexesRelatedToColumns<
+					TSecondaryKeyRecord,
+					TColumnRecord,
+					[TColumnName]
+				>
 	>;
 
 	alterColumn(
@@ -337,17 +546,47 @@ export class MigrationBuilder<
 		return this as never;
 	}
 
-	addIndex(cb: IdxBuilderCallback<TColumnRecord>): this {
-		this.operations_.push({
-			op: cb as IdxBuilderCallback,
+	addIndex<
+		const TIndexBuilders extends AtLeastOneIndexBuilder,
+		// Cached helpers
+		const TBuiltIndexes extends AtLeastOneIndex = {
+			[K in keyof TIndexBuilders]: GetBuiltIdxType<
+				TIndexBuilders[K]
+			> extends SecondaryKeyBuilderResult
+				? GetBuiltIdxType<TIndexBuilders[K]>
+				: never;
+		},
+		const TAnyBuiltIndex extends
+			SecondaryKeyBuilderResult = TBuiltIndexes[number],
+	>(
+		this: DoesIndexExistInIndexRecord<
+			TSecondaryKeyRecord,
+			TAnyBuiltIndex
+		> extends false
+			? this
+			: CannotOverwriteExistingIndexErrorMessage<
+					TSecondaryKeyRecord,
+					TAnyBuiltIndex
+				>,
+
+		cb: IdxBuilderCallback<TColumnRecord, TIndexBuilders>,
+	): MigrationBuilder<
+		TColumnRecord,
+		AddIndexesToIndexRecord<TSecondaryKeyRecord, TBuiltIndexes>
+	> {
+		// Messing with 'this' in function definitions requires casts to manage
+		const self = this as this;
+
+		self.operations_.push({
+			op: cb as never,
 			type: "addIndex",
 		});
 
-		return this;
+		return self as this;
 	}
 
 	/** Indexes of columns to be dropped with automatically be deleted. */
-	dropColumn<TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
+	dropColumn<const TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
 		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
 			? true extends IsSerialColumn<TColumnRecord[TColumnNames[number]]>
 				? CreateUnsupportedSerialColumnErrorMessage<
@@ -359,8 +598,15 @@ export class MigrationBuilder<
 					TColumnNames
 				>,
 		...columnNames: TColumnNames
-	): MigrationBuilder<DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>>;
-	dropColumn(...columnNames: AtLeastOne<string>) {
+	): MigrationBuilder<
+		DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>,
+		DropIndexesRelatedToColumns<
+			TSecondaryKeyRecord,
+			TColumnRecord,
+			TColumnNames
+		>
+	>;
+	dropColumn(...columnNames: AtLeastOneString) {
 		for (const name of columnNames) {
 			if (this.pkColumnNames_.has(name))
 				throw createInvalidSchemaError(
@@ -376,15 +622,26 @@ export class MigrationBuilder<
 		return this as never;
 	}
 
-	dropIndex(...names: AtLeastOneIdxName): this {
-		this.operations_.push({ op: new Set(names), type: "dropIndex" });
+	dropIndex<
+		const TIndexNamesToDrop extends
+			AtLeastOneIndexNameString<TSecondaryKeyRecord>,
+	>(
+		...names: TIndexNamesToDrop
+	): MigrationBuilder<
+		TColumnRecord,
+		DropIndexNameUnionFromIndexRecord<
+			TSecondaryKeyRecord,
+			TIndexNamesToDrop[number]
+		>
+	> {
+		this.operations_.push({ op: new Set(names as never), type: "dropIndex" });
 
 		return this;
 	}
 
 	renameColumn<
-		TColumnName extends keyof TColumnRecord & string,
-		TNewName extends string,
+		const TColumnName extends keyof TColumnRecord & string,
+		const TNewName extends string,
 	>(
 		this: IsColumnNameInUse<TNewName, TColumnRecord> extends false
 			? IsSerialColumn<TColumnRecord[TColumnName]> extends true
@@ -398,7 +655,12 @@ export class MigrationBuilder<
 		columnName: TColumnName,
 		newName: TNewName,
 	): MigrationBuilder<
-		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>
+		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>,
+		RenameColumnLikesInIndexRecordForAffectedColumns<
+			TSecondaryKeyRecord,
+			TColumnName,
+			TNewName
+		>
 	>;
 	renameColumn(columnName: string, newName: string) {
 		if (this.pkColumnNames_.has(columnName))

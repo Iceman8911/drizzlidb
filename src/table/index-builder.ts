@@ -92,6 +92,10 @@ export type AnyIdxBuilderResult =
 	| PrimaryKeyBuilderResult
 	| SecondaryKeyBuilderResult;
 
+export type GetBuiltIdxType<TIndexBuilder extends IdxBuilder> = ReturnType<
+	TIndexBuilder["~build"]
+>;
+
 export type IdxBuilderCallback<
 	TColumns extends Readonly<TableColumnRecord> = Readonly<TableColumnRecord>,
 	TIndexBuilders extends AtLeastOne<IdxBuilder> = AtLeastOne<IdxBuilder>,

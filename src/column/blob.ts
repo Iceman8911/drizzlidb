@@ -83,6 +83,7 @@ export class BlobColumn<
 
 type BlobColumnDefaultState<TType extends BlobLike> = Satisfies<
 	{
+		isIndexable: false;
 		inputType: TType;
 		outputType: TType;
 		insertMode: "required";

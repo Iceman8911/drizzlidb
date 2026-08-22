@@ -97,6 +97,7 @@ export class DateColumn<
 
 type DateColumnDefaultState = Satisfies<
 	{
+		isIndexable: true;
 		inputType: Date;
 		outputType: Date;
 		insertMode: "required";

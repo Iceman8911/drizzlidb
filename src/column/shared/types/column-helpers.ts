@@ -135,3 +135,7 @@ export type InferBuiltColumnType<
 	_InferBuiltColumnType<TBuilder, TColumnKey, TTableName> extends Column
 		? _InferBuiltColumnType<TBuilder, TColumnKey, TTableName>
 		: never;
+
+export type ResetColumnGenerics<TColumn extends Column> = ReturnType<
+	TColumn["~builder"]["~build"]
+>;

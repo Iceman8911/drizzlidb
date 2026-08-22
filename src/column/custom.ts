@@ -100,6 +100,7 @@ type CustomColumnDefaultState<
 	TDbType extends AdapterCompatibleValue,
 > = Satisfies<
 	{
+		isIndexable: false;
 		inputType: TInputType;
 		outputType: TInputType;
 		dbType: TDbType;

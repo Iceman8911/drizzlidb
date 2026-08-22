@@ -15,6 +15,7 @@ import { createInvalidSchemaError } from "../shared/error";
 import {
 	type AnyIdxBuilderResult,
 	type ExtractStringFromIdxName,
+	type GetBuiltIdxType,
 	IDX_BUILDER_INITIALIZERS,
 	type IdxBuilder,
 	type IdxBuilderCallback,
@@ -197,17 +198,17 @@ export class Table<
 	 */
 	migrate<
 		const TMigratedColumns extends TableColumnRecord,
-		const TMigratedSecondaryKeys extends SecondaryKeyRecord,
+		const TMigratedSecondaryKeyRecord extends SecondaryKeyRecord,
 	>(
 		migrator: (
-			migrator: MigrationBuilder<TColumnRecord, TMigratedSecondaryKeys>,
-		) => MigrationBuilder<TMigratedColumns, TMigratedSecondaryKeys>,
+			migrator: MigrationBuilder<TColumnRecord, TSecondaryKeyRecord>,
+		) => MigrationBuilder<TMigratedColumns, TMigratedSecondaryKeyRecord>,
 	): Table<
 		TName,
 		TColumnBuilderRecord,
 		TMigratedColumns,
 		TPrimaryKey,
-		TMigratedSecondaryKeys
+		TMigratedSecondaryKeyRecord
 	> {
 		const migration = migrator(
 			new MigrationBuilder(this, this.primaryKeyColumnNames_),
@@ -500,7 +501,7 @@ export function createTable<
 	//
 	// Cached generics
 	const TBuiltIdxs extends IdxBuilderResults = {
-		[K in keyof TIdxBuilders]: ReturnType<TIdxBuilders[K]["~build"]>;
+		[K in keyof TIdxBuilders]: GetBuiltIdxType<TIdxBuilders[K]>;
 	},
 	const TAllPrimaryKeys extends
 		PrimaryKeyBuilderResults = ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIdxs>,

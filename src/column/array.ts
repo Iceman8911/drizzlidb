@@ -101,7 +101,7 @@ type ArrayColumnDefaultState = Satisfies<
 	{
 		inputType: AdapterValidKey[];
 		outputType: AdapterValidKey[];
-		indexType: "none";
+		isIndexable: true;
 		insertMode: "required";
 		isNullable: false;
 		updateMode: "optional";

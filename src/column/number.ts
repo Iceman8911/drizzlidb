@@ -80,6 +80,7 @@ export class NumberColumnBuilder<
 
 type NumberColumnDefaultState = Satisfies<
 	{
+		isIndexable: true;
 		inputType: number;
 		outputType: number;
 		insertMode: "required";

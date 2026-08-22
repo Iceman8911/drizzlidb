@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <generics> */
 /** biome-ignore-all lint/complexity/noBannedTypes: <generics> */
 
-import type { Join, UnionToTuple } from "type-fest";
+import type { IsNever, Join, UnionToTuple } from "type-fest";
 
 export type PromisfyMethodReturnType<TObj extends Record<string, unknown>> = {
 	[K in keyof TObj]: TObj[K] extends (...args: unknown[]) => unknown
@@ -39,3 +39,6 @@ export type JoinUnion<
 	UnionToTuple<TUnion> extends (string | number)[] ? UnionToTuple<TUnion> : [],
 	TDelimiter
 >;
+
+export type HasOverlap<A, B> =
+	IsNever<Extract<A, B>> extends false ? true : false;

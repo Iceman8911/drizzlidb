@@ -190,10 +190,11 @@ export class BigIntColumn<
 	}
 }
 
-type BigIntColumnDefaultState = Satisfies<
+type BigIntColumnDefaultState<THasCodec extends boolean> = Satisfies<
 	{
 		inputType: bigint;
 		outputType: bigint;
+		isIndexable: THasCodec;
 		insertMode: "required";
 		isNullable: false;
 		updateMode: "optional";
@@ -210,7 +211,13 @@ type BigIntColumnDefaultState = Satisfies<
  * A default (non-indexable) bigint stores raw bigints and throws at schema
  * definition time if indexed.
  */
-export const bigint = (
-	options: BigIntColumnBuilderOptions = {},
-): BigIntColumnBuilder<BigIntColumnDefaultState> =>
-	new BigIntColumnBuilder<BigIntColumnDefaultState>(options);
+export const bigint = <
+	const TOptions extends BigIntColumnBuilderOptions,
+	// Cacehd helpers
+	const THasCodec extends boolean = TOptions["indexable"] extends true
+		? true
+		: false,
+>(
+	options: TOptions = {} as TOptions,
+): BigIntColumnBuilder<BigIntColumnDefaultState<THasCodec>> =>
+	new BigIntColumnBuilder<BigIntColumnDefaultState<THasCodec>>(options);

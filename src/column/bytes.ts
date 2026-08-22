@@ -74,6 +74,7 @@ export class BytesColumn<
 
 type BytesColumnDefaultState<TType extends BytesLike> = Satisfies<
 	{
+		isIndexable: true;
 		inputType: TType;
 		outputType: TType;
 		insertMode: "required";

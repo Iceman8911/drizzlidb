@@ -86,7 +86,7 @@ export abstract class ColumnBuilder<
 		) => void,
 	): PatchColumnBuilderState<
 		TSelf,
-		{ insertMode: "absent"; updateMode: "absent" }
+		{ insertMode: "absent"; updateMode: "absent"; isIndexable: false }
 	>;
 	computed(arg: (builder: ColumnBuilderComputedCallbackArgBuilder) => void) {
 		const { computation } = this["~cfg"];

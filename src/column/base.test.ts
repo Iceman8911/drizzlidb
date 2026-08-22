@@ -19,6 +19,7 @@ type TestColumnState = Satisfies<
 	{
 		inputType: string;
 		outputType: string;
+		isIndexable: true;
 		insertMode: "required";
 		isNullable: false;
 		updateMode: "optional";

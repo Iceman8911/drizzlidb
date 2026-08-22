@@ -9,6 +9,9 @@ export interface ColumnState {
 	/** Whether the column must be included, can optionally be included, or is barred from the insert type. */
 	insertMode: "required" | "optional" | "absent";
 
+	/** Whether or not this column can be used in indexes */
+	isIndexable: boolean;
+
 	/** Whether `null` can be stored instead of the original data type. */
 	isNullable: boolean;
 
@@ -23,7 +26,7 @@ export type ColumnDefaultState = Satisfies<
 	{
 		inputType: unknown;
 		outputType: AdapterCompatibleValue;
-		indexType: "none";
+		isIndexable: true;
 		insertMode: "required";
 		updateMode: "optional";
 		isNullable: false;

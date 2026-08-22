@@ -95,6 +95,7 @@ export class StringColumnBuilder<
 
 type StringColumnDefaultState = Satisfies<
 	{
+		isIndexable: true;
 		inputType: string;
 		outputType: string;
 		insertMode: "required";

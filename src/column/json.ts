@@ -99,6 +99,7 @@ type JsonColumnDefaultState<
 	TSchema extends AdapterJsonValue = AdapterJsonValue,
 > = Satisfies<
 	{
+		isIndexable: false;
 		inputType: TSchema;
 		outputType: TSchema;
 		insertMode: "required";

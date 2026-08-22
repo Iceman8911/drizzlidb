@@ -88,8 +88,9 @@ export class BooleanColumn<
 	}
 }
 
-type BooleanColumnDefaultState = Satisfies<
+type BooleanColumnDefaultState<THasCodec extends boolean> = Satisfies<
 	{
+		isIndexable: THasCodec;
 		inputType: boolean;
 		outputType: boolean;
 		insertMode: "required";
@@ -107,7 +108,10 @@ type BooleanColumnDefaultState = Satisfies<
  *
  * A default (non-indexable) boolean stores raw `true`/`false` and throws if indexed.
  */
-export const boolean = (
-	options: BooleanColumnBuilderOptions = {},
-): BooleanColumnBuilder<BooleanColumnDefaultState> =>
-	new BooleanColumnBuilder<BooleanColumnDefaultState>(options);
+export const boolean = <
+	TOptions extends BooleanColumnBuilderOptions,
+	THasCodec extends boolean = TOptions["indexable"] extends true ? true : false,
+>(
+	options: TOptions = {} as TOptions,
+): BooleanColumnBuilder<BooleanColumnDefaultState<THasCodec>> =>
+	new BooleanColumnBuilder<BooleanColumnDefaultState<THasCodec>>(options);

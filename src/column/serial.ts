@@ -69,6 +69,7 @@ export class SerialColumnBuilder<
 
 type SerialColumnDefaultState = Satisfies<
 	{
+		isIndexable: true;
 		inputType: number;
 		outputType: number;
 		insertMode: "optional";
