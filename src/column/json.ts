@@ -8,7 +8,8 @@ import { ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
+import { NonIndexableColumn } from "./shared/is-indexable";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -131,7 +132,7 @@ export class JsonColumn<
 		TName extends string = string,
 		TState extends JsonColumnState = JsonColumnState,
 	>
-	extends Column<TTableName, TName, TState>
+	extends NonIndexableColumn<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": JsonColumnBuilder<TState>;

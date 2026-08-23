@@ -12,7 +12,6 @@ import {
 import type { ColumnLike } from "@/column/shared/column-like";
 import { DrizzlidbError } from "@/error";
 import * as Result from "@/result";
-import { ColumnTypeEnum } from "@/shared/column";
 import { createInternalError, createMigrationError } from "@/shared/error";
 import { isNotUndefined } from "@/shared/util";
 import {
@@ -239,28 +238,18 @@ const renameColumnLikeIfMatchingOldName = (
 		: renamedColumn;
 };
 
-/** Whether indexes on an altered column can be kept: same `~type`, not computed, and neither Json/Custom. */
+/** Whether indexes on an altered column can be kept:
+ * - same `~type`,
+ * - not computed,
+ * - neither Json/Custom/Blob/etc, and
+ * - preserves its codec (where applicable). */
 export const shouldPreserveIndexForAlteredColumnInMigration = (
-	{ "~type": oldColumnType }: Column,
-	{
-		"~type": newColumnType,
-		"~cfg": { computation: newColumnComputation },
-	}: Column,
+	oldColumn: Column,
+	newColumn: Column,
 ): boolean => {
-	if (newColumnComputation) return false;
+	if (oldColumn["~type"] !== newColumn["~type"]) return false;
 
-	if (oldColumnType !== newColumnType) return false;
-
-	if (
-		[oldColumnType, newColumnType].some(
-			(columnType) =>
-				columnType === ColumnTypeEnum.Json ||
-				columnType === ColumnTypeEnum.Custom,
-		)
-	)
-		return false;
-
-	return true;
+	return newColumn["~isIndexable"];
 };
 
 interface DesiredSecondaryKey {

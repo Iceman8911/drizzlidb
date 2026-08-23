@@ -3,7 +3,7 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -14,6 +14,7 @@ import {
 	type GeneratedColumnMode,
 	type GeneratedColumnState,
 } from "./shared/generated";
+import { CodecDependentIndexableColumn } from "./shared/is-indexable";
 
 type Sign = -1 | 0 | 1;
 
@@ -168,7 +169,7 @@ export class BigIntColumn<
 	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends BigIntColumnState = BigIntColumnState,
-> extends Column<TTableName, TName, TState> {
+> extends CodecDependentIndexableColumn<TTableName, TName, TState> {
 	declare "~builder": BigIntColumnBuilder<TState>;
 	override "~cfg": BigIntColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Bigint;

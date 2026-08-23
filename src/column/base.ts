@@ -1,7 +1,7 @@
 import type { Tagged } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import { ColumnTypeEnum } from "@/shared/column";
+import type { ColumnTypeEnum } from "@/shared/column";
 import {
 	createInvalidSchemaError,
 	createValidationError,
@@ -289,6 +289,12 @@ export abstract class Column<
 		return this.name;
 	}
 
+	get "~isIndexable"(): boolean {
+		if (this["~cfg"].computation) return false;
+
+		return true;
+	}
+
 	/**
 	 * Returns a new column instance matching the right subclass of the caller
 	 *
@@ -459,32 +465,7 @@ export const getFullKeyPathFromColumnLike = (columnLike: ColumnLike): string =>
 		: `${columnLike.column.name}.${columnLike.keyPath}`;
 
 export const isColumnLikeIndexable = (columnLike: ColumnLike): boolean => {
-	if (columnLike instanceof Column) {
-		const {
-			"~type": type,
-			"~cfg": { codec },
-		} = columnLike;
-
-		switch (type) {
-			case ColumnTypeEnum.Array:
-			case ColumnTypeEnum.Number:
-			case ColumnTypeEnum.String:
-			case ColumnTypeEnum.Serial:
-			case ColumnTypeEnum.Bytes:
-			case ColumnTypeEnum.Date:
-				return true;
-			case ColumnTypeEnum.Boolean:
-			case ColumnTypeEnum.Bigint:
-				// Booleans and bigints are only indexable if their codecs are present
-				return !!codec;
-			case ColumnTypeEnum.Blob:
-			case ColumnTypeEnum.Custom:
-			case ColumnTypeEnum.Json:
-				return false;
-			default:
-				throw DrizzlidbError.fromNever(type);
-		}
-	}
+	if (columnLike instanceof Column) return columnLike["~isIndexable"];
 	// Key paths in column-likes are constrained to natively indexable types so we can assume they're true (as long as the user doesn't forgoe typescript to do nonsense)
 	else return true;
 };

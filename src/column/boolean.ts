@@ -3,8 +3,9 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
+import { CodecDependentIndexableColumn } from "./shared/is-indexable";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
@@ -66,7 +67,7 @@ export class BooleanColumn<
 	const TTableName extends string = string,
 	TName extends string = string,
 	TState extends BooleanColumnState = BooleanColumnState,
-> extends Column<TTableName, TName, TState> {
+> extends CodecDependentIndexableColumn<TTableName, TName, TState> {
 	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
 	readonly "~type" = ColumnTypeEnum.Boolean;

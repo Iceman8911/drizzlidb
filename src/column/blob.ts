@@ -7,7 +7,8 @@ import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
+import { NonIndexableColumn } from "./shared/is-indexable";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -50,7 +51,7 @@ export class BlobColumn<
 		TName extends string = string,
 		TState extends BlobColumnState = BlobColumnState,
 	>
-	extends Column<TTableName, TName, TState>
+	extends NonIndexableColumn<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": BlobColumnBuilder<TState>;

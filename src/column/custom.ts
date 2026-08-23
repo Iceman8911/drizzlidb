@@ -6,8 +6,9 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { createInvalidSchemaError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { Column, ColumnBuilder } from "./base";
+import { ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
+import { NonIndexableColumn } from "./shared/is-indexable";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
 import type { ColumnConfig } from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
@@ -71,7 +72,7 @@ export class CustomColumn<
 		TName extends string = string,
 		TState extends CustomColumnState = CustomColumnState,
 	>
-	extends Column<TTableName, TName, TState>
+	extends NonIndexableColumn<TTableName, TName, TState>
 	implements KeyPathableColumn
 {
 	declare "~builder": CustomColumnBuilder<TState>;

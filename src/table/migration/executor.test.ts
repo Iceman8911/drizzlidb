@@ -297,7 +297,7 @@ const builtColumn = (type: ColumnTypeEnum, computed = false): Column => {
 	return buildColumn(builder);
 };
 
-describe("shouldPreserveIndexForAlteredColumnInMigration decision matrix", () => {
+describe("shouldPreserveIndexForAlteredColumnInMigration type matrix", () => {
 	const cases = [
 		{
 			expected: true,
@@ -313,33 +313,15 @@ describe("shouldPreserveIndexForAlteredColumnInMigration decision matrix", () =>
 		},
 		{
 			expected: true,
-			label: "boolean → boolean",
-			newT: ColumnTypeEnum.Boolean,
-			oldT: ColumnTypeEnum.Boolean,
-		},
-		{
-			expected: true,
 			label: "date → date",
 			newT: ColumnTypeEnum.Date,
 			oldT: ColumnTypeEnum.Date,
 		},
 		{
 			expected: true,
-			label: "bigint → bigint",
-			newT: ColumnTypeEnum.Bigint,
-			oldT: ColumnTypeEnum.Bigint,
-		},
-		{
-			expected: true,
 			label: "bytes → bytes",
 			newT: ColumnTypeEnum.Bytes,
 			oldT: ColumnTypeEnum.Bytes,
-		},
-		{
-			expected: true,
-			label: "blob → blob",
-			newT: ColumnTypeEnum.Blob,
-			oldT: ColumnTypeEnum.Blob,
 		},
 		{
 			expected: true,
@@ -395,10 +377,28 @@ describe("shouldPreserveIndexForAlteredColumnInMigration decision matrix", () =>
 			newT: ColumnTypeEnum.Custom,
 			oldT: ColumnTypeEnum.Custom,
 		},
+		{
+			expected: false,
+			label: "boolean → boolean (non-indexable)",
+			newT: ColumnTypeEnum.Boolean,
+			oldT: ColumnTypeEnum.Boolean,
+		},
+		{
+			expected: false,
+			label: "bigint → bigint (non-indexable)",
+			newT: ColumnTypeEnum.Bigint,
+			oldT: ColumnTypeEnum.Bigint,
+		},
+		{
+			expected: false,
+			label: "blob → blob",
+			newT: ColumnTypeEnum.Blob,
+			oldT: ColumnTypeEnum.Blob,
+		},
 	] as const;
 
 	for (const { label, oldT, newT, expected } of cases) {
-		it(`${label} → ${expected ? "preserve" : "drop"}`, () => {
+		it(label, () => {
 			expect(
 				shouldPreserveIndexForAlteredColumnInMigration(
 					builtColumn(oldT),
@@ -416,6 +416,51 @@ describe("shouldPreserveIndexForAlteredColumnInMigration decision matrix", () =>
 			),
 		).toBe(false);
 	});
+});
+
+describe("shouldPreserveIndexForAlteredColumnInMigration codec", () => {
+	const buildIndexable = (type: ColumnTypeEnum): Column =>
+		type === ColumnTypeEnum.Boolean
+			? buildColumn(boolean({ indexable: true }))
+			: buildColumn(bigint({ indexable: true }));
+
+	const cases = [
+		{
+			expected: true,
+			label: "boolean(indexable) → boolean(indexable)",
+			newT: ColumnTypeEnum.Boolean,
+			oldT: ColumnTypeEnum.Boolean,
+		},
+		{
+			expected: true,
+			label: "bigint(indexable) → bigint(indexable)",
+			newT: ColumnTypeEnum.Bigint,
+			oldT: ColumnTypeEnum.Bigint,
+		},
+		{
+			expected: false,
+			label: "boolean(indexable) → boolean()",
+			newT: ColumnTypeEnum.Boolean,
+			oldT: ColumnTypeEnum.Boolean,
+		},
+		{
+			expected: false,
+			label: "bigint(indexable) → bigint()",
+			newT: ColumnTypeEnum.Bigint,
+			oldT: ColumnTypeEnum.Bigint,
+		},
+	] as const;
+
+	for (const { label, oldT, newT, expected } of cases) {
+		it(label, () => {
+			expect(
+				shouldPreserveIndexForAlteredColumnInMigration(
+					buildIndexable(oldT),
+					expected ? buildIndexable(newT) : builtColumn(newT),
+				),
+			).toBe(expected);
+		});
+	}
 });
 
 describe("executeMigrations", () => {
@@ -1149,6 +1194,66 @@ describe("executeMigrations", () => {
 					const rows = await readAllRows(adapter, TABLE_NAME);
 					expect(rows[0]?.active).toBe(1);
 					expect(rows[0]?.active).not.toBe(true);
+				},
+				migrations: [
+					buildMigrations((m) =>
+						m.alterColumn(
+							"active",
+							boolean({ indexable: true }),
+							(oldColumnData) => Boolean(oldColumnData),
+						),
+					),
+				],
+				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
+				table: freshUsersWithIndexedBoolean(),
+			});
+		});
+
+		it("drops the index and secondary-key entry when alterColumn removes the codec", async () => {
+			await runMigrationInUpgrade({
+				assert: async ({ adapter, result }) => {
+					expect(
+						await adapter.schema.hasIndex({
+							name: "users_active_idx",
+							table: TABLE_NAME,
+						}),
+					).toBe(false);
+					expect(
+						[...result.secondaryKeyMap.values()].some((idx) =>
+							getFullKeyPathFromColumnLike(idx.columnLikes[0]).includes(
+								"active",
+							),
+						),
+					).toBe(false);
+				},
+				migrations: [
+					buildMigrations((m) =>
+						m.alterColumn("active", boolean(), (oldColumnData) =>
+							Boolean(oldColumnData),
+						),
+					),
+				],
+				seedRows: [{ active: 1, age: 30, id: 1, name: "alice" }],
+				table: freshUsersWithIndexedBoolean(),
+			});
+		});
+
+		it("keeps the index and secondary-key entry when alterColumn retains the codec", async () => {
+			await runMigrationInUpgrade({
+				assert: async ({ adapter, result }) => {
+					expect(
+						await adapter.schema.hasIndex({
+							name: "users_active_idx",
+							table: TABLE_NAME,
+						}),
+					).toBe(true);
+					expect(
+						[...result.secondaryKeyMap.values()].some((idx) =>
+							getFullKeyPathFromColumnLike(idx.columnLikes[0]).includes(
+								"active",
+							),
+						),
+					).toBe(true);
 				},
 				migrations: [
 					buildMigrations((m) =>
