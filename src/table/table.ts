@@ -90,6 +90,10 @@ export class Table<
 > {
 	declare $inferInsert: InferTableColumnRecordType<this["columns"], "insert">;
 
+	declare $inferPrimaryKey: TPrimaryKey;
+
+	declare $inferSecondaryKeyRecord: TSecondaryKeyRecord;
+
 	declare $inferSelect: InferTableColumnRecordType<this["columns"], "select">;
 
 	declare $inferUpdate: InferTableColumnRecordType<this["columns"], "update">;

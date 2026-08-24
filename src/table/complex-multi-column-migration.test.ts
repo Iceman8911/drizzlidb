@@ -19,10 +19,10 @@ describe("Complex multi-column migrations (real-world-like)", () => {
 			active: boolean().default(true),
 			combinedName: string().computed((computer) =>
 				computer
-					.from(Accounts.columns.username, Accounts.columns.profile)
+					.from(Accounts.c.username, Accounts.c.profile)
 					.map((username, profile) =>
 						profile
-							? `Display: ${profile}. User: ${username}`
+							? `Display: ${profile.displayName}. User: ${username}`
 							: `User: ${username}`,
 					),
 			),

@@ -1,10 +1,10 @@
-// biome-ignore-all lint/suspicious/noExplicitAny: <fake-indexeddb polyfills indexedDB globally>
 import "fake-indexeddb/auto";
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { IdbStorageDriver } from "@/adapter/idb";
 import {
 	array,
 	bigint,
+	blob,
 	boolean,
 	date,
 	json,
@@ -275,6 +275,188 @@ describe(IdxBuilder, () => {
 					.on(date()["~build"](mockTable, "d"))
 					["~build"]();
 			}).not.toThrow();
+		});
+	});
+
+	describe("type-level rejection gates", () => {
+		it("rejects a non-indexable boolean column on a regular index", () => {
+			const col = boolean()["~build"](mockTable, "flag");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — boolean() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable boolean column on a unique index", () => {
+			const col = boolean()["~build"](mockTable, "flag");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — boolean() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.uniq().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable boolean column on a primary key", () => {
+			const col = boolean()["~build"](mockTable, "flag");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — boolean() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.pk().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable bigint column on a regular index", () => {
+			const col = bigint()["~build"](mockTable, "n");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — bigint() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable bigint column on a unique index", () => {
+			const col = bigint()["~build"](mockTable, "n");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — bigint() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.uniq().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a non-indexable bigint column on a primary key", () => {
+			const col = bigint()["~build"](mockTable, "n");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — bigint() is not indexable
+				() => IDX_BUILDER_INITIALIZERS.pk().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a blob column on a regular index", () => {
+			const col = blob()["~build"](mockTable, "b");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — blob is not indexable without a keyPath
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a json column on a regular index", () => {
+			const col = json()["~build"](mockTable, "j");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — json is not indexable without a keyPath
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a computed column on a regular index", () => {
+			const col = number()
+				.computed((builder) => builder.map(() => 1))
+				["~build"](mockTable, "c");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — computed columns are not indexable
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a composite containing one non-indexable column", () => {
+			const flag = boolean()["~build"](mockTable, "flag");
+			const name = string()["~build"](mockTable, "name");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — boolean() in a composite is not indexable
+				() => IDX_BUILDER_INITIALIZERS.idx().on(name, flag),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a nullable column in a primary key", () => {
+			const col = number().nullable()["~build"](mockTable, "n");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — nullable columns cannot be a primary key
+				() => IDX_BUILDER_INITIALIZERS.pk().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a nullable column in a composite primary key", () => {
+			const a = string()["~build"](mockTable, "a");
+			const b = number().nullable()["~build"](mockTable, "b");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — nullable columns cannot be part of a primary key
+				() => IDX_BUILDER_INITIALIZERS.pk().on(a, b),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a serial column in a composite primary key", () => {
+			const a = serial()["~build"](mockTable, "id");
+			const b = string()["~build"](mockTable, "name");
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — serial columns cannot be in a composite primary key
+				() => IDX_BUILDER_INITIALIZERS.pk().on(a, b),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("accepts indexable boolean/bigint and keyPath column-likes on all builder kinds (type-level)", () => {
+			const flag = boolean({ indexable: true })["~build"](mockTable, "flag");
+			const n = bigint({ indexable: true })["~build"](mockTable, "n");
+			const name = string()["~build"](mockTable, "name");
+			const meta = json<UserMeta>()["~build"](mockTable, "meta");
+
+			IDX_BUILDER_INITIALIZERS.idx().on(flag);
+			IDX_BUILDER_INITIALIZERS.uniq().on(flag);
+			IDX_BUILDER_INITIALIZERS.pk().on(n);
+			IDX_BUILDER_INITIALIZERS.idx().on(meta.keyPath("foo"));
+			IDX_BUILDER_INITIALIZERS.pk().on(name);
+		});
+	});
+
+	describe("index-name typing", () => {
+		it("auto-named regular index produces literal IdxName", () => {
+			const T = createTable(
+				"NameTable",
+				{ id: serial(), name: string() },
+				({ id, name }, { pk, index }) => [pk().on(id), index().on(name)],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<keyof SkRecord>().toEqualTypeOf<"NameTable_name_idx">();
+		});
+
+		it("auto-named composite index joins keyPaths with underscores", () => {
+			const T = createTable(
+				"CompositeName",
+				{ a: string(), b: string(), id: serial() },
+				({ id, a, b }, { pk, index }) => [pk().on(id), index().on(a, b)],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<keyof SkRecord>().toEqualTypeOf<"CompositeName_a_b_idx">();
+		});
+
+		it("multiEntry explicit-name branch keeps the literal name", () => {
+			const T = createTable(
+				"MultiEntryT",
+				{ id: serial(), tags: array<string>() },
+				({ id, tags }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry("custom_tags_idx").on(tags),
+				],
+			);
+
+			expect([...T.skMap.keys()]).toContain(createIdxName("custom_tags_idx"));
+		});
+
+		it("explicit names are kept verbatim in the built result", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx("explicit_idx")
+				.on(Users.c.name)
+				["~build"]();
+
+			expect(built).toMatchObject({ name: createIdxName("explicit_idx") });
 		});
 	});
 

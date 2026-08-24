@@ -2060,3 +2060,216 @@ describe("regression tests (index-executor refactor)", () => {
 		});
 	});
 });
+
+describe("comprehensive runtime gaps", () => {
+	it("alterColumn preserve rewires the index column-like to the new column instance", async () => {
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const rebuilt = [...result.secondaryKeyMap.values()];
+				expect(rebuilt).toHaveLength(1);
+				// biome-ignore lint/style/noNonNullAssertion: <asserted above>
+				const nameIdx = rebuilt[0]!;
+				const newColumn = result.columns.name as Column | undefined;
+				expect(nameIdx.columnLikes[0]).toBe(newColumn as never);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+			},
+			migrations: [
+				buildMigrations((m) =>
+					m.alterColumn("name", string().nullable(), (old: unknown) =>
+						old ? (old as string) : null,
+					),
+				),
+			],
+			seedRows: seedAliceBob(),
+			table: freshUsers(),
+		});
+	});
+
+	it("alterColumn on a column inside a composite index drops/recreates it", async () => {
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const remaining = [...result.secondaryKeyMap.values()];
+				expect(remaining).toHaveLength(2);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_name_age_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+			},
+			migrations: [
+				buildMigrations((m) =>
+					m.alterColumn("name", string().nullable(), (old: unknown) =>
+						old ? (old as string) : null,
+					),
+				),
+			],
+			seedRows: seedAliceBob(),
+			table: freshUsersWithCompositeIndex(),
+		});
+	});
+
+	it("renameColumn of the 2nd leg of a composite index rewires that leg only", async () => {
+		await runMigrationInUpgrade({
+			assert: async ({ result }) => {
+				const composite = [...result.secondaryKeyMap.values()].find(
+					(sk) => sk.columnLikes.length === 2,
+				);
+				expect(composite).toBeDefined();
+				// biome-ignore lint/style/noNonNullAssertion: <asserted above>
+				expect(getFullKeyPathFromColumnLike(composite!.columnLikes[0])).toBe(
+					"name",
+				);
+				// biome-ignore lint/style/noNonNullAssertion: <asserted above>
+				expect(getFullKeyPathFromColumnLike(composite!.columnLikes[1]!)).toBe(
+					"yearsOld",
+				);
+			},
+			migrations: [buildMigrations((m) => m.renameColumn("age", "yearsOld"))],
+			seedRows: seedAliceBob(),
+			table: freshUsersWithCompositeIndex(),
+		});
+	});
+
+	it("addIndex after a prior rename references the new column name", async () => {
+		const m1 = buildMigrations((m) => m.renameColumn("name", "fullName"));
+		const m2 = buildMigrations((m) =>
+			m.addIndex((cols, { index }) => [
+				index().on(cols.fullName as unknown as ColumnLike),
+			]),
+		);
+
+		await runMigrationInUpgrade({
+			assert: async ({ result }) => {
+				const remaining = [...result.secondaryKeyMap.values()];
+				expect(remaining).toHaveLength(2);
+				const newIdx = remaining.find(
+					(sk) => sk.name === ("users_fullName_idx" as IdxName),
+				);
+				expect(newIdx).toBeDefined();
+				// biome-ignore lint/style/noNonNullAssertion: <asserted above>
+				expect(getFullKeyPathFromColumnLike(newIdx!.columnLikes[0])).toBe(
+					"fullName",
+				);
+			},
+			migrations: [m1, m2],
+			seedRows: seedAliceBob(),
+			table: freshUsers(),
+		});
+	});
+
+	it("bigint(indexable) column encodes through addColumn", async () => {
+		const table = createTable(
+			TABLE_NAME,
+			{ balance: bigint({ indexable: true }), id: serial() },
+			({ id, balance }, { pk, index }) => [pk().on(id), index().on(balance)],
+		);
+
+		await runMigrationInUpgrade({
+			assert: async ({ result, adapter }) => {
+				const rows = await readAllRows(adapter, TABLE_NAME);
+				expect(rows[0]?.balance).not.toBe(10n);
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_balance_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect([...result.secondaryKeyMap.values()]).toHaveLength(1);
+			},
+			migrations: [
+				buildMigrations((m) =>
+					m.addColumn("balance", bigint({ indexable: true }), 10n),
+				),
+			],
+			seedRows: seedAlice(),
+			table,
+		});
+	});
+
+	it("nullable secondary index keeps null rows in storage", async () => {
+		const table = createTable(
+			TABLE_NAME,
+			{
+				id: serial(),
+				name: string(),
+				nickname: string().nullable().default(null),
+			},
+			({ id, name, nickname }, { pk, index }) => [
+				pk().on(id),
+				index().on(name),
+				index().on(nickname),
+			],
+		);
+
+		await runMigrationInUpgrade({
+			assert: async ({ adapter, result }) => {
+				const rows = await readAllRows(adapter, TABLE_NAME);
+				expect(rows).toHaveLength(2);
+				const byId = new Map(rows.map((r) => [r.id, r]));
+				expect(byId.get(2)?.nickname).toBeNull();
+				expect(
+					await adapter.schema.hasIndex({
+						name: "users_nickname_idx",
+						table: TABLE_NAME,
+					}),
+				).toBe(true);
+				expect([...result.secondaryKeyMap.values()]).toHaveLength(2);
+			},
+			migrations: [],
+			seedRows: [
+				{ age: 30, id: 1, name: "alice", nickname: "ali" },
+				{ age: 25, id: 2, name: "bob", nickname: null },
+			],
+			table,
+		});
+	});
+
+	it("addColumn with a computed column omits the stored key", async () => {
+		await runMigrationInUpgrade({
+			assert: async ({ adapter }) => {
+				const rows = await readAllRows(adapter, TABLE_NAME);
+				expect(rows).toHaveLength(1);
+				expect("computed" in (rows[0] as StorageTableRow)).toBe(false);
+			},
+			migrations: [
+				buildMigrations((m) =>
+					m.addColumn(
+						"computed",
+						number().computed((b) => b.from().map(() => 1)),
+					),
+				),
+			],
+			seedRows: seedAlice(),
+			table: freshUsers(),
+		});
+	});
+
+	it("hand-built migration touching a PK column throws a migration error at runtime", async () => {
+		const table = freshUsers();
+		const m = new MigrationBuilder(
+			createMockTableReference(TABLE_NAME),
+			new Set<string>(), // no PK names → bypasses the builder-time guard
+		);
+		m.dropColumn("id");
+
+		await expectToThrowDrizzlidbErrorAsync(() => {
+			return runMigrationInUpgrade({
+				migrations: [m["~build"]()],
+				seedRows: seedAlice(),
+				table,
+			});
+		}, DrizzlidbErrorCodeEnum.AdapterError);
+	});
+});

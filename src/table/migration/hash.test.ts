@@ -1,22 +1,30 @@
 import { describe, expect, it } from "bun:test";
 import { number, string } from "@/column";
-import type { ColumnLike } from "@/column/shared/column-like";
+import { createMockTableReference } from "@/column/shared/test-util";
 import * as Result from "@/result";
-import type { TableColumnRecord } from "@/table/shared/types/column";
-import type { IdxName } from "../index-builder";
+import type { IdxName, SecondaryKeyBuilderResult } from "../index-builder";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
 import { compareMigrationOperationHash, hashMigrationOperation } from "./hash";
 
-// A minimal column record fixture. Must contain at least one column for
-// addIndex callbacks to reference.
-const testColumns: TableColumnRecord = {
-	id: number()["~build"]("test", "id"),
-	name: string()["~build"]("test", "name"),
+const mockTable = createMockTableReference("test");
+
+// A minimal column record fixture with literal column names so the index-name
+// typing (and the addIndex overwrite guard) resolves precisely.
+const testColumns = {
+	id: number()["~build"](mockTable, "id"),
+	name: string()["~build"](mockTable, "name"),
 };
+type TestColumns = typeof testColumns;
+type TestSecondaryKeyRecord = { users_name_idx: SecondaryKeyBuilderResult };
 
 // Helper: build a single-op migration and return the operation.
-const buildOp = (build: (m: MigrationBuilder) => void): MigrationOperation => {
-	const m = new MigrationBuilder<typeof testColumns>("test");
+const buildOp = (
+	build: (m: MigrationBuilder<TestColumns, TestSecondaryKeyRecord>) => void,
+): MigrationOperation => {
+	const m = new MigrationBuilder<TestColumns, TestSecondaryKeyRecord>(
+		mockTable,
+		new Set(["id"]),
+	);
 	build(m);
 	// biome-ignore lint/style/noNonNullAssertion: we always push exactly 1 op
 	return m["~build"]()[0]!;
@@ -25,7 +33,9 @@ const buildOp = (build: (m: MigrationBuilder) => void): MigrationOperation => {
 describe("hashMigrationOperation", () => {
 	it("includes the operation type in the hash (no dropColumn/dropIndex collision)", () => {
 		const dropColOp = buildOp((m) => m.dropColumn("name"));
-		const dropIdxOp = buildOp((m) => m.dropIndex("users_name_idx" as IdxName));
+		const dropIdxOp = buildOp((m) =>
+			m.dropIndex("users_name_idx" as IdxName<"users_name_idx">),
+		);
 
 		const hash1 = hashMigrationOperation(dropColOp, testColumns);
 		const hash2 = hashMigrationOperation(dropIdxOp, testColumns);
@@ -67,14 +77,10 @@ describe("hashMigrationOperation", () => {
 		// Two callbacks that build structurally identical indexes but differ
 		// only by the explicit name: they must produce the same hash.
 		const op1 = buildOp((m) =>
-			m.addIndex((cols, { index }) => [index().on(cols.name as ColumnLike)]),
+			m.addIndex((cols, { index }) => [index().on(cols.name)]),
 		);
 		const op2 = buildOp((m) =>
-			m.addIndex((cols, { index }) => [
-				(index("custom_name") as ReturnType<typeof index>).on(
-					cols.name as ColumnLike,
-				),
-			]),
+			m.addIndex((cols, { index }) => [index("custom_name").on(cols.name)]),
 		);
 
 		const hash1 = hashMigrationOperation(op1, testColumns);
@@ -102,11 +108,11 @@ describe("hashMigrationOperation", () => {
 		const op1 = buildOp((m) =>
 			m.addIndex((cols, { index }) => {
 				const i = index();
-				return [i.on(cols.name as ColumnLike)];
+				return [i.on(cols.name)];
 			}),
 		);
 		const op2 = buildOp((m) =>
-			m.addIndex((cols, { index }) => [index().on(cols.name as ColumnLike)]),
+			m.addIndex((cols, { index }) => [index().on(cols.name)]),
 		);
 
 		const hash1 = hashMigrationOperation(op1, testColumns);

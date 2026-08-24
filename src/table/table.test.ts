@@ -237,6 +237,85 @@ describe(Table, () => {
 		// TODO
 	});
 
+	describe("migrate() secondary-key typing", () => {
+		type SkKeysOf<T extends Table> = keyof T["$inferSecondaryKeyRecord"];
+
+		it("addIndex in migrate() adds the index name to the resulting skMap type", () => {
+			const T = Users.migrate((migrator) =>
+				migrator.addIndex((cols, { index }) => [index().on(cols.age)]),
+			);
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				| "Users_name_idx"
+				| "Users_seed_unique_idx"
+				| "Users_meta.foo_meta.bar.baz_idx"
+				| "Users_age_idx"
+			>();
+		});
+
+		it("dropIndex in migrate() removes the index name from the resulting skMap type", () => {
+			const T = Users.migrate((migrator) =>
+				migrator.dropIndex("Users_name_idx"),
+			);
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				"Users_seed_unique_idx" | "Users_meta.foo_meta.bar.baz_idx"
+			>();
+		});
+
+		it("renameColumn in migrate() keeps indexes but re-keys them to the new column name", () => {
+			const T = Users.migrate((migrator) =>
+				migrator.renameColumn("name", "fullName"),
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				| "Users_name_idx"
+				| "Users_seed_unique_idx"
+				| "Users_meta.foo_meta.bar.baz_idx"
+			>();
+			expectTypeOf<
+				SkRecord["Users_name_idx"]["columnLikes"][0]["name"]
+			>().toEqualTypeOf<"fullName">();
+		});
+
+		it("dropColumn in migrate() removes indexes on the dropped column from the skMap type", () => {
+			const T = Users.migrate((migrator) => migrator.dropColumn("name"));
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				"Users_seed_unique_idx" | "Users_meta.foo_meta.bar.baz_idx"
+			>();
+		});
+
+		it("alterColumn in migrate() drops related indexes when the new column loses indexability", () => {
+			const T = Users.migrate((migrator) =>
+				migrator.alterColumn(
+					"name",
+					string().computed((b) => b.from().map(() => "x")),
+				),
+			);
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				"Users_seed_unique_idx" | "Users_meta.foo_meta.bar.baz_idx"
+			>();
+		});
+
+		it("chaining addIndex then dropIndex nets out of the skMap type", () => {
+			const T = Users.migrate((migrator) =>
+				migrator
+					.addIndex((cols, { index }) => [index().on(cols.age)])
+					.dropIndex("Users_age_idx"),
+			);
+
+			expectTypeOf<SkKeysOf<typeof T>>().toEqualTypeOf<
+				| "Users_name_idx"
+				| "Users_seed_unique_idx"
+				| "Users_meta.foo_meta.bar.baz_idx"
+			>();
+		});
+	});
+
 	it("should coerce to its name in string contexts", () => {
 		expect(`${Users}`).toBe(Users.name);
 		expect(Users.toString()).toBe(Users.name);
@@ -267,10 +346,6 @@ describe(Table, () => {
 });
 
 describe("create-table type gates", () => {
-	// Invalid tables are wrapped in lambdas so createTable only runs when
-	// invoked. Missing-PK and multi-PK tables ALSO throw InvalidSchema at
-	// runtime; duplicate secondary-key names are only caught by the type gate
-	// (runtime silently overwrites), so those have no runtime assertion.
 	it("rejects a missing primary key", () => {
 		const noPk = () =>
 			createTable("NoPk", { a: number() }, ({ a }, { index }) => [

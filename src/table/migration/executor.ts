@@ -238,6 +238,21 @@ const renameColumnLikeIfMatchingOldName = (
 		: renamedColumn;
 };
 
+/** Rewires a column-like to the altered column instance if it matches by name. */
+const alterColumnLikeIfMatchingColumnName = (
+	columnLike: ColumnLike,
+	columnName: string,
+	newColumn: Column,
+): ColumnLike => {
+	const column = getColumnFromColumnLike(columnLike);
+
+	if (column.name !== columnName) return columnLike;
+
+	const keyPath = getKeyPathFromColumnLike(columnLike);
+
+	return keyPath ? ({ column: newColumn, keyPath } as ColumnLike) : newColumn;
+};
+
 /** Whether indexes on an altered column can be kept:
  * - same `~type`,
  * - not computed,
@@ -411,9 +426,30 @@ const evolveDesiredIndexesForOperation = ({
 				const { columnLikes, name: indexName } = index;
 
 				if (columnLikesIncludeAny(columnLikes, columnNameSet)) {
-					if (shouldRecreate)
-						desiredSecondaryKeys.set(indexName, { dirty: true, idx: index });
-					else desiredSecondaryKeys.delete(indexName);
+					if (shouldRecreate) {
+						const [first, ...rest] = columnLikes;
+
+						desiredSecondaryKeys.set(indexName, {
+							dirty: true,
+							idx: {
+								...index,
+								columnLikes: [
+									alterColumnLikeIfMatchingColumnName(
+										first,
+										columnName,
+										newColumn,
+									),
+									...rest.map((cl) =>
+										alterColumnLikeIfMatchingColumnName(
+											cl,
+											columnName,
+											newColumn,
+										),
+									),
+								],
+							},
+						});
+					} else desiredSecondaryKeys.delete(indexName);
 				}
 			}
 			return desiredSecondaryKeys;

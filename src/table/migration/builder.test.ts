@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <tests stuff> */
 import { describe, expect, expectTypeOf, it } from "bun:test";
 import { bigint } from "@/column/bigint";
+import { boolean } from "@/column/boolean";
 import { number } from "@/column/number";
 import { serial } from "@/column/serial";
 import { string } from "@/column/string";
@@ -9,7 +10,7 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { createIdxName, type SecondaryKeyRecord } from "@/table/index-builder";
 import { createMockTableReference } from "../../column/shared/test-util";
-import type { Table } from "../table";
+import type { TableColumnRecord } from "../shared/types/column";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
 
 const usersTable = createTable(
@@ -29,16 +30,7 @@ const usersTable = createTable(
 );
 
 type UsersColumns = typeof usersTable.columns;
-type UsersIndexes =
-	typeof usersTable extends Table<
-		any,
-		any,
-		any,
-		any,
-		infer RSecondaryKeyRecord extends SecondaryKeyRecord
-	>
-		? RSecondaryKeyRecord
-		: never;
+type UsersIndexes = (typeof usersTable)["$inferSecondaryKeyRecord"];
 
 describe(MigrationBuilder, () => {
 	describe("construction", () => {
@@ -857,6 +849,86 @@ describe(MigrationBuilder, () => {
 
 			if (drop.type !== "dropColumn") throw new Error("expected dropColumn");
 			expect(drop.op).toEqual(new Set(["age"]));
+		});
+	});
+
+	describe("secondary-key record typing", () => {
+		type BuilderOf<
+			TCols extends TableColumnRecord,
+			TSks extends SecondaryKeyRecord,
+		> = MigrationBuilder<TCols, TSks>;
+		type SkKeysOf<T extends MigrationBuilder<any, any>> =
+			T extends MigrationBuilder<any, infer R extends SecondaryKeyRecord>
+				? keyof R
+				: never;
+
+		it("addIndex adds the generated name to the secondary-key record", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).addIndex((cols, { index }) => [index().on(cols.age)]);
+
+			expectTypeOf<SkKeysOf<typeof after>>().toEqualTypeOf<
+				| "users_email_unique_idx"
+				| "users_firstName_lastName_idx"
+				| "users_age_idx"
+			>();
+		});
+
+		it("dropIndex removes the name from the secondary-key record", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).dropIndex("users_email_unique_idx");
+
+			expectTypeOf<
+				SkKeysOf<typeof after>
+			>().toEqualTypeOf<"users_firstName_lastName_idx">();
+		});
+
+		it("dropColumn removes indexes touching the dropped column from the record", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).dropColumn("firstName");
+
+			expectTypeOf<
+				SkKeysOf<typeof after>
+			>().toEqualTypeOf<"users_email_unique_idx">();
+		});
+
+		it("renameColumn keeps indexes but renames their column-likes", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).renameColumn("email", "emailAddress");
+
+			type SkRecord = typeof after extends BuilderOf<any, infer R> ? R : never;
+
+			expectTypeOf<
+				SkRecord["users_email_unique_idx"]["columnLikes"][0]["name"]
+			>().toEqualTypeOf<"emailAddress">();
+		});
+
+		it("alterColumn to a non-indexable boolean drops related indexes", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).alterColumn("email", boolean(), (old) => old === "a");
+
+			expectTypeOf<
+				SkKeysOf<typeof after>
+			>().toEqualTypeOf<"users_firstName_lastName_idx">();
+		});
+
+		it("alterColumn preserve (same type family, still indexable) keeps related indexes", () => {
+			const after = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+			).alterColumn("email", string().nullable(), (old) => (old ? old : null));
+
+			type SkRecord = typeof after extends BuilderOf<any, infer R> ? R : never;
+			type EmailIndex = SkRecord extends { users_email_unique_idx: infer I }
+				? I
+				: never;
+			expectTypeOf<SkKeysOf<typeof after>>().toEqualTypeOf<
+				"users_email_unique_idx" | "users_firstName_lastName_idx"
+			>();
+			expectTypeOf<EmailIndex>().not.toBeNever();
 		});
 	});
 
