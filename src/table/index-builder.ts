@@ -3,10 +3,11 @@ import type { IsNever, Tagged } from "type-fest";
 import type {
 	ColumnLike,
 	GetColumnFromColumnLike,
+	IsColumnLikeIndexable,
 } from "@/column/shared/column-like";
 import type { ColumnWithKeyPath } from "@/column/shared/keypath";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
-import type { AtLeastOne } from "@/shared/types/util";
+import type { AtLeastOne, JoinUnion } from "@/shared/types/util";
 import type { ArrayColumn } from "../column/array";
 import {
 	getColumnFromColumnLike,
@@ -25,6 +26,7 @@ export type ExtractStringFromIdxName<TIdxName extends IdxName> =
 export const createIdxName = <T extends string>(name: T): IdxName<T> =>
 	name as IdxName<T>;
 
+type ColumnLikeArray = ReadonlyArray<ColumnLike>;
 type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
 
 type IdxBuilderInitializer = (idxName?: string) => IdxBuilder;
@@ -179,18 +181,51 @@ export abstract class IdxBuilder {
 	abstract "~build"(): AnyIdxBuilderResult;
 }
 
+type NonIndexableColumnLikeErrorMessage<
+	TColumnLikes extends ColumnLikeArray,
+	// Cached aliases
+	TColumnLikeNameUnion extends string = GetColumnFromColumnLike<
+		TColumnLikes[number]
+	>["name"],
+> = TColumnLikes["length"] extends 1
+	? CreateDrizzlidbErrorMessage<`Column '${TColumnLikeNameUnion}' is not indexable.`>
+	: CreateDrizzlidbErrorMessage<`Columns '${JoinUnion<TColumnLikeNameUnion>}' are not indexable.`>;
+
+type ExtractNonIndexableColumnLikes<TColumnLikes extends ColumnLikeArray> =
+	TColumnLikes extends readonly [
+		infer RFirstColumnLike extends ColumnLike,
+		...infer ROtherColumnLikes extends ColumnLikeArray,
+	]
+		? IsColumnLikeIndexable<RFirstColumnLike> extends false
+			? readonly [
+					RFirstColumnLike,
+					...ExtractNonIndexableColumnLikes<ROtherColumnLikes>,
+				]
+			: ExtractNonIndexableColumnLikes<ROtherColumnLikes>
+		: readonly [];
+
 class RegularIdxBuilder<
 	const TIdxName extends string,
 	const TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 > extends IdxBuilder {
-	on<TNewColumnLikes extends AtLeastOneColumnLike>(
+	on<
+		const TNewColumnLikes extends AtLeastOneColumnLike,
+		// Cached aliases
+		const TNonIndexableColumnLikes extends
+			ColumnLikeArray = ExtractNonIndexableColumnLikes<TNewColumnLikes>,
+	>(
+		this: TNonIndexableColumnLikes["length"] extends 0
+			? this
+			: NonIndexableColumnLikeErrorMessage<TNonIndexableColumnLikes>,
 		...columnLikes: TNewColumnLikes
 	): RegularIdxBuilder<TIdxName, TNewColumnLikes> {
 		ensureColumnLikesAreIndexableandNotComputed(columnLikes);
 
-		this.columnLikes_ = columnLikes;
+		const self = this as this;
 
-		return this as never;
+		self.columnLikes_ = columnLikes;
+
+		return self as never;
 	}
 
 	"~build"(): RegularIdxBuilderResult<
@@ -216,12 +251,22 @@ class UniqueIdxBuilder<
 	const TIdxName extends string,
 	const TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 > extends IdxBuilder {
-	on<TNewColumnLikes extends AtLeastOneColumnLike>(
+	on<
+		const TNewColumnLikes extends AtLeastOneColumnLike,
+		// Cached aliases
+		const TNonIndexableColumnLikes extends
+			ColumnLikeArray = ExtractNonIndexableColumnLikes<TNewColumnLikes>,
+	>(
+		this: TNonIndexableColumnLikes["length"] extends 0
+			? this
+			: NonIndexableColumnLikeErrorMessage<TNonIndexableColumnLikes>,
 		...columnLikes: TNewColumnLikes
 	): UniqueIdxBuilder<TIdxName, TNewColumnLikes> {
 		ensureColumnLikesAreIndexableandNotComputed(columnLikes);
 
-		this.columnLikes_ = columnLikes;
+		const self = this as this;
+
+		self.columnLikes_ = columnLikes;
 
 		return this as never;
 	}
@@ -284,25 +329,67 @@ class MultiEntryIdxBuilder<
 	}
 }
 
-type CompositeIndexSerialColumnErrorMessage =
-	CreateDrizzlidbErrorMessage<"A serial column cannot exist in a composite primary key. It is solely meant to be used, standalone, for an incrementing id.">;
+type ExtractPossibleSerialColumnFromColumnLikes<
+	TColumnLikes extends ColumnLikeArray,
+> = TColumnLikes extends readonly [
+	infer RFirstColumnLike extends ColumnLike,
+	...infer ROtherColumnLikes extends ColumnLikeArray,
+]
+	? RFirstColumnLike extends SerialColumn
+		? RFirstColumnLike
+		: ExtractPossibleSerialColumnFromColumnLikes<ROtherColumnLikes>
+	: never;
 
-type EnsureZeroSerialColumns<TColumns extends AtLeastOneColumnLike> = {
-	[K in keyof TColumns]: TColumns[K] extends SerialColumn
-		? CompositeIndexSerialColumnErrorMessage
-		: TColumns[K];
-};
+type CompositeIndexSerialColumnErrorMessage<
+	TSerialColumn extends SerialColumn,
+> =
+	CreateDrizzlidbErrorMessage<`Column '${TSerialColumn["name"]}' is a serial cannot exist in a composite primary key. It is solely meant for standalone use as an incrementing id.`>;
+
+type ExtractNullableColumnsFromColumnLikes<
+	TColumnLikes extends ColumnLikeArray,
+> = TColumnLikes extends readonly [
+	infer RFirstColumnLike extends ColumnLike,
+	...infer ROtherColumnLikes extends ColumnLikeArray,
+]
+	? GetColumnFromColumnLike<RFirstColumnLike>["~state"]["isNullable"] extends true
+		? readonly [
+				RFirstColumnLike,
+				...ExtractNullableColumnsFromColumnLikes<ROtherColumnLikes>,
+			]
+		: ExtractNullableColumnsFromColumnLikes<ROtherColumnLikes>
+	: readonly [];
+
+type NullableColumnErrorMessage<TNullableColumnLikes extends ColumnLikeArray> =
+	TNullableColumnLikes["length"] extends 1
+		? CreateDrizzlidbErrorMessage<`Column '${GetColumnFromColumnLike<TNullableColumnLikes[0]>["name"]}' is nullable and cannot be used as a primary key.`>
+		: CreateDrizzlidbErrorMessage<`Columns '${JoinUnion<GetColumnFromColumnLike<TNullableColumnLikes[0]>["name"]>}' are nullable and cannot be used as part of a primary key.`>;
 
 class PrimaryIdxBuilder<
 	const TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 > extends IdxBuilder {
-	override on<TSerialColumn extends SerialColumn>(
+	on<TSerialColumn extends SerialColumn>(
 		serialColumn: TSerialColumn,
 	): PrimaryIdxBuilder<readonly [TSerialColumn]>;
-	override on<TNewColumnLikes extends AtLeastOneColumnLike>(
-		...columnLikes: EnsureZeroSerialColumns<TNewColumnLikes>
+	on<
+		const TNewColumnLikes extends AtLeastOneColumnLike,
+		// Cached aliases
+		const TPossibleSerialColumn extends
+			SerialColumn = ExtractPossibleSerialColumnFromColumnLikes<TNewColumnLikes>,
+		const TNonIndexableColumnLikes extends
+			ColumnLikeArray = ExtractNonIndexableColumnLikes<TNewColumnLikes>,
+		const TNullableColumnLikes extends
+			ColumnLikeArray = ExtractNullableColumnsFromColumnLikes<TNewColumnLikes>,
+	>(
+		this: IsNever<TPossibleSerialColumn> extends true
+			? TNonIndexableColumnLikes["length"] extends 0
+				? TNullableColumnLikes["length"] extends 0
+					? this
+					: NullableColumnErrorMessage<TNullableColumnLikes>
+				: NonIndexableColumnLikeErrorMessage<TNonIndexableColumnLikes>
+			: CompositeIndexSerialColumnErrorMessage<TPossibleSerialColumn>,
+		...columnLikes: TNewColumnLikes
 	): PrimaryIdxBuilder<TNewColumnLikes>;
-	override on(...columnLikes: AtLeastOneColumnLike): PrimaryIdxBuilder {
+	on(...columnLikes: AtLeastOneColumnLike): PrimaryIdxBuilder {
 		if (columnLikes[0] instanceof SerialColumn && columnLikes.length > 1)
 			throw createInvalidSchemaError(
 				`Composite primary keys cannot contain a serial column. It is meant for single autoincrementing id-like columns`,

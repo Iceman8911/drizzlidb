@@ -35,8 +35,9 @@ const Users = createTable(
 		age: number().validate((age) => age >= 0 && age <= 125),
 		gender: string().enum("M", "F", "NB", "NA").default("NA"),
 		id: serial(),
-		meta: json<UserMeta>().nullable(),
+		meta: json<UserMeta>(),
 		name: string(),
+		nullableSeed: number().nullable().default(null),
 		seed: number().generated(),
 		tags: array<string>(),
 	},
@@ -138,7 +139,9 @@ describe(IdxBuilder, () => {
 							c: number().computed((builder) => builder.map(() => 1)),
 						},
 						({ c }) => [
+							//@ts-expect-error Computed columns should be rejected
 							IDX_BUILDER_INITIALIZERS.pk().on(c),
+							//@ts-expect-error Computed columns should be rejected
 							IDX_BUILDER_INITIALIZERS.idx().on(c),
 						],
 					),
@@ -155,7 +158,8 @@ describe(IdxBuilder, () => {
 
 		it("rejects nullable column as primary key", () => {
 			expectToThrowDrizzlidbError(
-				() => IDX_BUILDER_INITIALIZERS.pk().on(Users.c.meta),
+				//@ts-expect-error Nullable columns should be rejected in primary keys
+				() => IDX_BUILDER_INITIALIZERS.pk().on(Users.c.nullableSeed),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});

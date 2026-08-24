@@ -39,3 +39,9 @@ export type DoesColumnLikeHaveOrderingSemantics<
 			? false
 			: true
 		: false;
+
+export type IsColumnLikeIndexable<TColumnLike extends ColumnLike> =
+	TColumnLike extends Column
+		? TColumnLike["~state"]["isIndexable"]
+		: // Assume all key-path column likes are indexable, since that's the only allowed structure, type-wise
+			true;
