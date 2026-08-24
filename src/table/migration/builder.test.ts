@@ -66,7 +66,7 @@ describe(MigrationBuilder, () => {
 			);
 		});
 
-		it("rejects dropping any column from a composite PK set", () => {
+		it("rejects dropping a column from a composite PK set", () => {
 			const pkNames = new Set(["id", "email"]);
 			const m = new MigrationBuilder<UsersColumns, UsersIndexes>(
 				usersTable,
@@ -78,6 +78,15 @@ describe(MigrationBuilder, () => {
 				() => m.dropColumn("id"),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
+		});
+
+		it("rejects dropping the second column of a composite PK set", () => {
+			const pkNames = new Set(["id", "email"]);
+			const m = new MigrationBuilder<UsersColumns, UsersIndexes>(
+				usersTable,
+				pkNames,
+			);
+
 			expectToThrowDrizzlidbError(
 				() => m.dropColumn("email"),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
@@ -125,15 +134,14 @@ describe(MigrationBuilder, () => {
 			expect(op.op.column).toEqual(builder["~build"](usersTable, "fullName"));
 			if (op.op.backfiller.type !== "cb")
 				throw new Error("expected callback backfiller");
-			expect(
-				op.op.backfiller.cb({
-					age: 1,
-					email: "",
-					firstName: "A",
-					id: 2,
-					lastName: "B",
-				}),
-			).toBe("A B" as never);
+			const result: unknown = op.op.backfiller.cb({
+				age: 1,
+				email: "",
+				firstName: "A",
+				id: 2,
+				lastName: "B",
+			});
+			expect(result).toBe("A B");
 		});
 
 		it("adds the new column to the type parameter", () => {
@@ -231,7 +239,8 @@ describe(MigrationBuilder, () => {
 			const op = m["~build"]()[0];
 			if (op?.type !== "addColumn") throw new Error("expected addColumn");
 			if (op.op.backfiller.type !== "val") throw new Error("expected val");
-			expect(op.op.backfiller.val).toBe("explicit" as never);
+			const val: unknown = op.op.backfiller.val;
+			expect(val).toBe("explicit");
 		});
 
 		it("makes the backfiller optional for generated columns", () => {
@@ -308,7 +317,8 @@ describe(MigrationBuilder, () => {
 			const op = m["~build"]()[0];
 			if (op?.type !== "addColumn") throw new Error("expected addColumn");
 			if (op.op.backfiller.type !== "val") throw new Error("expected val");
-			expect(op.op.backfiller.val).toBe(42 as never);
+			const val: unknown = op.op.backfiller.val;
+			expect(val).toBe(42);
 		});
 
 		it("rejects a numeric value backfiller of wrong type", () => {
@@ -602,7 +612,8 @@ describe(MigrationBuilder, () => {
 			const op = m["~build"]()[0];
 			if (op?.type !== "alterColumn") throw new Error("expected alterColumn");
 
-			expect(op.op.transform).toBe(transformer as never);
+			const transform: unknown = op.op.transform;
+			expect(transform).toBe(transformer);
 			expect(op.op.transform?.(5)).toBe(5n);
 		});
 
@@ -922,13 +933,12 @@ describe(MigrationBuilder, () => {
 			).alterColumn("email", string().nullable(), (old) => (old ? old : null));
 
 			type SkRecord = typeof after extends BuilderOf<any, infer R> ? R : never;
-			type EmailIndex = SkRecord extends { users_email_unique_idx: infer I }
-				? I
-				: never;
 			expectTypeOf<SkKeysOf<typeof after>>().toEqualTypeOf<
 				"users_email_unique_idx" | "users_firstName_lastName_idx"
 			>();
-			expectTypeOf<EmailIndex>().not.toBeNever();
+			expectTypeOf<
+				SkRecord["users_email_unique_idx"]["columnLikes"][0]["name"]
+			>().not.toBeNever();
 		});
 	});
 

@@ -4,7 +4,11 @@ import { createMockTableReference } from "@/column/shared/test-util";
 import * as Result from "@/result";
 import type { IdxName, SecondaryKeyBuilderResult } from "../index-builder";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
-import { compareMigrationOperationHash, hashMigrationOperation } from "./hash";
+import {
+	compareMigrationOperationHash,
+	hashMigrationOperation,
+	type MigrationOperationHash,
+} from "./hash";
 
 const mockTable = createMockTableReference("test");
 
@@ -146,8 +150,8 @@ describe("compareMigrationOperationHash", () => {
 	});
 
 	it("returns err(0) when the first character differs", () => {
-		const base = "abc" as ReturnType<typeof hashMigrationOperation>;
-		const different = "xbc" as ReturnType<typeof hashMigrationOperation>;
+		const base = "abc" as MigrationOperationHash;
+		const different = "xbc" as MigrationOperationHash;
 
 		const result = compareMigrationOperationHash(base, different);
 
@@ -156,8 +160,8 @@ describe("compareMigrationOperationHash", () => {
 	});
 
 	it("returns err(N) when the Nth character is the first difference", () => {
-		const base = "abc" as ReturnType<typeof hashMigrationOperation>;
-		const different = "axc" as ReturnType<typeof hashMigrationOperation>;
+		const base = "abc" as MigrationOperationHash;
+		const different = "axc" as MigrationOperationHash;
 
 		const result = compareMigrationOperationHash(base, different);
 
@@ -166,8 +170,8 @@ describe("compareMigrationOperationHash", () => {
 	});
 
 	it("returns err(baseHash.length) when newHash is a strict superset of baseHash", () => {
-		const base = "abc" as ReturnType<typeof hashMigrationOperation>;
-		const different = "abcdef" as ReturnType<typeof hashMigrationOperation>;
+		const base = "abc" as MigrationOperationHash;
+		const different = "abcdef" as MigrationOperationHash;
 
 		const result = compareMigrationOperationHash(base, different);
 

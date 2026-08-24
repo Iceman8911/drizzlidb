@@ -139,9 +139,9 @@ describe(IdxBuilder, () => {
 							c: number().computed((builder) => builder.map(() => 1)),
 						},
 						({ c }) => [
-							//@ts-expect-error Computed columns should be rejected
+							// @ts-expect-error — computed columns should be rejected
 							IDX_BUILDER_INITIALIZERS.pk().on(c),
-							//@ts-expect-error Computed columns should be rejected
+							// @ts-expect-error — computed columns should be rejected
 							IDX_BUILDER_INITIALIZERS.idx().on(c),
 						],
 					),
@@ -158,7 +158,7 @@ describe(IdxBuilder, () => {
 
 		it("rejects nullable column as primary key", () => {
 			expectToThrowDrizzlidbError(
-				//@ts-expect-error Nullable columns should be rejected in primary keys
+				// @ts-expect-error — nullable columns should be rejected in primary keys
 				() => IDX_BUILDER_INITIALIZERS.pk().on(Users.c.nullableSeed),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
@@ -263,14 +263,24 @@ describe(IdxBuilder, () => {
 			expect(built.type).toBe(IdxBuilderTypeEnum.PK);
 		});
 
-		it("accepts natively-indexable types without any opt-in", () => {
+		it("accepts natively-indexable string column", () => {
 			expect(() => {
 				IDX_BUILDER_INITIALIZERS.idx()
 					.on(string()["~build"](mockTable, "s"))
 					["~build"]();
+			}).not.toThrow();
+		});
+
+		it("accepts natively-indexable number column", () => {
+			expect(() => {
 				IDX_BUILDER_INITIALIZERS.idx()
 					.on(number()["~build"](mockTable, "n"))
 					["~build"]();
+			}).not.toThrow();
+		});
+
+		it("accepts natively-indexable date column as primary key", () => {
+			expect(() => {
 				IDX_BUILDER_INITIALIZERS.pk()
 					.on(date()["~build"](mockTable, "d"))
 					["~build"]();
