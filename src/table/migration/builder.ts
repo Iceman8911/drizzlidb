@@ -596,6 +596,10 @@ export class MigrationBuilder<
 				? GetBuiltIdxType<TIndexBuilders[K]>
 				: never;
 		},
+		const TPrimaryKeys extends
+			ReadonlyArray<PrimaryKeyBuilderResult> = ExtractAllPrimaryKeysFromBuiltIdxs<{
+			[K in keyof TIndexBuilders]: GetBuiltIdxType<TIndexBuilders[K]>;
+		}>,
 		const TConflictingIndexes extends
 			SecondaryKeyBuilderResultArray = ExtractConflictingIndexesFromBuiltIndexes<
 			TSecondaryKeyRecord,

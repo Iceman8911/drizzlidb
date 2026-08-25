@@ -445,6 +445,26 @@ describe(MigrationBuilder, () => {
 				"nonexistent",
 			);
 		});
+
+		it("throws when dropping a primary-key column", async () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					new MigrationBuilder<UsersColumns, UsersIndexes>(
+						usersTable,
+					).dropColumn("id" as never),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("throws when dropping a nonexistent column", async () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					new MigrationBuilder<UsersColumns, UsersIndexes>(
+						usersTable,
+					).dropColumn("nonexistent" as never),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
 	});
 
 	describe(dropIndex, () => {

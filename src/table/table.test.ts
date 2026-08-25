@@ -314,6 +314,33 @@ describe(Table, () => {
 				| "Users_meta.foo_meta.bar.baz_idx"
 			>();
 		});
+
+		it("dropIndex of an unknown index name is a type error", () => {
+			Users.migrate((migrator) =>
+				// @ts-expect-error — "Users_nope_idx" is not a secondary key of the record
+				migrator.dropIndex("Users_nope_idx"),
+			);
+		});
+
+		it("addIndex overwriting an existing index name is a type error", () => {
+			Users.migrate((migrator) =>
+				// @ts-expect-error — "Users_name_idx" already exists in the record
+				migrator.addIndex((cols, { index }) => [
+					index("Users_name_idx").on(cols.age),
+				]),
+			);
+		});
+
+		it("computed columns forbid a backfiller in addColumn", () => {
+			Users.migrate((migrator) =>
+				migrator.addColumn(
+					"derived",
+					string().computed((b) => b.from().map(() => "x")),
+					// @ts-expect-error — computed columns have no insert shape, so a backfiller is rejected
+					() => "x",
+				),
+			);
+		});
 	});
 
 	it("should coerce to its name in string contexts", () => {
