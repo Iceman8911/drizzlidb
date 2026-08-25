@@ -13,6 +13,7 @@ import {
 } from "@/shared/error";
 import { mapIterable } from "@/shared/iteration";
 import type { AtLeastOne } from "@/shared/types/util";
+import { isNotUndefined } from "@/shared/util";
 import { InternalTableEnum } from "@/table/internal/enum";
 import type { GetInternalTableSchema } from "@/table/internal/schema";
 import { QueryBuilderContext } from "../query-builder/context";
@@ -83,7 +84,7 @@ type DatabaseTransactionCallback<TScopedTables extends AtLeastOne<Table>> = <
 >;
 
 export class DrizzlidbDatabase<
-	TTables extends AtLeastOne<Table>,
+	TTables extends AtLeastOne<Table> = AtLeastOne<Table>,
 	// Generic shortcuts
 	TAnyTable extends TTables[number] = TTables[number],
 	TAnyTableOrName extends TAnyTable | TAnyTable["name"] =
@@ -100,6 +101,7 @@ export class DrizzlidbDatabase<
 	private readonly name_: string;
 	/** Indexed by the table name */
 	private readonly tables_: ReadonlyMap<string, Table>;
+	private version_: number | undefined;
 
 	constructor({
 		driver,
@@ -130,6 +132,27 @@ export class DrizzlidbDatabase<
 
 	get name(): string {
 		return this.name_;
+	}
+
+	/** The version the database was opened at */
+	get version(): number {
+		if (isNotUndefined(this.version_)) return this.version_;
+
+		let totalVersionNumber = 0;
+
+		for (const table of this.tables_.values()) {
+			totalVersionNumber +=
+				MIN_TABLE_VERSION + table["~pendingMigrations"].length;
+		}
+
+		if (!totalVersionNumber)
+			throw createInvalidSchemaError(
+				`The database '${this.name_}' doesn't have tables.`,
+			);
+
+		this.version_ = totalVersionNumber;
+
+		return totalVersionNumber;
 	}
 
 	/** Closes the database connection, waiting for in-flight transactions to complete */
@@ -261,18 +284,6 @@ export class DrizzlidbDatabase<
 		return this.adapter_;
 	}
 
-	private getDatabaseVersionToOpen_(): number {
-		// To ensure that adding new migrations to tables trigger a version upgrade, use the sum of their combined
-		let totalVersionNumber = 0;
-
-		for (const table of this.tables_.values()) {
-			totalVersionNumber +=
-				MIN_TABLE_VERSION + table["~pendingMigrations"].length;
-		}
-
-		return totalVersionNumber;
-	}
-
 	private async initializeInternalTables_(
 		{ schema }: StorageAdapter,
 		trx: StorageTransaction,
@@ -338,7 +349,19 @@ export class DrizzlidbDatabase<
 		return table;
 	}
 
-	/** Initializes the adapter and underlying table structures. */
+	/**
+	 * Database adapter for testing.
+	 *
+	 * @internal
+	 */
+	get "~adapter"(): StorageAdapter {
+		return this.assertAdapterExists_();
+	}
+
+	/** Initializes the adapter and underlying table structures.
+	 *
+	 * @internal
+	 */
 	async "~init"(): Promise<this> {
 		if (this.isInitialized_) return this;
 
@@ -359,7 +382,7 @@ export class DrizzlidbDatabase<
 
 							await this.initializeUserTables_(adapter, trx, migrationExecutor);
 						},
-						version: this.getDatabaseVersionToOpen_(),
+						version: this.version,
 					})
 					.then((adapter) => {
 						this.adapter_ = adapter;
