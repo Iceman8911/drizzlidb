@@ -14,3 +14,5 @@ export const createValidationError = (message: string, field: string) =>
 	});
 export const createInvalidQueryError = (message: string) =>
 	new DrizzlidbError({ code: DrizzlidbErrorCodeEnum.InvalidQuery, message });
+export const createAdapterError = (message: string) =>
+	new DrizzlidbError({ code: DrizzlidbErrorCodeEnum.AdapterError, message });
