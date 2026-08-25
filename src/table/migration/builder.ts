@@ -60,6 +60,8 @@ type AtLeastOneIndexBuilder = AtLeastOne<IdxBuilder>;
 type AtLeastOneIndex = AtLeastOne<SecondaryKeyBuilderResult>;
 type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
 
+type SecondaryKeyBuilderResultArray = ReadonlyArray<SecondaryKeyBuilderResult>;
+
 type IsColumnNameInUse<
 	TName extends string,
 	TColumnRecord extends TableColumnRecord,
@@ -116,20 +118,29 @@ type CreateDuplicateColumnErrorMessage<
 
 // Add index
 
-type DoesIndexExistInIndexRecord<
-	TRecord extends SecondaryKeyRecord,
-	TIndex extends SecondaryKeyBuilderResult,
-> = HasOverlap<keyof TRecord, ExtractStringFromIdxName<TIndex["name"]>>;
+type ExtractConflictingIndexesFromBuiltIndexes<
+	TIndexRecord extends SecondaryKeyRecord,
+	TBuiltIndexes extends SecondaryKeyBuilderResultArray,
+> = TBuiltIndexes extends readonly [
+	infer RFirstBuiltIdx extends SecondaryKeyBuilderResult,
+	...infer ROtherBuiltIdxs extends SecondaryKeyBuilderResultArray,
+]
+	? HasOverlap<
+			ExtractStringFromIdxName<RFirstBuiltIdx["name"]>,
+			keyof TIndexRecord
+		> extends true
+		? readonly [
+				RFirstBuiltIdx,
+				...ExtractConflictingIndexesFromBuiltIndexes<
+					TIndexRecord,
+					ROtherBuiltIdxs
+				>,
+			]
+		: ExtractConflictingIndexesFromBuiltIndexes<TIndexRecord, ROtherBuiltIdxs>
+	: readonly [];
 
-type CannotOverwriteExistingIndexErrorMessage<
-	TRecord extends SecondaryKeyRecord,
-	TIndex extends SecondaryKeyBuilderResult,
-	// Cached helpers
-	TExistingIndexNameUnion extends string = Extract<
-		keyof TRecord,
-		ExtractStringFromIdxName<TIndex["name"]>
-	>,
-> = CreateDrizzlidbErrorMessage<`Index(es) '${JoinUnion<TExistingIndexNameUnion>}' cannot be overwritten. Drop them first via '.dropIndex(...indexNames).'`>;
+type CannotOverwriteExistingIndexErrorMessage<TIndexName extends string> =
+	CreateDrizzlidbErrorMessage<`Index(es) '${JoinUnion<TIndexName>}' cannot be overwritten. Drop them first via '.dropIndex(...indexNames).'`>;
 
 type AddIndexesToIndexRecord<
 	TRecord extends SecondaryKeyRecord,
@@ -342,6 +353,29 @@ type CreateUnableToRenameColumnErrorMessage<
 	TConflictingName extends string,
 > = CreateDrizzlidbErrorMessage<`Cannot rename column '${TColumnName & string}' to '${TConflictingName}' because a it conflicts with a pre-existing column in '${JoinUnion<keyof TColumnRecord>}'`>;
 
+// Rename index
+
+type DoesIndexNameExistInIndexRecord<
+	TRecord extends SecondaryKeyRecord,
+	TIndexName extends string,
+> = HasOverlap<keyof TRecord, TIndexName>;
+
+type RenameIndexInIndexRecord<
+	TRecord extends SecondaryKeyRecord,
+	TOldIndexName extends string,
+	TNewIndexName extends string,
+	// Cached aliases
+	TIndexToRename extends SecondaryKeyBuilderResult = TRecord[TOldIndexName],
+> = Omit<TRecord, TOldIndexName> & {
+	[K in TNewIndexName]: Patch<
+		TIndexToRename,
+		Satisfies<
+			{ name: IdxName<TNewIndexName> },
+			Partial<SecondaryKeyBuilderResult>
+		>
+	>;
+};
+
 // Operation interfaces
 // DO NOT CHANGE THE TYPES. New operations are okayish, but these do not change other than for breaking versions
 
@@ -391,13 +425,19 @@ export interface MigrationRenameColumnOperation {
 	type: "renameColumn";
 }
 
+export interface MigrationRenameIndexOperation {
+	op: { oldName: IdxName; newName: IdxName };
+	type: "renameIndex";
+}
+
 export type MigrationOperation =
 	| MigrationAddColumnOperation
 	| MigrationDropColumnOperation
 	| MigrationAddIndexOperation
 	| MigrationDropIndexOperation
 	| MigrationAlterColumnOperation
-	| MigrationRenameColumnOperation;
+	| MigrationRenameColumnOperation
+	| MigrationRenameIndexOperation;
 
 export type Migration = ReadonlyArray<MigrationOperation>;
 
@@ -556,17 +596,16 @@ export class MigrationBuilder<
 				? GetBuiltIdxType<TIndexBuilders[K]>
 				: never;
 		},
-		const TAnyBuiltIndex extends
-			SecondaryKeyBuilderResult = TBuiltIndexes[number],
-	>(
-		this: DoesIndexExistInIndexRecord<
+		const TConflictingIndexes extends
+			SecondaryKeyBuilderResultArray = ExtractConflictingIndexesFromBuiltIndexes<
 			TSecondaryKeyRecord,
-			TAnyBuiltIndex
-		> extends false
+			TBuiltIndexes
+		>,
+	>(
+		this: TConflictingIndexes["length"] extends 0
 			? this
 			: CannotOverwriteExistingIndexErrorMessage<
-					TSecondaryKeyRecord,
-					TAnyBuiltIndex
+					TConflictingIndexes[number]["name"]
 				>,
 
 		cb: IdxBuilderCallback<TColumnRecord, TIndexBuilders>,
@@ -672,6 +711,33 @@ export class MigrationBuilder<
 			op: { newName, oldName: columnName },
 			type: "renameColumn",
 		});
+
+		return this as never;
+	}
+
+	renameIndex<
+		const TIndexNameToRename extends keyof TSecondaryKeyRecord & string,
+		const TNewIndexName extends string,
+	>(
+		this: DoesIndexNameExistInIndexRecord<
+			TSecondaryKeyRecord,
+			TNewIndexName
+		> extends true
+			? CannotOverwriteExistingIndexErrorMessage<TNewIndexName>
+			: this,
+
+		indexName: TIndexNameToRename,
+		newName: TNewIndexName,
+	): MigrationBuilder<
+		TColumnRecord,
+		RenameIndexInIndexRecord<
+			TSecondaryKeyRecord,
+			TIndexNameToRename,
+			TNewIndexName
+		>
+	>;
+	renameIndex(oldName: IdxName, newName: IdxName) {
+		this.operations_.push({ op: { newName, oldName }, type: "renameIndex" });
 
 		return this as never;
 	}

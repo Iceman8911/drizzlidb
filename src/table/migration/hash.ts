@@ -25,6 +25,7 @@ export const hashMigrationOperation = (
 		case "alterColumn":
 		case "dropColumn":
 		case "renameColumn":
+		case "renameIndex":
 		case "dropIndex":
 			return castToMigrationOperationHash(operation);
 		case "addIndex": {

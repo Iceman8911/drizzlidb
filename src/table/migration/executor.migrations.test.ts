@@ -292,6 +292,46 @@ describe(executeMigrations, () => {
 					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
+
+			it("no-ops on a self-rename (old name === new name)", async () => {
+				await testUtils.runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						const rows = await testUtils.readAllRows(
+							adapter,
+							testUtils.TABLE_NAME,
+						);
+						expect(rows.map((r) => r.name).sort()).toEqual(["alice", "bob"]);
+
+						expect(result.columns.name).toBeDefined();
+						const remaining = [...result.secondaryKeyMap.values()];
+						expect(remaining).toHaveLength(1);
+						expect(
+							getFullKeyPathFromColumnLike(remaining[0]!.columnLikes[0]),
+						).toBe("name");
+					},
+					migrations: [
+						testUtils.buildMigrations((m) => m.renameColumn("name", "name")),
+					],
+					seedRows: testUtils.seedAliceBob(),
+					table: testUtils.freshUsers(),
+				});
+			});
+
+			it("throws when renaming onto an existing column name (runtime guard)", async () => {
+				// The typed builder rejects this at compile time; this guards
+				// migrations built without type-checking (e.g. raw Migration arrays).
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						testUtils.runMigrationInUpgrade({
+							migrations: [
+								testUtils.buildMigrations((m) => m.renameColumn("name", "age")),
+							],
+							seedRows: testUtils.seedAlice(),
+							table: testUtils.freshUsers(),
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+			});
 		});
 
 		describe("alterColumn", () => {
@@ -517,6 +557,72 @@ describe(executeMigrations, () => {
 					migrations: [
 						testUtils.buildMigrations((m) =>
 							m.dropIndex("users_name_idx" as IdxName),
+						),
+					],
+					seedRows: testUtils.seedAliceBob(),
+					table: testUtils.freshUsers(),
+				});
+			});
+		});
+
+		describe("renameIndex", () => {
+			it("no-ops on a self-rename (old name === new name)", async () => {
+				await testUtils.runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						const remaining = [...result.secondaryKeyMap.values()];
+						expect(remaining).toHaveLength(1);
+						expect(remaining[0]?.name).toBe("users_name_idx");
+						expect(
+							getFullKeyPathFromColumnLike(remaining[0]!.columnLikes[0]),
+						).toBe("name");
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: testUtils.TABLE_NAME,
+							}),
+						).toBe(true);
+					},
+					migrations: [
+						testUtils.buildMigrations((m) =>
+							m.renameIndex(
+								"users_name_idx" as IdxName,
+								"users_name_idx" as IdxName,
+							),
+						),
+					],
+					seedRows: testUtils.seedAliceBob(),
+					table: testUtils.freshUsers(),
+				});
+			});
+
+			it("renames the index and replaces the old one", async () => {
+				await testUtils.runMigrationInUpgrade({
+					assert: async ({ result, adapter }) => {
+						const remaining = [...result.secondaryKeyMap.values()];
+						expect(remaining).toHaveLength(1);
+						expect(remaining[0]?.name).toBe("users_fullname_idx" as IdxName);
+						expect(
+							getFullKeyPathFromColumnLike(remaining[0]!.columnLikes[0]),
+						).toBe("name");
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_fullname_idx",
+								table: testUtils.TABLE_NAME,
+							}),
+						).toBe(true);
+						expect(
+							await adapter.schema.hasIndex({
+								name: "users_name_idx",
+								table: testUtils.TABLE_NAME,
+							}),
+						).toBe(false);
+					},
+					migrations: [
+						testUtils.buildMigrations((m) =>
+							m.renameIndex(
+								"users_name_idx" as IdxName,
+								"users_fullname_idx" as IdxName,
+							),
 						),
 					],
 					seedRows: testUtils.seedAliceBob(),

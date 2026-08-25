@@ -13,9 +13,11 @@ import type { ColumnLike } from "@/column/shared/column-like";
 import { DrizzlidbError } from "@/error";
 import * as Result from "@/result";
 import { createInternalError, createMigrationError } from "@/shared/error";
+import type { Satisfies } from "@/shared/types/util";
 import { isNotUndefined } from "@/shared/util";
 import {
 	type AnyIdxBuilderResult,
+	createIdxName,
 	IDX_BUILDER_INITIALIZERS,
 	IdxBuilderTypeEnum,
 	type IdxName,
@@ -60,7 +62,12 @@ interface MigrationContext {
 
 type RowDependentMigrationOperation = Exclude<
 	MigrationOperation,
-	{ type: "addIndex" | "dropIndex" }
+	{
+		type: Satisfies<
+			"addIndex" | "dropIndex" | "renameIndex",
+			MigrationOperation["type"]
+		>;
+	}
 >;
 
 // This doesn't do any validation
@@ -90,6 +97,14 @@ export const evolveColumnRecordFromOperation = (
 		case "renameColumn": {
 			const { newName, oldName } = op;
 
+			// Same column renames should no-op
+			if (oldName === newName) return columnRecord;
+
+			if (columnRecord[newName])
+				throw createMigrationError(
+					`Cannot rename column '${oldName}' to '${newName}' since the new name already exists`,
+				);
+
 			const { [oldName]: column, ...otherColumns } = columnRecord;
 
 			if (!column)
@@ -105,6 +120,7 @@ export const evolveColumnRecordFromOperation = (
 		// These don't alter the column record
 		case "addIndex":
 		case "dropIndex":
+		case "renameIndex":
 			return columnRecord;
 		default:
 			throw DrizzlidbError.fromNever(type);
@@ -351,6 +367,35 @@ const evolveDesiredIndexesForOperation = ({
 			return desiredSecondaryKeys;
 		}
 
+		case "renameIndex": {
+			const { newName, oldName } = operation;
+
+			// Same index renames should no-op
+			if (oldName === newName) return desiredSecondaryKeys;
+
+			if (desiredSecondaryKeys.has(newName))
+				throw createMigrationError(
+					`Cannot rename index '${oldName}' to '${newName}' since the new name already exists`,
+				);
+
+			const indexToRename = desiredSecondaryKeys.get(oldName)?.idx;
+
+			if (!indexToRename)
+				throw createMigrationError(`Cannot rename missing index '${oldName}'`);
+
+			desiredSecondaryKeys.delete(oldName);
+
+			desiredSecondaryKeys.set(newName, {
+				dirty: true,
+				idx: {
+					...indexToRename,
+					name: createIdxName(newName),
+				},
+			});
+
+			return desiredSecondaryKeys;
+		}
+
 		case "dropColumn": {
 			if (columnLikesIncludeAny(primaryKeyColumnLikes, operation))
 				throw createMigrationError(
@@ -369,6 +414,10 @@ const evolveDesiredIndexesForOperation = ({
 
 		case "renameColumn": {
 			const { newName, oldName } = operation;
+
+			// Same column renames should no-op
+			if (oldName === newName) return desiredSecondaryKeys;
+
 			const nameSet = new Set([oldName]);
 
 			if (columnLikesIncludeAny(primaryKeyColumnLikes, nameSet))
@@ -532,6 +581,7 @@ const performPreliminaryPendingMigrationWork = ({
 			switch (op.type) {
 				case "addIndex":
 				case "dropIndex":
+				case "renameIndex":
 					break;
 
 				case "dropColumn":
