@@ -6,7 +6,11 @@ import type {
 	StorageTransactionMode,
 } from "@/adapter/base";
 import { DrizzlidbError } from "@/error";
-import { createInternalError, createInvalidSchemaError } from "@/shared/error";
+import {
+	createAdapterError,
+	createInternalError,
+	createInvalidSchemaError,
+} from "@/shared/error";
 import { mapIterable } from "@/shared/iteration";
 import type { AtLeastOne } from "@/shared/types/util";
 import { InternalTableEnum } from "@/table/internal/enum";
@@ -71,6 +75,7 @@ export class DrizzlidbDatabase<
 	private adapter_?: StorageAdapter;
 	private readonly driver_: StorageDriver;
 	private initializationPromise_?: Promise<this>;
+	private isDeleted_ = false;
 	private isInitialized_ = false;
 	private isOpen_ = false;
 	private readonly name_: string;
@@ -98,9 +103,13 @@ export class DrizzlidbDatabase<
 		return this.isOpen_;
 	}
 
+	get name(): string {
+		return this.name_;
+	}
+
 	/** Closes the database connection, waiting for in-flight transactions to complete */
 	async close(): Promise<void> {
-		if (this.isOpen_) return;
+		if (!this.isOpen_) return;
 
 		await this.assertAdapterExists_().close();
 
@@ -112,18 +121,26 @@ export class DrizzlidbDatabase<
 	 * @throws {DrizzlidbError} if the database is currently open and in use.
 	 */
 	async delete(): Promise<void> {
-		if (this.isOpen_) {
-			await this.driver_.delete(this.name_);
+		if (this.isDeleted_) return;
 
-			this.isOpen_ = false;
-		}
+		if (this.isOpen_)
+			throw createAdapterError(
+				`Database '${this.name_}' cannot be deleted while open. Call '.close()' first, or use '.destroy()'`,
+			);
+
+		await this.driver_.delete(this.name_);
+
+		this.isDeleted_ = true;
 	}
 
 	/** Closes the database (waiting for in-flight transactions to finish), then deletes it. */
 	async destroy(): Promise<void> {
+		if (!this.isOpen_ && this.isDeleted_) return;
+
 		await this.driver_.destroy(this.name_);
 
 		this.isOpen_ = false;
+		this.isDeleted_ = true;
 	}
 
 	/** Create a base query builder from the given table.
