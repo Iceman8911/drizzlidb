@@ -1,4 +1,4 @@
-import type { Promisable } from "type-fest";
+import type { IsNever, Promisable, ReadonlyDeep } from "type-fest";
 import type {
 	StorageAdapter,
 	StorageDriver,
@@ -19,16 +19,34 @@ import { QueryBuilderContext } from "../query-builder/context";
 import type { executeMigrations } from "../table/migration/executor";
 import { MIN_TABLE_VERSION, Table } from "../table/table";
 
+type DrizzlidbDatabaseHookEvents = {
+	connect: never;
+	close: never;
+	trxStart: { tables: AtLeastOne<string>; mode: StorageTransactionMode };
+	trxEnd: { tables: AtLeastOne<string>; mode: StorageTransactionMode };
+	delete: never;
+	destroy: never;
+};
+
+type DrizzlidbDatabaseHookEventOccurences = "before" | "after";
+
+type DrizzlidbDatabaseHooks = {
+	[KEvent in keyof DrizzlidbDatabaseHookEvents as `on${Capitalize<DrizzlidbDatabaseHookEventOccurences>}${Capitalize<KEvent>}`]?: (
+		...args: IsNever<DrizzlidbDatabaseHookEvents[KEvent]> extends true
+			? []
+			: [ctx: ReadonlyDeep<DrizzlidbDatabaseHookEvents[KEvent]>]
+	) => Promisable<void>;
+};
+
 interface DrizzlidbDatabaseConfig<TTables extends AtLeastOne<Table>> {
 	/** Abstracted driver implementation to support a variety of storage backends. */
 	driver: StorageDriver;
 
-	hooks?: {
-		onConnect?(): Promisable<void>;
-		onClose?(): Promisable<void>;
-		onTrxStart?(): Promisable<void>;
-		onTrxStop?(): Promisable<void>;
-	};
+	/** Event hooks for observability, side-effects, etc.
+	 *
+	 * NOTE: Since database-level hooks cannot change behaviour, they are not explicitly awaited.
+	 */
+	hooks?: DrizzlidbDatabaseHooks;
 
 	name: string;
 
@@ -74,6 +92,7 @@ export class DrizzlidbDatabase<
 > {
 	private adapter_?: StorageAdapter;
 	private readonly driver_: StorageDriver;
+	private readonly hooks_: DrizzlidbDatabaseHooks;
 	private initializationPromise_?: Promise<this>;
 	private isDeleted_ = false;
 	private isInitialized_ = false;
@@ -82,7 +101,12 @@ export class DrizzlidbDatabase<
 	/** Indexed by the table name */
 	private readonly tables_: ReadonlyMap<string, Table>;
 
-	constructor({ driver, name, tables }: DrizzlidbDatabaseConfig<TTables>) {
+	constructor({
+		driver,
+		name,
+		tables,
+		hooks = {},
+	}: DrizzlidbDatabaseConfig<TTables>) {
 		const mappedTables = new Map<string, Table>();
 
 		for (const table of tables) {
@@ -95,6 +119,7 @@ export class DrizzlidbDatabase<
 
 		this.name_ = name;
 		this.driver_ = driver;
+		this.hooks_ = hooks;
 		this.tables_ = mappedTables;
 	}
 
@@ -111,9 +136,13 @@ export class DrizzlidbDatabase<
 	async close(): Promise<void> {
 		if (!this.isOpen_) return;
 
+		void this.hooks_.onBeforeClose?.();
+
 		await this.assertAdapterExists_().close();
 
 		this.isOpen_ = false;
+
+		void this.hooks_.onAfterClose?.();
 	}
 
 	/** Deletes the database, only if closed.
@@ -128,19 +157,27 @@ export class DrizzlidbDatabase<
 				`Database '${this.name_}' cannot be deleted while open. Call '.close()' first, or use '.destroy()'`,
 			);
 
+		void this.hooks_.onBeforeDelete?.();
+
 		await this.driver_.delete(this.name_);
 
 		this.isDeleted_ = true;
+
+		void this.hooks_.onAfterDelete?.();
 	}
 
 	/** Closes the database (waiting for in-flight transactions to finish), then deletes it. */
 	async destroy(): Promise<void> {
 		if (!this.isOpen_ && this.isDeleted_) return;
 
+		void this.hooks_.onBeforeDestroy?.();
+
 		await this.driver_.destroy(this.name_);
 
 		this.isOpen_ = false;
 		this.isDeleted_ = true;
+
+		void this.hooks_.onAfterDestroy?.();
 	}
 
 	/** Create a base query builder from the given table.
@@ -171,7 +208,7 @@ export class DrizzlidbDatabase<
 	 *
 	 * @throws {DrizzlidbError} if the database wasn't initialized properly.
 	 */
-	trx<TScopedTables extends AtLeastOne<TAnyTable>, TReturnVal>(
+	async trx<TScopedTables extends AtLeastOne<TAnyTable>, TReturnVal>(
 		[firstTable, ...otherTables]: TScopedTables,
 		mode: StorageTransactionMode,
 		trxCallback: (
@@ -180,10 +217,20 @@ export class DrizzlidbDatabase<
 	): Promise<TReturnVal> {
 		const adapter = this.assertAdapterExists_();
 
-		return adapter.trx(
+		const firstTableName = firstTable.name;
+		const otherTableNames = otherTables.map((table) => table.name);
+
+		const hookPayload: DrizzlidbDatabaseHookEvents["trxStart"] = {
+			mode,
+			tables: [firstTableName, ...otherTableNames],
+		};
+
+		void this.hooks_.onBeforeTrxStart?.(hookPayload);
+
+		const result = await adapter.trx(
 			[
-				firstTable.name,
-				...otherTables.map((table) => table.name),
+				firstTableName,
+				...otherTableNames,
 
 				// Internal tables should always be available for any given transaction
 				...InternalTableEnum.$.values(),
@@ -199,6 +246,10 @@ export class DrizzlidbDatabase<
 						),
 				),
 		);
+
+		void this.hooks_.onAfterTrxStart?.(hookPayload);
+
+		return result;
 	}
 
 	private assertAdapterExists_(): StorageAdapter {
