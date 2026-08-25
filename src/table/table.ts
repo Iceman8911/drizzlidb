@@ -53,7 +53,7 @@ interface SecondaryKeyReadonlyMap<
 
 export const MIN_TABLE_VERSION = 1;
 
-interface TableOptions {
+export interface DrizzlidbTableOptions {
 	/** If `true`, hashes for migrations are enabled and verified before application.
 	 *
 	 * NOTE: When toggling from:
@@ -75,7 +75,7 @@ interface TableOptions {
 
 const DEFAULT_TABLE_OPTIONS = {
 	verifyMigrations: true,
-} as const satisfies TableOptions;
+} as const satisfies DrizzlidbTableOptions;
 
 // TODO: retun a typescript error if more than 1 column is set to a primary key
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
@@ -108,7 +108,7 @@ export class Table<
 	private isInitialized_ = false;
 	private secondaryKeyMap_: ReadonlyMap<IdxName, SecondaryKeyBuilderResult>;
 	private name_: TName;
-	private readonly options_: TableOptions;
+	private readonly options_: DrizzlidbTableOptions;
 	private pendingMigrations_: Migration[] = [];
 	private primaryKey_: PrimaryKeyBuilderResult;
 	private primaryKeyColumnNames_: ReadonlySet<string>;
@@ -119,7 +119,7 @@ export class Table<
 		name: TName,
 		columnBuilders: TableColumnBuilderRecord,
 		idxCb?: IdxBuilderCallback,
-		options: TableOptions = DEFAULT_TABLE_OPTIONS,
+		options: DrizzlidbTableOptions = DEFAULT_TABLE_OPTIONS,
 	) {
 		this.name_ = name;
 		this.options_ = options;
@@ -523,7 +523,7 @@ export function createTable<
 		MapColumnBuilderToColumns<TColumnBuilders, TName>,
 		TIdxBuilders
 	>,
-	options: Partial<TableOptions> = {},
+	options: Partial<DrizzlidbTableOptions> = {},
 ): DoesAnyPrimaryKeyExist<TNumberOfPrimaryKeys> extends true
 	? DoesOnePrimaryKeyExist<TNumberOfPrimaryKeys> extends true
 		? AreAllSecondaryKeysUniquelyNamed<TAllSecondaryKeys> extends true
