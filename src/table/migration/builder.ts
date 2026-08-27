@@ -63,10 +63,40 @@ type AtLeastOneIndexNameString<
 	TIndexRecord extends SecondaryKeyRecord = SecondaryKeyRecord,
 > = AtLeastOne<keyof TIndexRecord & string>;
 type AtLeastOneIndexBuilder = AtLeastOne<IdxBuilder>;
-type AtLeastOneIndex = AtLeastOne<SecondaryKeyBuilderResult>;
+type AtLeastOneKey = AtLeastOne<AnyIdxBuilderResult>;
 type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
 
+type PrimaryKeyBuilderResultArray = ReadonlyArray<PrimaryKeyBuilderResult>;
 type SecondaryKeyBuilderResultArray = ReadonlyArray<SecondaryKeyBuilderResult>;
+type AnyIdxBuilderResultArray = ReadonlyArray<AnyIdxBuilderResult>;
+
+type ExtractAllPrimaryKeysFromBuiltIdxs<
+	TBuiltIndexes extends AnyIdxBuilderResultArray,
+> = TBuiltIndexes extends readonly [
+	infer RFirstBuiltIdx extends AnyIdxBuilderResult,
+	...infer ROtherBuiltIdxs extends AnyIdxBuilderResultArray,
+]
+	? [RFirstBuiltIdx] extends [PrimaryKeyBuilderResult]
+		? readonly [
+				RFirstBuiltIdx,
+				...ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>,
+			]
+		: ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>
+	: readonly [];
+
+type ExtractAllSecondaryKeysFromBuiltIdxs<
+	TBuiltIndexes extends AnyIdxBuilderResultArray,
+> = TBuiltIndexes extends readonly [
+	infer RFirstBuiltIdx extends AnyIdxBuilderResult,
+	...infer ROtherBuiltIdxs extends AnyIdxBuilderResultArray,
+]
+	? [RFirstBuiltIdx] extends [SecondaryKeyBuilderResult]
+		? readonly [
+				RFirstBuiltIdx,
+				...ExtractAllSecondaryKeysFromBuiltIdxs<ROtherBuiltIdxs>,
+			]
+		: ExtractAllSecondaryKeysFromBuiltIdxs<ROtherBuiltIdxs>
+	: readonly [];
 
 type IsColumnNamePartOfPrimaryKey<
 	TPrimaryKey extends PrimaryKeyBuilderResult,
@@ -142,24 +172,10 @@ type CreateDuplicateColumnErrorMessage<
 
 // Add index
 
-type ExtractAllPrimaryKeysFromBuiltIdxs<
-	TBuiltIndexes extends ReadonlyArray<AnyIdxBuilderResult>,
-> = TBuiltIndexes extends readonly [
-	infer RFirstBuiltIdx extends AnyIdxBuilderResult,
-	...infer ROtherBuiltIdxs extends ReadonlyArray<AnyIdxBuilderResult>,
-]
-	? RFirstBuiltIdx extends PrimaryKeyBuilderResult
-		? readonly [
-				RFirstBuiltIdx,
-				...ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>,
-			]
-		: ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>
-	: readonly [];
-
 type CannotAddNewPrimaryKeyErrorMessage =
 	CreateDrizzlidbErrorMessage<`Primary keys cannot be added during migrations. Use '.recreate()' instead.`>;
 
-type ExtractConflictingIndexesFromBuiltIndexes<
+type ExtractConflictingIndexesFromSecondaryKeys<
 	TIndexRecord extends SecondaryKeyRecord,
 	TBuiltIndexes extends SecondaryKeyBuilderResultArray,
 > = TBuiltIndexes extends readonly [
@@ -172,12 +188,12 @@ type ExtractConflictingIndexesFromBuiltIndexes<
 		> extends true
 		? readonly [
 				RFirstBuiltIdx,
-				...ExtractConflictingIndexesFromBuiltIndexes<
+				...ExtractConflictingIndexesFromSecondaryKeys<
 					TIndexRecord,
 					ROtherBuiltIdxs
 				>,
 			]
-		: ExtractConflictingIndexesFromBuiltIndexes<TIndexRecord, ROtherBuiltIdxs>
+		: ExtractConflictingIndexesFromSecondaryKeys<TIndexRecord, ROtherBuiltIdxs>
 	: readonly [];
 
 type CannotOverwriteExistingIndexErrorMessage<TIndexName extends string> =
@@ -185,9 +201,9 @@ type CannotOverwriteExistingIndexErrorMessage<TIndexName extends string> =
 
 type AddIndexesToIndexRecord<
 	TRecord extends SecondaryKeyRecord,
-	TIndexBuilders extends AtLeastOneIndex,
+	TSecondaryKeys extends SecondaryKeyBuilderResultArray,
 > = TRecord & {
-	[KBuiltIdx in TIndexBuilders[number] as KBuiltIdx extends SecondaryKeyBuilderResult
+	[KBuiltIdx in TSecondaryKeys[number] as KBuiltIdx extends SecondaryKeyBuilderResult
 		? ExtractStringFromIdxName<KBuiltIdx["name"]>
 		: never]: KBuiltIdx;
 };
@@ -648,23 +664,21 @@ export class MigrationBuilder<
 	addIndex<
 		const TIndexBuilders extends AtLeastOneIndexBuilder,
 		// Cached helpers
-		const TBuiltIndexes extends AtLeastOneIndex = {
-			[K in keyof TIndexBuilders]: GetBuiltIdxType<
-				TIndexBuilders[K]
-			> extends SecondaryKeyBuilderResult
-				? GetBuiltIdxType<TIndexBuilders[K]>
-				: never;
+		const TBuiltIndexes extends AtLeastOneKey = {
+			[K in keyof TIndexBuilders]: GetBuiltIdxType<TIndexBuilders[K]>;
 		},
-		const TPrimaryKeys extends
-			ReadonlyArray<PrimaryKeyBuilderResult> = ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIndexes>,
+		const TBuiltPrimaryKeys extends
+			PrimaryKeyBuilderResultArray = ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIndexes>,
+		const TBuiltSecondaryKeys extends
+			SecondaryKeyBuilderResultArray = ExtractAllSecondaryKeysFromBuiltIdxs<TBuiltIndexes>,
 		const TConflictingIndexes extends
-			SecondaryKeyBuilderResultArray = ExtractConflictingIndexesFromBuiltIndexes<
+			SecondaryKeyBuilderResultArray = ExtractConflictingIndexesFromSecondaryKeys<
 			TSecondaryKeyRecord,
-			TBuiltIndexes
+			TBuiltSecondaryKeys
 		>,
 	>(
 		this: TConflictingIndexes["length"] extends 0
-			? TPrimaryKeys["length"] extends 0
+			? TBuiltPrimaryKeys["length"] extends 0
 				? this
 				: CannotAddNewPrimaryKeyErrorMessage
 			: CannotOverwriteExistingIndexErrorMessage<
@@ -675,7 +689,7 @@ export class MigrationBuilder<
 	): MigrationBuilder<
 		TColumnRecord,
 		TPrimaryKey,
-		AddIndexesToIndexRecord<TSecondaryKeyRecord, TBuiltIndexes>
+		AddIndexesToIndexRecord<TSecondaryKeyRecord, TBuiltSecondaryKeys>
 	> {
 		// Messing with 'this' in function definitions requires casts to manage
 		const self = this as this;
@@ -685,7 +699,7 @@ export class MigrationBuilder<
 			type: "addIndex",
 		});
 
-		return self as this;
+		return self as never;
 	}
 
 	/** Indexes of columns to be dropped with automatically be deleted. */
