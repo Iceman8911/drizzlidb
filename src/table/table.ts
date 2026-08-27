@@ -205,8 +205,16 @@ export class Table<
 		const TMigratedSecondaryKeyRecord extends SecondaryKeyRecord,
 	>(
 		migrator: (
-			migrator: MigrationBuilder<TColumnRecord, TSecondaryKeyRecord>,
-		) => MigrationBuilder<TMigratedColumns, TMigratedSecondaryKeyRecord>,
+			migrator: MigrationBuilder<
+				TColumnRecord,
+				TPrimaryKey,
+				TSecondaryKeyRecord
+			>,
+		) => MigrationBuilder<
+			TMigratedColumns,
+			TPrimaryKey,
+			TMigratedSecondaryKeyRecord
+		>,
 	): Table<
 		TName,
 		TColumnBuilderRecord,

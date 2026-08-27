@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { number, string } from "@/column";
-import { createMockTableReference } from "@/column/shared/test-util";
 import * as Result from "@/result";
-import type { IdxName, SecondaryKeyBuilderResult } from "../index-builder";
+import { createTable } from "../table";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
 import {
 	compareMigrationOperationHash,
@@ -10,25 +9,31 @@ import {
 	type MigrationOperationHash,
 } from "./hash";
 
-const mockTable = createMockTableReference("test");
+const mockTable = createTable(
+	"test",
+	{
+		id: number(),
+		name: string(),
+	},
+	({ id, name }, { pk, idx }) => [pk().on(id), idx("name_idx").on(name)],
+);
 
-// A minimal column record fixture with literal column names so the index-name
-// typing (and the addIndex overwrite guard) resolves precisely.
-const testColumns = {
-	id: number()["~build"](mockTable, "id"),
-	name: string()["~build"](mockTable, "name"),
-};
+const testColumns = mockTable.columns;
+
 type TestColumns = typeof testColumns;
-type TestSecondaryKeyRecord = { users_name_idx: SecondaryKeyBuilderResult };
+type TestPrimaryKey = typeof mockTable.pk;
+type TestSecondaryKeyRecord = typeof mockTable.$inferSecondaryKeyRecord;
 
-// Helper: build a single-op migration and return the operation.
 const buildOp = (
-	build: (m: MigrationBuilder<TestColumns, TestSecondaryKeyRecord>) => void,
+	build: (
+		m: MigrationBuilder<TestColumns, TestPrimaryKey, TestSecondaryKeyRecord>,
+	) => void,
 ): MigrationOperation => {
-	const m = new MigrationBuilder<TestColumns, TestSecondaryKeyRecord>(
-		mockTable,
-		new Set(["id"]),
-	);
+	const m = new MigrationBuilder<
+		TestColumns,
+		TestPrimaryKey,
+		TestSecondaryKeyRecord
+	>(mockTable, new Set(["id"]));
 	build(m);
 	// biome-ignore lint/style/noNonNullAssertion: we always push exactly 1 op
 	return m["~build"]()[0]!;
@@ -37,9 +42,7 @@ const buildOp = (
 describe("hashMigrationOperation", () => {
 	it("includes the operation type in the hash (no dropColumn/dropIndex collision)", () => {
 		const dropColOp = buildOp((m) => m.dropColumn("name"));
-		const dropIdxOp = buildOp((m) =>
-			m.dropIndex("users_name_idx" as IdxName<"users_name_idx">),
-		);
+		const dropIdxOp = buildOp((m) => m.dropIndex("name_idx"));
 
 		const hash1 = hashMigrationOperation(dropColOp, testColumns);
 		const hash2 = hashMigrationOperation(dropIdxOp, testColumns);

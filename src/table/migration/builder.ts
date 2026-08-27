@@ -1,5 +1,9 @@
 import type { ValueOf } from "type-fest";
-import type { Column, ColumnBuilder } from "@/column/base";
+import {
+	type Column,
+	type ColumnBuilder,
+	getColumnFromColumnLike,
+} from "@/column/base";
 import { type SerialColumn, SerialColumnBuilder } from "@/column/serial";
 import type {
 	ColumnLike,
@@ -25,11 +29,13 @@ import type {
 	Satisfies,
 } from "@/shared/types/util";
 import type {
+	AnyIdxBuilderResult,
 	ExtractStringFromIdxName,
 	GetBuiltIdxType,
 	IdxBuilder,
 	IdxBuilderCallback,
 	IdxName,
+	PrimaryKeyBuilderResult,
 	SecondaryKeyBuilderResult,
 	SecondaryKeyRecord,
 } from "@/table/index-builder";
@@ -61,6 +67,24 @@ type AtLeastOneIndex = AtLeastOne<SecondaryKeyBuilderResult>;
 type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
 
 type SecondaryKeyBuilderResultArray = ReadonlyArray<SecondaryKeyBuilderResult>;
+
+type IsColumnNamePartOfPrimaryKey<
+	TPrimaryKey extends PrimaryKeyBuilderResult,
+	TColumnName extends string,
+	// Cached helpers
+	TPrimaryKeyColumnLikes extends
+		AtLeastOneColumnLike = TPrimaryKey["columnLikes"],
+	TPrimaryKeyColumnNames extends ReadonlyArray<string> = {
+		[K in keyof TPrimaryKeyColumnLikes]: GetColumnFromColumnLike<
+			TPrimaryKeyColumnLikes[K]
+		>["name"];
+	},
+> = HasOverlap<TPrimaryKeyColumnNames[number], TColumnName>;
+
+type CannotModifyColumnThatIsPartOfPrimaryKeyErrorMessage<
+	TColumnName extends string,
+> =
+	CreateDrizzlidbErrorMessage<`Column '${TColumnName}' cannot be modified or altered in any way since it is part of the primary key.`>;
 
 type IsColumnNameInUse<
 	TName extends string,
@@ -117,6 +141,23 @@ type CreateDuplicateColumnErrorMessage<
 > = CreateDrizzlidbErrorMessage<`Duplicate column '${TColumnName}'. Existing columns: '${JoinUnion<keyof TColumnRecord>}'.`>;
 
 // Add index
+
+type ExtractAllPrimaryKeysFromBuiltIdxs<
+	TBuiltIndexes extends ReadonlyArray<AnyIdxBuilderResult>,
+> = TBuiltIndexes extends readonly [
+	infer RFirstBuiltIdx extends AnyIdxBuilderResult,
+	...infer ROtherBuiltIdxs extends ReadonlyArray<AnyIdxBuilderResult>,
+]
+	? RFirstBuiltIdx extends PrimaryKeyBuilderResult
+		? readonly [
+				RFirstBuiltIdx,
+				...ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>,
+			]
+		: ExtractAllPrimaryKeysFromBuiltIdxs<ROtherBuiltIdxs>
+	: readonly [];
+
+type CannotAddNewPrimaryKeyErrorMessage =
+	CreateDrizzlidbErrorMessage<`Primary keys cannot be added during migrations. Use '.recreate()' instead.`>;
 
 type ExtractConflictingIndexesFromBuiltIndexes<
 	TIndexRecord extends SecondaryKeyRecord,
@@ -443,13 +484,21 @@ export type Migration = ReadonlyArray<MigrationOperation>;
 
 export class MigrationBuilder<
 	TColumnRecord extends TableColumnRecord = TableColumnRecord,
+	TPrimaryKey extends PrimaryKeyBuilderResult = PrimaryKeyBuilderResult,
 	TSecondaryKeyRecord extends SecondaryKeyRecord = SecondaryKeyRecord,
 > {
 	private operations_: MigrationOperation[] = [];
 	private pkColumnNames_: ReadonlySet<string>;
 	private table_: Table;
 
-	constructor(table: Table, pkColumnNames: ReadonlySet<string> = new Set()) {
+	constructor(
+		table: Table,
+		pkColumnNames: ReadonlySet<string> = new Set(
+			table.pk.columnLikes.map(
+				(columnLike) => getColumnFromColumnLike(columnLike).name,
+			),
+		),
+	) {
 		this.pkColumnNames_ = pkColumnNames;
 		this.table_ = table;
 	}
@@ -483,6 +532,7 @@ export class MigrationBuilder<
 					]
 	): MigrationBuilder<
 		AddColumnToColumnRecord<TColumnName, TColumnToAdd, TColumnRecord>,
+		TPrimaryKey,
 		TSecondaryKeyRecord
 	>;
 
@@ -524,7 +574,9 @@ export class MigrationBuilder<
 	>(
 		this: IsSerialColumn<TOriginalColumn> extends true
 			? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
-			: this,
+			: IsColumnNamePartOfPrimaryKey<TPrimaryKey, TColumnName> extends true
+				? CannotModifyColumnThatIsPartOfPrimaryKeyErrorMessage<TColumnName>
+				: this,
 		...args: DoesColumnBlockInput<TNewColumnToUse> extends true
 			? [column: TColumnName, newBuilder: TNewBuilderToUse]
 			: DoesAlteredColumnRequireDataTransformation<
@@ -551,6 +603,7 @@ export class MigrationBuilder<
 			TColumnName,
 			TNewColumnToUse
 		>,
+		TPrimaryKey,
 		ShouldPreserveIndexAfterColumnAlteration<
 			TOriginalColumn,
 			TNewColumnToUse
@@ -568,6 +621,12 @@ export class MigrationBuilder<
 		newBuilder: ColumnBuilder,
 		dataTransformer?: (oldColumnData: never) => unknown,
 	) {
+		if (this.pkColumnNames_.has(columnName))
+			// TODO: add tests and type-level updates where possible
+			throw createInvalidSchemaError(
+				`Column '${columnName}' is part of a primary key and cannot be altered`,
+			);
+
 		if (newBuilder instanceof SerialColumnBuilder)
 			throw createInvalidSchemaError(
 				createUnsupportedSerialColumnErrorMessageString(columnName),
@@ -597,9 +656,7 @@ export class MigrationBuilder<
 				: never;
 		},
 		const TPrimaryKeys extends
-			ReadonlyArray<PrimaryKeyBuilderResult> = ExtractAllPrimaryKeysFromBuiltIdxs<{
-			[K in keyof TIndexBuilders]: GetBuiltIdxType<TIndexBuilders[K]>;
-		}>,
+			ReadonlyArray<PrimaryKeyBuilderResult> = ExtractAllPrimaryKeysFromBuiltIdxs<TBuiltIndexes>,
 		const TConflictingIndexes extends
 			SecondaryKeyBuilderResultArray = ExtractConflictingIndexesFromBuiltIndexes<
 			TSecondaryKeyRecord,
@@ -607,7 +664,9 @@ export class MigrationBuilder<
 		>,
 	>(
 		this: TConflictingIndexes["length"] extends 0
-			? this
+			? TPrimaryKeys["length"] extends 0
+				? this
+				: CannotAddNewPrimaryKeyErrorMessage
 			: CannotOverwriteExistingIndexErrorMessage<
 					TConflictingIndexes[number]["name"]
 				>,
@@ -615,6 +674,7 @@ export class MigrationBuilder<
 		cb: IdxBuilderCallback<TColumnRecord, TIndexBuilders>,
 	): MigrationBuilder<
 		TColumnRecord,
+		TPrimaryKey,
 		AddIndexesToIndexRecord<TSecondaryKeyRecord, TBuiltIndexes>
 	> {
 		// Messing with 'this' in function definitions requires casts to manage
@@ -629,13 +689,18 @@ export class MigrationBuilder<
 	}
 
 	/** Indexes of columns to be dropped with automatically be deleted. */
-	dropColumn<const TColumnNames extends AtLeastOneColumnName<TColumnRecord>>(
+	dropColumn<
+		const TColumnNames extends AtLeastOneColumnName<TColumnRecord>,
+		// Cached aliases
+		const TAnyColumnName extends string = TColumnNames[number],
+		const TJoinedColumnName extends string = JoinUnion<TAnyColumnName>,
+	>(
 		this: CanColumnsBeDropped<TColumnRecord, TColumnNames> extends true
-			? true extends IsSerialColumn<TColumnRecord[TColumnNames[number]]>
-				? CreateUnsupportedSerialColumnErrorMessage<
-						JoinUnion<TColumnNames[number]>
-					>
-				: this
+			? true extends IsSerialColumn<TColumnRecord[TAnyColumnName]>
+				? CreateUnsupportedSerialColumnErrorMessage<TJoinedColumnName>
+				: IsColumnNamePartOfPrimaryKey<TPrimaryKey, TAnyColumnName> extends true
+					? CannotModifyColumnThatIsPartOfPrimaryKeyErrorMessage<TJoinedColumnName>
+					: this
 			: CreateUnableToDropNonExistentColumnErrorMessage<
 					TColumnRecord,
 					TColumnNames
@@ -643,6 +708,7 @@ export class MigrationBuilder<
 		...columnNames: TColumnNames
 	): MigrationBuilder<
 		DropColumnsFromColumnRecord<TColumnRecord, TColumnNames>,
+		TPrimaryKey,
 		DropIndexesRelatedToColumns<
 			TSecondaryKeyRecord,
 			TColumnRecord,
@@ -672,6 +738,7 @@ export class MigrationBuilder<
 		...names: TIndexNamesToDrop
 	): MigrationBuilder<
 		TColumnRecord,
+		TPrimaryKey,
 		DropIndexNameUnionFromIndexRecord<
 			TSecondaryKeyRecord,
 			TIndexNamesToDrop[number]
@@ -689,7 +756,9 @@ export class MigrationBuilder<
 		this: IsColumnNameInUse<TNewName, TColumnRecord> extends false
 			? IsSerialColumn<TColumnRecord[TColumnName]> extends true
 				? CreateUnsupportedSerialColumnErrorMessage<TColumnName>
-				: this
+				: IsColumnNamePartOfPrimaryKey<TPrimaryKey, TColumnName> extends true
+					? CannotModifyColumnThatIsPartOfPrimaryKeyErrorMessage<TColumnName>
+					: this
 			: CreateUnableToRenameColumnErrorMessage<
 					TColumnRecord,
 					TColumnName,
@@ -699,6 +768,7 @@ export class MigrationBuilder<
 		newName: TNewName,
 	): MigrationBuilder<
 		RenameColumnInColumnRecord<TColumnRecord, TColumnName, TNewName>,
+		TPrimaryKey,
 		RenameColumnLikesInIndexRecordForAffectedColumns<
 			TSecondaryKeyRecord,
 			TColumnName,
@@ -734,6 +804,7 @@ export class MigrationBuilder<
 		newName: TNewIndexName,
 	): MigrationBuilder<
 		TColumnRecord,
+		TPrimaryKey,
 		RenameIndexInIndexRecord<
 			TSecondaryKeyRecord,
 			TIndexNameToRename,
