@@ -2,7 +2,7 @@ import type { Tagged } from "type-fest";
 import { DrizzlidbError } from "@/error";
 import * as Result from "@/result";
 import { getStableStringId } from "@/shared/serialize";
-import { IDX_BUILDER_INITIALIZERS } from "../index-builder";
+import { IDX_BUILDER_INITIALIZERS, IdxBuilderTypeEnum } from "../index-builder";
 import type { TableColumnRecord } from "../shared/types/column";
 import type { MigrationOperation } from "./builder";
 
@@ -32,10 +32,17 @@ export const hashMigrationOperation = (
 			const builtIdxs = operation
 				.op(columns, IDX_BUILDER_INITIALIZERS)
 				.map((builder) => {
-					const { columnLikes, type } = builder["~build"]();
+					const idx = builder["~build"]();
 
-					// Secondary indexes will have names but those will be ignored since they don't add much more uniqueness
-					return { columnLikes, type };
+					if (idx.type === IdxBuilderTypeEnum.PK) return idx;
+
+					const { columnLikes, type, didAutoName, name } = idx;
+
+					// If the index name was auto-generated, we don't include it, so future library updates accidentally break the hash
+					if (didAutoName) return { columnLikes, type };
+
+					// Manually named index, so it's safe to include
+					return { columnLikes, name, type };
 				});
 
 			return castToMigrationOperationHash(builtIdxs);

@@ -63,10 +63,9 @@ export interface DrizzlidbTableOptions {
 	 *
 	 * NOTE: Due to conservative limitations, functions are the hardest to determine stable hashes for, so multiple semantically-different functions may still generate the same hash.
 	 *
-	 * NOTE: Hash verification covers structural / schema-shape changes (type, nullability,
-	 * presence of keys) and operation additions / removals / reorderings. It does NOT detect
-	 * changes to callback function bodies (transforms, backfiller logic, computations, codecs,
-	 * validators, defaults), since functions are intentionally hashed by arity only.
+	 * NOTE: Hash verification covers structural / schema-shape changes (type, nullability, presence of keys) and operation additions / removals / reorderings. It does NOT detect changes to callback function bodies (transforms, backfiller logic, computations, codecs, validators, defaults), since functions are intentionally hashed by arity only (best-effort).
+	 *
+	 * NOTE: Auto-generated index names are not included in hashes.
 	 *
 	 * @default true
 	 */

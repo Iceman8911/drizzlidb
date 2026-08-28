@@ -80,9 +80,21 @@ describe("hashMigrationOperation", () => {
 		expect(hash1).not.toBe(hash2);
 	});
 
-	it("addIndex excludes the generated index name from the hash", () => {
-		// Two callbacks that build structurally identical indexes but differ
-		// only by the explicit name: they must produce the same hash.
+	it("addIndex includes manually set index names in the hash", () => {
+		const op1 = buildOp((m) =>
+			m.addIndex((cols, { index }) => [index("custom_name").on(cols.name)]),
+		);
+		const op2 = buildOp((m) =>
+			m.addIndex((cols, { index }) => [index("other_name").on(cols.name)]),
+		);
+
+		const hash1 = hashMigrationOperation(op1, testColumns);
+		const hash2 = hashMigrationOperation(op2, testColumns);
+
+		expect(hash1).not.toBe(hash2);
+	});
+
+	it("addIndex excludes auto-generated index names from the hash", () => {
 		const op1 = buildOp((m) =>
 			m.addIndex((cols, { index }) => [index().on(cols.name)]),
 		);
@@ -93,7 +105,8 @@ describe("hashMigrationOperation", () => {
 		const hash1 = hashMigrationOperation(op1, testColumns);
 		const hash2 = hashMigrationOperation(op2, testColumns);
 
-		expect(hash1).toBe(hash2);
+		// TODO: add a helper for "re-hydrating" a migration metadata object from the hash to assert that the auto-generated name is not included in the hash.
+		expect(hash1).not.toBe(hash2);
 	});
 
 	it("functions are hashed by arity only (intentional conservative limitation)", () => {
