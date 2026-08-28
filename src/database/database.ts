@@ -163,7 +163,7 @@ export class DrizzlidbDatabase<
 
 		await this.assertAdapterExists_().close();
 
-		this.isOpen_ = false;
+		this.setVariablesForClosing_();
 
 		void this.hooks_.onAfterClose?.();
 	}
@@ -184,7 +184,7 @@ export class DrizzlidbDatabase<
 
 		await this.driver_.delete(this.name_);
 
-		this.isDeleted_ = true;
+		this.setVariablesForDeletion_();
 
 		void this.hooks_.onAfterDelete?.();
 	}
@@ -197,8 +197,8 @@ export class DrizzlidbDatabase<
 
 		await this.driver_.destroy(this.name_);
 
-		this.isOpen_ = false;
-		this.isDeleted_ = true;
+		this.setVariablesForClosing_();
+		this.setVariablesForDeletion_();
 
 		void this.hooks_.onAfterDestroy?.();
 	}
@@ -225,11 +225,28 @@ export class DrizzlidbDatabase<
 		);
 	}
 
+	/**
+	 * Opens the database connection.
+	 *
+	 * @throws {DrizzlidbError} if the database wasn't initialized properly or is deleted.
+	 * @returns A promise resolving to the database instance.
+	 */
+	async open(): Promise<this> {
+		if (this.isDeleted_)
+			throw createInternalError(
+				`Database '${this.name_}' has been deleted and cannot be opened`,
+			);
+
+		if (this.isOpen_) return this;
+
+		return this["~init"]();
+	}
+
 	/** Manually create a transaction and have all db calls within implictly use it instead of recreating new transactions per query.
 	 *
 	 * Useful for batch queries and ACID-compliant actions.
 	 *
-	 * @throws {DrizzlidbError} if the database wasn't initialized properly.
+	 * @throws {DrizzlidbError} if the database wasn't initialized properly or is deleted.
 	 */
 	async trx<TScopedTables extends AtLeastOne<TAnyTable>, TReturnVal>(
 		[firstTable, ...otherTables]: TScopedTables,
@@ -282,6 +299,17 @@ export class DrizzlidbDatabase<
 			);
 
 		return this.adapter_;
+	}
+
+	private setVariablesForClosing_(): void {
+		this.isOpen_ = false;
+		this.isInitialized_ = false;
+		this.initializationPromise_ = undefined;
+		this.adapter_ = undefined;
+	}
+
+	private setVariablesForDeletion_(): void {
+		this.isDeleted_ = true;
 	}
 
 	private async initializeInternalTables_(
