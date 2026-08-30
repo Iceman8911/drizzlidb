@@ -8,6 +8,7 @@
 	"description": "Typesafe drizzle-orm inspired abstraction over IndexedDB and KV-storage.",
 	"devDependencies": {
 		"@biomejs/biome": "^2.4.13",
+		"@playwright/test": "1.58.2",
 		"@types/bun": "latest",
 		"bumpp": "^11.0.1",
 		"fake-indexeddb": "^6.2.5",
