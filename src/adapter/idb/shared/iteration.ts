@@ -1,8 +1,11 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
-import type { GenericObject } from "@/shared/types/util";
+import type {
+	StorageRecord,
+	StorageScanOptions,
+	StorageTableRow,
+} from "@/adapter/base";
 import { isNotUndefined } from "@/shared/util";
-import type { StorageRecord, StorageScanOptions } from "../../base/base";
 import { toAdapterError } from "../../shared/error";
 import type { AdapterValidKey } from "../../shared/types/adapter";
 import { IdbDomExceptionEnum } from "./dom-exception";
@@ -16,7 +19,7 @@ export interface IdbQueryObjectParam {
 }
 
 export const scanUsingCursor = async function* <
-	T extends GenericObject,
+	T extends StorageTableRow,
 	TKeysOnly extends boolean = false,
 >(
 	storeOrIndex: IDBObjectStore | IDBIndex,
@@ -96,6 +99,35 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 	const count = isNotUndefined(limit) ? offset + limit : undefined;
 	const isKeyMode = mode === "key";
 
+	/**
+	 * Collects results via the cursor-based scanner.
+	 *
+	 * Key mode collects `primaryKey` so index `getAllKeys` returns primary keys. `scanUsingCursor` maps `unique` onto `nextunique`/`prevunique` and handles `limit`/`offset`/`range`, so options are passed through as-is.
+	 */
+	const collectFromScanner = async () => {
+		const res: any[] = [];
+
+		for await (const scannedResult of scanner({
+			direction,
+			keysOnly: isKeyMode,
+			limit,
+			offset,
+			range,
+			unique,
+		})) {
+			res.push(isKeyMode ? scannedResult.primaryKey : scannedResult.value);
+		}
+
+		return res;
+	};
+
+	/**
+	 * `unique` always uses a cursor scan since the fast paths cannot dedupe (on non-primary key / unique index lookups).
+	 */
+	if (unique && storeLike instanceof IDBIndex && !storeLike.unique) {
+		return collectFromScanner();
+	}
+
 	try {
 		const options: IdbQueryObjectParam = {
 			count,
@@ -110,7 +142,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 			 */
 			// @ts-expect-error
 			isKeyMode ? storeLike.getAllKeys(options) : storeLike.getAll(options),
-		).then((res) => res);
+		);
 
 		return offset ? result.slice(offset) : result;
 	} catch (e) {
@@ -128,25 +160,12 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 					isKeyMode
 						? storeLike.getAllKeys(query, count)
 						: storeLike.getAll(query, count),
-				).then((res) => res);
+				);
 
 				return offset ? result.slice(offset) : result;
 			} else {
 				// Fallback to cursor iteration
-				const res: any[] = [];
-
-				for await (const scannedResult of scanner({
-					direction,
-					keysOnly: isKeyMode,
-					limit,
-					offset,
-					range,
-					unique,
-				})) {
-					res.push(isKeyMode ? scannedResult.key : scannedResult.value);
-				}
-
-				return res;
+				return collectFromScanner();
 			}
 		})();
 	}
