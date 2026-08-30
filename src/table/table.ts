@@ -428,7 +428,13 @@ export class Table<
 		return this.initializationPromise_;
 	}
 
-	/** @internal */
+	/**
+	 * Returns the pending migrations for this table. These are the migrations that have been added via `.migrate()` but have not yet been executed.
+	 *
+	 * NOTE: This will return an empty array after the `"~init"` method has been called and the migrations have been executed.
+	 *
+	 *  @internal
+	 */
 	get "~pendingMigrations"(): ReadonlyArray<Migration> {
 		return this.pendingMigrations_;
 	}
