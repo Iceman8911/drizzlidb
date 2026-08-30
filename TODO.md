@@ -1,69 +1,88 @@
-- make it more ergonomic when altering reference values like arrays, objects, etc with a callback in the update arg, that internally fetches the row result and makes modifications based off the callback. 
-- add `.references()` to builders 
-- add table-level hooks for doing stuff before/after creating / updating/ and deleting. this can also be used to implement full text search with multi entry indexes (https://gist.github.com/inexorabletash/a279f03ab5610817c0540c83857e4295) 
-- Implement the db class 
-- for da migrator, add `.rename()` and `.replace()` 
-- support recreating tables based off existing table data entirely with a new `.recreate()` method for destructive operations like altering the primary key or renaming the table
-- add composite + multientry index support. 
-- optimize adapter code to create implict trransactions as needed but not do that if an already exisiting one exists
-- eventually sotre a metabale map for column names and a set of index names that include em. for optimization
-- add `id`s to columns and tables so it'll be `${name}--${id}`
-- consider flattening the args of `.default()` and `.update()` to a single arg 
-- write more tests for each feature folder.
-- add batch reading to idb adapter.
-- update the adapter methods to accept a transcation asa n optional last param. At least on the schema ones
-- store and cache transactions in schema adapter
-- maybe remove promisable support for `.default()` since it may be used during db opening and upgrade.
-- maybe add a method / config on the idb adpater for requesting storage persistence
-- use a single adapter test function and pass idb / kv adapters 
-- add memory and kv adapters
-- see whether the storage adapter interfaces, especially the table, can have some stuff trimmed out
-- trim down the column props
-- make adapters expose a comparison method on the schema for sorting
-- allow custom js callbacks for searching and ordering in query builders
-- remove column types
-- consider adding an AdapterInitializationError specifically for cases where the db fails to be opened (another tab already hodls the lock)
-- maybe make conditions classes and give em a method for deriving ids for matching
-- add a "custom" js where condition
-- make idbfactory and idbkeyrange configurations in the adapter
-- allow multiple open db connections (as long as they open the smae version)
-- add adapters for concurrency / cross tab communication (broadcast channel, local storage + storage event, etc)
-- prevent unwrappings in like / ilike if the column is not indexed / a primary constraint
-- make computed columns throw if attempted to be indexed (single or composite)
-- ensure that computed column data is intialized in the query execution part
-- restructure / further modularize code and use a tonne of dynamic imports where possible to minimise bundle size impact
-- consider storing seperate internal properties to make full scans indexable (like storing meta for columns set to nullish).
--  normalize all the usages of column / {column, path?}
-- need a heavy refactor since the code is beginning to rot a bit
-- maybe use the column builder instnace / generics to constrain its columntypeenum. In fact, only make it required on `array`(if not targetting `length`), `custom`, and `json`, and even then narrow the enum memebr to one matching the type at `path` (i.e `ColumnTypeEnum.String` is only allowed for `foo.stringProp`)
-- add a function that parses row data when given a record of toher columsn
-- revert back to the ultra type-safe api!
-- determine if it's worth it to record index names on the type level (maybe I should just encode as much info into the type system as i can, hmm...)
-- implement opt-in sharding (good for pk access, but could be worse for others :p)
-- make codecs incompatible with computations
-- add a note that circular references in columnsa re unsupported. In fact, consider detecting this at runtime schema construction and throw 
-- computed columns should ensure deps exist in the table
-- tables should have unique names
-- the migration builder should do some normalization where possible, like remvoing add/alterColumn and dropColumn combos 
-- Find out a way to only extract the vital parts of a stringified function 
-- Pull up exisiting index names from the adapter during migrations to check for inconsisitencies :p
-- add a way to hard delete all table entries
-- in addition to the .liveQuery() todo, add a way to get a stream of diffs from an observed query (arather than the full data on change)
- - in tests, try not to rely on auto-generated index names (unless we're actively checking them). Use explicit names instead
- - Add and explictly document MIN_KEY (-Infinity) and MAX_KEY ([[]]) constants for querying
- - make the column builders immmutable
- - the delte builder should return a type error and / or throw at runtime if without a "where" clause. Provide an explict `.all()` method
- - Make the column and table names branded
- - Maybe add a column method for validating that an arbitrary value matches it, and then use this in query code for opt-in validation
- - add custom callback support to OrderByConditions
- - maybe, add the primary key (composite or not) into the table, and use it for a `.whereKey()` method on query builders
- - encode column-like data into condition types, for type-level validation on query and ordering conditions
- - support partial indexes
- - add an `.explain()` for query builder plans
- - Make the conditions `eq()`, `gt()`, `lt()`, `gte()`, and `lte()` accept another table's column in the value position and even expressions in the future like `add(col, 10)`, `lower(cols.name)`, etc
- - on the select query builder, add the `.keys()` method for soelye returning primary keys/
-    - also add:
-        - after()     → useful pagination primitive, later after order/index API settles
-        - distinct()  → much lower priority; only add with clearly defined result equality
- - make queries more composable
- - maybe add queuing on updates affecting the smae primary keys
+# TODO
+
+## Query Builder
+- [ ] Add `.references()` to builders
+- [ ] Add `.explain()` for query builder plans
+- [ ] Add `.keys()` to select builder (return only primary keys)
+- [ ] Add `.after()` for pagination (after order/index API settles)
+- [ ] Add `.distinct()` (low priority, needs clear result equality)
+- [ ] Make delete builder throw if no `where` clause; add explicit `.all()` method
+- [-] Make conditions (`eq`, `gt`, `lt`, `gte`, `lte`) accept table columns and expressions 
+- [ ] Add custom callback support to `OrderByConditions`
+- [-] Add custom JS `where` condition
+- [-] Make queries more composable
+
+## Column & Table
+- [ ] Add `id`s to columns and tables (`${name}--${id}`)
+- [ ] Make column builders immutable
+- [ ] Make column and table names branded
+- [-] Add column method for validating arbitrary values (mechanism exists; enforced during migrations but not live insert/update yet)
+- [x] Ensure computed columns throw if indexed
+- [ ] Ensure computed column deps exist in the table
+- [ ] Make codecs incompatible with computations
+- [ ] Detect circular column references at runtime and throw
+- [x] Ensure tables have unique names
+- [x] Flatten `.default()` and `.update()` args to a single arg
+- [x] Remove promisable support for `.default()`
+- [ ] Remove column types
+
+## Migration & Schema
+- [ ] Add `.replace()` to migrator (`.rename*` already done)
+- [ ] Add `.recreate()` for destructive operations (alter PK, rename table)
+- [ ] Normalize migration builder (remove add/alterColumn + dropColumn combos)
+- [ ] Pull existing index names from adapter during migrations to check inconsistencies
+- [ ] Add table-level hooks (before/after create, update, delete) — also enables full-text search with multi-entry indexes
+
+## Adapters
+- [ ] Add KV adapter (memory adapter is complete)
+- [ ] Add batch reading to IDB adapter (current `getMany` is per-key, not real batch)
+- [x] Optimize adapter to create implicit transactions only when needed
+- [ ] Store and cache transactions in schema adapter
+- [ ] Speed up reads with in-memory caches (cache layer above adapters, configurable TTL, invalidation on writes)
+- [ ] Provide memory fallback for IDB adapter to gracefully degrade when IDB is unavailable (e.g., Safari private mode)
+- [x] Update adapter methods to accept optional transaction as last param
+- [ ] Add method/config on IDB adapter for requesting storage persistence
+- [ ] Make IDB factory and IDBKeyRange configurable in adapter
+- [x] Allow multiple open DB connections (same version)
+- [ ] Add adapters for concurrency / cross-tab communication (broadcast channel, localStorage + storage event)
+- [ ] Add `AdapterInitializationError` for DB open failures (e.g., another tab holds lock)
+- [ ] Trim storage adapter interfaces (especially table)
+- [ ] Trim down column props
+- [ ] Make adapters expose comparison method on schema for sorting
+- [x] Use a single adapter test function for IDB/KV adapters
+
+## Database Core
+- [x] Implement the DB class
+- [x] Add manual `db.open()`
+- [x] Add opt-in hash verification for non-upgrades
+- [ ] Add queuing on updates affecting the same primary keys
+- [ ] Add hard delete for all table entries
+- [ ] Add `.liveQuery()` and diff stream for observed queries
+- [ ] Add `.whereKey()` using primary key (composite or not)
+- [ ] Prefix all generated hashes/serialized strings with library version identifier (mechanism exists but unused)
+
+## Indexing
+- [x] Add composite + multi-entry index support
+- [ ] Support partial indexes
+- [ ] Store metatable map for column names and index names (optimization)
+- [ ] Store separate internal properties for indexable full scans (e.g., nullish column meta)
+- [ ] Prevent unwrapping in `like`/`ilike` if column is not indexed / primary constraint
+
+## Type System
+- [x] Revert to ultra type-safe API (already present)
+- [x] Record index names on the type level
+- [ ] Constrain `ColumnTypeEnum` via column builder generics
+- [x] Encode column-like data into condition types
+
+## Refactoring
+- [x] Normalize all usages of `column` / `{column, path?}`
+- [ ] Restructure / modularize with dynamic imports to minimize bundle size (partial — sparse dynamic imports exist)
+- [ ] Add function to parse row data from a record of columns
+- [x] Extract vital parts of stringified functions
+
+## Testing
+- [ ] Write more tests for each feature folder
+- [ ] Use explicit index names in tests, unless specifically testing auto-generated name behaviour
+
+## Constants & Utilities
+- [ ] Document `MIN_KEY` (-Infinity) and `MAX_KEY` ([[]]) constants for querying
