@@ -145,7 +145,7 @@ export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
 /**
  * Table abstraction (primary storage unit).
  *
- * This is the main read/write access point for a logical collection.
+ * The main read/write access point for a logical collection.
  */
 export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	/**
@@ -292,7 +292,7 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 /**
  * Secondary index abstraction.
  *
- * This exposes a similar query shape as tables, but keyed by the index key.
+ * Same query shape as tables, but keyed by the index key.
  */
 export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
 	/**
@@ -565,62 +565,71 @@ export interface StorageSchema {
 	listTables(arg: StorageSchemaListTablesArg): Promise<ReadonlyArray<string>>;
 }
 
+interface VersionChangeEventContext {
+	newVersion: number;
+	oldVersion: number;
+}
+
+interface OnBlockedEventContext extends VersionChangeEventContext {
+	/** Abort the open attempt. Rejects the open() promise. */
+	cancel: () => void;
+}
+
+interface OnBlockingEventContext extends VersionChangeEventContext {
+	/** Close the current connection to allow the upgrade to proceed. */
+	close: () => Promise<void>;
+}
+
 export interface StorageDriverOpenOptions {
 	/**
-	 * Called when another connection attempts to open the database with a
-	 * higher version while this connection is still open.
+	 * Called when an open is blocked by connections still holding the database.
 	 *
-	 * The implementation may use this to close the current connection and
-	 * allow the upgrade to proceed.
+	 * The open stays pending until the blocking connections close, an error occurs, or `cancel()` is called to abandon it.
 	 */
-	onBlocking?: (arg: {
-		oldVersion: number;
-		newVersion: number;
-	}) => Promisable<void>;
+	onBlocked?: (ctx: OnBlockedEventContext) => Promisable<void>;
 
 	/**
-	 * Schema upgrade callback.
+	 * Called on a connection when another connection wants to upgrade the database to a higher version.
 	 *
-	 * Fires when the requested version is higher than the stored version.
-	 * This is where tables and indexes should be created or deleted.
-	 * The provided transaction is scoped to the upgrade and will commit
-	 * automatically when the callback resolves.
+	 * Close the connection via `close()` so the upgrade can proceed. If it stays open, the upgrade's open request fires `onBlocked`.
 	 */
-	onUpgrade?: (arg: {
-		adapter: StorageAdapter;
-		oldVersion: number;
-		newVersion: number;
-		trx: StorageTransaction;
-	}) => Promisable<void>;
+	onBlocking?: (ctx: OnBlockingEventContext) => Promisable<void>;
 
 	/**
-	 * Target database version.
+	 * Schema upgrade callback, called when the requested version exceeds the stored version. The only place tables and indexes can be created or deleted.
 	 *
-	 * Must be a positive integer. If the stored version is lower, an upgrade
-	 * is triggered. If omitted, the existing version is used (no upgrade).
+	 * Keep it idempotent: it can rerun for the same versions after a failed upgrade, or concurrently from another tab.
+	 */
+	onUpgrade?: (
+		ctx: {
+			adapter: StorageAdapter;
+			trx: StorageTransaction;
+		} & VersionChangeEventContext,
+	) => Promisable<void>;
+
+	/**
+	 * Target database version; a positive integer.
+	 *
+	 * Above the stored version → upgrade to it. Omitted → open at the existing version, or version 1 if the database doesn't exist yet.
 	 */
 	version?: number;
 }
 
 /**
- * Factory interface for opening and managing database instances.
+ * Opens, lists, and deletes databases.
  *
- * Handles versioning, upgrade lifecycle, and database-level operations
- * (open, delete, list). Backends mirror the IndexedDB open/versionchange
- * flow where possible.
+ * Follows IndexedDB's connection model: multiple connections to one database can coexist at the same version; version upgrades are exclusive and negotiated via `onBlocking`/`onBlocked`.
  */
 export interface StorageDriver {
 	/**
 	 * Deletes a database by name.
 	 *
-	 * @throws `DrizzlidbError` with `AdapterError` if the database is
-	 *         currently open or pending initialization.
+	 * @throws {DrizzlidbError} if the database is open or still initializing.
 	 */
 	delete(name: string): Promise<void>;
 
 	/**
-	 * Closes the database (waiting for in-flight transactions to finish),
-	 * then deletes it.
+	 * Closes every connection (including in-flight opens once they settle), then deletes the database.
 	 */
 	destroy(name: string): Promise<void>;
 
@@ -634,13 +643,9 @@ export interface StorageDriver {
 	/**
 	 * Opens a database connection.
 	 *
-	 * If the requested version is higher than the stored version, the
-	 * `onUpgrade` callback fires with a live adapter and upgrade transaction.
+	 * Any number of connections to one database can be open at once. Opening above the stored version upgrades the schema: existing connections receive `onBlocking`, and once they close, `onUpgrade` runs with a live adapter and upgrade transaction.
 	 *
-	 * @throws `DrizzlidbError` with `AdapterError` if a connection with the
-	 *         same name is already open, pending initialization, or pending
-	 *         deletion. Also throws if the version is invalid (non-integer,
-	 *         less than 1, or lower than the stored version).
+	 * @throws {DrizzlidbError} when opening below the stored version, or while the database is pending deletion.
 	 */
 	open(
 		name: string,
@@ -660,6 +665,13 @@ export interface StorageAdapter {
 	 * Once closed, no new transactions can be started.
 	 */
 	close(): Promise<void>;
+
+	/**
+	 * Whether the connection is open and usable.
+	 *
+	 * Once closed, this is permanently `false`.
+	 */
+	readonly isOpen: boolean;
 
 	/**
 	 * Database name.

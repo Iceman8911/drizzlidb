@@ -291,19 +291,41 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await closeDbs(reopened);
 			});
 
-			it("should throw on successive multiple opens of the same database as long as it isn't closed", async () => {
-				await expectToThrowDrizzlidbErrorAsync(async () => {
-					await Promise.all([driver.open("foo"), driver.open("foo")]);
-				}, DrizzlidbErrorCodeEnum.AdapterError);
+			it("should allow multiple concurrent opens of the same database", async () => {
+				// Create the schema first so both connections can use the table.
+				await driver
+					.open("foo", {
+						onUpgrade: async ({ adapter, trx }) => {
+							await adapter.schema.createTable({
+								name: "users",
+								options: { pathData: ["id"] },
+								trx,
+							});
+						},
+					})
+					.then(closeDbs);
 
-				await driver.open("bar");
-				await expectToThrowDrizzlidbErrorAsync(
-					() => driver.open("bar"),
-					DrizzlidbErrorCodeEnum.AdapterError,
-				);
+				const [first, second] = await Promise.all([
+					driver.open("foo"),
+					driver.open("foo"),
+				]);
 
-				await driver.open("foobar").then(closeDbs);
-				expect(driver.open("foobar")).resolves.toBeDefined();
+				expect(first.version).toBe(1);
+				expect(second.version).toBe(1);
+
+				// Both connections are usable and can write/read the same store.
+				await first.trx(["users"], "readwrite", async (trx) => {
+					await trx.table("users").add({ age: 20, email: "a@test.com", id: 1 });
+				});
+				await second.trx(["users"], "readonly", async (trx) => {
+					expect(await trx.table("users").get(1)).toEqual({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+				});
+
+				await Promise.all([first.close(), second.close()]);
 			});
 		});
 
@@ -340,27 +362,54 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 		});
 
-		// The adapter doesn't allow more than a single connection per database
-		describe.skip("upgrade blocking", () => {
+		describe("upgrade blocking", () => {
 			it("should trigger blocking callback and unblock after closing old connection", async () => {
 				const dbName = createDbName();
-				let blocked = false;
+				let blockingCalled = false;
 				let blockingAdapter: StorageAdapter | undefined;
 
 				const first = await driver.open(dbName, {
 					onBlocking: () => {
-						blocked = true;
-						void blockingAdapter?.close();
+						blockingCalled = true;
+						// Close asynchronously (not synchronously) so the platform  has a chance to fire `blocked` if it's going to
+						setTimeout(() => void blockingAdapter?.close(), 0);
 					},
 				});
 				blockingAdapter = first;
 
 				const upgraded = await driver.open(dbName, { version: 2 });
 
-				expect(blocked).toBe(true);
+				expect(blockingCalled).toBe(true);
 				expect(upgraded.version).toBe(2);
 
 				await closeDbs(first, upgraded);
+			});
+
+			it("should fire onBlocked and reject on cancel()", async () => {
+				const dbName = createDbName();
+				let blockedFired = false;
+
+				// Hold an open connection; do NOT cooperate on onBlocking.
+				const holder = await driver.open(dbName);
+
+				const upgradePromise = driver.open(dbName, {
+					onBlocked: ({ cancel }) => {
+						blockedFired = true;
+						cancel();
+					},
+					version: 2,
+				});
+
+				// The upgrade attempt stays pending; only cancel() settles it.
+				await expectToThrowDrizzlidbErrorAsync(
+					() => upgradePromise,
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+				expect(blockedFired).toBe(true);
+
+				// Holder still works.
+				expect(holder.isOpen).toBe(true);
+				await closeDbs(holder);
 			});
 		});
 
@@ -402,12 +451,14 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			it("should fail if database is opening while deletion is attempted", async () => {
 				const openPromise = driver.open("foo");
 
+				// The open is still in flight (pending initialization).
 				await expectToThrowDrizzlidbErrorAsync(
 					() => driver.delete("foo"),
 					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await openPromise;
+				await closeDbs(await openPromise.then((db) => db));
 			});
 		});
 
@@ -464,6 +515,29 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await driver.open("foo");
 				await driver.destroy("foo");
 				await driver.destroy("foo");
+
+				expect(driver.list()).resolves.not.toContain("foo");
+			});
+
+			it("should wait for an in-flight open to settle, then delete", async () => {
+				// Keep the open pending ~50ms so destroy() sees a real in-flight open.
+				const openPromise = driver.open("foo", {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							options: { pathData: ["id"] },
+							trx,
+						});
+						await new Promise((res) => setTimeout(res, 50));
+					},
+				});
+
+				// destroy() resolves, waiting for the in-flight open.
+				await driver.destroy("foo");
+
+				// The open itself resolves, but its connection was closed.
+				const opened = await openPromise;
+				expect(opened.isOpen).toBe(false);
 
 				expect(driver.list()).resolves.not.toContain("foo");
 			});

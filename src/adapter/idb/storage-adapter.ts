@@ -3,28 +3,45 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import type { StorageAdapter, StorageTransactionMode } from "../base/base";
 import type { IdbStorageConfig } from "./shared/config";
+import { IdbDatabaseConnectionRegistry } from "./shared/connection-registry";
 import { promisifyTransaction } from "./shared/promisify";
-import { openedDatabases } from "./shared/state";
 import { IdbStorageSchema } from "./storage-schema";
 import { IdbStorageTransaction } from "./storage-transaction";
+
+const convertAndRejectError = (
+	e: unknown,
+	reject: (reason?: unknown) => void,
+) => {
+	if (e instanceof DrizzlidbError || e instanceof DOMException) {
+		return reject(
+			new DrizzlidbError({
+				cause: e,
+				code: DrizzlidbErrorCodeEnum.TransactionError,
+				message: e.message,
+			}),
+		);
+	}
+
+	return reject(
+		DrizzlidbError.toErr(e, DrizzlidbErrorCodeEnum.TransactionError),
+	);
+};
 
 export class IdbStorageAdapter implements StorageAdapter {
 	readonly name: string;
 	readonly schema: IdbStorageSchema;
 	readonly version: number;
 
-	private readonly config_: IdbStorageConfig;
-	private readonly db_: IDBDatabase;
 	/** Whether the underlying database is open or not */
 	private isOpen_ = true;
 
-	constructor(db: IDBDatabase, config: IdbStorageConfig) {
-		this.name = db.name;
-		this.schema = new IdbStorageSchema(db, config);
-		this.version = db.version;
-
-		this.config_ = config;
-		this.db_ = db;
+	constructor(
+		private readonly db_: IDBDatabase,
+		private readonly config_: IdbStorageConfig,
+	) {
+		this.name = db_.name;
+		this.schema = new IdbStorageSchema(db_, config_);
+		this.version = db_.version;
 	}
 
 	async close(): Promise<void> {
@@ -32,14 +49,16 @@ export class IdbStorageAdapter implements StorageAdapter {
 
 		this.db_.close();
 
-		const existing = openedDatabases.get(this.name);
+		IdbDatabaseConnectionRegistry.remove(this);
 
-		if (existing) existing.state = "closed";
-
-		// Wait a bit for transactions to close
+		// Wait a bit for transactions to auto-close
 		await new Promise((res) => setTimeout(res));
 
 		this.isOpen_ = false;
+	}
+
+	get isOpen(): boolean {
+		return this.isOpen_;
 	}
 
 	async trx<TReturnVal>(
@@ -50,22 +69,6 @@ export class IdbStorageAdapter implements StorageAdapter {
 		fn: (tx: IdbStorageTransaction) => Promise<TReturnVal>,
 	): Promise<TReturnVal> {
 		return new Promise((resolve, reject) => {
-			const mapError = (e: unknown) => {
-				if (e instanceof DrizzlidbError || e instanceof DOMException) {
-					return reject(
-						new DrizzlidbError({
-							cause: e,
-							code: DrizzlidbErrorCodeEnum.TransactionError,
-							message: e.message,
-						}),
-					);
-				}
-
-				return reject(
-					DrizzlidbError.toErr(e, DrizzlidbErrorCodeEnum.TransactionError),
-				);
-			};
-
 			try {
 				const trx = this.db_.transaction(tables, mode, this.config_);
 
@@ -89,10 +92,10 @@ export class IdbStorageAdapter implements StorageAdapter {
 							await wrappedTrx.abort();
 						} catch {}
 
-						mapError(e);
+						convertAndRejectError(e, reject);
 					});
 			} catch (e) {
-				mapError(e);
+				convertAndRejectError(e, reject);
 			}
 		});
 	}

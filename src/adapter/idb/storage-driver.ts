@@ -1,17 +1,24 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: <Generics> */
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
+import { createAdapterError } from "@/shared/error";
 import type { StorageDriver, StorageDriverOpenOptions } from "../base/base";
 import {
 	catchAndRethrowSynchronousErrors,
 	toAdapterError,
 } from "../shared/error";
 import type { IdbStorageConfig } from "./shared/config";
-import { openedDatabases } from "./shared/state";
+import { IdbDatabaseConnectionRegistry } from "./shared/connection-registry";
 import { IdbStorageAdapter } from "./storage-adapter";
 import { IdbStorageTransaction } from "./storage-transaction";
 
+const MIN_DB_VERSION = 1;
+
 const pendingDatabaseDeletions = new Set<string>();
+const pendingDatabaseInitializations = new Map<
+	string,
+	Set<Promise<IdbStorageAdapter>>
+>();
 
 export class IdbStorageDriver implements StorageDriver {
 	/** Use a getter since top-level idb declarations throw in node before `fake-indexeddb` can polyfill it. */
@@ -30,22 +37,15 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async delete(name: string): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			const existing = openedDatabases.get(name);
+			if (pendingDatabaseInitializations.has(name))
+				throw createAdapterError(
+					`Database '${name}' is initializing. Wait until it is completely opened before calling '.destroy()' or '.close()' then '.delete()'`,
+				);
 
-			if (existing) {
-				switch (existing.state) {
-					case "opened":
-						throw new DrizzlidbError({
-							code: DrizzlidbErrorCodeEnum.AdapterError,
-							message: `Database '${name}' is open. Close it first with '.close()' or call '.destroy()'`,
-						});
-					case "pending":
-						throw new DrizzlidbError({
-							code: DrizzlidbErrorCodeEnum.AdapterError,
-							message: `Database '${name}' is initializing. Wait until it is completely opened before calling '.destroy()' or '.close()' then '.delete()'`,
-						});
-				}
-			}
+			if (IdbDatabaseConnectionRegistry.hasLive(name))
+				throw createAdapterError(
+					`Database '${name}' is open. Close it first with '.close()' or call '.destroy()'`,
+				);
 
 			pendingDatabaseDeletions.add(name);
 
@@ -55,8 +55,6 @@ export class IdbStorageDriver implements StorageDriver {
 						IdbStorageDriver.factory_.deleteDatabase(name);
 
 					deletionRequest.onsuccess = () => {
-						openedDatabases.delete(name);
-
 						resolve();
 					};
 
@@ -75,10 +73,13 @@ export class IdbStorageDriver implements StorageDriver {
 							new DrizzlidbError({
 								cause: deletionRequest.error,
 								code: DrizzlidbErrorCodeEnum.AdapterError,
-								message: deletionRequest.error?.message ?? ``,
+								message:
+									deletionRequest.error?.message ??
+									`Database deletion blocked for '${name}'`,
 							}),
 						);
 				}).finally(() => {
+					// Always remove the pending deletion state
 					pendingDatabaseDeletions.delete(name);
 				});
 			} else {
@@ -93,14 +94,21 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async destroy(name: string): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			const data = openedDatabases.get(name);
 			const promises: Promise<void>[] = [];
 
-			if (data) {
+			// Close all open connections
+			for (const adapter of IdbDatabaseConnectionRegistry.all(name)) {
+				promises.push(adapter.close());
+			}
+
+			// Also close connections that are still opening once they finish.
+			for (const promise of pendingDatabaseInitializations.get(name) ?? []) {
 				promises.push(
-					data.state !== "pending"
-						? data.db.close()
-						: (data.promise?.then((db) => db.close()) ?? Promise.resolve()),
+					promise.then(
+						(adapter) => adapter.close(),
+						// Ignore failed opens; the database is being deleted anyway.
+						() => {},
+					),
 				);
 			}
 
@@ -134,181 +142,198 @@ export class IdbStorageDriver implements StorageDriver {
 	async open(
 		name: string,
 		{
+			version: possiblyGivenVersionToOpen,
+
+			onBlocked,
 			onBlocking,
 			onUpgrade,
-			version: versionToOpen,
 		}: StorageDriverOpenOptions = {},
 	): Promise<IdbStorageAdapter> {
-		const pending = openedDatabases.get(name);
-
-		if (pending && pending.state !== "closed") {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.AdapterError,
-				message: `Database '${name}' already exists with state: ${pending.state}. Consider calling '.close()' on it first`,
-			});
-		}
-
 		if (pendingDatabaseDeletions.has(name))
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.AdapterError,
-				message: `Database '${name}' is pending deletion and cannot be re-opened till it is deleted`,
-			});
+			throw createAdapterError(
+				`Database '${name}' is pending deletion and cannot be re-opened till it is deleted`,
+			);
 
-		openedDatabases.set(name, { state: "pending" });
+		const dbInitPromise = new Promise<IdbStorageAdapter>((resolve, reject) => {
+			const isDbVersionExplictlyGiven =
+				typeof possiblyGivenVersionToOpen === "number";
 
-		try {
-			const isVersionToOpenExplictlyGiven = typeof versionToOpen === "number";
+			const storedDbVersion = this.getStoredDbVersion_(name).then(
+				(storedDbVersion) => {
+					if (isDbVersionExplictlyGiven) {
+						if (possiblyGivenVersionToOpen < MIN_DB_VERSION)
+							throw createAdapterError(
+								`Cannot open database '${name}' with a version lower than '${MIN_DB_VERSION}'. Used '${possiblyGivenVersionToOpen}'`,
+							);
 
-			const storedDbVersion = await this.getStoredDbVersion_(name);
+						if (possiblyGivenVersionToOpen < storedDbVersion)
+							throw createAdapterError(
+								`Cannot open database '${name}' with a lower version than '${storedDbVersion}'.Used '${possiblyGivenVersionToOpen}'`,
+							);
 
-			if (isVersionToOpenExplictlyGiven) {
-				if (versionToOpen < 1)
-					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.AdapterError,
-						message: `Cannot open database '${name}' with a version lower than '1'. Used '${versionToOpen}'`,
-					});
+						if (!Number.isInteger(possiblyGivenVersionToOpen))
+							throw createAdapterError(
+								`Cannot open database '${name}' with a non-integer version. Used '${possiblyGivenVersionToOpen}'`,
+							);
+					}
 
-				if (versionToOpen < storedDbVersion)
-					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.AdapterError,
-						message: `Cannot open database '${name}' with a lower version than '${storedDbVersion}'.Used '${versionToOpen}'`,
-					});
+					const versionToOpen =
+						(possiblyGivenVersionToOpen ?? storedDbVersion) || MIN_DB_VERSION;
 
-				if (!Number.isFinite(versionToOpen) || !Number.isInteger(versionToOpen))
-					throw new DrizzlidbError({
-						code: DrizzlidbErrorCodeEnum.AdapterError,
-						message: `Cannot open database '${name}' with a non-finite or fractional number. Used '${versionToOpen}'`,
-					});
-			}
+					const attachSharedDbHandlers = (
+						db: IDBDatabase,
+						wrappedDb: IdbStorageAdapter,
+					) => {
+						db.onclose = () => IdbDatabaseConnectionRegistry.remove(wrappedDb);
 
-			const shouldUpgrade = isVersionToOpenExplictlyGiven
-				? versionToOpen > storedDbVersion
-				: // If the db doesn't exist underneath, then an upgrade SHOULD happen, else it will default to the underlying version.
-					!(await this.list()).includes(name);
+						db.onversionchange = ({ newVersion, oldVersion }) =>
+							onBlocking?.({
+								close: () => wrappedDb.close(),
+								newVersion: newVersion ?? versionToOpen,
+								oldVersion,
+							});
+					};
 
-			const openDbRequest = IdbStorageDriver.factory_.open(name, versionToOpen);
+					const fail = (err: DrizzlidbError) => reject(err);
 
-			const promise = new Promise<IdbStorageAdapter>((resolve, reject) => {
-				const attachSharedDbHandlers = (
-					db: IDBDatabase,
-					wrappedDb: IdbStorageAdapter,
-				) => {
-					db.onclose = () =>
-						openedDatabases.set(name, {
-							db: wrappedDb,
-							state: "closed",
-						});
+					const rememberDbFallback = async (version: number) => {
+						if (this.supportsDatabaseListGetter_) return;
 
-					db.onversionchange = ({ newVersion, oldVersion }) =>
-						onBlocking?.({
-							newVersion: newVersion ?? versionToOpen ?? oldVersion,
-							oldVersion,
-						});
-				};
+						const { IDB_ES2020_FALLBACK } = await import(
+							"./idb-es2020-fallback"
+						);
+						IDB_ES2020_FALLBACK.rememberDb({ name, version });
+					};
 
-				const fail = (err: DrizzlidbError) => {
-					openedDatabases.delete(name);
-					reject(err);
-				};
+					const openDbRequest = IdbStorageDriver.factory_.open(
+						name,
+						possiblyGivenVersionToOpen,
+					);
 
-				const rememberDbFallback = async (version = 1) => {
-					if (this.supportsDatabaseListGetter_) return;
+					let adapterFromUpgradeIfAny: IdbStorageAdapter | undefined;
+					let didUserCancelOpenAttempt = false;
 
-					const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
-					IDB_ES2020_FALLBACK.rememberDb({ name, version });
-				};
+					// Wrapped adapter is ALWAYS resolved here, since `onsuccess` always runs after `onupgradeneeded` (if it runs). If `onupgradeneeded` does not run, the adapter is created here.
+					openDbRequest.onsuccess = () => {
+						const { result: db } = openDbRequest;
 
-				openDbRequest.onsuccess = () => {
-					const { result: db } = openDbRequest;
+						if (didUserCancelOpenAttempt) {
+							db.close();
 
-					if (!shouldUpgrade) {
-						const wrappedDb = new IdbStorageAdapter(db, this.config_);
+							return;
+						}
 
-						openedDatabases.set(name, {
-							db: wrappedDb,
-							state: "opened",
-						});
+						const wrappedDb =
+							adapterFromUpgradeIfAny ??
+							new IdbStorageAdapter(db, this.config_);
 
 						attachSharedDbHandlers(db, wrappedDb);
 
-						return rememberDbFallback(versionToOpen).then(() =>
-							resolve(wrappedDb),
-						);
-					}
-				};
+						return rememberDbFallback(versionToOpen).then(() => {
+							IdbDatabaseConnectionRegistry.add(wrappedDb);
 
-				openDbRequest.onupgradeneeded = async ({ newVersion, oldVersion }) => {
-					const { result: db, transaction } = openDbRequest;
+							resolve(wrappedDb);
+						});
+					};
 
-					if (!shouldUpgrade || !transaction) return;
+					// Upgrade runs, but the wrapped adapter is not resolved here
+					openDbRequest.onupgradeneeded = async ({
+						newVersion,
+						oldVersion,
+					}) => {
+						const { result: db, transaction } = openDbRequest;
 
-					const resolvedNewVersion = newVersion ?? versionToOpen ?? 1;
+						if (didUserCancelOpenAttempt || !transaction) {
+							db.close();
 
-					try {
-						const wrappedDb = new IdbStorageAdapter(db, this.config_);
+							return;
+						}
 
-						transaction.oncomplete = () => {
-							openedDatabases.set(name, {
-								db: wrappedDb,
-								state: "opened",
-							});
+						const resolvedNewVersion = newVersion ?? versionToOpen;
 
-							return rememberDbFallback(resolvedNewVersion).then(() =>
-								resolve(wrappedDb),
-							);
-						};
+						adapterFromUpgradeIfAny = new IdbStorageAdapter(db, this.config_);
 
 						transaction.onabort = () => {
 							fail(
+								createAdapterError(
+									`Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
+								),
+							);
+						};
+
+						attachSharedDbHandlers(db, adapterFromUpgradeIfAny);
+
+						try {
+							await onUpgrade?.({
+								adapter: adapterFromUpgradeIfAny,
+								newVersion: resolvedNewVersion,
+								oldVersion,
+								trx: new IdbStorageTransaction(
+									transaction,
+									adapterFromUpgradeIfAny,
+								),
+							});
+						} catch (e) {
+							try {
+								transaction.abort();
+							} catch {}
+
+							fail(
 								new DrizzlidbError({
+									cause: e,
 									code: DrizzlidbErrorCodeEnum.AdapterError,
 									message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
 								}),
 							);
-						};
+						}
+					};
 
-						attachSharedDbHandlers(db, wrappedDb);
+					openDbRequest.onblocked = ({ newVersion, oldVersion }) => {
+						onBlocked?.({
+							cancel: () => {
+								if (didUserCancelOpenAttempt) return;
 
-						await onUpgrade?.({
-							adapter: wrappedDb,
-							newVersion: resolvedNewVersion,
+								didUserCancelOpenAttempt = true;
+
+								fail(
+									createAdapterError(
+										`Upgrade blocked for '${name}' (aborted by caller)`,
+									),
+								);
+							},
+							newVersion: newVersion ?? versionToOpen,
 							oldVersion,
-							trx: new IdbStorageTransaction(transaction, wrappedDb),
 						});
-					} catch (e) {
-						try {
-							transaction.abort();
-						} catch {}
+					};
 
-						fail(
-							new DrizzlidbError({
-								cause: e,
-								code: DrizzlidbErrorCodeEnum.AdapterError,
-								message: `Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
-							}),
-						);
-					}
-				};
+					openDbRequest.onerror = () =>
+						fail(toAdapterError(openDbRequest.error));
+				},
+			);
 
-				openDbRequest.onblocked = ({ newVersion, oldVersion }) =>
-					fail(
-						new DrizzlidbError({
-							code: DrizzlidbErrorCodeEnum.AdapterError,
-							message: `Upgrade blocked for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${newVersion ?? versionToOpen ?? 1}'`,
-						}),
-					);
-
-				openDbRequest.onerror = () => fail(toAdapterError(openDbRequest.error));
+			storedDbVersion.catch((e) => {
+				reject(toAdapterError(e));
 			});
+		}).finally(() => {
+			const pendingDbs = pendingDatabaseInitializations.get(name);
 
-			openedDatabases.set(name, { promise, state: "pending" });
+			if (pendingDbs) {
+				pendingDbs.delete(dbInitPromise);
 
-			return await promise;
-		} catch (e) {
-			openedDatabases.delete(name);
+				if (pendingDbs.size === 0) {
+					pendingDatabaseInitializations.delete(name);
+				}
+			}
+		});
 
-			throw toAdapterError(e);
-		}
+		pendingDatabaseInitializations.set(
+			name,
+			(pendingDatabaseInitializations.get(name) ?? new Set()).add(
+				dbInitPromise,
+			),
+		);
+
+		return await dbInitPromise;
 	}
 
 	private async getStoredDbVersion_(dbName: string): Promise<number> {

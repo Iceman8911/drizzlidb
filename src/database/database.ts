@@ -97,7 +97,6 @@ export class DrizzlidbDatabase<
 	private initializationPromise_?: Promise<this>;
 	private isDeleted_ = false;
 	private isInitialized_ = false;
-	private isOpen_ = false;
 	private readonly name_: string;
 	/** Indexed by the table name */
 	private readonly tables_: ReadonlyMap<string, Table>;
@@ -301,8 +300,11 @@ export class DrizzlidbDatabase<
 		return this.adapter_;
 	}
 
+	private get isOpen_(): boolean {
+		return !!this.adapter_?.isOpen;
+	}
+
 	private setVariablesForClosing_(): void {
-		this.isOpen_ = false;
 		this.isInitialized_ = false;
 		this.initializationPromise_ = undefined;
 		this.adapter_ = undefined;
@@ -415,7 +417,6 @@ export class DrizzlidbDatabase<
 					.then((adapter) => {
 						this.adapter_ = adapter;
 						this.isInitialized_ = true;
-						this.isOpen_ = true;
 
 						res(this);
 					})

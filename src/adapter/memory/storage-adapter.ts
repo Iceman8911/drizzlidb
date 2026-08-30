@@ -31,6 +31,10 @@ export class MemoryStorageAdapter implements StorageAdapter {
 		return this.store_.version_;
 	}
 
+	get isOpen(): boolean {
+		return this.open_;
+	}
+
 	/** Exposed for the driver to mark the schema as being in an upgrade. */
 	markSchemaInUpgrade(value: boolean): void {
 		this.schema.setInUpgrade(value);
