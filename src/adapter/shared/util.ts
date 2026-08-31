@@ -110,7 +110,7 @@ export const getIdFromAdapterSortableValue = (
 	}
 
 	if (isArray(value))
-		return `array:${value.map(getIdFromAdapterSortableValue).join("_")}`;
+		return `array:[${value.map(getIdFromAdapterSortableValue).join(",")}]`;
 
 	return getIdFromAdapterKey(value);
 };
