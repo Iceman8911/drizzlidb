@@ -413,6 +413,122 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(holder.isOpen).toBe(true);
 				await closeDbs(holder);
 			});
+
+			it("should resolve a blocked upgrade once the blocking connection closes without cancel()", async () => {
+				const dbName = createDbName();
+
+				// Seed data at v1 so we can prove the blocked upgrade preserves it.
+				const v1 = await driver.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							options: { pathData: ["id"] },
+							trx,
+						});
+					},
+					version: 1,
+				});
+
+				await v1.trx(["users"], "readwrite", async (trx) => {
+					await trx.table<UserRow>("users").put({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+				});
+				await v1.close();
+
+				// The holder does NOT cooperate with the upgrade request.
+				const holder = await driver.open(dbName);
+
+				let blockedVersions:
+					| { newVersion: number; oldVersion: number }
+					| undefined;
+
+				const upgradePromise = driver.open(dbName, {
+					onBlocked: (ctx) => {
+						expect(ctx.reason).toBe("upgrade");
+
+						if (ctx.reason === "upgrade")
+							blockedVersions = {
+								newVersion: ctx.newVersion,
+								oldVersion: ctx.oldVersion,
+							};
+						// Deliberately no cancel() since the holder will close later.
+					},
+					version: 2,
+				});
+
+				// Let the block fire, then confirm the open is still pending.
+				await new Promise((resolve) => setTimeout(resolve, 30));
+
+				expect(blockedVersions).toEqual({ newVersion: 2, oldVersion: 1 });
+
+				const stillPending = await Promise.race([
+					upgradePromise.then(
+						() => "settled",
+						() => "settled",
+					),
+					new Promise<"pending">((resolve) =>
+						setTimeout(() => resolve("pending"), 30),
+					),
+				]);
+				expect(stillPending).toBe("pending");
+
+				// Closing the holder unblocks the pending upgrade (the upgrade waits until ALL other connections are closed).
+				await holder.close();
+
+				const upgraded = await upgradePromise;
+
+				expect(upgraded.version).toBe(2);
+				expect(holder.isOpen).toBe(false);
+
+				// Data survived the blocked-then-proceeded upgrade.
+				await upgraded.trx(["users"], "readonly", async (trx) => {
+					expect(await trx.table<UserRow>("users").get(1)).toEqual({
+						age: 20,
+						email: "a@test.com",
+						id: 1,
+					});
+				});
+
+				await closeDbs(upgraded);
+			});
+
+			it("should keep a blocked upgrade pending until ALL blocking connections close", async () => {
+				const dbName = createDbName();
+
+				await driver.open(dbName).then(closeDbs);
+
+				const holderA = await driver.open(dbName);
+				const holderB = await driver.open(dbName);
+
+				const upgradePromise = driver.open(dbName, { version: 2 });
+
+				// Close only ONE of the two blockers.
+				await holderA.close();
+
+				const stillPending = await Promise.race([
+					upgradePromise.then(
+						() => "settled",
+						() => "settled",
+					),
+					new Promise<"pending">((resolve) =>
+						setTimeout(() => resolve("pending"), 30),
+					),
+				]);
+
+				expect(stillPending).toBe("pending");
+
+				// Once the last blocker closes, the upgrade proceeds.
+				await holderB.close();
+
+				const upgraded = await upgradePromise;
+
+				expect(upgraded.version).toBe(2);
+
+				await closeDbs(upgraded);
+			});
 		});
 
 		describe("delete()", () => {
