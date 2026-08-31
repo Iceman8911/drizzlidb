@@ -138,6 +138,22 @@ const createUsersV1Table = (options?: DrizzlidbTableOptions) =>
 
 type UsersV1 = ReturnType<typeof createUsersV1Table>["$inferSelect"];
 
+const createPostsV1Table = (options?: DrizzlidbTableOptions) =>
+	createTable(
+		"Posts",
+		{
+			createdOn: date().defaultNow(),
+			message: string(),
+			postsId: number(),
+			userId: number(),
+		},
+		({ userId, postsId, createdOn }, { pk, index }) => [
+			pk().on(userId, postsId),
+			index().on(createdOn),
+		],
+		options,
+	);
+
 describe.concurrent("Migration Executor", () => {
 	describe("Version & Lifecycle", () => {
 		/** With 3 migrations */
@@ -153,22 +169,6 @@ describe.concurrent("Migration Executor", () => {
 		const createUsersV3Table = (options?: DrizzlidbTableOptions) =>
 			createUsersV2Table(options).migrate((migrator) =>
 				migrator.addColumn("isVip", boolean(), false),
-			);
-
-		const createPostsV1Table = (options?: DrizzlidbTableOptions) =>
-			createTable(
-				"Posts",
-				{
-					createdOn: date().defaultNow(),
-					message: string(),
-					postsId: number(),
-					userId: number(),
-				},
-				({ userId, postsId, createdOn }, { pk, index }) => [
-					pk().on(userId, postsId),
-					index().on(createdOn),
-				],
-				options,
 			);
 
 		it("opens successfully on a fresh db, with a single table, without migrations at the minimum table versions without metadata change", async () => {
@@ -357,12 +357,13 @@ describe.concurrent("Migration Executor", () => {
 			).toEqual(metaBefore);
 		});
 
-		it("reopening with fewer migrations than persisted throws (migration history removed)", async () => {
+		it("reopening with fewer migrations than persisted throws, leaving metadata untouched", async () => {
 			const name = getDbName();
-
 			const UsersV2 = createUsersV2Table();
 
 			const db = await createDatabase({ driver, name, tables: [UsersV2] });
+
+			const metaBefore = await getRequiredTableMetadata(db, UsersV2.name);
 
 			await db.close();
 
@@ -372,6 +373,19 @@ describe.concurrent("Migration Executor", () => {
 			await expectToThrowAdapterError(() =>
 				createDatabase({ driver, name, tables: [UsersV1] }),
 			);
+
+			// The failed downgrade attempt must not clobber the persisted chain
+			const reopenedDb = await createDatabase({
+				driver,
+				name,
+				tables: [createUsersV2Table()],
+			});
+
+			expect(await getRequiredTableMetadata(reopenedDb, UsersV2.name)).toEqual(
+				metaBefore,
+			);
+
+			await reopenedDb.close();
 		});
 
 		it("runs only the pending suffix when reopening with more migrations", async () => {
@@ -2340,6 +2354,139 @@ describe.concurrent("Migration Executor", () => {
 
 			expect(rowsAfterFailedMigration).toStrictEqual(rowsBeforeMigration);
 			expect(indexesAfterFailedMigration).toStrictEqual(indexesBeforeMigration);
+		});
+
+		it("rolls back ALL tables' migration work in one upgrade transaction when any single table fails", async () => {
+			// Users gets a duplicate email (trips its unique-index backfill);
+			// Posts' migration would succeed. One upgrade transaction spans both.
+			const dbName = getDbName();
+
+			const seedDb = await createDatabase({
+				driver,
+				name: dbName,
+				tables: [createUsersV1Table(), createPostsV1Table()],
+			});
+
+			await seedRows(
+				seedDb,
+				createUsersV1Table(),
+				...createDefaultUserV1SeedRows(),
+				// Duplicate email — trips the unique-index backfill
+				{ ...createDefaultUserV1SeedRows()[0], id: 3 },
+			);
+
+			await seedDb.close();
+
+			const baselineDb = await createDatabase({
+				driver,
+				name: dbName,
+				tables: [createUsersV1Table(), createPostsV1Table()],
+			});
+
+			const usersRowsBefore = await queryTable(
+				baselineDb,
+				createUsersV1Table(),
+				(table) => table.getAll(),
+			);
+			const postsIndexesBefore = await listIndexes(baselineDb, "Posts");
+			const allMetaBefore = await getAllTableMetadata(baselineDb);
+
+			await baselineDb.close();
+
+			const FailingUsers = createUsersV1Table().migrate((migrator) =>
+				migrator.addIndex(({ email }, { uniq }) => [uniq().on(email)]),
+			);
+			const FinePosts = createPostsV1Table().migrate((migrator) =>
+				migrator.renameIndex("Posts_createdOn_idx", "createdOnIndex"),
+			);
+
+			await expectToThrowAdapterError(() =>
+				createDatabase({
+					driver,
+					name: dbName,
+					tables: [FailingUsers, FinePosts],
+				}),
+			);
+
+			// Nothing may have leaked through from the aborted upgrade
+			const reopenedDb = await createDatabase({
+				driver,
+				name: dbName,
+				tables: [createUsersV1Table(), createPostsV1Table()],
+			});
+
+			expect(
+				await queryTable(reopenedDb, createUsersV1Table(), (table) =>
+					table.getAll(),
+				),
+			).toStrictEqual(usersRowsBefore);
+			expect(await listIndexes(reopenedDb, "Posts")).toStrictEqual(
+				postsIndexesBefore,
+			);
+
+			const allMetaAfter = await getAllTableMetadata(reopenedDb);
+			expect(
+				allMetaAfter.map((meta) => [meta.name, meta.version]).sort(),
+			).toEqual(allMetaBefore.map((meta) => [meta.name, meta.version]).sort());
+
+			await reopenedDb.close();
+		});
+
+		it("leaves persisted metadata untouched after a failed migration run", async () => {
+			const name = getDbName();
+			await createDbThenSeedUsersV1ThenClose(undefined, name);
+
+			// Persist a verified 1-migration chain
+			const createUsersV2 = () =>
+				createUsersV1Table().migrate((migrator) =>
+					migrator.addColumn("role", string(), "user"),
+				);
+			const db = await createDatabase({
+				driver,
+				name,
+				tables: [createUsersV2()],
+			});
+			const metaBefore = await getRequiredTableMetadata(db, "Users");
+
+			await db.close();
+
+			const FailingUsersV3 = createUsersV2().migrate((migrator) =>
+				migrator.addIndex(({ name }, { uniq }) => [uniq().on(name)]),
+			);
+
+			// Add a duplicate `name` (same name, new id) so the unique index backfill collides
+			const seedingDb = await createDatabase({
+				driver,
+				name,
+				tables: [createUsersV2()],
+			});
+			await seedRows(seedingDb, createUsersV2(), {
+				...createDefaultUserV1SeedRows()[0],
+				id: 3,
+				role: "user",
+			} as never);
+			await seedingDb.close();
+
+			await expectToThrowAdapterError(() =>
+				createDatabase({ driver, name, tables: [FailingUsersV3] }),
+			);
+
+			// The aborted run must not bump version, append hashes, or refresh appliedAtMs
+			const reopenedDb = await createDatabase({
+				driver,
+				name,
+				tables: [createUsersV2()],
+			});
+			const metaAfter = await getRequiredTableMetadata(reopenedDb, "Users");
+
+			expect(metaAfter.version).toBe(metaBefore.version);
+			expect(metaAfter.migrationHashes).toStrictEqual(
+				metaBefore.migrationHashes,
+			);
+			expect(metaAfter.verifyMigration).toBe(metaBefore.verifyMigration);
+			expect(metaAfter.appliedAtMs).toBe(metaBefore.appliedAtMs);
+
+			await reopenedDb.close();
 		});
 
 		it("still runs schema ops (index create/drop) on an empty table", async () => {
