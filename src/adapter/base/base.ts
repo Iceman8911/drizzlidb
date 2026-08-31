@@ -434,6 +434,11 @@ export interface StorageSchemaIndexOptions extends PathData {
 }
 
 export interface StorageSchemaPrimaryKeyOptions extends PathData {
+	/**
+	 * Indexes always require at least one key path; out-of-line (empty
+	 * `pathData`) stores are not supported.
+	 */
+
 	/** Whether keys should auto-increment. */
 	autoIncrement?: boolean;
 }

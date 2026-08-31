@@ -12,6 +12,7 @@ import type {
 	StorageSchemaPrimaryKeyOptions,
 	StorageTable,
 	StorageTableRow,
+	StorageTransaction,
 } from "./base";
 
 interface AdapterTestCtx {
@@ -187,6 +188,20 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 	const closeDbs = async (...dbs: ReadonlyArray<StorageAdapter>) =>
 		Promise.all(dbs.map((db) => db.close()));
 
+	const waitFor = async (
+		condition: () => boolean,
+		timeoutMs = 1000,
+	): Promise<void> => {
+		const deadline = Date.now() + timeoutMs;
+
+		while (!condition()) {
+			if (Date.now() > deadline)
+				throw new Error(`waitFor timed out after ${timeoutMs}ms`);
+
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+	};
+
 	describe("Storage Driver", () => {
 		describe(`open()`, () => {
 			it("should create databases", async () => {
@@ -275,6 +290,59 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				// Second open: must re-run the upgrade and create the table. A
 				// stale store left behind by the failed open would silently skip
 				// the upgrade, leaving the table missing.
+				const reopened = await driver.open(dbName, {
+					onUpgrade: async ({ adapter, trx }) => {
+						await adapter.schema.createTable({
+							name: "users",
+							options: { pathData: ["id"] },
+							trx,
+						});
+					},
+					version: 1,
+				});
+
+				expect(await reopened.schema.listTables({})).toContain("users");
+
+				await closeDbs(reopened);
+			});
+
+			it("should serialize concurrent opens after a failed upgrade", async () => {
+				const dbName = createDbName();
+				let upgradeRuns = 0;
+
+				const onUpgrade = async ({
+					adapter,
+					trx,
+				}: {
+					adapter: StorageAdapter;
+					trx: StorageTransaction;
+				}) => {
+					upgradeRuns += 1;
+					await adapter.schema.createTable({
+						name: "users",
+						options: { pathData: ["id"] },
+						trx,
+					});
+					throw new Error("boom");
+				};
+
+				const first = driver.open(dbName, { onUpgrade, version: 1 });
+				const second = driver.open(dbName, { onUpgrade, version: 1 });
+				const third = driver.open(dbName, { onUpgrade, version: 1 });
+
+				// A failed upgrade must leave a clean store behind: whichever opens
+				// survive (per-backend settle pattern), they must see no stale data;
+				// the fresh open below re-runs the upgrade once.
+				const settled = await Promise.allSettled([first, second, third]);
+
+				expect(upgradeRuns).toBeGreaterThanOrEqual(1);
+
+				const surviving = settled.filter(
+					(result) => result.status === "fulfilled",
+				);
+
+				await closeDbs(...surviving.map((result) => result.value));
+
 				const reopened = await driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
@@ -414,6 +482,41 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await closeDbs(holder);
 			});
 
+			it("should stay pending when an upgrade is blocked and the blocker never closes", async () => {
+				const dbName = createDbName();
+				const holder = await driver.open(dbName); // no onBlocking → won't cooperate
+
+				let settled = false;
+				const upgrade = driver.open(dbName, {
+					onBlocked: () => {
+						// no-op: the caller does NOT cancel or close
+					},
+					version: 2,
+				});
+				upgrade.then(
+					() => {
+						settled = true;
+					},
+					() => {
+						settled = true;
+					},
+				);
+
+				await waitFor(() => settled, 50).then(
+					() => {
+						throw new Error("upgrade settled while blocked");
+					},
+					() => {},
+				);
+				expect(settled).toBe(false);
+
+				await holder.close();
+				const upgraded = await upgrade;
+
+				expect(upgraded.version).toBe(2);
+				await closeDbs(upgraded);
+			});
+
 			it("should resolve a blocked upgrade once the blocking connection closes without cancel()", async () => {
 				const dbName = createDbName();
 
@@ -459,23 +562,31 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					version: 2,
 				});
 
-				// Let the block fire, then confirm the open is still pending.
-				await new Promise((resolve) => setTimeout(resolve, 30));
+				// Wait for the block to fire (no fixed sleep), then confirm the
+				// open is still pending.
+				await waitFor(() => blockedVersions !== undefined, 1000);
 
 				expect(blockedVersions).toEqual({ newVersion: 2, oldVersion: 1 });
 
-				const stillPending = await Promise.race([
-					upgradePromise.then(
-						() => "settled",
-						() => "settled",
-					),
-					new Promise<"pending">((resolve) =>
-						setTimeout(() => resolve("pending"), 30),
-					),
-				]);
-				expect(stillPending).toBe("pending");
+				let settled = false;
+				upgradePromise.then(
+					() => {
+						settled = true;
+					},
+					() => {
+						settled = true;
+					},
+				);
 
-				// Closing the holder unblocks the pending upgrade (the upgrade waits until ALL other connections are closed).
+				await waitFor(() => settled, 50).then(
+					() => {
+						throw new Error("upgrade settled while blocked");
+					},
+					() => {},
+				);
+				expect(settled).toBe(false);
+
+				// Closing the holder unblocks the pending upgrade.
 				await holder.close();
 
 				const upgraded = await upgradePromise;
@@ -508,17 +619,23 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				// Close only ONE of the two blockers.
 				await holderA.close();
 
-				const stillPending = await Promise.race([
-					upgradePromise.then(
-						() => "settled",
-						() => "settled",
-					),
-					new Promise<"pending">((resolve) =>
-						setTimeout(() => resolve("pending"), 30),
-					),
-				]);
+				let settled = false;
+				upgradePromise.then(
+					() => {
+						settled = true;
+					},
+					() => {
+						settled = true;
+					},
+				);
 
-				expect(stillPending).toBe("pending");
+				await waitFor(() => settled, 50).then(
+					() => {
+						throw new Error("upgrade settled while still blocked");
+					},
+					() => {},
+				);
+				expect(settled).toBe(false);
 
 				// Once the last blocker closes, the upgrade proceeds.
 				await holderB.close();
@@ -552,7 +669,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				});
 				const deletion = driver.delete(dbName);
 
-				await new Promise((r) => setTimeout(r, 20));
+				await waitFor(() => blockedReason !== undefined, 1000);
 				expect(blockedReason).toBe("delete");
 
 				// A blocked deletion stays pending: `blocked` is a notification, not
@@ -567,7 +684,12 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						settled = true;
 					},
 				);
-				await new Promise((r) => setTimeout(r, 20));
+				await waitFor(() => settled, 50).then(
+					() => {
+						throw new Error("deletion settled while blocked");
+					},
+					() => {},
+				);
 				expect(settled).toBe(false);
 
 				// Closing the blocker lets the request run to completion.
@@ -702,7 +824,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should wait for an in-flight open to settle, then delete", async () => {
-				// Keep the open pending ~50ms so destroy() sees a real in-flight open.
+				// Keep the open in-flight ~50ms so destroy() observes it.
 				const openPromise = driver.open("foo", {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
@@ -723,6 +845,38 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				expect(driver.list()).resolves.not.toContain("foo");
 			});
+
+			// NOTE: a brand-new open() racing destroy() (same tick) is intentionally
+			// NOT tested — the ordering is not deterministically resolvable across
+			// backends (plan: destroy()+new-open race is out of scope).
+
+			it("should resolve a parked blocked open when destroy() closes the blocker", async () => {
+				const dbName = createDbName();
+				// Held only to keep the connection open; destroy() closes it
+				// via the registry.
+				const _holder = await driver.open(dbName);
+
+				let parked = false;
+				const upgrade = driver.open(dbName, {
+					onBlocked: () => {
+						parked = true;
+					},
+					version: 2,
+				});
+
+				await waitFor(() => parked, 250);
+
+				await driver.destroy(dbName); // closes holder + deletes
+
+				// The blocked open (same contract as the in-flight-open test above)
+				// resolves at v2 with a dead connection; the DB is gone.
+				const upgraded = await upgrade;
+
+				expect(upgraded.version).toBe(2);
+				expect(upgraded.isOpen).toBe(false);
+				expect(await driver.list()).not.toContain(dbName);
+				await closeDbs(upgraded);
+			});
 		});
 
 		describe("list()", () => {
@@ -740,6 +894,28 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await driver.delete("foo");
 
 				expect(driver.list()).resolves.not.toContain("foo");
+			});
+
+			it("list() should exclude a database whose first upgrade failed", async () => {
+				const dbName = createDbName();
+
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						driver.open(dbName, {
+							onUpgrade: async ({ adapter, trx }) => {
+								await adapter.schema.createTable({
+									name: "users",
+									options: { pathData: ["id"] },
+									trx,
+								});
+								throw new Error("boom");
+							},
+							version: 1,
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
+
+				expect(await driver.list()).not.toContain(dbName);
 			});
 		});
 
@@ -3065,6 +3241,72 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(await table.getAllKeys({ offset: 10 })).toEqual([]);
 				});
 			});
+
+			// Descending ids are [5, 4, 3, 2, 1]; windows below are WPT-style
+			// (offset then limit, direction prev) — `prev + offset 1 + limit 2` → [4, 3].
+			it("getAll() should honor prev with offset and limit", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					expect(
+						(
+							await table.getAll({ direction: "prev", limit: 2, offset: 1 })
+						).map((row) => row.id),
+					).toEqual([4, 3]);
+					expect(
+						(
+							await table.getAll({ direction: "prev", limit: 2, offset: 2 })
+						).map((row) => row.id),
+					).toEqual([3, 2]);
+				});
+			});
+
+			it("getAllKeys() should honor prev with offset and limit", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					expect(
+						await table.getAllKeys({ direction: "prev", limit: 2, offset: 1 }),
+					).toEqual([4, 3]);
+					expect(
+						await table.getAllKeys({ direction: "prev", limit: 2, offset: 2 }),
+					).toEqual([3, 2]);
+				});
+			});
+
+			it("scan() should honor prev with offset and limit", async () => {
+				const adapter = await setupRangeTable();
+
+				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
+					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
+
+					const window1: number[] = [];
+					const window2: number[] = [];
+
+					for await (const record of table.scan({
+						direction: "prev",
+						limit: 2,
+						offset: 1,
+					})) {
+						window1.push(record.key as number);
+					}
+
+					for await (const record of table.scan({
+						direction: "prev",
+						limit: 2,
+						offset: 2,
+					})) {
+						window2.push(record.key as number);
+					}
+
+					expect(window1).toEqual([4, 3]);
+					expect(window2).toEqual([3, 2]);
+				});
+			});
 		});
 
 		describe("keysOnly semantics", () => {
@@ -4965,6 +5207,71 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(keys).toEqual(["b", "c"]);
 				});
 			});
+
+			it("getAll() should dedupe by lowest primary key with unique, offset, and limit", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+
+					expect(
+						(await idx.getAll({ limit: 1, offset: 1, unique: true })).map(
+							(row) => row.id,
+						),
+					).toEqual([3]);
+
+					expect(
+						(
+							await idx.getAll({
+								direction: "prev",
+								limit: 1,
+								offset: 0,
+								unique: true,
+							})
+						).map((row) => row.id),
+					).toEqual([5]);
+					expect(
+						(
+							await idx.getAll({
+								direction: "prev",
+								limit: 1,
+								offset: 1,
+								unique: true,
+							})
+						).map((row) => row.id),
+					).toEqual([3]);
+				});
+			});
+
+			it("getAllKeys() should return primary keys when deduping with unique, offset, and limit", async () => {
+				const adapter = await setupDupTable();
+
+				await adapter.trx(["dup_items"], "readonly", async (trx) => {
+					const idx = trx.table<TagRow>("dup_items").index("tag_idx");
+
+					expect(
+						await idx.getAllKeys({ limit: 1, offset: 1, unique: true }),
+					).toEqual([3]);
+
+					expect(
+						await idx.getAllKeys({
+							direction: "prev",
+							limit: 1,
+							offset: 0,
+							unique: true,
+						}),
+					).toEqual([5]);
+
+					expect(
+						await idx.getAllKeys({
+							direction: "prev",
+							limit: 1,
+							offset: 1,
+							unique: true,
+						}),
+					).toEqual([3]);
+				});
+			});
 		});
 
 		describe("sparse indexes", () => {
@@ -5050,6 +5357,15 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					AsyncIterable<StorageRecord<UserRow, false>>
 				>();
 			});
+		});
+
+		it("should reject empty pathData at the type level", () => {
+			// Out-of-line / empty key paths are not supported by the storage layer
+			// (AtLeastOne<string>): the type system must refuse them.
+			// @ts-expect-error Empty pathData is unsupported
+			const opts: StorageSchemaPrimaryKeyOptions = { pathData: [] };
+
+			expectTypeOf(opts).toEqualTypeOf<StorageSchemaPrimaryKeyOptions>();
 		});
 	});
 
