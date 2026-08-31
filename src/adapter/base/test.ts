@@ -515,11 +515,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const openPromise = driver.open(dbName);
 				const deletion = driver.delete(dbName); // must NOT throw
 
-				// The spec's per-name connection queue (§2.8.2) orders the in-flight
-				// open before this delete; the delete then runs against a DB that
-				// actually exists — deleting a DB that doesn't exist yet is a no-op
-				// (delete-a-database: "If one exists. Otherwise, return 0."). Persist
-				// the DB by awaiting the open first, then delete.
+				// The connection queue (§2.8.2) orders the open before the delete;
+				// awaiting it persists the DB first (deleting a nonexistent DB is a
+				// no-op).
 				const db = await openPromise;
 
 				// Close the connection so the queued deletion can run.

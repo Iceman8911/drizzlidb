@@ -48,20 +48,8 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async delete(name: string): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			// No fail-fast on open connections or in-flight opens: per the spec
-			// (§deleting-a-database) `deleteDatabase` fires versionchange at open
-			// connections (→ onBlocking) and, if they stay open, `blocked`
-			// (→ onBlocked) while the request stays pending until they close,
-			// an error occurs, or cancel(). Only `open()` still guard-rails
-			// on pendingDatabaseDeletions.
 			pendingDatabaseDeletions.add(name);
 
-			// Wait for in-flight opens to settle BEFORE enqueueing the delete
-			// request: the per-name connection queue (§2.8.2) runs the delete
-			// after the open anyway, and deleting a database that does not exist
-			// yet is a no-op ("delete a database": if one exists. Otherwise,
-			// return 0) — so the open must be allowed to create the database
-			// first, or the delete would silently succeed without removing it.
 			const pendingOpens = pendingDatabaseInitializations.get(name);
 
 			if (pendingOpens) {
@@ -102,17 +90,14 @@ export class IdbStorageDriver implements StorageDriver {
 								didUserCancelDeletionAttempt = true;
 
 								reject(
-									new DrizzlidbError({
-										code: DrizzlidbErrorCodeEnum.AdapterError,
-										message: `Database deletion blocked for '${name}'`,
-									}),
+									createAdapterError(`Database deletion blocked for '${name}'`),
 								);
 							},
 							reason: "delete",
 							version: oldVersion,
 						});
 				}).finally(() => {
-					// Always remove the pending deletion state and the registered onBlocked handler, regardless of how the request settled.
+					// Clear state on every settle path (success, cancel, error).
 					pendingDatabaseDeletions.delete(name);
 
 					onBlockedHandlers.delete(name);
@@ -138,8 +123,7 @@ export class IdbStorageDriver implements StorageDriver {
 						return IDB_ES2020_FALLBACK.forgetDb(name);
 					})
 					.finally(() => {
-						// Always remove the pending deletion state and the registered
-						// onBlocked handler, regardless of how the request settled.
+						// Clear state on every settle path (success, cancel, error).
 						pendingDatabaseDeletions.delete(name);
 
 						onBlockedHandlers.delete(name);
@@ -284,7 +268,8 @@ export class IdbStorageDriver implements StorageDriver {
 					let adapterFromUpgradeIfAny: IdbStorageAdapter | undefined;
 					let didUserCancelOpenAttempt = false;
 
-					// Wrapped adapter is ALWAYS resolved here, since `onsuccess` always runs after `onupgradeneeded` (if it runs). If `onupgradeneeded` does not run, the adapter is created here.
+					// `onsuccess` always runs after `onupgradeneeded` (if it runs); the
+					// adapter is created either in the upgrade handler or here.
 					openDbRequest.onsuccess = () => {
 						const { result: db } = openDbRequest;
 
@@ -410,7 +395,8 @@ export class IdbStorageDriver implements StorageDriver {
 
 	private async getStoredDbVersion_(dbName: string): Promise<number> {
 		if (this.supportsDatabaseListGetter_) {
-			// Since the actual minimum valid db version is 1, intializing this variable to a value of 0 ensures that if db that doesn't exist, the upgrade WILL always occur.
+			// Default 0 (the minimum valid version is 1) so a missing DB always
+			// triggers an upgrade.
 			let storedVersion = 0;
 
 			const dbs = await IdbStorageDriver.factory_.databases();

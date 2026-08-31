@@ -41,15 +41,12 @@ const dbVersions = new Map<string, number>();
 /** Persists store data across open/close cycles. */
 const dbStores = new Map<string, MemoryStore>();
 
-// Resolves once no connections are registered for the name. The spec's
-// "wait until all connections are closed" loop (§deleting-a-database step 9)
-// is modeled by polling the registry.
+// Resolves once no connections are registered for the name (the spec's
+// "wait until all connections are closed" loop, §deleting-a-database step 9).
 //
-// The poll must yield to the macrotask queue (setTimeout, not queueMicrotask):
-// a pure microtask spin starves timers, so a caller's setTimeout-based
-// "close the blocker" callback would never run and the loop would hang
-// forever. fake-indexeddb's equivalent (waitForOthersClosedDelete) uses a
-// queued task for the same reason.
+// Polls via setTimeout (not queueMicrotask): a pure microtask spin starves
+// timers, so a caller's setTimeout-based holder-close would never run and
+// this would hang forever.
 const waitForEmptyRegistry = (name: string): Promise<void> =>
 	new Promise<void>((resolve) => {
 		const poll = () => {
@@ -65,20 +62,17 @@ export class MemoryStorageDriver implements StorageDriver {
 	private deleting_ = new Set<string>();
 
 	async delete(name: string): Promise<void> {
-		// No fail-fast on in-flight opens: wait for them to settle first,
-		// mirroring Dexie's `dbReadyPromise.then(doDelete)` and the spec's
-		// per-name connection queue (§2.8.2), which orders an in-flight open
-		// before a delete request.
+		// No fail-fast on in-flight opens: wait for them to settle first (the
+		// per-name connection queue orders the open before the delete).
 		if (pendingInitializations.has(name)) {
 			const pending = pendingInitializations.get(name);
 
 			if (pending) await Promise.allSettled([...pending]);
 		}
 
-		// Notify live connections (their versionchange moment) and, if they
-		// stay open, fire onBlocked while the deletion stays pending until
-		// they close or cancel() — mirroring the idb driver's blocked delete
-		// semantics (spec §deleting-a-database; idb's deleteDB).
+		// Notify live connections (onBlocking) and, if they stay open, fire
+		// onBlocked while the deletion stays pending until they close or
+		// cancel() (mirrors the idb driver / spec §deleting-a-database).
 		const blockers = dbRegistry.get(name);
 
 		if (blockers?.size) {
@@ -93,9 +87,8 @@ export class MemoryStorageDriver implements StorageDriver {
 			}
 
 			if (dbRegistry.get(name)?.size) {
-				// `cancel` synchronously rejects the in-flight wait (which then
-				// rejects this delete); the async signature only lets callers
-				// `await` it without the wait racing the rejection.
+				// cancel() rejects the in-flight wait, which rejects this delete;
+				// the async signature just lets callers await it.
 				let didCancel = false;
 
 				const cancelledPromise = new Promise<never>((_, reject) => {
@@ -133,13 +126,12 @@ export class MemoryStorageDriver implements StorageDriver {
 		}
 
 		if (this.deleting_.has(name)) {
-			// A delete of this name is already in flight — treat it as this
-			// call's completion (matches the concurrent-deletes contract).
+			// Already deleting: coalesce into the in-flight delete.
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			return;
 		}
 		this.deleting_.add(name);
-		// Yield to allow concurrent open() to see the deleting state.
+
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		dbVersions.delete(name);
 		dbStores.delete(name);
@@ -214,13 +206,11 @@ export class MemoryStorageDriver implements StorageDriver {
 			});
 		}
 
-		// Register the open as pending BEFORE any async work so delete() sees it.
+		// Register the open as pending before any async work so delete() sees it.
 		const initPromise = (async () => {
 			// Version blocking: opening above the stored version while other
-			// connections are live mirrors IndexedDB — the EXISTING connections'
-			// own `onBlocking` handlers fire (their versionchange moment), and
-			// if they don't close, this open fires `onBlocked` and stays pending
-			// until they close or `cancel()` is called.
+			// connections are live fires their onBlocking; if they don't close,
+			// this open fires onBlocked and stays pending until close or cancel().
 			const blockers = dbRegistry.get(name);
 			if (requestedVersion > currentVersion && blockers?.size) {
 				const closePromises: Promise<void>[] = [];
@@ -294,9 +284,9 @@ export class MemoryStorageDriver implements StorageDriver {
 			dbRegistry.set(name, adapters);
 			dbVersions.set(name, requestedVersion);
 
-			// Remember this connection's own onBlocking/onBlocked for future
-			// upgraders / deleters. Registered per-adapter so it lives as long as
-			// the connection (a name-keyed map would be cleared at open-settle).
+			// Remember the connection's own onBlocking/onBlocked for future
+			// upgraders / deleters. Per-adapter so it lives as long as the
+			// connection (a name-keyed map would be cleared at open-settle).
 			if (options?.onBlocking) {
 				blockingHandlers.set(adapter, options.onBlocking);
 			}
@@ -331,7 +321,8 @@ export class MemoryStorageDriver implements StorageDriver {
 					const adapters = dbRegistry.get(name);
 					adapters?.delete(adapter);
 					if (!adapters?.size) dbRegistry.delete(name);
-					// A failed upgrade must not poison future opens: the partial store and version would otherwise be reused, silently skipping the upgrade (and the schema it creates).
+					// A failed upgrade must not poison future opens: the partial
+					// store/version would otherwise be reused, skipping the upgrade.
 					dbStores.delete(name);
 					dbVersions.delete(name);
 
