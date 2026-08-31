@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { DrizzlidbErrorCodeEnum } from "@/error";
-import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
 import { runAdapterTests } from "../base/test";
 import { IdbStorageDriver } from "./storage-driver";
 import "fake-indexeddb/auto";
@@ -114,15 +112,34 @@ describe("ES2020 fallback", () => {
 		await Promise.all([first.close(), second.close()]);
 	});
 
-	it("should reject a blocked deletion", async () => {
+	it("should stay pending on a blocked fallback delete until the blocker closes", async () => {
 		const dbName = createDbName();
+		// Hold an open connection with NO onBlocking handler, so it won't
+		// auto-close and the engine has to fire `blocked`.
 		const db = await openWithUsersTable(dbName);
 
-		await expectToThrowDrizzlidbErrorAsync(
-			() => driver.delete(dbName),
-			DrizzlidbErrorCodeEnum.AdapterError,
+		let settled = false;
+		const deletion = driver.delete(dbName).then(
+			() => {
+				settled = true;
+			},
+			() => {
+				settled = true;
+			},
 		);
 
+		// Give the engine a chance to fire the blocked event and settle.
+		await new Promise((r) => setTimeout(r, 20));
+
+		// A blocked deletion STAYS PENDING: `blocked` is a notification, not an
+		// error (spec §deleting-a-database; idb's deleteDB never rejects here).
+		expect(settled).toBe(false);
+
+		// Closing the blocker lets the request run to completion.
 		await db.close();
+
+		await deletion;
+
+		expect(await driver.list()).not.toContain(dbName);
 	});
 });

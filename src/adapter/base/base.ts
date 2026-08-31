@@ -565,31 +565,45 @@ export interface StorageSchema {
 	listTables(arg: StorageSchemaListTablesArg): Promise<ReadonlyArray<string>>;
 }
 
-interface VersionChangeEventContext {
-	newVersion: number;
-	oldVersion: number;
-}
+type SharedBlockEventContext =
+	| {
+			/** The cause of the block is a database deletion request */
+			reason: "delete";
 
-interface OnBlockedEventContext extends VersionChangeEventContext {
+			/** The version of the database being deleted */
+			version: number;
+	  }
+	| {
+			/** The cause of the block is a database upgrade request */
+			reason: "upgrade";
+
+			/** The new version to upgrade to */
+			newVersion: number;
+
+			/** The old version of the database */
+			oldVersion: number;
+	  };
+
+type OnBlockedEventContext = SharedBlockEventContext & {
 	/** Abort the open attempt. Rejects the open() promise. */
-	cancel: () => void;
-}
+	cancel: () => Promise<void>;
+};
 
-interface OnBlockingEventContext extends VersionChangeEventContext {
+type OnBlockingEventContext = SharedBlockEventContext & {
 	/** Close the current connection to allow the upgrade to proceed. */
 	close: () => Promise<void>;
-}
+};
 
 export interface StorageDriverOpenOptions {
 	/**
-	 * Called when an open is blocked by connections still holding the database.
+	 * Called when an open or deletion is blocked by connections still holding the database.
 	 *
-	 * The open stays pending until the blocking connections close, an error occurs, or `cancel()` is called to abandon it.
+	 * The open / deletion stays pending until the blocking connections close, an error occurs, or `cancel()` is called to abandon it.
 	 */
 	onBlocked?: (ctx: OnBlockedEventContext) => Promisable<void>;
 
 	/**
-	 * Called on a connection when another connection wants to upgrade the database to a higher version.
+	 * Called on a connection when another connection wants to upgrade the database to a higher version or delete it.
 	 *
 	 * Close the connection via `close()` so the upgrade can proceed. If it stays open, the upgrade's open request fires `onBlocked`.
 	 */
@@ -600,12 +614,12 @@ export interface StorageDriverOpenOptions {
 	 *
 	 * Keep it idempotent: it can rerun for the same versions after a failed upgrade, or concurrently from another tab.
 	 */
-	onUpgrade?: (
-		ctx: {
-			adapter: StorageAdapter;
-			trx: StorageTransaction;
-		} & VersionChangeEventContext,
-	) => Promisable<void>;
+	onUpgrade?: (ctx: {
+		adapter: StorageAdapter;
+		trx: StorageTransaction;
+		newVersion: number;
+		oldVersion: number;
+	}) => Promisable<void>;
 
 	/**
 	 * Target database version; a positive integer.
@@ -624,7 +638,9 @@ export interface StorageDriver {
 	/**
 	 * Deletes a database by name.
 	 *
-	 * @throws {DrizzlidbError} if the database is open or still initializing.
+	 * If connections are open, `onBlocking` (reason: "delete") fires on them;
+	 * if they remain open, the delete fires `onBlocked` and stays pending until
+	 * they close or `cancel()` is called. Rejects on a deletion error or cancel.
 	 */
 	delete(name: string): Promise<void>;
 

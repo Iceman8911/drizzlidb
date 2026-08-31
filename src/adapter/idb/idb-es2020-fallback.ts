@@ -91,16 +91,50 @@ const getDbVersion = async (
 	return probe;
 };
 
-const deleteDb = (idb: IDBFactory, dbName: string): Promise<void> =>
+// A blocked deletion does not reject on its own: per the spec (§deleting-a-database
+// step 9) the request waits until all connections close, and `blocked` is a
+// notification, not an error. This mirrors the idb library's deleteDB (blocked →
+// callback, promise stays pending) and WPT open-request-queue.any.js (onerror =
+// unreached on blocked deletes). `cancel` is the only way to abandon it while
+// blocked — the waiter rejects and the request stays pending until it settles.
+const deleteDb = (
+	idb: IDBFactory,
+	dbName: string,
+	onBlocked?: (ctx: {
+		reason: "delete";
+		version: number;
+		cancel: () => void;
+	}) => void,
+): Promise<void> =>
 	new Promise<void>((resolve, reject) => {
+		let didCancel = false;
 		const req = idb.deleteDatabase(dbName);
 
-		req.onsuccess = () => resolve();
+		req.onsuccess = () => {
+			if (didCancel) return;
+
+			resolve();
+		};
 
 		req.onerror = () => reject(toAdapterError(req.error));
 
-		req.onblocked = () =>
-			reject(createAdapterError(`Database deletion blocked for '${dbName}'`));
+		req.onblocked = ({ oldVersion }) => {
+			if (didCancel) return;
+
+			onBlocked?.({
+				cancel: () => {
+					if (didCancel) return;
+
+					didCancel = true;
+
+					reject(
+						createAdapterError(`Database deletion blocked for '${dbName}'`),
+					);
+				},
+				reason: "delete",
+				version: oldVersion,
+			});
+		};
 	});
 
 export const IDB_ES2020_FALLBACK = {

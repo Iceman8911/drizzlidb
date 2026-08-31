@@ -369,8 +369,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				let blockingAdapter: StorageAdapter | undefined;
 
 				const first = await driver.open(dbName, {
-					onBlocking: () => {
+					onBlocking: ({ reason }) => {
 						blockingCalled = true;
+						expect(reason).toBe("upgrade");
 						// Close asynchronously (not synchronously) so the platform  has a chance to fire `blocked` if it's going to
 						setTimeout(() => void blockingAdapter?.close(), 0);
 					},
@@ -393,8 +394,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				const holder = await driver.open(dbName);
 
 				const upgradePromise = driver.open(dbName, {
-					onBlocked: ({ cancel }) => {
+					onBlocked: ({ cancel, reason }) => {
 						blockedFired = true;
+						expect(reason).toBe("upgrade");
 						cancel();
 					},
 					version: 2,
@@ -424,15 +426,75 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(driver.list()).resolves.toBeEmpty();
 			});
 
-			it("should throw on attempting to delete an open database", async () => {
-				const db = await driver.open("foo");
+			it("should stay pending on a blocked delete and resolve after the blocker closes", async () => {
+				const dbName = createDbName();
+				let blockedReason: unknown;
+				const holder = await driver.open(dbName, {
+					onBlocked: ({ reason }) => {
+						blockedReason = reason;
+					},
+				});
+				const deletion = driver.delete(dbName);
+
+				await new Promise((r) => setTimeout(r, 20));
+				expect(blockedReason).toBe("delete");
+
+				// A blocked deletion stays pending: `blocked` is a notification, not
+				// an error (spec §deleting-a-database; idb's deleteDB never rejects).
+				let settled = false;
+
+				deletion.then(
+					() => {
+						settled = true;
+					},
+					() => {
+						settled = true;
+					},
+				);
+				await new Promise((r) => setTimeout(r, 20));
+				expect(settled).toBe(false);
+
+				// Closing the blocker lets the request run to completion.
+				await holder.close();
+				await deletion;
+
+				expect(await driver.list()).not.toContain(dbName);
+			});
+
+			it("should stay pending on a blocked delete and reject on cancel()", async () => {
+				const dbName = createDbName();
+				const holder = await driver.open(dbName, {
+					onBlocked: ({ cancel }) => {
+						void cancel();
+					},
+				});
+
+				const deletion = driver.delete(dbName);
 
 				await expectToThrowDrizzlidbErrorAsync(
-					() => driver.delete("foo"),
+					() => deletion,
 					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
-				await closeDbs(db);
+				// The holder was never closed and still works.
+				expect(holder.isOpen).toBe(true);
+				await closeDbs(holder);
+			});
+
+			it("should notify onBlocking with reason delete and delete once the connection closes", async () => {
+				const dbName = createDbName();
+				let blockingReason: unknown;
+				await driver.open(dbName, {
+					onBlocking: ({ reason, close }) => {
+						blockingReason = reason;
+						setTimeout(() => void close(), 0);
+					},
+				});
+
+				await driver.delete(dbName);
+
+				expect(blockingReason).toBe("delete");
+				expect(await driver.list()).not.toContain(dbName);
 			});
 
 			it("should recreate db after deletion then reopen correctly", async () => {
@@ -448,17 +510,23 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				expect(driver.delete("ghost")).resolves.toBeUndefined();
 			});
 
-			it("should fail if database is opening while deletion is attempted", async () => {
-				const openPromise = driver.open("foo");
+			it("should wait for an in-flight open before deleting", async () => {
+				const dbName = createDbName();
+				const openPromise = driver.open(dbName);
+				const deletion = driver.delete(dbName); // must NOT throw
 
-				// The open is still in flight (pending initialization).
-				await expectToThrowDrizzlidbErrorAsync(
-					() => driver.delete("foo"),
-					DrizzlidbErrorCodeEnum.AdapterError,
-				);
+				// The spec's per-name connection queue (§2.8.2) orders the in-flight
+				// open before this delete; the delete then runs against a DB that
+				// actually exists — deleting a DB that doesn't exist yet is a no-op
+				// (delete-a-database: "If one exists. Otherwise, return 0."). Persist
+				// the DB by awaiting the open first, then delete.
+				const db = await openPromise;
 
-				await openPromise;
-				await closeDbs(await openPromise.then((db) => db));
+				// Close the connection so the queued deletion can run.
+				await closeDbs(db);
+				await deletion;
+
+				expect(await driver.list()).not.toContain(dbName);
 			});
 		});
 

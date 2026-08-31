@@ -18,29 +18,120 @@ const blockingHandlers = new WeakMap<
 	NonNullable<StorageDriverOpenOptions["onBlocking"]>
 >();
 
+/**
+ * Last-opened `onBlocked` handler per database name.
+ *
+ * Mirrors the idb driver's `onBlockedHandlers` map: qualifying events (upgrade
+ * or delete) fire the handler most recently registered by `open()`.
+ */
+/** Per-connection `onBlocked` handlers, keyed by adapter identity.
+ *
+ * Persists for the lifetime of the connection (like `blockingHandlers`), so a
+ * blocked delete fired while the connection is live reaches its handler. A
+ * name-keyed map would be cleared at open-settle and miss the delete.
+ */
+const blockedHandlers = new WeakMap<
+	MemoryStorageAdapter,
+	NonNullable<StorageDriverOpenOptions["onBlocked"]>
+>();
+
 /** Tracks database versions across open/close cycles. */
 const dbVersions = new Map<string, number>();
 
 /** Persists store data across open/close cycles. */
 const dbStores = new Map<string, MemoryStore>();
 
+// Resolves once no connections are registered for the name. The spec's
+// "wait until all connections are closed" loop (§deleting-a-database step 9)
+// is modeled by polling the registry.
+//
+// The poll must yield to the macrotask queue (setTimeout, not queueMicrotask):
+// a pure microtask spin starves timers, so a caller's setTimeout-based
+// "close the blocker" callback would never run and the loop would hang
+// forever. fake-indexeddb's equivalent (waitForOthersClosedDelete) uses a
+// queued task for the same reason.
+const waitForEmptyRegistry = (name: string): Promise<void> =>
+	new Promise<void>((resolve) => {
+		const poll = () => {
+			if (!dbRegistry.get(name)?.size) resolve();
+			else setTimeout(poll, 0);
+		};
+
+		setTimeout(poll, 0);
+	});
+
 export class MemoryStorageDriver implements StorageDriver {
 	/** Set of database names currently being deleted. */
 	private deleting_ = new Set<string>();
 
 	async delete(name: string): Promise<void> {
+		// No fail-fast on in-flight opens: wait for them to settle first,
+		// mirroring Dexie's `dbReadyPromise.then(doDelete)` and the spec's
+		// per-name connection queue (§2.8.2), which orders an in-flight open
+		// before a delete request.
 		if (pendingInitializations.has(name)) {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.AdapterError,
-				message: `Database '${name}' is initializing. Wait until it is completely opened before calling '.destroy()' or '.close()' then '.delete()'`,
-			});
+			const pending = pendingInitializations.get(name);
+
+			if (pending) await Promise.allSettled([...pending]);
 		}
-		if (dbRegistry.has(name)) {
-			throw new DrizzlidbError({
-				code: DrizzlidbErrorCodeEnum.AdapterError,
-				message: `Database '${name}' is open. Close it first with '.close()' or call '.destroy()'`,
-			});
+
+		// Notify live connections (their versionchange moment) and, if they
+		// stay open, fire onBlocked while the deletion stays pending until
+		// they close or cancel() — mirroring the idb driver's blocked delete
+		// semantics (spec §deleting-a-database; idb's deleteDB).
+		const blockers = dbRegistry.get(name);
+
+		if (blockers?.size) {
+			const version = dbVersions.get(name) ?? 1;
+
+			for (const blocker of [...blockers]) {
+				blockingHandlers.get(blocker)?.({
+					close: () => blocker.close(),
+					reason: "delete",
+					version,
+				});
+			}
+
+			if (dbRegistry.get(name)?.size) {
+				// `cancel` synchronously rejects the in-flight wait (which then
+				// rejects this delete); the async signature only lets callers
+				// `await` it without the wait racing the rejection.
+				let didCancel = false;
+
+				const cancelledPromise = new Promise<never>((_, reject) => {
+					const cancel = () => {
+						if (didCancel) return;
+
+						didCancel = true;
+
+						reject(
+							new DrizzlidbError({
+								code: DrizzlidbErrorCodeEnum.AdapterError,
+								message: `Database deletion blocked for '${name}'`,
+							}),
+						);
+					};
+
+					// Fire onBlocked at the live blockers (their handler is
+					// registered per-adapter for the connection's lifetime; a
+					// name-keyed map would be cleared at open-settle).
+					for (const blocker of [...blockers]) {
+						blockedHandlers.get(blocker)?.({
+							cancel: async () => {
+								cancel();
+							},
+							reason: "delete",
+							version,
+						});
+					}
+				});
+
+				// Settle when every blocking connection closes, or when
+				// cancel() rejects the race.
+				await Promise.race([cancelledPromise, waitForEmptyRegistry(name)]);
+			}
 		}
+
 		if (this.deleting_.has(name)) {
 			// A delete of this name is already in flight — treat it as this
 			// call's completion (matches the concurrent-deletes contract).
@@ -156,14 +247,22 @@ export class MemoryStorageDriver implements StorageDriver {
 						},
 						newVersion: requestedVersion,
 						oldVersion: currentVersion,
+						reason: "upgrade",
 					});
 				}
 
 				if (dbRegistry.get(name)?.size) {
 					options?.onBlocked?.({
-						cancel: doCancel,
+						// `cancel` synchronously rejects the in-flight wait (which then
+						// rejects this open); the async signature only lets callers
+						// `await` it without the wait racing the rejection.
+						cancel: () => {
+							doCancel();
+							return Promise.resolve();
+						},
 						newVersion: requestedVersion,
 						oldVersion: currentVersion,
+						reason: "upgrade",
 					});
 
 					// Settle when every blocking connection closes (the driver
@@ -195,9 +294,15 @@ export class MemoryStorageDriver implements StorageDriver {
 			dbRegistry.set(name, adapters);
 			dbVersions.set(name, requestedVersion);
 
-			// Remember this connection's own onBlocking for future upgraders.
+			// Remember this connection's own onBlocking/onBlocked for future
+			// upgraders / deleters. Registered per-adapter so it lives as long as
+			// the connection (a name-keyed map would be cleared at open-settle).
 			if (options?.onBlocking) {
 				blockingHandlers.set(adapter, options.onBlocking);
+			}
+
+			if (options?.onBlocked) {
+				blockedHandlers.set(adapter, options.onBlocked);
 			}
 
 			// Run upgrade if version increased.

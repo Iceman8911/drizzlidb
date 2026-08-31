@@ -2,6 +2,7 @@
 
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { createAdapterError } from "@/shared/error";
+
 import type { StorageDriver, StorageDriverOpenOptions } from "../base/base";
 import {
 	catchAndRethrowSynchronousErrors,
@@ -18,6 +19,10 @@ const pendingDatabaseDeletions = new Set<string>();
 const pendingDatabaseInitializations = new Map<
 	string,
 	Set<Promise<IdbStorageAdapter>>
+>();
+const onBlockedHandlers = new Map<
+	string,
+	StorageDriverOpenOptions["onBlocked"]
 >();
 
 export class IdbStorageDriver implements StorageDriver {
@@ -43,28 +48,42 @@ export class IdbStorageDriver implements StorageDriver {
 
 	async delete(name: string): Promise<void> {
 		return catchAndRethrowSynchronousErrors(async () => {
-			if (pendingDatabaseInitializations.has(name))
-				throw createAdapterError(
-					`Database '${name}' is initializing. Wait until it is completely opened before calling '.destroy()' or '.close()' then '.delete()'`,
-				);
-
-			if (IdbDatabaseConnectionRegistry.hasLive(name))
-				throw createAdapterError(
-					`Database '${name}' is open. Close it first with '.close()' or call '.destroy()'`,
-				);
-
+			// No fail-fast on open connections or in-flight opens: per the spec
+			// (§deleting-a-database) `deleteDatabase` fires versionchange at open
+			// connections (→ onBlocking) and, if they stay open, `blocked`
+			// (→ onBlocked) while the request stays pending until they close,
+			// an error occurs, or cancel(). Only `open()` still guard-rails
+			// on pendingDatabaseDeletions.
 			pendingDatabaseDeletions.add(name);
+
+			// Wait for in-flight opens to settle BEFORE enqueueing the delete
+			// request: the per-name connection queue (§2.8.2) runs the delete
+			// after the open anyway, and deleting a database that does not exist
+			// yet is a no-op ("delete a database": if one exists. Otherwise,
+			// return 0) — so the open must be allowed to create the database
+			// first, or the delete would silently succeed without removing it.
+			const pendingOpens = pendingDatabaseInitializations.get(name);
+
+			if (pendingOpens) {
+				await Promise.allSettled([...pendingOpens]);
+			}
 
 			if (this.supportsDatabaseListGetter_) {
 				return new Promise<void>((resolve, reject) => {
 					const deletionRequest =
 						IdbStorageDriver.factory_.deleteDatabase(name);
 
+					let didUserCancelDeletionAttempt = false;
+
 					deletionRequest.onsuccess = () => {
+						if (didUserCancelDeletionAttempt) return;
+
 						resolve();
 					};
 
-					deletionRequest.onerror = () =>
+					deletionRequest.onerror = () => {
+						if (didUserCancelDeletionAttempt) return;
+
 						reject(
 							new DrizzlidbError({
 								cause: deletionRequest.error,
@@ -73,30 +92,58 @@ export class IdbStorageDriver implements StorageDriver {
 								message: deletionRequest.error!.message,
 							}),
 						);
+					};
 
-					deletionRequest.onblocked = () =>
-						reject(
-							new DrizzlidbError({
-								cause: deletionRequest.error,
-								code: DrizzlidbErrorCodeEnum.AdapterError,
-								message:
-									deletionRequest.error?.message ??
-									`Database deletion blocked for '${name}'`,
-							}),
-						);
-				}).finally(() =>
-					// Always remove the pending deletion state
-					pendingDatabaseDeletions.delete(name),
-				);
+					deletionRequest.onblocked = ({ oldVersion }) =>
+						onBlockedHandlers.get(name)?.({
+							async cancel() {
+								if (didUserCancelDeletionAttempt) return;
+
+								didUserCancelDeletionAttempt = true;
+
+								reject(
+									new DrizzlidbError({
+										code: DrizzlidbErrorCodeEnum.AdapterError,
+										message: `Database deletion blocked for '${name}'`,
+									}),
+								);
+							},
+							reason: "delete",
+							version: oldVersion,
+						});
+				}).finally(() => {
+					// Always remove the pending deletion state and the registered onBlocked handler, regardless of how the request settled.
+					pendingDatabaseDeletions.delete(name);
+
+					onBlockedHandlers.delete(name);
+				});
 			} else {
 				const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 
-				return IDB_ES2020_FALLBACK.deleteDb(IdbStorageDriver.factory_, name)
-					.then(() => IDB_ES2020_FALLBACK.forgetDb(name))
-					.finally(() =>
-						// Always remove the pending deletion state
-						pendingDatabaseDeletions.delete(name),
-					);
+				return IDB_ES2020_FALLBACK.deleteDb(
+					IdbStorageDriver.factory_,
+					name,
+					(ctx) =>
+						onBlockedHandlers.get(name)?.({
+							async cancel() {
+								ctx.cancel();
+							},
+							reason: "delete",
+							version: ctx.version,
+						}),
+				)
+					.then(() => {
+						onBlockedHandlers.delete(name);
+
+						return IDB_ES2020_FALLBACK.forgetDb(name);
+					})
+					.finally(() => {
+						// Always remove the pending deletion state and the registered
+						// onBlocked handler, regardless of how the request settled.
+						pendingDatabaseDeletions.delete(name);
+
+						onBlockedHandlers.delete(name);
+					});
 			}
 		});
 	}
@@ -163,6 +210,8 @@ export class IdbStorageDriver implements StorageDriver {
 				`Database '${name}' is pending deletion and cannot be re-opened till it is deleted`,
 			);
 
+		onBlockedHandlers.set(name, onBlocked);
+
 		const dbInitPromise = new Promise<IdbStorageAdapter>((resolve, reject) => {
 			const isDbVersionExplictlyGiven =
 				typeof possiblyGivenVersionToOpen === "number";
@@ -193,14 +242,26 @@ export class IdbStorageDriver implements StorageDriver {
 						db: IDBDatabase,
 						wrappedDb: IdbStorageAdapter,
 					) => {
+						const close = () => wrappedDb.close();
+
 						db.onclose = () => IdbDatabaseConnectionRegistry.remove(wrappedDb);
 
-						db.onversionchange = ({ newVersion, oldVersion }) =>
-							onBlocking?.({
-								close: () => wrappedDb.close(),
-								newVersion: newVersion ?? versionToOpen,
-								oldVersion,
-							});
+						db.onversionchange = ({ newVersion, oldVersion }) => {
+							onBlocking?.(
+								pendingDatabaseDeletions.has(name)
+									? {
+											close,
+											reason: "delete",
+											version: oldVersion,
+										}
+									: {
+											close,
+											newVersion: newVersion ?? versionToOpen,
+											oldVersion,
+											reason: "upgrade",
+										},
+							);
+						};
 					};
 
 					const fail = (err: DrizzlidbError) => reject(err);
@@ -300,7 +361,7 @@ export class IdbStorageDriver implements StorageDriver {
 
 					openDbRequest.onblocked = ({ newVersion, oldVersion }) => {
 						onBlocked?.({
-							cancel: () => {
+							async cancel() {
 								if (didUserCancelOpenAttempt) return;
 
 								didUserCancelOpenAttempt = true;
@@ -313,6 +374,7 @@ export class IdbStorageDriver implements StorageDriver {
 							},
 							newVersion: newVersion ?? versionToOpen,
 							oldVersion,
+							reason: "upgrade",
 						});
 					};
 
