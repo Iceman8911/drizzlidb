@@ -1,4 +1,5 @@
 import { LIBRARY_NAME } from "@/shared/constants";
+import { createAdapterError } from "@/shared/error";
 import { toAdapterError } from "../shared/error";
 
 // Assumes browsers from 2020 have local storage cus the code is simpler and more performant for small data than pulling up idb
@@ -40,20 +41,24 @@ const forgetDb = async (name: string) => {
 	}
 };
 
-const getDbVersion = async (idb: IDBFactory, dbName: string): Promise<number> =>
+// In-flight version probes per database name, so concurrent opens share one probe instead of racing each other
+const probeCache = new Map<string, Promise<number>>();
+
+const doProbe = (idb: IDBFactory, dbName: string): Promise<number> =>
 	new Promise<number>((resolve, reject) => {
 		const req = idb.open(dbName);
 
-		let exists = true;
-
 		req.onupgradeneeded = () => {
-			// If this fires with oldVersion === 0, DB did not exist before this open
+			// If this runs, the databse did not previously exist, so the version is 0
 			const db = req.result;
-			exists = false;
-
-			// Immediately delete to avoid leaving a created DB behind
 			db.close();
-			idb.deleteDatabase(dbName);
+
+			// Since the db didn't exist, delete it
+			const delReq = idb.deleteDatabase(dbName);
+
+			delReq.onsuccess = delReq.onerror = delReq.onblocked = () => {};
+
+			resolve(0);
 		};
 
 		req.onsuccess = () => {
@@ -62,15 +67,44 @@ const getDbVersion = async (idb: IDBFactory, dbName: string): Promise<number> =>
 
 			db.close();
 
-			return resolve(exists ? version : 0);
+			return resolve(version);
 		};
 
 		req.onerror = () => reject(toAdapterError(req.error));
+	});
 
-		req.onblocked = () => reject(toAdapterError(req.error));
+const getDbVersion = async (
+	idb: IDBFactory,
+	dbName: string,
+): Promise<number> => {
+	const key = dbName;
+	const cached = probeCache.get(key);
+
+	if (cached) return cached;
+	const probe = doProbe(idb, dbName);
+
+	probeCache.set(key, probe);
+
+	// Drop the entry once settled so the cache only holds in-flight probes.
+	probe.finally(() => probeCache.delete(key));
+
+	return probe;
+};
+
+const deleteDb = (idb: IDBFactory, dbName: string): Promise<void> =>
+	new Promise<void>((resolve, reject) => {
+		const req = idb.deleteDatabase(dbName);
+
+		req.onsuccess = () => resolve();
+
+		req.onerror = () => reject(toAdapterError(req.error));
+
+		req.onblocked = () =>
+			reject(createAdapterError(`Database deletion blocked for '${dbName}'`));
 	});
 
 export const IDB_ES2020_FALLBACK = {
+	deleteDb,
 	forgetDb,
 	getDbList,
 	getDbVersion,

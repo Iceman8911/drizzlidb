@@ -29,10 +29,16 @@ export class IdbStorageDriver implements StorageDriver {
 	private readonly config_: IdbStorageConfig;
 	private readonly supportsDatabaseListGetter_: boolean;
 
-	constructor(config?: Partial<IdbStorageConfig>) {
+	constructor(
+		config?: Partial<IdbStorageConfig> & {
+			/** test-only: force the ES2020 fallback path even when `databases()` exists */
+			forceFallback_?: boolean;
+		},
+	) {
 		this.config_ = { durability: "default", ...config };
-		this.supportsDatabaseListGetter_ =
-			typeof IdbStorageDriver.factory_.databases === "function";
+		this.supportsDatabaseListGetter_ = config?.forceFallback_
+			? false
+			: typeof IdbStorageDriver.factory_.databases === "function";
 	}
 
 	async delete(name: string): Promise<void> {
@@ -78,16 +84,19 @@ export class IdbStorageDriver implements StorageDriver {
 									`Database deletion blocked for '${name}'`,
 							}),
 						);
-				}).finally(() => {
+				}).finally(() =>
 					// Always remove the pending deletion state
-					pendingDatabaseDeletions.delete(name);
-				});
+					pendingDatabaseDeletions.delete(name),
+				);
 			} else {
 				const { IDB_ES2020_FALLBACK } = await import("./idb-es2020-fallback");
 
-				return IDB_ES2020_FALLBACK.forgetDb(name).finally(() => {
-					pendingDatabaseDeletions.delete(name);
-				});
+				return IDB_ES2020_FALLBACK.deleteDb(IdbStorageDriver.factory_, name)
+					.then(() => IDB_ES2020_FALLBACK.forgetDb(name))
+					.finally(() =>
+						// Always remove the pending deletion state
+						pendingDatabaseDeletions.delete(name),
+					);
 			}
 		});
 	}
@@ -202,7 +211,8 @@ export class IdbStorageDriver implements StorageDriver {
 						const { IDB_ES2020_FALLBACK } = await import(
 							"./idb-es2020-fallback"
 						);
-						IDB_ES2020_FALLBACK.rememberDb({ name, version });
+
+						await IDB_ES2020_FALLBACK.rememberDb({ name, version });
 					};
 
 					const openDbRequest = IdbStorageDriver.factory_.open(
