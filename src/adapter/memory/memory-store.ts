@@ -382,12 +382,10 @@ export class MemoryStore {
 			return compareAdapterKeys(a.primaryKey, b.primaryKey);
 		});
 
-		if (direction === "prev") {
-			filtered.reverse();
-		}
-
-		// When unique is requested, keep only the first record for each
-		// distinct index key (matching the IDB `nextunique`/`prevunique` semantics).
+		// When unique is requested, keep only the FIRST record for each
+		// distinct index key — the LOWEST primary key per index key (ascending
+		// sort). This MUST run before the `prev` reverse so `prevunique` keeps
+		// the lowest pk too (spec §6.3/§6.7; WPT dedupe-keep-first).
 		if (unique) {
 			const seen = new Set<AdapterValidKey>();
 			filtered = filtered.filter((entry) => {
@@ -396,6 +394,10 @@ export class MemoryStore {
 				seen.add(keyId);
 				return true;
 			});
+		}
+
+		if (direction === "prev") {
+			filtered.reverse();
 		}
 
 		return filtered;

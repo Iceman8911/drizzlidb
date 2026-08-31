@@ -213,7 +213,6 @@ export class MemoryStorageDriver implements StorageDriver {
 			// this open fires onBlocked and stays pending until close or cancel().
 			const blockers = dbRegistry.get(name);
 			if (requestedVersion > currentVersion && blockers?.size) {
-				const closePromises: Promise<void>[] = [];
 				let doCancel: () => void = () => {};
 
 				const cancelledPromise = new Promise<never>((_, reject) => {
@@ -230,11 +229,7 @@ export class MemoryStorageDriver implements StorageDriver {
 				for (const blocker of [...blockers]) {
 					const handler = blockingHandlers.get(blocker);
 					handler?.({
-						close: () => {
-							const p = blocker.close();
-							closePromises.push(p);
-							return p;
-						},
+						close: () => blocker.close(),
 						newVersion: requestedVersion,
 						oldVersion: currentVersion,
 						reason: "upgrade",
@@ -255,13 +250,11 @@ export class MemoryStorageDriver implements StorageDriver {
 						reason: "upgrade",
 					});
 
-					// Settle when every blocking connection closes (the driver
-					// awaits the actual close promises — no timer polling), or
-					// when cancel() rejects the race.
-					await Promise.race([
-						cancelledPromise,
-						Promise.all(closePromises).then(() => undefined),
-					]);
+					// Settle when every blocking connection closes (spec §5.1: the
+					// upgrade waits for ALL connections to close — mirroring the
+					// delete path's registry-wait), or when cancel() rejects the
+					// race. No reliance on blockers calling the provided close().
+					await Promise.race([cancelledPromise, waitForEmptyRegistry(name)]);
 				}
 			}
 
