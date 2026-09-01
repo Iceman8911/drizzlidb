@@ -407,6 +407,8 @@ export interface StorageTransaction {
 	 *
 	 * For backends without auto-commit, the promise is returned as-is.
 	 *
+	 * NOTE: Only use this for promises that are unrelated to the transaction itself, otherwise behaviour is undefined.
+	 *
 	 * @throws `DrizzlidbError` with `TransactionError` if the transaction has
 	 *         already been aborted or committed.
 	 */

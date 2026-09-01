@@ -2310,6 +2310,44 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				});
 			});
 
+			it("should stay active across multiple sequential waitFor calls", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					await trx.waitFor(new Promise((res) => setTimeout(res, 15)));
+					await table.put({ age: 20, email: "a@test.com", id: 1 });
+
+					await trx.waitFor(new Promise((res) => setTimeout(res, 15)));
+					const row = await table.get(1);
+
+					expect(row).toEqual({ age: 20, email: "a@test.com", id: 1 });
+				});
+
+				await adapter.trx(["users"], "readonly", async (trx) => {
+					expect(await trx.table<UserRow>("users").count()).toBe(1);
+				});
+			});
+
+			it("should support concurrent waitFor calls in one transaction", async () => {
+				const { adapter } = await initializeUsersTable();
+
+				await adapter.trx(["users"], "readwrite", async (trx) => {
+					const table = trx.table<UserRow>("users");
+
+					const [a, b] = await Promise.all([
+						trx.waitFor(Promise.resolve("a")),
+						trx.waitFor(new Promise((res) => setTimeout(() => res("b"), 15))),
+					]);
+
+					expect(a).toBe("a");
+					expect(b).toBe("b");
+
+					await table.put({ age: 20, email: "a@test.com", id: 1 });
+				});
+			});
+
 			it("should reject waitFor usage after transaction completion", async () => {
 				const { adapter } = await initializeUsersTable();
 

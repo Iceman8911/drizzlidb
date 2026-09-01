@@ -90,35 +90,27 @@ export class IdbStorageTransaction implements StorageTransaction {
 					"Cannot wait for a promise when the transaction has been aborted",
 			});
 
+		let shouldWaitForPromise = true;
+
 		const storeName = this.trx_.objectStoreNames[0];
+
+		// This should never happen
 		if (!storeName) return work;
 
-		let done = false;
+		const store = this.trx_.objectStore(storeName);
 
-		const poke = () => {
-			if (done) return;
+		const keepAlive = () => {
+			if (!shouldWaitForPromise) return;
 
-			try {
-				const req = this.trx_.objectStore(storeName).count();
+			const req = store.openCursor();
 
-				req.onsuccess = () => {
-					if (!done) poke();
-				};
-
-				req.onerror = () => {
-					done = true;
-				};
-			} catch {
-				done = true;
-			}
+			req.onsuccess = req.onerror = keepAlive;
 		};
 
-		poke();
+		keepAlive();
 
-		try {
-			return await work;
-		} finally {
-			done = true;
-		}
+		return work.finally(() => {
+			shouldWaitForPromise = false;
+		});
 	}
 }
