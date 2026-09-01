@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, expectTypeOf, it, mock } from "bun:test";
+import { describe, expect, expectTypeOf, it, mock } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbErrorAsync } from "@/error/test";
 import { getRandomUuid, isArray } from "@/shared/util";
@@ -59,21 +59,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		name: string;
 	};
 
-	const TEST_DB_NAMES = ["foo", "bar"];
-
 	const createDbName = () => `-adapter-test-${getRandomUuid()}`;
-
-	const resetDatabases = async () => {
-		const list = await driver.list();
-		await Promise.all(list.map((name) => driver.destroy(name)));
-
-		if ((await driver.list()).length)
-			throw new Error("Database deletion failed");
-	};
-
-	beforeEach(async () => {
-		await resetDatabases();
-	});
 
 	const initializeUsersTable = async (dbName = createDbName()) => {
 		const adapter = await driver.open(dbName, {
@@ -202,24 +188,32 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		}
 	};
 
+	const suite = describe.concurrent;
+
 	describe("Storage Driver", () => {
 		describe(`open()`, () => {
 			it("should create databases", async () => {
-				for (const name of TEST_DB_NAMES) {
+				const a = createDbName();
+				const b = createDbName();
+
+				for (const name of [a, b]) {
 					await driver.open(name).then(closeDbs);
 
 					expect(driver.list()).resolves.toContain(name);
 				}
 
-				expect(driver.list()).resolves.toContainAllValues(TEST_DB_NAMES);
+				expect(driver.list()).resolves.toContainAllValues([a, b]);
 			});
 
 			it("should create databases with default versions of 1 or an explictly given version that is not 0", async () => {
-				const fooAdapter = await driver.open("foo");
+				const foo = createDbName();
+				const bar = createDbName();
+
+				const fooAdapter = await driver.open(foo);
 
 				expect(fooAdapter.version).toBe(1);
 
-				const barAdapter = await driver.open("bar", { version: 2 });
+				const barAdapter = await driver.open(bar, { version: 2 });
 
 				expect(barAdapter.version).toBe(2);
 
@@ -232,9 +226,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should open existing databases with their stored version number if an explicit number isn't given", async () => {
-				await driver.open("foo", { version: 5 }).then(closeDbs);
+				const dbName = createDbName();
 
-				const existing = await driver.open("foo");
+				await driver.open(dbName, { version: 5 }).then(closeDbs);
+
+				const existing = await driver.open(dbName);
 
 				expect(existing.version).toBe(5);
 
@@ -242,24 +238,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should throw when trying to open a database with a lower version than what exists", async () => {
-				await driver.open("foo", { version: 2 }).then(closeDbs);
+				const dbName = createDbName();
+
+				await driver.open(dbName, { version: 2 }).then(closeDbs);
 
 				await expectToThrowDrizzlidbErrorAsync(
-					() => driver.open("foo", { version: 1 }).then(closeDbs),
+					() => driver.open(dbName, { version: 1 }).then(closeDbs),
 					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
 			it("should call the upgrade callback only once when opening a database with a newer version", async () => {
 				const fn = mock(() => {});
+				const dbName = createDbName();
 
-				await driver.open("foo", { onUpgrade: fn, version: 2 }).then(closeDbs);
+				await driver.open(dbName, { onUpgrade: fn, version: 2 }).then(closeDbs);
 
 				expect(fn).toHaveBeenCalledTimes(1);
 
 				fn.mockClear();
 
-				await driver.open("foo", { onUpgrade: fn, version: 2 }).then(closeDbs);
+				await driver.open(dbName, { onUpgrade: fn, version: 2 }).then(closeDbs);
 
 				expect(fn).toHaveBeenCalledTimes(0);
 			});
@@ -360,9 +359,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should allow multiple concurrent opens of the same database", async () => {
+				const dbName = createDbName();
+
 				// Create the schema first so both connections can use the table.
 				await driver
-					.open("foo", {
+					.open(dbName, {
 						onUpgrade: async ({ adapter, trx }) => {
 							await adapter.schema.createTable({
 								name: "users",
@@ -374,8 +375,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					.then(closeDbs);
 
 				const [first, second] = await Promise.all([
-					driver.open("foo"),
-					driver.open("foo"),
+					driver.open(dbName),
+					driver.open(dbName),
 				]);
 
 				expect(first.version).toBe(1);
@@ -650,13 +651,19 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("delete()", () => {
 			it("should delete closed databases", async () => {
-				for (const name of TEST_DB_NAMES) {
+				const a = createDbName();
+				const b = createDbName();
+
+				for (const name of [a, b]) {
 					await driver.open(name).then(closeDbs);
 
 					await driver.delete(name);
 				}
 
-				expect(driver.list()).resolves.toBeEmpty();
+				// Name-scoped: other tests' databases may exist concurrently.
+				const names = await driver.list();
+				expect(names).not.toContain(a);
+				expect(names).not.toContain(b);
 			});
 
 			it("should stay pending on a blocked delete and resolve after the blocker closes", async () => {
@@ -736,12 +743,16 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should recreate db after deletion then reopen correctly", async () => {
-				await driver.open("foo").then(closeDbs);
-				await driver.delete("foo");
+				const dbName = createDbName();
 
-				const reopened = await driver.open("foo");
+				await driver.open(dbName).then(closeDbs);
+				await driver.delete(dbName);
+
+				const reopened = await driver.open(dbName);
 
 				expect(reopened.version).toBe(1);
+
+				await closeDbs(reopened);
 			});
 
 			it("should handle deleting non-existent database", async () => {
@@ -808,24 +819,30 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("destroy()", () => {
 			it("should close databases even when opened", async () => {
-				await driver.open("foo");
+				const dbName = createDbName();
 
-				await driver.destroy("foo");
+				await driver.open(dbName);
 
-				expect(driver.list()).resolves.not.toContain("foo");
+				await driver.destroy(dbName);
+
+				expect(driver.list()).resolves.not.toContain(dbName);
 			});
 
 			it("should be idempotent", async () => {
-				await driver.open("foo");
-				await driver.destroy("foo");
-				await driver.destroy("foo");
+				const dbName = createDbName();
 
-				expect(driver.list()).resolves.not.toContain("foo");
+				await driver.open(dbName);
+				await driver.destroy(dbName);
+				await driver.destroy(dbName);
+
+				expect(driver.list()).resolves.not.toContain(dbName);
 			});
 
 			it("should wait for an in-flight open to settle, then delete", async () => {
+				const dbName = createDbName();
+
 				// Keep the open in-flight ~50ms so destroy() observes it.
-				const openPromise = driver.open("foo", {
+				const openPromise = driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
@@ -837,13 +854,13 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				});
 
 				// destroy() resolves, waiting for the in-flight open.
-				await driver.destroy("foo");
+				await driver.destroy(dbName);
 
 				// The open itself resolves, but its connection was closed.
 				const opened = await openPromise;
 				expect(opened.isOpen).toBe(false);
 
-				expect(driver.list()).resolves.not.toContain("foo");
+				expect(driver.list()).resolves.not.toContain(dbName);
 			});
 
 			// NOTE: a brand-new open() racing destroy() (same tick) is intentionally
@@ -881,19 +898,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("list()", () => {
 			it("should list existing databases", async () => {
-				for (const name of TEST_DB_NAMES) {
+				const a = createDbName();
+				const b = createDbName();
+
+				for (const name of [a, b]) {
 					await driver.open(name).then(closeDbs);
 				}
 
-				expect(driver.list()).resolves.toContainAllValues(TEST_DB_NAMES);
+				// Name-scoped subset: other tests' databases may exist concurrently.
+				const names = await driver.list();
 				expectTypeOf(driver.list()).resolves.toEqualTypeOf<readonly string[]>();
+				expect(names).toContain(a);
+				expect(names).toContain(b);
 			});
 
 			it("should reflect deletions immediately", async () => {
-				await driver.open("foo").then(closeDbs);
-				await driver.delete("foo");
+				const dbName = createDbName();
 
-				expect(driver.list()).resolves.not.toContain("foo");
+				await driver.open(dbName).then(closeDbs);
+				await driver.delete(dbName);
+
+				expect(driver.list()).resolves.not.toContain(dbName);
 			});
 
 			it("list() should exclude a database whose first upgrade failed", async () => {
@@ -921,26 +946,27 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("concurrency", () => {
 			it("should remain stable under concurrent mixed operations", async () => {
-				await Promise.all([
-					driver.open("a"),
-					driver.open("b"),
-					driver.open("c"),
-				]);
+				const a = createDbName();
+				const b = createDbName();
+				const c = createDbName();
+				const d = createDbName();
+
+				await Promise.all([driver.open(a), driver.open(b), driver.open(c)]);
 
 				await Promise.all([
-					driver.destroy("a"),
-					driver.destroy("b"),
-					driver.open("d"),
+					driver.destroy(a),
+					driver.destroy(b),
+					driver.open(d),
 				]);
 
 				const list = await driver.list();
 
-				expect(list).toEqual(expect.arrayContaining(["c", "d"]));
+				expect(list).toEqual(expect.arrayContaining([c, d]));
 			});
 		});
 	});
 
-	describe("Storage Adapter", () => {
+	suite("Storage Adapter", () => {
 		describe("close()", async () => {
 			it("should be idempotent", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -1121,7 +1147,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("Storage Schema", () => {
+	suite("Storage Schema", () => {
 		describe("createTable()", () => {
 			it("should create a table during upgrade", async () => {
 				const dbName = createDbName();
@@ -1259,7 +1285,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 			});
 
 			it("should list created indexes", async () => {
-				const adapter = await driver.open("foo", {
+				const dbName = createDbName();
+
+				const adapter = await driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
@@ -1285,6 +1313,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						table: "users",
 					}),
 				).resolves.toContain("users_email_idx");
+
+				await adapter.close();
 			});
 
 			it("should be a no-op when creating duplicate indexes", async () => {
@@ -1513,7 +1543,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("hasIndex()", () => {
 			it("should return true for existing indexes", async () => {
-				const adapter = await driver.open("foo", {
+				const dbName = createDbName();
+
+				const adapter = await driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
@@ -1540,6 +1572,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						table: "users",
 					}),
 				).resolves.toBe(true);
+
+				await adapter.close();
 			});
 
 			it("should return false for missing indexes", async () => {
@@ -1556,7 +1590,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 		describe("listIndexes()", () => {
 			it("should list indexes for a table", async () => {
-				const adapter = await driver.open("foo", {
+				const dbName = createDbName();
+
+				const adapter = await driver.open(dbName, {
 					onUpgrade: async ({ adapter, trx }) => {
 						await adapter.schema.createTable({
 							name: "users",
@@ -1592,10 +1628,14 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 
 				expect(indexes).toContain("users_email_idx");
 				expect(indexes).toContain("users_age_idx");
+
+				await adapter.close();
 			});
 
 			it("should return empty array for tables without indexes", async () => {
-				const adapter = await driver.open("foo", {
+				const dbName = createDbName();
+
+				const adapter = await driver.open(dbName, {
 					async onUpgrade({ adapter, trx }) {
 						await adapter.schema.createTable({
 							name: "users",
@@ -1612,6 +1652,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						table: "users",
 					}),
 				).toEqual([]);
+
+				await adapter.close();
 			});
 		});
 
@@ -1912,7 +1954,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("Storage Transaction", () => {
+	suite("Storage Transaction", () => {
 		describe("abort()", () => {
 			it("should rollback pending writes", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -2389,7 +2431,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("Storage Table", () => {
+	suite("Storage Table", () => {
 		describe("name", () => {
 			it("should expose the table name", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -3944,7 +3986,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("Storage Index", () => {
+	suite("Storage Index", () => {
 		describe("name", () => {
 			it("should expose the index name", async () => {
 				const { adapter } = await initializeUsersTable();
@@ -5334,7 +5376,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("type-level expectations", () => {
+	suite("type-level expectations", () => {
 		it("should preserve table, index, and transaction typing", async () => {
 			const { adapter } = await initializeUsersTable();
 
@@ -5369,7 +5411,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 		});
 	});
 
-	describe("fuzzing", () => {
+	suite("fuzzing", () => {
 		it("should maintain consistency with a Map model", async () => {
 			const { adapter } = await initializeTableWithComplexIndexes({
 				tableName: "fuzz_items",
