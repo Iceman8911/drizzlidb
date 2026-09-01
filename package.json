@@ -81,6 +81,7 @@
 		"release": "bumpp --commit --push --tag",
 		"test": "bun test",
 		"test:coverage": "bun test --coverage",
+		"test:failures": "bun test --only-failures",
 		"test:watch": "bun test --watch",
 		"trace-types": "tsc --generateTrace trace.json --noEmit && bunx @typescript/analyze-trace ./trace.json && rm -rf ./trace.json",
 		"tsc": "tsc --noEmit"
