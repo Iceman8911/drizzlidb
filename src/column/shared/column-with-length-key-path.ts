@@ -7,7 +7,10 @@ export abstract class ColumnWithLength<
 	TName extends string = string,
 	TState extends ColumnState = ColumnState,
 > extends Column<TTableName, TName, TState> {
-	keyPath(keyPath: "length"): ColumnWithKeyPath<this, "length"> {
+	keyPath<TSelf extends ColumnWithLength>(
+		this: TSelf,
+		keyPath: "length",
+	): ColumnWithKeyPath<TSelf, "length"> {
 		return { column: this, keyPath };
 	}
 }
