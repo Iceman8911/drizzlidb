@@ -63,6 +63,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.age],
+				didAutoName: false,
 				name: createIdxName("custom_name_age_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -75,6 +76,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.seed],
+				didAutoName: true,
 				name: createIdxName("Users_name_seed_unique_idx"),
 				type: IdxBuilderTypeEnum.Uniq,
 			});
@@ -86,6 +88,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [kp],
+				didAutoName: true,
 				name: createIdxName("Users_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -101,6 +104,7 @@ describe(IdxBuilder, () => {
 					Users.c.meta.keyPath("foo"),
 					Users.c.meta.keyPath("bar.baz"),
 				],
+				didAutoName: true,
 				name: createIdxName("Users_meta.foo_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -113,6 +117,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.tags],
+				didAutoName: true,
 				name: createIdxName("Users_tags_multi_entry_idx"),
 				type: IdxBuilderTypeEnum.MultiEntry,
 			});
@@ -123,8 +128,10 @@ describe(IdxBuilder, () => {
 		it("multiEntry .on() accepts a single ArrayColumn", () => {
 			const builder = IDX_BUILDER_INITIALIZERS.multiEntry();
 			const result = builder.on(Users.c.tags);
+			const built = result["~build"]();
 
-			expect(result).toBe(builder);
+			expect(built.type).toBe(IdxBuilderTypeEnum.MultiEntry);
+			expect(built.columnLikes).toStrictEqual([Users.c.tags]);
 		});
 	});
 
@@ -425,8 +432,244 @@ describe(IdxBuilder, () => {
 		});
 	});
 
+	describe("builder semantics (gaps)", () => {
+		it("alias index() produces identical results to idx()", () => {
+			const viaIdx = IDX_BUILDER_INITIALIZERS.idx()
+				.on(Users.c.name)
+				["~build"]();
+			const viaAlias = IDX_BUILDER_INITIALIZERS.index()
+				.on(Users.c.name)
+				["~build"]();
+
+			expect(viaAlias).toStrictEqual(viaIdx);
+		});
+
+		it("alias unique() produces identical results to uniq()", () => {
+			const viaUniq = IDX_BUILDER_INITIALIZERS.uniq()
+				.on(Users.c.name)
+				["~build"]();
+			const viaAlias = IDX_BUILDER_INITIALIZERS.unique()
+				.on(Users.c.name)
+				["~build"]();
+
+			expect(viaAlias).toStrictEqual(viaUniq);
+		});
+
+		it("alias primaryKey() produces identical results to pk()", () => {
+			const viaPk = IDX_BUILDER_INITIALIZERS.pk().on(Users.c.id)["~build"]();
+			const viaAlias = IDX_BUILDER_INITIALIZERS.primaryKey()
+				.on(Users.c.id)
+				["~build"]();
+
+			expect(viaAlias).toStrictEqual(viaPk);
+		});
+
+		it("on() replaces previously assigned column-likes", () => {
+			let builder: ReturnType<typeof IDX_BUILDER_INITIALIZERS.idx> =
+				IDX_BUILDER_INITIALIZERS.idx().on(Users.c.name);
+
+			builder = builder.on(Users.c.age);
+
+			const built = builder["~build"]();
+
+			expect(built.columnLikes).toHaveLength(1);
+			expect(built.columnLikes[0]).toBe(Users.c.age);
+		});
+
+		it("build() is idempotent", () => {
+			const builder = IDX_BUILDER_INITIALIZERS.idx().on(Users.c.name);
+			const first = builder["~build"]();
+			const second = builder["~build"]();
+
+			expect(second).toStrictEqual(first);
+		});
+
+		it("explicit empty-string name counts as named", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx("")
+				.on(Users.c.name)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName(""));
+			expect(built.didAutoName).toBe(false);
+		});
+
+		it("pk() standalone serial overload builds a single-column pkey", () => {
+			const built = IDX_BUILDER_INITIALIZERS.pk().on(Users.c.id)["~build"]();
+
+			expect(built).toStrictEqual({
+				columnLikes: [Users.c.id],
+				type: IdxBuilderTypeEnum.PK,
+			});
+		});
+
+		it("pk() composite with serial at position 1+ does not throw", () => {
+			const built = (() => {
+				// @ts-expect-error — serial in composite is rejected type-level only at position 0
+				return IDX_BUILDER_INITIALIZERS.pk()
+					.on(Users.c.name, Users.c.id)
+					["~build"]();
+			})();
+
+			expect(built.type).toBe(IdxBuilderTypeEnum.PK);
+			expect(built.columnLikes).toHaveLength(2);
+		});
+
+		it("computed plain column reports 'not indexable' rather than the computed message", () => {
+			const col = number()
+				.computed((builder) => builder.map(() => 1))
+				["~build"](mockTable, "c");
+			const err = expectToThrowDrizzlidbError(
+				// @ts-expect-error — computed columns are not indexable
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+
+			expect(err.message).toContain("not indexable");
+		});
+
+		it("computed column wrapped in keyPath() reaches the computed-specific rejection", () => {
+			const col = array<string>()
+				.computed((builder) => builder.map(() => ["x"]))
+				["~build"](mockTable, "tags");
+			const err = expectToThrowDrizzlidbError(
+				() => IDX_BUILDER_INITIALIZERS.idx().on(col.keyPath("length")),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+
+			expect(err.message).toContain("is computed");
+		});
+
+		it("duplicate secondary index names: last one wins silently", () => {
+			const T = createTable(
+				"DuplicateIdxName",
+				{ a: string(), b: string(), id: serial() },
+				({ id, a, b }, { pk, index }) => [
+					pk().on(id),
+					index("dup_name").on(a),
+					index("dup_name").on(b),
+				],
+			);
+
+			const dupEntries = [
+				...(T as unknown as { skMap: Map<string, unknown> }).skMap.keys(),
+			].filter((k) => k === createIdxName("dup_name"));
+
+			expect(dupEntries).toHaveLength(1);
+		});
+
+		it("missing PK is rejected", () => {
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error — at least one index builder is required
+				() => createTable("NoPkTable", { a: number() }, () => []),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("two serial columns are rejected", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					createTable(
+						"TwoSerialTable",
+						{ a: serial(), b: serial() },
+						({ a }, { pk }) => [pk().on(a)],
+					),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+	});
+
+	describe("auto-name generation", () => {
+		it("idx single column", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx().on(Users.c.name)["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_name_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("idx composite", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx()
+				.on(Users.c.name, Users.c.age)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_name_age_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("uniq single column", () => {
+			const built = IDX_BUILDER_INITIALIZERS.uniq()
+				.on(Users.c.name)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_name_unique_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("uniq composite", () => {
+			const built = IDX_BUILDER_INITIALIZERS.uniq()
+				.on(Users.c.name, Users.c.age)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_name_age_unique_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("multiEntry single array", () => {
+			const built = IDX_BUILDER_INITIALIZERS.multiEntry()
+				.on(Users.c.tags)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_tags_multi_entry_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("idx keyPath column", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx()
+				.on(Users.c.meta.keyPath("foo"))
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_meta.foo_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("idx composite keyPaths", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx()
+				.on(Users.c.meta.keyPath("foo"), Users.c.meta.keyPath("bar.baz"))
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_meta.foo_meta.bar.baz_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("uniq keyPath column", () => {
+			const built = IDX_BUILDER_INITIALIZERS.uniq()
+				.on(Users.c.meta.keyPath("foo"))
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_meta.foo_unique_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("multiEntry keyPath column", () => {
+			const built = IDX_BUILDER_INITIALIZERS.multiEntry()
+				.on(Users.c.tags)
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_tags_multi_entry_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+
+		it("idx mixed composite (column + keyPath)", () => {
+			const built = IDX_BUILDER_INITIALIZERS.idx()
+				.on(Users.c.name, Users.c.meta.keyPath("foo"))
+				["~build"]();
+
+			expect(built.name).toBe(createIdxName("Users_name_meta.foo_idx"));
+			expect(built.didAutoName).toBe(true);
+		});
+	});
+
 	describe("index-name typing", () => {
-		it("auto-named regular index produces literal IdxName", () => {
+		it("idx single column", () => {
 			const T = createTable(
 				"NameTable",
 				{ id: serial(), name: string() },
@@ -437,7 +680,7 @@ describe(IdxBuilder, () => {
 			expectTypeOf<keyof SkRecord>().toEqualTypeOf<"NameTable_name_idx">();
 		});
 
-		it("auto-named composite index joins keyPaths with underscores", () => {
+		it("idx composite", () => {
 			const T = createTable(
 				"CompositeName",
 				{ a: string(), b: string(), id: serial() },
@@ -448,7 +691,7 @@ describe(IdxBuilder, () => {
 			expectTypeOf<keyof SkRecord>().toEqualTypeOf<"CompositeName_a_b_idx">();
 		});
 
-		it("multiEntry explicit-name branch keeps the literal name", () => {
+		it("multiEntry explicit name", () => {
 			const T = createTable(
 				"MultiEntryT",
 				{ id: serial(), tags: array<string>() },
@@ -461,12 +704,179 @@ describe(IdxBuilder, () => {
 			expect([...T.skMap.keys()]).toContain(createIdxName("custom_tags_idx"));
 		});
 
-		it("explicit names are kept verbatim in the built result", () => {
+		it("explicit name kept verbatim", () => {
 			const built = IDX_BUILDER_INITIALIZERS.idx("explicit_idx")
 				.on(Users.c.name)
 				["~build"]();
 
 			expect(built).toMatchObject({ name: createIdxName("explicit_idx") });
+		});
+
+		it("uniq single column", () => {
+			const T = createTable(
+				"UniqueNameTable",
+				{ email: string(), id: serial() },
+				({ id, email }, { pk, unique }) => [pk().on(id), unique().on(email)],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"UniqueNameTable_email_unique_idx">();
+		});
+
+		it("multiEntry single column", () => {
+			const T = createTable(
+				"MultiEntryNameTable",
+				{ id: serial(), tags: array<string>() },
+				({ id, tags }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry().on(tags),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"MultiEntryNameTable_tags_multi_entry_idx">();
+		});
+
+		it("two multiEntry indexes", () => {
+			const T = createTable(
+				"MultiCompositeName",
+				{ categories: array<string>(), id: serial(), tags: array<string>() },
+				({ id, tags, categories }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry().on(tags),
+					multiEntry().on(categories),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<keyof SkRecord>().toEqualTypeOf<
+				| "MultiCompositeName_tags_multi_entry_idx"
+				| "MultiCompositeName_categories_multi_entry_idx"
+			>();
+		});
+
+		it("two multiEntry distinct keys", () => {
+			const T = createTable(
+				"TwoMultiEntryTable",
+				{ id: serial(), more: array<string>(), tags: array<string>() },
+				({ id, tags, more }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry().on(tags),
+					multiEntry().on(more),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<keyof SkRecord>().toEqualTypeOf<
+				| "TwoMultiEntryTable_tags_multi_entry_idx"
+				| "TwoMultiEntryTable_more_multi_entry_idx"
+			>();
+		});
+
+		it("keyPath single column", () => {
+			const T = createTable(
+				"KeyPathNameTable",
+				{ id: serial(), meta: json<UserMeta>() },
+				({ id, meta }, { pk, index }) => [
+					pk().on(id),
+					index().on(meta.keyPath("foo")),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"KeyPathNameTable_meta.foo_idx">();
+		});
+
+		it("keyPath composite", () => {
+			const T = createTable(
+				"CompositeKeyPathTable",
+				{ id: serial(), meta: json<UserMeta>() },
+				({ id, meta }, { pk, index }) => [
+					pk().on(id),
+					index().on(meta.keyPath("foo"), meta.keyPath("bar.baz")),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"CompositeKeyPathTable_meta.foo_meta.bar.baz_idx">();
+		});
+
+		it("mixed composite (column + keyPath)", () => {
+			const T = createTable(
+				"MixedCompositeTable",
+				{ id: serial(), meta: json<UserMeta>(), name: string() },
+				({ id, name, meta }, { pk, index }) => [
+					pk().on(id),
+					index().on(name, meta.keyPath("foo")),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"MixedCompositeTable_name_meta.foo_idx">();
+		});
+
+		it("uniq keyPath single column", () => {
+			const T = createTable(
+				"UniqueKeyPathTable",
+				{ id: serial(), meta: json<UserMeta>() },
+				({ id, meta }, { pk, unique }) => [
+					pk().on(id),
+					unique().on(meta.keyPath("foo")),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"UniqueKeyPathTable_meta.foo_unique_idx">();
+		});
+
+		it("uniq composite", () => {
+			const T = createTable(
+				"CompositeUniqueTable",
+				{ a: string(), b: string(), id: serial() },
+				({ id, a, b }, { pk, unique }) => [pk().on(id), unique().on(a, b)],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"CompositeUniqueTable_a_b_unique_idx">();
+		});
+
+		it("multiple auto-named indexes produce correct literal keys in $inferSecondaryKeyRecord", () => {
+			const T = createTable(
+				"MultiIndexTable",
+				{
+					email: string(),
+					id: serial(),
+					name: string(),
+					tags: array<string>(),
+				},
+				({ id, name, email, tags }, { pk, index, unique, multiEntry }) => [
+					pk().on(id),
+					index().on(name),
+					unique().on(email),
+					multiEntry().on(tags),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<keyof SkRecord>().toEqualTypeOf<
+				| "MultiIndexTable_name_idx"
+				| "MultiIndexTable_email_unique_idx"
+				| `MultiIndexTable_tags_multi_entry_idx`
+			>();
 		});
 	});
 
@@ -562,8 +972,6 @@ describe(IdxBuilder, () => {
 				},
 			});
 
-			expect(true).toBe(true);
-
 			await driver.destroy(dbName);
 		});
 
@@ -581,8 +989,6 @@ describe(IdxBuilder, () => {
 					await BigIntPk["~init"](adapter, trx);
 				},
 			});
-
-			expect(true).toBe(true);
 
 			await driver.destroy(dbName);
 		});
@@ -607,8 +1013,6 @@ describe(IdxBuilder, () => {
 					await BoolIdx["~init"](adapter, trx);
 				},
 			});
-
-			expect(true).toBe(true);
 
 			await driver.destroy(dbName);
 		});
