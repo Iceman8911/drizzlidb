@@ -301,16 +301,25 @@ class MultiEntryIdxBuilder<
 	const TIdxName extends string,
 	const TColumnLikes extends OneArrayColumn = OneArrayColumn,
 > extends IdxBuilder {
-	protected override columnLikes_: readonly [ArrayColumn] | undefined;
+	protected override columnLikes_: OneArrayColumn | undefined;
 
-	on<TNewColumn extends ArrayColumn>(
+	on<
+		const TNewColumn extends ArrayColumn,
+		// Cached aliases
+		const TNonIndexableColumnLikes extends
+			ColumnLikeArray = ExtractNonIndexableColumnLikes<readonly [TNewColumn]>,
+	>(
+		this: TNonIndexableColumnLikes["length"] extends 0
+			? this
+			: NonIndexableColumnLikeErrorMessage<TNonIndexableColumnLikes>,
 		column: TNewColumn,
 	): MultiEntryIdxBuilder<TIdxName, readonly [TNewColumn]> {
+		const self = this as this;
 		const columns = [column] as const;
 
 		ensureColumnLikesAreIndexableandNotComputed(columns);
 
-		this.columnLikes_ = columns;
+		self.columnLikes_ = columns;
 
 		return this as never;
 	}
@@ -368,7 +377,7 @@ type ExtractNullableColumnsFromColumnLikes<
 type NullableColumnErrorMessage<TNullableColumnLikes extends ColumnLikeArray> =
 	TNullableColumnLikes["length"] extends 1
 		? CreateDrizzlidbErrorMessage<`Column '${GetColumnFromColumnLike<TNullableColumnLikes[0]>["name"]}' is nullable and cannot be used as a primary key.`>
-		: CreateDrizzlidbErrorMessage<`Columns '${JoinUnion<GetColumnFromColumnLike<TNullableColumnLikes[0]>["name"]>}' are nullable and cannot be used as part of a primary key.`>;
+		: CreateDrizzlidbErrorMessage<`Columns '${JoinUnion<GetColumnFromColumnLike<TNullableColumnLikes[number]>["name"]>}' are nullable and cannot be used as part of a primary key.`>;
 
 class PrimaryIdxBuilder<
 	const TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
