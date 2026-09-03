@@ -1,5 +1,6 @@
 import type { Column } from "../../base";
 import type { ColumnCodec } from "../codec";
+import type { ColumnBuilderComputedCallbackArgBuilder } from "../computed";
 
 type ValueOrCallback =
 	| { kind: "val"; val: unknown }
@@ -20,7 +21,19 @@ export interface ColumnConfig {
 	 */
 	codec?: ColumnCodec;
 
-	computation?: ColumnConfigComputation;
+	computation?:
+		| {
+				state: "pending";
+
+				/** To prevent reference errors, the callback is stored as is, till the table is built */
+				cb: (builder: ColumnBuilderComputedCallbackArgBuilder) => void;
+		  }
+		| {
+				state: "resolved";
+
+				/** The resolved computation, available after the table is built. */
+				config: ColumnConfigComputation;
+		  };
 
 	defaultVal?: ValueOrCallback;
 

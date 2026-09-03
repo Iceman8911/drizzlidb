@@ -4,9 +4,11 @@ import type { IsEqual, UnionLength } from "type-fest";
 import type { StorageAdapter, StorageTransaction } from "@/adapter/base";
 import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/column-like";
+import { ColumnBuilderComputedCallbackArgBuilder } from "@/column/shared/computed";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
 import type { AtLeastOne, JoinUnion } from "@/shared/types/util";
 import {
+	type Column,
 	type ColumnBuilder,
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
@@ -34,6 +36,30 @@ import type {
 	TableColumnBuilderRecord,
 	TableColumnRecord,
 } from "./shared/types/column";
+
+const assertAcyclicComputedColumns = (
+	column: Column,
+	tableName: string,
+	visiting = new Set<Column>(),
+	done = new Set<Column>(),
+): void => {
+	const computation = column["~cfg"].computation;
+
+	if (computation?.state !== "resolved") return;
+
+	if (done.has(column)) return;
+
+	if (visiting.has(column))
+		throw createInvalidSchemaError(
+			`Circular computation dependency involving column '${column.name}' in table '${tableName}'`,
+		);
+
+	visiting.add(column);
+	for (const dep of computation.config.deps)
+		assertAcyclicComputedColumns(dep, tableName, visiting, done);
+	visiting.delete(column);
+	done.add(column);
+};
 
 /** Maps can't be made as typesafe as records as easily in typescript, so this is a workaround */
 interface SecondaryKeyReadonlyMap<
@@ -80,7 +106,7 @@ const DEFAULT_TABLE_OPTIONS = {
 // TODO: Support sharding (i.e. `users` will be stored as `users_1`, `users_2`, etc)
 
 /** Stores the static schema for a table; the columns, indexes and migrations that add or drop either */
-export class Table<
+export abstract class Table<
 	const TName extends string = string,
 	const TColumnBuilderRecord extends TableColumnBuilderRecord = any,
 	const TColumnRecord extends TableColumnRecord = any,
@@ -123,11 +149,11 @@ export class Table<
 		this.name_ = name;
 		this.options_ = options;
 
-		const cols = this.processColumnBuilders_(columnBuilders);
+		const columnRecord = this.processColumnBuilders_(columnBuilders);
 
-		this.columnRecord_ = cols;
+		this.columnRecord_ = columnRecord;
 
-		const idxBuilders = idxCb?.(cols, IDX_BUILDER_INITIALIZERS) ?? [];
+		const idxBuilders = idxCb?.(columnRecord, IDX_BUILDER_INITIALIZERS) ?? [];
 
 		const { sks, pk } = this.processIndexesAndConstraints_(idxBuilders);
 
@@ -241,6 +267,21 @@ export class Table<
 		return this.name;
 	}
 
+	private get computedColumns_(): ReadonlyArray<Column> {
+		const computedColumns: Column[] = [];
+
+		for (const key in this.columnRecord_) {
+			// biome-ignore lint/style/noNonNullAssertion: <Bounded by loop>
+			const column = this.columnRecord_[key]!;
+
+			if (column["~cfg"].computation) {
+				computedColumns.push(column);
+			}
+		}
+
+		return computedColumns;
+	}
+
 	private async ensureTableSchemaExists_(
 		adapter: StorageAdapter,
 		trx: StorageTransaction,
@@ -293,6 +334,7 @@ export class Table<
 		builders: TableColumnBuilderRecord,
 	): TableColumnRecord {
 		const builtColumns: TableColumnRecord = {};
+		const builtComputedColumns: Column[] = [];
 
 		let foundSerialPkColumn: SerialColumn | undefined;
 
@@ -310,9 +352,56 @@ export class Table<
 			}
 
 			builtColumns[key] = builtColumn;
+
+			if (builtColumn["~cfg"].computation) {
+				builtComputedColumns.push(builtColumn);
+			}
 		}
 
 		return builtColumns;
+	}
+
+	/** MUTATES THEM INPLACE */
+	private processColumnComputations_(
+		computedColumns: ReadonlyArray<Column>,
+	): void {
+		// Don't pay the cost of this method if there are no computed columns to process
+		if (!computedColumns.length) return;
+
+		// Phase 1: resolve all pending computations
+		for (const column of computedColumns) {
+			const columnComputation = column["~cfg"].computation;
+
+			if (columnComputation?.state === "pending") {
+				// To combat ts issues, we obtain the computation from the mutated internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
+				const builder = new ColumnBuilderComputedCallbackArgBuilder();
+
+				columnComputation.cb(builder);
+
+				const resolvedComputationConfig =
+					ColumnBuilderComputedCallbackArgBuilder.build_(builder);
+
+				// Verify that the dependency columns are all present in the table's column record and not circularly dependent on each other
+				for (const dep of resolvedComputationConfig.deps) {
+					if (dep.table.name_ !== this.name_)
+						throw createInvalidSchemaError(
+							`Column '${column.name}' has a computation that depends on column '${dep.name}' from table '${dep.table.name}', but the computation is being added to table '${this.name}'`,
+						);
+				}
+
+				column["~cfg"].computation = {
+					config: resolvedComputationConfig,
+					state: "resolved",
+				};
+			}
+		}
+
+		// Phase 2: detect cycles on the resolved computations
+
+		for (const column of computedColumns)
+			assertAcyclicComputedColumns(column, this.name_);
+
+		return;
 	}
 
 	private processIndexesAndConstraints_(idxs: ReadonlyArray<IdxBuilder>): {
@@ -375,6 +464,9 @@ export class Table<
 
 		if (this.initializationPromise_) return this.initializationPromise_;
 
+		// Resolve the computed columns at the start
+		this.processColumnComputations_(this.computedColumns_);
+
 		this.initializationPromise_ = new Promise<this>((res, rej) =>
 			(async () => {
 				try {
@@ -414,6 +506,9 @@ export class Table<
 
 						// After a successful migration, no need for keeping the migration details
 						this.pendingMigrations_ = [];
+
+						// Resolve the computed columns since the column record may have been changed by migrations
+						this.processColumnComputations_(this.computedColumns_);
 					}
 
 					this.isInitialized_ = true;
@@ -550,6 +645,7 @@ export function createTable<
 			: DuplicateSecondaryKeyErrorMessage<TAllSecondaryKeys>
 		: TooManyPrimaryKeysExistError<TNumberOfPrimaryKeys>
 	: PrimaryKeyDoesNotExistError {
+	//@ts-expect-error The class is abstract solely cus I never want to instantiate it directly, but this function is the only way to do so, so it's safe to quash the error
 	return new Table(name, columnBuilders, idxCb as never, {
 		...DEFAULT_TABLE_OPTIONS,
 		...options,

@@ -30,6 +30,7 @@
 - [ ] Add `.replace()` to migrator (`.rename*` already done)
 - [ ] Add `.recreate()` for destructive operations (alter PK, rename table)
 - [ ] Normalize migration builder (remove add/alterColumn + dropColumn combos)
+- [ ] Consider computed column behavior during migrations: dependent columns altered / renamed / dropped
 - [ ] Pull existing index names from adapter during migrations to check inconsistencies
 - [ ] Add table-level hooks (before/after create, update, delete) — also enables full-text search with multi-entry indexes
 

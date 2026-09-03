@@ -1,4 +1,3 @@
-import type { Promisable } from "type-fest";
 import { createInternalError } from "@/shared/error";
 import type { Column } from "../base";
 import type { ColumnConfigComputation } from "./types/column-config";
@@ -15,7 +14,7 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 	private cb_: ((...deps: unknown[]) => unknown) | undefined;
 
 	/** For manually building the computation to work around ts recursive issues when returning the builder instance as result of `columnBuilder().computed(builder => builder.from(Table.cols.foo).map(foo => foo +2))` since that blows up :p */
-	static build(
+	static build_(
 		builder: ColumnBuilderComputedCallbackArgBuilder,
 	): ColumnConfigComputation {
 		if (!builder.cb_)
@@ -40,7 +39,7 @@ export class ColumnBuilderComputedCallbackArgBuilder<
 	map(
 		cb: (
 			...deps: InferCombinedSelectTypeFromColumns<TDeps>
-		) => Promisable<TComputedValueType>,
+		) => TComputedValueType,
 	): this;
 	map(cb: () => unknown) {
 		this.cb_ = cb;

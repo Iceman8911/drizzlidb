@@ -10,7 +10,7 @@ import type { AtLeastTwo } from "@/shared/types/util";
 import type { Table } from "@/table";
 import { isNotUndefined } from "../shared/util";
 import type { ColumnLike } from "./shared/column-like";
-import { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
+import type { ColumnBuilderComputedCallbackArgBuilder } from "./shared/computed";
 import type { KeyPathableColumn } from "./shared/keypath";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnConfig } from "./shared/types/column-config";
@@ -74,7 +74,7 @@ export abstract class ColumnBuilder<
 	 *
 	 * Implictly makes the column readonly.
 	 *
-	 * NOTE: DO NOT USE COLUMNS FROM OTHER TABLES, LEST UNDEFINED BEHAVIOUR OCCUR
+	 * NOTE: DO NOT USE COLUMNS FROM OTHER TABLES, OR CAUSE RECURSION, LEST UNDEFINED BEHAVIOUR OCCUR
 	 *
 	 */
 	computed<TSelf extends ColumnBuilder>(
@@ -104,13 +104,7 @@ export abstract class ColumnBuilder<
 				"Builders cannot have both computations and updaters",
 			);
 
-		// To combat ts issues, we obtain the computation from the mutated internal state of the builder, rather than using the return value of `arg`, hence the fact that it returns `void`.
-		const builder = new ColumnBuilderComputedCallbackArgBuilder();
-
-		arg(builder);
-
-		this["~cfg"].computation =
-			ColumnBuilderComputedCallbackArgBuilder.build(builder);
+		this["~cfg"].computation = { cb: arg, state: "pending" };
 		this["~cfg"].isReadonly = true;
 
 		return this;

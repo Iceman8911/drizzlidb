@@ -8,6 +8,8 @@ import type { TableColumnRecord } from "./types/column";
 
 type ReadonlyRawTableRow = Readonly<StorageTableRow>;
 
+// TODO: Turn computed columns into getters on the row object itself.
+
 // This cache soley exists for the case of multiple computed columns relying on each other.
 const computedColumnResolutionCache = new WeakMap<
 	ReadonlyRawTableRow,
@@ -54,7 +56,12 @@ export const resolveColumnInTableRow = (
 	const valueAtColumnName = row[name];
 
 	if (computation) {
-		return resolveComputedColumn(computation, row);
+		if (computation.state === "pending")
+			throw createInternalError(
+				`Column '${name}' has a pending computation, but the table has not been built yet.`,
+			);
+
+		return resolveComputedColumn(computation.config, row);
 	}
 
 	if (!isNotUndefined(valueAtColumnName))
