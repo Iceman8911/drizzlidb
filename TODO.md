@@ -18,9 +18,12 @@
 - [ ] Make column and table names branded
 - [-] Add column method for validating arbitrary values (mechanism exists; enforced during migrations but not live insert/update yet)
 - [x] Ensure computed columns throw if indexed
-- [ ] Ensure computed column deps exist in the table
 - [ ] Make codecs incompatible with computations
 - [ ] Detect circular column references at runtime and throw
+- [ ] Move computed columns to a table-level `.computed(name, builder, (row) => value)` (inline in the builders literal can't be typed)
+- [ ] Remove `~cfg.computation` and friends; computed columns are table-level, not a column flag
+- [ ] Compute at read time only, never store; missing deps fail loudly on read
+- [ ] Detect computed column cycles at read time (in-flight set during row resolution)
 - [x] Ensure tables have unique names
 - [x] Flatten `.default()` and `.update()` args to a single arg
 - [x] Remove promisable support for `.default()`
