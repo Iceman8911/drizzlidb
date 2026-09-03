@@ -446,6 +446,57 @@ export abstract class Table<
 		return { pk: existingPkConstraint, sks: secondaryKeys };
 	}
 
+	private async startInitialization_(
+		adapter: StorageAdapter,
+		trx: StorageTransaction,
+		migrationExecutor?: typeof executeMigrations,
+	): Promise<this> {
+		await this.ensureTableSchemaExists_(adapter, trx);
+
+		await ensureIndexesAndConstraintsExist({
+			adapter,
+			secondaryKeys: this.secondaryKeyMap_.values(),
+			table: this.name_,
+			trx,
+		});
+
+		// If migrations exist, this will be defined
+		if (migrationExecutor) {
+			const {
+				columnRecord_: migratedColumnRecord,
+				secondaryKeyMap_: migratedSecondaryKeyMap,
+				version_: updatedVersion,
+			} = await migrationExecutor({
+				adapter_: adapter,
+				migrations_: this.pendingMigrations_,
+				primaryKey_: this.primaryKey_,
+				secondaryKeyMap_: this.secondaryKeyMap_,
+				table_: this,
+				trx_: trx,
+				verifyHash_: this.options_.verifyMigrations,
+			});
+
+			// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
+			this.columnRecord_ = migratedColumnRecord;
+			this.secondaryKeyMap_ = migratedSecondaryKeyMap;
+			this.columnToKeys_ = this.getColumnToKeysMapping_(
+				this.primaryKey_,
+				...migratedSecondaryKeyMap.values(),
+			);
+			this.version_ = updatedVersion;
+
+			// After a successful migration, no need for keeping the migration details
+			this.pendingMigrations_ = [];
+
+			// Resolve the computed columns since the column record may have been changed by migrations
+			this.processColumnComputations_(this.computedColumns_);
+		}
+
+		this.isInitialized_ = true;
+
+		return this;
+	}
+
 	/** Lazy intialization of a table to storage via the adapter.
 	 *
 	 * Uses the column builders and other provided data to intialize the table, if not present.
@@ -467,57 +518,10 @@ export abstract class Table<
 		// Resolve the computed columns at the start
 		this.processColumnComputations_(this.computedColumns_);
 
-		this.initializationPromise_ = new Promise<this>((res, rej) =>
-			(async () => {
-				try {
-					await this.ensureTableSchemaExists_(adapter, trx);
-
-					await ensureIndexesAndConstraintsExist({
-						adapter,
-						secondaryKeys: this.secondaryKeyMap_.values(),
-						table: this.name_,
-						trx,
-					});
-
-					// If migrations exist, this will be defined
-					if (migrationExecutor) {
-						const {
-							columnRecord_: migratedColumnRecord,
-							secondaryKeyMap_: migratedSecondaryKeyMap,
-							version_: updatedVersion,
-						} = await migrationExecutor({
-							adapter_: adapter,
-							migrations_: this.pendingMigrations_,
-							primaryKey_: this.primaryKey_,
-							secondaryKeyMap_: this.secondaryKeyMap_,
-							table_: this,
-							trx_: trx,
-							verifyHash_: this.options_.verifyMigrations,
-						});
-
-						// Update the table's columns, secondary keys, and version. The key map is rebuilt so `keysFor` reflects post-migration reality.
-						this.columnRecord_ = migratedColumnRecord;
-						this.secondaryKeyMap_ = migratedSecondaryKeyMap;
-						this.columnToKeys_ = this.getColumnToKeysMapping_(
-							this.primaryKey_,
-							...migratedSecondaryKeyMap.values(),
-						);
-						this.version_ = updatedVersion;
-
-						// After a successful migration, no need for keeping the migration details
-						this.pendingMigrations_ = [];
-
-						// Resolve the computed columns since the column record may have been changed by migrations
-						this.processColumnComputations_(this.computedColumns_);
-					}
-
-					this.isInitialized_ = true;
-
-					res(this);
-				} catch (e) {
-					rej(e);
-				}
-			})(),
+		this.initializationPromise_ = this.startInitialization_(
+			adapter,
+			trx,
+			migrationExecutor,
 		);
 
 		return this.initializationPromise_;
