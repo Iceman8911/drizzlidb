@@ -545,6 +545,10 @@ export abstract class Table<
 	get "~pendingMigrations"(): ReadonlyArray<Migration> {
 		return this.pendingMigrations_;
 	}
+
+	get "~pendingVersion"(): number {
+		return MIN_TABLE_VERSION + this.pendingMigrations_.length;
+	}
 }
 
 type IdxBuilderResults = ReadonlyArray<AnyIdxBuilderResult>;

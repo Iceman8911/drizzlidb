@@ -18,7 +18,7 @@ import { InternalTableEnum } from "@/table/internal/enum";
 import type { GetInternalTableSchema } from "@/table/internal/schema";
 import { QueryBuilderContext } from "../query-builder/context";
 import type { executeMigrations } from "../table/migration/executor";
-import { MIN_TABLE_VERSION, Table } from "../table/table";
+import { Table } from "../table/table";
 
 type DrizzlidbDatabaseHookEvents = {
 	connect: never;
@@ -140,8 +140,7 @@ export class DrizzlidbDatabase<
 		let totalVersionNumber = 0;
 
 		for (const table of this.tables_.values()) {
-			totalVersionNumber +=
-				MIN_TABLE_VERSION + table["~pendingMigrations"].length;
+			totalVersionNumber += table["~pendingVersion"];
 		}
 
 		if (!totalVersionNumber)
