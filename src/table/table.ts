@@ -528,6 +528,14 @@ export abstract class Table<
 	}
 
 	/**
+	 * @returns `true` if the table needs to be migrated.
+	 * @internal
+	 */
+	get "~needsMigration"(): boolean {
+		return !!this.pendingMigrations_.length;
+	}
+
+	/**
 	 * Returns the pending migrations for this table. These are the migrations that have been added via `.migrate()` but have not yet been executed.
 	 *
 	 * NOTE: This will return an empty array after the `"~init"` method has been called and the migrations have been executed.

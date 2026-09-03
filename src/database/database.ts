@@ -359,7 +359,7 @@ export class DrizzlidbDatabase<
 
 	private shouldDynamicallyImportMigrationCode_(): boolean {
 		for (const table of this.tables_.values()) {
-			if (table["~pendingMigrations"].length) return true;
+			if (table["~needsMigration"]) return true;
 		}
 
 		return false;
