@@ -1,6 +1,6 @@
 import { compareSortableValues } from "@/adapter/shared";
+import type { ColumnLikeId } from "@/column/base";
 import {
-	type ConditionColumnLikeId,
 	type ConditionValueId,
 	type EqualityCondition,
 	GreaterThanCondition,
@@ -21,18 +21,9 @@ import {
 
 type OrConditionNormalizer = LogicalComparisonConditionNormalizer<OrCondition>;
 
-type EqConditonMap = Map<
-	ConditionColumnLikeId,
-	ReadonlyArray<EqualityCondition>
->;
-type GtConditonMap = Map<
-	ConditionColumnLikeId,
-	ReadonlyArray<GreaterThanCondition>
->;
-type LtConditonMap = Map<
-	ConditionColumnLikeId,
-	ReadonlyArray<LessThanCondition>
->;
+type EqConditonMap = Map<ColumnLikeId, ReadonlyArray<EqualityCondition>>;
+type GtConditonMap = Map<ColumnLikeId, ReadonlyArray<GreaterThanCondition>>;
+type LtConditonMap = Map<ColumnLikeId, ReadonlyArray<LessThanCondition>>;
 
 /**
  * If there exists a `gt` / `gte` condition and a `lt` / `lte` condition
@@ -294,7 +285,7 @@ const combineEqAndInArray = ({
 	const { eq, inArray } = valueConditions_;
 
 	const combinedInArrayConditionMap = new Map<
-		ConditionColumnLikeId,
+		ColumnLikeId,
 		InArrayCondition[]
 	>();
 
@@ -369,14 +360,11 @@ const filterAwayRedundantInArrayValues = ({
 	valueConditions_,
 }: OrCondition): OrCondition => {
 	const { gt, inArray, lt } = valueConditions_;
-	const newInArrayConditions = new Map<
-		ConditionColumnLikeId,
-		InArrayCondition[]
-	>();
+	const newInArrayConditions = new Map<ColumnLikeId, InArrayCondition[]>();
 	// Track columns whose exclusive gt/lt boundary was matched by an inArray
 	// value, so we can upgrade those bounds to inclusive (gte/lte) below.
-	const gtColumnsToUpgrade = new Set<ConditionColumnLikeId>();
-	const ltColumnsToUpgrade = new Set<ConditionColumnLikeId>();
+	const gtColumnsToUpgrade = new Set<ColumnLikeId>();
+	const ltColumnsToUpgrade = new Set<ColumnLikeId>();
 
 	// First pass: detect boundary-upgrade candidates. We need to see what
 	// inArray values would still survive the trim with the (potentially)

@@ -14,8 +14,9 @@ import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import type { AtLeastOne, Satisfies } from "@/shared/types/util";
 import {
+	type ColumnLikeId,
 	getColumnFromColumnLike,
-	isColumn,
+	getIdFromColumnLike,
 	isColumnLikeIndexable,
 } from "../../column/base";
 import {
@@ -24,7 +25,6 @@ import {
 } from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
-export type ConditionColumnLikeId = Tagged<string, "condition-column-like-id">;
 export type ConditionValueId = Tagged<string, "condition-value-id">;
 
 type ValueComparisonConditionType =
@@ -42,11 +42,6 @@ type NonValueComparisonConditionType = "and" | "or" | "not";
 type ConditionType =
 	| ValueComparisonConditionType
 	| NonValueComparisonConditionType;
-
-const getIdFromColumnLike = (columnLike: ColumnLike): ConditionColumnLikeId =>
-	(isColumn(columnLike)
-		? columnLike.id
-		: `${columnLike.column.id}_path:[${columnLike.keyPath}]`) as ConditionColumnLikeId;
 
 /** For conditions that cannot be transformed into other conditions when negated because determining their complement condition is infeasible or non-performant.
  *
@@ -77,7 +72,7 @@ abstract class BaseCondition {
 }
 
 abstract class ConditionWithAnyColumnLike extends BaseCondition {
-	readonly columnLikeId_: ConditionColumnLikeId;
+	readonly columnLikeId_: ColumnLikeId;
 
 	constructor(
 		/** Column-like to make the comparison with */
@@ -120,13 +115,13 @@ type CreateValueComparisonConditionMap<TMode extends "readonly" | "writable"> =
 	"readonly" extends TMode
 		? {
 				readonly [K in keyof ValueComparisonConditionTypeToClass]: ReadonlyMap<
-					ConditionColumnLikeId,
+					ColumnLikeId,
 					ReadonlyArray<ValueComparisonConditionTypeToClass[K]>
 				>;
 			}
 		: {
 				[K in keyof ValueComparisonConditionTypeToClass]: Map<
-					ConditionColumnLikeId,
+					ColumnLikeId,
 					Array<ValueComparisonConditionTypeToClass[K]>
 				>;
 			};

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import type { ColumnLikeId } from "@/column/base";
 import { number, serial } from "../../../column";
 import { createTable } from "../../../table";
 import {
 	AndCondition,
-	type ConditionColumnLikeId,
 	EqualityCondition,
 	NotCondition,
 	OrCondition,
@@ -26,7 +26,7 @@ const mockColumn = TestTable.columns.value;
 
 // Helper: build a Map whose key is treated as ConditionColumnLikeId.
 const mk = (entries: ReadonlyArray<[string, unknown]>) =>
-	new Map(entries) as unknown as ReadonlyMap<ConditionColumnLikeId, unknown>;
+	new Map(entries) as unknown as ReadonlyMap<ColumnLikeId, unknown>;
 
 describe(chainValueConditonMapKeys.name, () => {
 	it("yields keys from multiple maps in argument order", () => {

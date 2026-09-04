@@ -5,11 +5,11 @@ import {
 	getIntersectionOfSortableValues,
 	getUnionOfSortableValues,
 } from "@/adapter/shared";
+import type { ColumnLikeId } from "@/column/base";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
 import {
 	AndCondition,
-	type ConditionColumnLikeId,
 	type ConditionId,
 	type EqualityCondition,
 	FullyBoundedRangeCondition,
@@ -228,13 +228,10 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 }) => {
 	// It is assumed that `eq` has already been handled (which also handles `eq` & `inArray` cases)
 	const { gt, like, inArray, lt, range, eq } = valueConditions_;
-	const newEqConditions = new Map<ConditionColumnLikeId, EqualityCondition[]>(
-		eq as Map<ConditionColumnLikeId, EqualityCondition[]>,
+	const newEqConditions = new Map<ColumnLikeId, EqualityCondition[]>(
+		eq as Map<ColumnLikeId, EqualityCondition[]>,
 	);
-	const newInArrayConditions = new Map<
-		ConditionColumnLikeId,
-		[InArrayCondition]
-	>();
+	const newInArrayConditions = new Map<ColumnLikeId, [InArrayCondition]>();
 
 	// For filtering out all entries with the same columns as the ones the `inArray` conditions affect since we're narrowing them away
 	const trimmedGtConditions = new Map(gt);
@@ -338,16 +335,10 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer =
 	({ valueConditions_, nonValueConditions_ }) => {
 		const { gt, lt } = valueConditions_;
-		const trimmedGtConditions = new Map<
-			ConditionColumnLikeId,
-			GreaterThanCondition[]
-		>();
-		const trimmedLtConditions = new Map<
-			ConditionColumnLikeId,
-			LessThanCondition[]
-		>();
+		const trimmedGtConditions = new Map<ColumnLikeId, GreaterThanCondition[]>();
+		const trimmedLtConditions = new Map<ColumnLikeId, LessThanCondition[]>();
 		const newRangeConditions = new Map<
-			ConditionColumnLikeId,
+			ColumnLikeId,
 			[FullyBoundedRangeCondition]
 		>();
 

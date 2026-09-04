@@ -482,3 +482,10 @@ export const areColumnLikesEqual = (
 
 	return true;
 };
+
+export type ColumnLikeId = Tagged<string, "column-like-id">;
+
+export const getIdFromColumnLike = (columnLike: ColumnLike): ColumnLikeId =>
+	(isColumn(columnLike)
+		? columnLike.id
+		: `${columnLike.column.id}_path:[${columnLike.keyPath}]`) as ColumnLikeId;
