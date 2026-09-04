@@ -3,12 +3,12 @@ import { describe, expect, it } from "bun:test";
 import { number, serial } from "../../column";
 import { createTable } from "../../table";
 import {
-	FullyBoundedRangeCondition,
 	type InArrayCondition,
 	type IsNullCondition,
 	type LikeCondition,
 	type OrCondition,
 	QueryConditionMethods,
+	RangeCondition,
 } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
 import { normalizeNotCondition } from "./not";
@@ -189,10 +189,7 @@ describe(normalizeNotCondition.name, () => {
 			//   not(gt(c, 5)) -> lte(c, 5)
 			//   not(lt(c, 10)) -> gte(c, 10)
 			// Result should be an or of complementary ends.
-			const range = new FullyBoundedRangeCondition(
-				gt(mockColumn, 5),
-				lt(mockColumn, 10),
-			);
+			const range = new RangeCondition(gt(mockColumn, 5), lt(mockColumn, 10));
 			const normalized = normalizeNotCondition(not(range)) as OrCondition;
 
 			expect(normalized.type).toBe("or");
@@ -208,9 +205,7 @@ describe(normalizeNotCondition.name, () => {
 			);
 
 			expect(range?.type).toBe("range");
-			const normalized = normalizeNotCondition(
-				not(range as FullyBoundedRangeCondition),
-			);
+			const normalized = normalizeNotCondition(not(range as RangeCondition));
 
 			expect(normalized?.type).toBe("or");
 		});

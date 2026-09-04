@@ -8,7 +8,6 @@ import {
 	AndCondition,
 	CustomCondition,
 	EqualityCondition,
-	FullyBoundedRangeCondition,
 	GreaterThanCondition,
 	InArrayCondition,
 	IsNullCondition,
@@ -17,6 +16,7 @@ import {
 	NotCondition,
 	OrCondition,
 	QueryConditionMethods,
+	RangeCondition,
 } from "./where";
 
 const TestTable = createTable(
@@ -481,7 +481,7 @@ describe("FullyBoundedRangeCondition", () => {
 			const ltCond = new LessThanCondition(labelColumn, 10, false);
 
 			const err = expectInvalidQueryThrow(
-				() => new FullyBoundedRangeCondition(gtCond, ltCond),
+				() => new RangeCondition(gtCond, ltCond),
 			);
 
 			expect(err.message).toContain("same columns");
@@ -492,7 +492,7 @@ describe("FullyBoundedRangeCondition", () => {
 			const ltCond = new LessThanCondition(column, 5, false);
 
 			const err = expectInvalidQueryThrow(
-				() => new FullyBoundedRangeCondition(gtCond, ltCond),
+				() => new RangeCondition(gtCond, ltCond),
 			);
 
 			expect(err.message).toContain("less than");
@@ -502,16 +502,14 @@ describe("FullyBoundedRangeCondition", () => {
 			const gtCond = new GreaterThanCondition(column, 5, true);
 			const ltCond = new LessThanCondition(column, 5, true);
 
-			expect(
-				() => new FullyBoundedRangeCondition(gtCond, ltCond),
-			).not.toThrow();
+			expect(() => new RangeCondition(gtCond, ltCond)).not.toThrow();
 		});
 	});
 
 	describe("constructor surface", () => {
 		const gtCond = new GreaterThanCondition(column, 5, true);
 		const ltCond = new LessThanCondition(column, 10, false);
-		const condition = new FullyBoundedRangeCondition(gtCond, ltCond);
+		const condition = new RangeCondition(gtCond, ltCond);
 
 		it("sets columnLike, columnLikeId", () => {
 			expect(condition.columnLike_).toBe(column);
@@ -530,7 +528,7 @@ describe("FullyBoundedRangeCondition", () => {
 
 	describe("eval semantics", () => {
 		it("returns true inside the inclusive min boundary and below the exclusive max", () => {
-			const condition = new FullyBoundedRangeCondition(
+			const condition = new RangeCondition(
 				new GreaterThanCondition(column, 5, true),
 				new LessThanCondition(column, 10, false),
 			);
@@ -542,7 +540,7 @@ describe("FullyBoundedRangeCondition", () => {
 		});
 
 		it("returns false outside [inclusive_min, inclusive_max] bounds", () => {
-			const condition = new FullyBoundedRangeCondition(
+			const condition = new RangeCondition(
 				new GreaterThanCondition(column, 5, true),
 				new LessThanCondition(column, 10, true),
 			);
@@ -552,11 +550,11 @@ describe("FullyBoundedRangeCondition", () => {
 		});
 
 		it("handles zero-width collapsed ranges", () => {
-			const inclusive = new FullyBoundedRangeCondition(
+			const inclusive = new RangeCondition(
 				new GreaterThanCondition(column, 5, true),
 				new LessThanCondition(column, 5, true),
 			);
-			const exclusive = new FullyBoundedRangeCondition(
+			const exclusive = new RangeCondition(
 				new GreaterThanCondition(column, 5, false),
 				new LessThanCondition(column, 5, false),
 			);
@@ -570,7 +568,7 @@ describe("FullyBoundedRangeCondition", () => {
 		it("returns an AndCondition with 2 children sharing the range boundaries", () => {
 			const gtCond = new GreaterThanCondition(column, 5, true);
 			const ltCond = new LessThanCondition(column, 10, false);
-			const condition = new FullyBoundedRangeCondition(gtCond, ltCond);
+			const condition = new RangeCondition(gtCond, ltCond);
 
 			const asAnd = condition.asBoundedAnd;
 
@@ -585,7 +583,7 @@ describe("FullyBoundedRangeCondition", () => {
 		});
 
 		it("preserves inclusive flags of min and max in the reconstructed conditions", () => {
-			const condition = new FullyBoundedRangeCondition(
+			const condition = new RangeCondition(
 				new GreaterThanCondition(column, 5, true),
 				new LessThanCondition(column, 10, false),
 			);

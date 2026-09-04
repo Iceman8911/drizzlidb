@@ -106,7 +106,7 @@ type ValueComparisonConditionTypeToClass = Satisfies<
 		isNull: IsNullCondition;
 		like: LikeCondition;
 		lt: LessThanCondition;
-		range: FullyBoundedRangeCondition;
+		range: RangeCondition;
 	},
 	Record<ValueComparisonConditionType, ValueComparisonCondition>
 >;
@@ -477,7 +477,7 @@ export class NotCondition extends BaseCondition {
 	}
 }
 
-export class FullyBoundedRangeCondition
+export class RangeCondition
 	extends ConditionWithSortableColumnLike
 	implements IsEvaluable
 {
@@ -552,7 +552,7 @@ export class FullyBoundedRangeCondition
 	}
 
 	protected override getId_(): string {
-		return `${getIdFromColumnLike(this.columnLike_)}_max:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${FullyBoundedRangeCondition.getRangeBoundaryId_(this.min_)}]`;
+		return `${getIdFromColumnLike(this.columnLike_)}_max:[${RangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${RangeCondition.getRangeBoundaryId_(this.min_)}]`;
 	}
 }
 
@@ -591,7 +591,7 @@ export type ValueComparisonCondition =
 	| LessThanCondition
 	| InArrayCondition
 	| LikeCondition
-	| FullyBoundedRangeCondition
+	| RangeCondition
 	| IsNullCondition
 	| CustomCondition;
 

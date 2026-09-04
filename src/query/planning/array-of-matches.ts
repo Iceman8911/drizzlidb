@@ -19,7 +19,6 @@ import type { Table } from "../../table";
 import type {
 	AndCondition,
 	EqualityCondition,
-	FullyBoundedRangeCondition,
 	GreaterThanCondition,
 	InArrayCondition,
 	IsNullCondition,
@@ -29,6 +28,7 @@ import type {
 	NotCondition,
 	OrCondition,
 	QueryCondition,
+	RangeCondition,
 	ValueComparisonCondition,
 } from "../conditions/where";
 import { resolveComputedTableColumns } from "./shared/computed";
@@ -263,7 +263,7 @@ const getMatchesFromLt =
 	});
 
 const getMatchesFromRange =
-	createValueComparisonConditionExecutor<FullyBoundedRangeCondition>({
+	createValueComparisonConditionExecutor<RangeCondition>({
 		async onCompositeIdx({
 			idxName,
 			limit,

@@ -12,11 +12,11 @@ import {
 	AndCondition,
 	type ConditionId,
 	type EqualityCondition,
-	FullyBoundedRangeCondition,
 	type GreaterThanCondition,
 	InArrayCondition,
 	type LessThanCondition,
 	type QueryCondition,
+	RangeCondition,
 } from "../conditions/where";
 import { normalizeInArrayCondition } from "./inArray";
 import {
@@ -337,10 +337,7 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 		const { gt, lt } = valueConditions_;
 		const trimmedGtConditions = new Map<ColumnLikeId, GreaterThanCondition[]>();
 		const trimmedLtConditions = new Map<ColumnLikeId, LessThanCondition[]>();
-		const newRangeConditions = new Map<
-			ColumnLikeId,
-			[FullyBoundedRangeCondition]
-		>();
+		const newRangeConditions = new Map<ColumnLikeId, [RangeCondition]>();
 
 		// We just wanna join related `gt` and `lt` together into a single `range`
 
@@ -367,7 +364,7 @@ const normalizePartiallyBoundedRangesToFullyBoundedRange: AndConditionNormalizer
 				);
 			} else if (ltCondition && gtCondition) {
 				newRangeConditions.set(columnLikeId, [
-					new FullyBoundedRangeCondition(gtCondition, ltCondition),
+					new RangeCondition(gtCondition, ltCondition),
 				]);
 			}
 		}

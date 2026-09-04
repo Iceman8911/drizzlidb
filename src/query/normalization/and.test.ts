@@ -2,10 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { number, serial, string } from "../../column";
 import { createTable } from "../../table";
-import {
-	FullyBoundedRangeCondition,
-	QueryConditionMethods,
-} from "../conditions/where";
+import { QueryConditionMethods, RangeCondition } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
 import { normalizeInArrayCondition } from "./inArray";
 
@@ -41,10 +38,7 @@ describe(normalizeAndCondition.name, () => {
 		const normalized = normalizeAndCondition(
 			and(gt(mockColumn, 5), lt(mockColumn, 20)),
 		);
-		const expected = new FullyBoundedRangeCondition(
-			gt(mockColumn, 5),
-			lt(mockColumn, 20),
-		);
+		const expected = new RangeCondition(gt(mockColumn, 5), lt(mockColumn, 20));
 		expect(normalized?.id).toBe(expected.id);
 	});
 
@@ -334,7 +328,7 @@ describe(normalizeAndCondition.name, () => {
 				and(gt(mockColumn, 5), lt(mockColumn, 20)),
 			);
 
-			const expected = new FullyBoundedRangeCondition(
+			const expected = new RangeCondition(
 				gt(mockColumn, 5),
 				lt(mockColumn, 20),
 			);
@@ -344,7 +338,7 @@ describe(normalizeAndCondition.name, () => {
 		it("collapse preserves inclusive flags from both boundaries", () => {
 			const normalized = normalizeAndCondition(
 				and(gte(mockColumn, 5), lte(mockColumn, 20)),
-			) as FullyBoundedRangeCondition;
+			) as RangeCondition;
 
 			expect(normalized.min_.inclusive_).toBeTrue();
 			expect(normalized.max_.inclusive_).toBeTrue();
