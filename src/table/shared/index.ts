@@ -18,12 +18,13 @@ export const ensureIndexesAndConstraintsExist = async ({
 }): Promise<void> => {
 	const idxCreationPromises: Promise<void>[] = [];
 
-	for (const {
-		columnLikes: [firstColumnLike, ...otherColumnLikes],
-		name: idxName,
-		type,
-		isUnique,
-	} of secondaryKeys) {
+	for (const key of secondaryKeys) {
+		const {
+			columnLikes: [firstColumnLike, ...otherColumnLikes],
+			name: idxName,
+			type: indexType,
+		} = key;
+
 		const doesIdxExist = await adapter.schema.hasIndex({
 			name: idxName,
 			table,
@@ -31,11 +32,16 @@ export const ensureIndexesAndConstraintsExist = async ({
 		});
 
 		if (!doesIdxExist) {
+			const isMultiEntry = indexType === IdxBuilderTypeEnum.MultiEntry;
+
+			const isUnique =
+				indexType === IdxBuilderTypeEnum.Uniq || (isMultiEntry && key.isUnique);
+
 			idxCreationPromises.push(
 				adapter.schema.createIndex({
 					name: idxName,
 					options: {
-						multiEntry: type === IdxBuilderTypeEnum.MultiEntry,
+						multiEntry: isMultiEntry,
 						pathData: [
 							getFullKeyPathFromColumnLike(firstColumnLike),
 							...otherColumnLikes.map(getFullKeyPathFromColumnLike),

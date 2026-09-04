@@ -52,7 +52,6 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [result],
-				isUnique: true,
 				type: IdxBuilderTypeEnum.PK,
 			});
 		});
@@ -64,8 +63,6 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.age],
-				didAutoName: false,
-				isUnique: false,
 				name: createIdxName("custom_name_age_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -79,7 +76,6 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.seed],
 				didAutoName: true,
-				isUnique: true,
 				name: createIdxName("Users_name_seed_unique_idx"),
 				type: IdxBuilderTypeEnum.Uniq,
 			});
@@ -92,7 +88,6 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [kp],
 				didAutoName: true,
-				isUnique: false,
 				name: createIdxName("Users_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -109,7 +104,6 @@ describe(IdxBuilder, () => {
 					Users.c.meta.keyPath("bar.baz"),
 				],
 				didAutoName: true,
-				isUnique: false,
 				name: createIdxName("Users_meta.foo_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -123,7 +117,6 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.tags],
 				didAutoName: true,
-				isUnique: false,
 				name: createIdxName("Users_tags_multi_entry_idx"),
 				type: IdxBuilderTypeEnum.MultiEntry,
 			});
@@ -152,13 +145,11 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.tags],
-				didAutoName: false,
 				isUnique: true,
 				name: createIdxName("custom_uniq_tags_idx"),
 				type: IdxBuilderTypeEnum.MultiEntry,
 			});
 		});
-
 		it("multiEntry .unique() is idempotent and callable before .on()", () => {
 			const built = IDX_BUILDER_INITIALIZERS.multiEntry()
 				.unique()
@@ -539,7 +530,7 @@ describe(IdxBuilder, () => {
 				["~build"]();
 
 			expect(built.name).toBe(createIdxName(""));
-			expect(built.didAutoName).toBe(false);
+			expect(built.didAutoName).toBeUndefined();
 		});
 
 		it("pk() standalone serial overload builds a single-column pkey", () => {
@@ -547,7 +538,6 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.id],
-				isUnique: true,
 				type: IdxBuilderTypeEnum.PK,
 			});
 		});
