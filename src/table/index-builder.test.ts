@@ -52,6 +52,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [result],
+				isUnique: true,
 				type: IdxBuilderTypeEnum.PK,
 			});
 		});
@@ -64,6 +65,7 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.age],
 				didAutoName: false,
+				isUnique: false,
 				name: createIdxName("custom_name_age_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -77,6 +79,7 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.name, Users.c.seed],
 				didAutoName: true,
+				isUnique: true,
 				name: createIdxName("Users_name_seed_unique_idx"),
 				type: IdxBuilderTypeEnum.Uniq,
 			});
@@ -89,6 +92,7 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [kp],
 				didAutoName: true,
+				isUnique: false,
 				name: createIdxName("Users_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -105,6 +109,7 @@ describe(IdxBuilder, () => {
 					Users.c.meta.keyPath("bar.baz"),
 				],
 				didAutoName: true,
+				isUnique: false,
 				name: createIdxName("Users_meta.foo_meta.bar.baz_idx"),
 				type: IdxBuilderTypeEnum.Idx,
 			});
@@ -118,9 +123,53 @@ describe(IdxBuilder, () => {
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.tags],
 				didAutoName: true,
+				isUnique: false,
 				name: createIdxName("Users_tags_multi_entry_idx"),
 				type: IdxBuilderTypeEnum.MultiEntry,
 			});
+		});
+
+		it("multiEntry + unique builds correctly with a distinct auto-generated name", () => {
+			const built = IDX_BUILDER_INITIALIZERS.multiEntry()
+				.on(Users.c.tags)
+				.unique()
+				["~build"]();
+
+			expect(built).toStrictEqual({
+				columnLikes: [Users.c.tags],
+				didAutoName: true,
+				isUnique: true,
+				name: createIdxName("Users_tags_unique_multi_entry_idx"),
+				type: IdxBuilderTypeEnum.MultiEntry,
+			});
+		});
+
+		it("multiEntry + unique keeps an explicit name verbatim", () => {
+			const built = IDX_BUILDER_INITIALIZERS.multiEntry("custom_uniq_tags_idx")
+				.on(Users.c.tags)
+				.unique()
+				["~build"]();
+
+			expect(built).toStrictEqual({
+				columnLikes: [Users.c.tags],
+				didAutoName: false,
+				isUnique: true,
+				name: createIdxName("custom_uniq_tags_idx"),
+				type: IdxBuilderTypeEnum.MultiEntry,
+			});
+		});
+
+		it("multiEntry .unique() is idempotent and callable before .on()", () => {
+			const built = IDX_BUILDER_INITIALIZERS.multiEntry()
+				.unique()
+				.unique()
+				.on(Users.c.tags)
+				["~build"]();
+
+			expect(built.isUnique).toBe(true);
+			expect(built.name).toBe(
+				createIdxName("Users_tags_unique_multi_entry_idx"),
+			);
 		});
 	});
 
@@ -498,6 +547,7 @@ describe(IdxBuilder, () => {
 
 			expect(built).toStrictEqual({
 				columnLikes: [Users.c.id],
+				isUnique: true,
 				type: IdxBuilderTypeEnum.PK,
 			});
 		});
@@ -739,6 +789,41 @@ describe(IdxBuilder, () => {
 			expectTypeOf<
 				keyof SkRecord
 			>().toEqualTypeOf<"MultiEntryNameTable_tags_multi_entry_idx">();
+		});
+
+		it("multiEntry unique auto-name and typing", () => {
+			const T = createTable(
+				"UniqueMultiEntryTable",
+				{ id: serial(), tags: array<string>() },
+				({ id, tags }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry().on(tags).unique(),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"UniqueMultiEntryTable_tags_unique_multi_entry_idx">();
+			expect([...T.skMap.keys()]).toContain(
+				createIdxName("UniqueMultiEntryTable_tags_unique_multi_entry_idx"),
+			);
+		});
+
+		it("unique() before on() retains unique typing and name", () => {
+			const T = createTable(
+				"UniqueBeforeOnTable",
+				{ id: serial(), tags: array<string>() },
+				({ id, tags }, { pk, multiEntry }) => [
+					pk().on(id),
+					multiEntry().unique().on(tags),
+				],
+			);
+
+			type SkRecord = (typeof T)["$inferSecondaryKeyRecord"];
+			expectTypeOf<
+				keyof SkRecord
+			>().toEqualTypeOf<"UniqueBeforeOnTable_tags_unique_multi_entry_idx">();
 		});
 
 		it("two multiEntry indexes", () => {

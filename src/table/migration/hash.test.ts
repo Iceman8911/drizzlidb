@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { number, string } from "@/column";
+import { array, number, string } from "@/column";
 import * as Result from "@/result";
 import { createTable } from "../table";
 import { MigrationBuilder, type MigrationOperation } from "./builder";
@@ -14,6 +14,7 @@ const mockTable = createTable(
 	{
 		id: number(),
 		name: string(),
+		tags: array<string>(),
 	},
 	({ id, name }, { pk, idx }) => [pk().on(id), idx("name_idx").on(name)],
 );
@@ -106,6 +107,40 @@ describe("hashMigrationOperation", () => {
 		const hash2 = hashMigrationOperation(op2, testColumns);
 
 		// TODO: add a helper for "re-hydrating" a migration metadata object from the hash to assert that the auto-generated name is not included in the hash.
+		expect(hash1).not.toBe(hash2);
+	});
+
+	it("addIndex includes uniqueness in the hash for auto-named multiEntry indexes", () => {
+		const op1 = buildOp((m) =>
+			m.addIndex((cols, { multiEntry }) => [multiEntry().on(cols.tags)]),
+		);
+		const op2 = buildOp((m) =>
+			m.addIndex((cols, { multiEntry }) => [
+				multiEntry().on(cols.tags).unique(),
+			]),
+		);
+
+		const hash1 = hashMigrationOperation(op1, testColumns);
+		const hash2 = hashMigrationOperation(op2, testColumns);
+
+		expect(hash1).not.toBe(hash2);
+	});
+
+	it("addIndex includes uniqueness in the hash for manually-named multiEntry indexes", () => {
+		const op1 = buildOp((m) =>
+			m.addIndex((cols, { multiEntry }) => [
+				multiEntry("uniq_tags_idx").on(cols.tags),
+			]),
+		);
+		const op2 = buildOp((m) =>
+			m.addIndex((cols, { multiEntry }) => [
+				multiEntry("uniq_tags_idx").on(cols.tags).unique(),
+			]),
+		);
+
+		const hash1 = hashMigrationOperation(op1, testColumns);
+		const hash2 = hashMigrationOperation(op2, testColumns);
+
 		expect(hash1).not.toBe(hash2);
 	});
 

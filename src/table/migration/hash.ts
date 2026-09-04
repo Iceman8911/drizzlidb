@@ -36,13 +36,13 @@ export const hashMigrationOperation = (
 
 					if (idx.type === IdxBuilderTypeEnum.PK) return idx;
 
-					const { columnLikes, type, didAutoName, name } = idx;
+					const { columnLikes, type, didAutoName, name, isUnique } = idx;
 
 					// If the index name was auto-generated, we don't include it, so future library updates accidentally break the hash
-					if (didAutoName) return { columnLikes, type };
+					if (didAutoName) return { columnLikes, isUnique, type };
 
 					// Manually named index, so it's safe to include
-					return { columnLikes, name, type };
+					return { columnLikes, isUnique, name, type };
 				});
 
 			return castToMigrationOperationHash(builtIdxs);

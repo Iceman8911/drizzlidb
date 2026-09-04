@@ -22,6 +22,7 @@ export const ensureIndexesAndConstraintsExist = async ({
 		columnLikes: [firstColumnLike, ...otherColumnLikes],
 		name: idxName,
 		type,
+		isUnique,
 	} of secondaryKeys) {
 		const doesIdxExist = await adapter.schema.hasIndex({
 			name: idxName,
@@ -39,7 +40,7 @@ export const ensureIndexesAndConstraintsExist = async ({
 							getFullKeyPathFromColumnLike(firstColumnLike),
 							...otherColumnLikes.map(getFullKeyPathFromColumnLike),
 						],
-						unique: type === IdxBuilderTypeEnum.Uniq,
+						unique: isUnique,
 					},
 					table,
 					trx,

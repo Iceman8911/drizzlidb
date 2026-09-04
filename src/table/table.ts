@@ -421,7 +421,7 @@ export abstract class Table<
 						`Cannot have more than one primary key. Already have '${existingPkConstraint.columnLikes.join(", ")}'. Got '${builtIdxData.columnLikes.join(", ")}'`,
 					);
 
-				existingPkConstraint = { ...builtIdxData, type: IdxBuilderTypeEnum.PK };
+				existingPkConstraint = builtIdxData;
 			} else {
 				if (
 					builtIdxData.columnLikes.some(
