@@ -2,6 +2,10 @@ import { DrizzlidbError } from "@/error";
 import {
 	AndCondition,
 	GreaterThanCondition,
+	HasBetweenCondition,
+	HasCondition,
+	HasGreaterThanCondition,
+	HasLessThanCondition,
 	InArrayCondition,
 	IsNullCondition,
 	LessThanCondition,
@@ -108,6 +112,46 @@ export const normalizeNotCondition = (
 		case "isNull":
 			return new IsNullCondition(
 				conditionToNegate.columnLike_,
+				!conditionToNegate.negated,
+			);
+
+		// `not(has(foo, 1))` toggled via the internal negated flag, mirroring `like` and `inArray`.
+		// The complement cannot be expressed as a condition since there is no "for all elements" form
+		case "has":
+			return new HasCondition(
+				conditionToNegate.columnLike_,
+				conditionToNegate.value_,
+				!conditionToNegate.negated,
+			);
+		case "hasGt":
+			return new HasGreaterThanCondition(
+				conditionToNegate.columnLike_,
+				conditionToNegate.value_,
+				conditionToNegate.inclusive_,
+				!conditionToNegate.negated,
+			);
+		case "hasLt":
+			return new HasLessThanCondition(
+				conditionToNegate.columnLike_,
+				conditionToNegate.value_,
+				conditionToNegate.inclusive_,
+				!conditionToNegate.negated,
+			);
+		// Boundary conditions must be rebuilt since the (plain) `asBoundedAnd` form only exists on `RangeCondition` and
+		// desugaring this into plain ranges would change semantics from "some element" to "the whole array".
+		// Boundary inclusivity is range shape (unchanged); the negation flag lives on the whole condition
+		case "hasBetween":
+			return new HasBetweenCondition(
+				new HasGreaterThanCondition(
+					conditionToNegate.columnLike_,
+					conditionToNegate.min_.value_,
+					conditionToNegate.min_.inclusive_,
+				),
+				new HasLessThanCondition(
+					conditionToNegate.columnLike_,
+					conditionToNegate.max_.value_,
+					conditionToNegate.max_.inclusive_,
+				),
 				!conditionToNegate.negated,
 			);
 		default:

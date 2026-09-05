@@ -1,9 +1,11 @@
 import type { Tagged } from "type-fest";
 import {
 	type AdapterSortableValue,
+	type AdapterValidKey,
 	compareSortableValues,
 	getIdFromAdapterSortableValue,
 } from "@/adapter/shared";
+import type { ArrayColumn } from "@/column/array";
 import type {
 	ColumnLike,
 	DoesColumnLikeHaveOrderingSemantics,
@@ -22,6 +24,7 @@ import {
 import {
 	getAllUpperAndLowerCaseCombinations,
 	getRandomUuid,
+	isArray,
 } from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
@@ -35,7 +38,11 @@ type ValueComparisonConditionType =
 	| "like"
 	| "inArray"
 	| "isNull"
-	| "custom";
+	| "custom"
+	| "has"
+	| "hasGt"
+	| "hasLt"
+	| "hasBetween";
 
 type NonValueComparisonConditionType = "and" | "or" | "not";
 
@@ -107,6 +114,10 @@ type ValueComparisonConditionTypeToClass = Satisfies<
 		like: LikeCondition;
 		lt: LessThanCondition;
 		range: RangeCondition;
+		has: HasCondition;
+		hasGt: HasGreaterThanCondition;
+		hasLt: HasLessThanCondition;
+		hasBetween: HasBetweenCondition;
 	},
 	Record<ValueComparisonConditionType, ValueComparisonCondition>
 >;
@@ -163,6 +174,10 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 			custom: new Map(),
 			eq: new Map(),
 			gt: new Map(),
+			has: new Map(),
+			hasBetween: new Map(),
+			hasGt: new Map(),
+			hasLt: new Map(),
 			inArray: new Map(),
 			isNull: new Map(),
 			like: new Map(),
@@ -185,7 +200,11 @@ abstract class _LogicalComparisonCondition extends BaseCondition {
 				case "inArray":
 				case "isNull":
 				case "lt":
-				case "range": {
+				case "range":
+				case "has":
+				case "hasGt":
+				case "hasLt":
+				case "hasBetween": {
 					const { columnLikeId_, type: type_ } = condition;
 					const existing = valueConditions[type_].get(columnLikeId_) ?? [];
 
@@ -320,12 +339,14 @@ abstract class _ValueComparisonCondition
 	}
 }
 
-export class EqualityCondition extends _ValueComparisonCondition {
-	override readonly type = "eq";
-
+abstract class _EqualityCondition extends _ValueComparisonCondition {
 	override eval(val: AdapterSortableValue): boolean {
 		return compareSortableValues(val, this.value_) === 0;
 	}
+}
+
+export class EqualityCondition extends _EqualityCondition {
+	override readonly type = "eq";
 }
 
 interface RangeBoundary {
@@ -353,9 +374,7 @@ abstract class PartiallyBoundedRangeCondition
 	}
 }
 
-export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type = "gt";
-
+abstract class _GreaterThanCondition extends PartiallyBoundedRangeCondition {
 	override eval(val: AdapterSortableValue): boolean {
 		const comparison = compareSortableValues(val, this.value_);
 
@@ -363,14 +382,20 @@ export class GreaterThanCondition extends PartiallyBoundedRangeCondition {
 	}
 }
 
-export class LessThanCondition extends PartiallyBoundedRangeCondition {
-	override readonly type = "lt";
+export class GreaterThanCondition extends _GreaterThanCondition {
+	override readonly type = "gt";
+}
 
+abstract class _LessThanCondition extends PartiallyBoundedRangeCondition {
 	override eval(val: AdapterSortableValue): boolean {
 		const comparison = compareSortableValues(val, this.value_);
 
 		return this.inclusive_ ? comparison <= 0 : comparison < 0;
 	}
+}
+
+export class LessThanCondition extends _LessThanCondition {
+	override readonly type = "lt";
 }
 
 export class InArrayCondition
@@ -477,18 +502,20 @@ export class NotCondition extends BaseCondition {
 	}
 }
 
-export class RangeCondition
+const getRangeBoundaryId = ({ inclusive_, value_ }: RangeBoundary): string => {
+	return `value:[${getIdFromAdapterSortableValue(value_)}]_inclusive:[${inclusive_}]`;
+};
+
+abstract class _RangeCondition
 	extends ConditionWithSortableColumnLike
 	implements IsEvaluable
 {
 	readonly min_: RangeBoundary;
 	readonly max_: RangeBoundary;
 
-	override readonly type = "range";
-
 	constructor(
-		gtCondition: GreaterThanCondition,
-		ltCondition: LessThanCondition,
+		gtCondition: _GreaterThanCondition,
+		ltCondition: _LessThanCondition,
 	) {
 		const gtConditionColumnLikeId = getIdFromColumnLike(
 			gtCondition.columnLike_,
@@ -514,22 +541,6 @@ export class RangeCondition
 		this.max_ = ltCondition;
 	}
 
-	/** Returns the `and` condition form of a range. Useful for stuff like negation normalization */
-	get asBoundedAnd(): AndCondition {
-		return new AndCondition([
-			new GreaterThanCondition(
-				this.columnLike_,
-				this.min_.value_,
-				this.min_.inclusive_,
-			),
-			new LessThanCondition(
-				this.columnLike_,
-				this.max_.value_,
-				this.max_.inclusive_,
-			),
-		]);
-	}
-
 	eval(val: AdapterSortableValue): boolean {
 		const minComparison = compareSortableValues(val, this.min_.value_);
 		const maxComparison = compareSortableValues(val, this.max_.value_);
@@ -544,15 +555,36 @@ export class RangeCondition
 		return satisfiesMin && satisfiesMax;
 	}
 
-	private static getRangeBoundaryId_({
-		inclusive_,
-		value_,
-	}: RangeBoundary): string {
-		return `value:[${getIdFromAdapterSortableValue(value_)}]_inclusive:[${inclusive_}]`;
+	protected override getId_(): string {
+		return `${getIdFromColumnLike(this.columnLike_)}_max:[${getRangeBoundaryId(this.max_)}]_min:[${getRangeBoundaryId(this.min_)}]`;
+	}
+}
+
+export class RangeCondition extends _RangeCondition {
+	override readonly type = "range";
+
+	constructor(
+		gtCondition: GreaterThanCondition,
+		ltCondition: LessThanCondition,
+	) {
+		super(gtCondition, ltCondition);
+		return;
 	}
 
-	protected override getId_(): string {
-		return `${getIdFromColumnLike(this.columnLike_)}_max:[${RangeCondition.getRangeBoundaryId_(this.max_)}]_min:[${RangeCondition.getRangeBoundaryId_(this.min_)}]`;
+	/** Returns the `and` condition form of a range. Useful for stuff like negation normalization */
+	get asBoundedAnd(): AndCondition {
+		return new AndCondition([
+			new GreaterThanCondition(
+				this.columnLike_,
+				this.min_.value_,
+				this.min_.inclusive_,
+			),
+			new LessThanCondition(
+				this.columnLike_,
+				this.max_.value_,
+				this.max_.inclusive_,
+			),
+		]);
 	}
 }
 
@@ -585,6 +617,118 @@ export class CustomCondition
 	}
 }
 
+const evaluateConditionInHasContext = (
+	rowArrayValue: AdapterSortableValue,
+	evaluate: (rowElement: AdapterSortableValue) => boolean,
+	negated: boolean,
+): boolean =>
+	// All `has*` conditions assume that array columns so `conditionValue` should be an array
+	negated !== (isArray(rowArrayValue) ? rowArrayValue.some(evaluate) : false);
+
+export class HasCondition
+	extends _EqualityCondition
+	implements IsNegatableCondition
+{
+	override readonly type = "has";
+
+	constructor(
+		override readonly columnLike_: ArrayColumn,
+		value_: AdapterSortableValue,
+		readonly negated = false,
+	) {
+		super(columnLike_, value_);
+	}
+
+	override eval(val: AdapterSortableValue): boolean {
+		return evaluateConditionInHasContext(
+			val,
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
+	protected override getId_(): string {
+		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
+	}
+}
+
+export class HasGreaterThanCondition extends _GreaterThanCondition {
+	override readonly type = "hasGt";
+
+	constructor(
+		override readonly columnLike_: ArrayColumn,
+		value_: AdapterSortableValue,
+		inclusive_: boolean,
+		readonly negated = false,
+	) {
+		super(columnLike_, value_, inclusive_);
+	}
+
+	override eval(val: AdapterSortableValue): boolean {
+		return evaluateConditionInHasContext(
+			val,
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
+	protected override getId_(): string {
+		return `${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]_negated:[${this.negated}]`;
+	}
+}
+
+export class HasLessThanCondition extends _LessThanCondition {
+	override readonly type = "hasLt";
+
+	constructor(
+		override readonly columnLike_: ArrayColumn,
+		value_: AdapterSortableValue,
+		inclusive_: boolean,
+		readonly negated = false,
+	) {
+		super(columnLike_, value_, inclusive_);
+	}
+
+	override eval(val: AdapterSortableValue): boolean {
+		return evaluateConditionInHasContext(
+			val,
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
+	protected override getId_(): string {
+		return `${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]_negated:[${this.negated}]`;
+	}
+}
+
+export class HasBetweenCondition extends _RangeCondition {
+	override readonly columnLike_: ArrayColumn;
+	override readonly type = "hasBetween";
+
+	constructor(
+		gtCondition: HasGreaterThanCondition,
+		ltCondition: HasLessThanCondition,
+		readonly negated = false,
+	) {
+		super(gtCondition, ltCondition);
+
+		this.columnLike_ = gtCondition.columnLike_;
+	}
+
+	override eval(val: AdapterSortableValue): boolean {
+		return evaluateConditionInHasContext(
+			val,
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
+	protected override getId_(): string {
+		return `${this.columnLikeId_}_max:[${getRangeBoundaryId(this.max_)}]_min:[${getRangeBoundaryId(this.min_)}]_negated:[${this.negated}]`;
+	}
+}
+
 export type ValueComparisonCondition =
 	| EqualityCondition
 	| GreaterThanCondition
@@ -593,7 +737,11 @@ export type ValueComparisonCondition =
 	| LikeCondition
 	| RangeCondition
 	| IsNullCondition
-	| CustomCondition;
+	| CustomCondition
+	| HasCondition
+	| HasBetweenCondition
+	| HasGreaterThanCondition
+	| HasLessThanCondition;
 
 export type LogicalComparisonCondition = AndCondition | OrCondition;
 
@@ -824,6 +972,111 @@ const ilike = function <const TColumnLike extends ColumnLike>(
 	);
 };
 
+type InferElementTypeFromArrayColumn<TArrayColumn extends ArrayColumn> =
+	NonNullable<InferOutputTypeFromColumnLike<TArrayColumn>> extends Array<
+		infer TElement extends AdapterValidKey
+	>
+		? TElement
+		: never;
+
+/**
+ * Checks if an array column contains a specific value.
+ *
+ * @param arrayColumn The array column
+ * @param value Any value of equal type with possible elements in the column
+ */
+const has = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	value: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasCondition => new HasCondition(arrayColumn, value);
+
+/**
+ * Checks if an array column contains any of the specified values.
+ *
+ * @param arrayColumn The array column
+ * @param values Any values of equal type with elements in the column
+ */
+const hasAny = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	values: AtLeastOne<InferElementTypeFromArrayColumn<TArrayColumn>>,
+): OrCondition =>
+	new OrCondition(values.map((v) => new HasCondition(arrayColumn, v)));
+
+/**
+ * Checks if an array column contains all of the specified values.
+ *
+ * @param arrayColumn The array column
+ * @param values Any values of equal type with elements in the column
+ */
+const hasAll = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	values: AtLeastOne<InferElementTypeFromArrayColumn<TArrayColumn>>,
+): AndCondition =>
+	new AndCondition(values.map((v) => new HasCondition(arrayColumn, v)));
+
+/**
+ * Checks if an array column contains an element greater than the specified value.
+ *
+ * @param arrayColumn The array column
+ * @param value Any value of equal type with possible elements in the column
+ */
+const hasGt = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	value: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasGreaterThanCondition =>
+	new HasGreaterThanCondition(arrayColumn, value, false);
+
+/**
+ * Checks if an array column contains an element greater than or equal to the specified value.
+ *
+ * @param arrayColumn The array column
+ * @param value Any value of equal type with possible elements in the column
+ */
+const hasGte = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	value: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasGreaterThanCondition =>
+	new HasGreaterThanCondition(arrayColumn, value, true);
+
+/**
+ * Checks if an array column contains an element less than the specified value.
+ *
+ * @param arrayColumn The array column
+ * @param value Any value of equal type with possible elements in the column
+ */
+const hasLt = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	value: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasLessThanCondition => new HasLessThanCondition(arrayColumn, value, false);
+
+/**
+ * Checks if an array column contains an element less than or equal to the specified value.
+ *
+ * @param arrayColumn The array column
+ * @param value Any value of equal type with possible elements in the column
+ */
+const hasLte = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	value: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasLessThanCondition => new HasLessThanCondition(arrayColumn, value, true);
+
+/**
+ * Checks if an array column contains an element within the specified range (inclusive of both bounds).
+ *
+ * @param arrayColumn The array column
+ * @param minValue The minimum value of the range (inclusive)
+ * @param maxValue The maximum value of the range (inclusive)
+ */
+const hasBetween = <TArrayColumn extends ArrayColumn>(
+	arrayColumn: TArrayColumn,
+	minValue: InferElementTypeFromArrayColumn<TArrayColumn>,
+	maxValue: InferElementTypeFromArrayColumn<TArrayColumn>,
+): HasBetweenCondition =>
+	new HasBetweenCondition(
+		hasGte(arrayColumn, minValue),
+		hasLte(arrayColumn, maxValue),
+	);
+
 const and = (...conditions: QueryConditions): AndCondition =>
 	new AndCondition(conditions);
 
@@ -839,6 +1092,14 @@ export const QueryConditionMethods = {
 	eq,
 	gt,
 	gte,
+	has,
+	hasAll,
+	hasAny,
+	hasBetween,
+	hasGt,
+	hasGte,
+	hasLt,
+	hasLte,
 	ilike,
 	inArray,
 	isNull,

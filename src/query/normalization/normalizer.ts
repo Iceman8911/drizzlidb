@@ -17,6 +17,10 @@ const _normalizeQuery = (query: QueryCondition): QueryCondition | undefined => {
 		case "range":
 		case "like":
 		case "isNull":
+		case "has":
+		case "hasGt":
+		case "hasLt":
+		case "hasBetween":
 			return query;
 		case "inArray":
 			return normalizeInArrayCondition(query);

@@ -73,6 +73,10 @@ export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
 			case "like":
 			case "range":
 			case "isNull":
+			case "has":
+			case "hasGt":
+			case "hasLt":
+			case "hasBetween":
 				normalizedConditions.push(condition);
 				break;
 			default:

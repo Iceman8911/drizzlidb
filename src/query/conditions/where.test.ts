@@ -409,6 +409,24 @@ describe("CustomCondition", () => {
 		expect(condition.eval(3)).toBeFalse();
 	});
 
+	describe("negation", () => {
+		const isEven = new CustomCondition(column, callback);
+
+		it("negated defaults to false", () => {
+			expect(isEven.negated).toBeFalse();
+		});
+
+		it("negated=true inverts the eval result", () => {
+			const notEven = new CustomCondition(column, callback, true);
+
+			expect(notEven.negated).toBeTrue();
+			expect(notEven.eval(2)).toBeFalse();
+			expect(notEven.eval(4)).toBeFalse();
+			expect(notEven.eval(1)).toBeTrue();
+			expect(notEven.eval(3)).toBeTrue();
+		});
+	});
+
 	it("eval works with string columns and arbitrary predicates", () => {
 		const condition = new CustomCondition(labelColumn, (v) =>
 			(v as string).startsWith("foo"),
