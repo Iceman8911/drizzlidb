@@ -1,6 +1,6 @@
 // biome-ignore-all lint/style/noNonNullAssertion: <These will not be nullish>
 import { describe, expect, it } from "bun:test";
-import { number, serial } from "../../column";
+import { number, serial, string } from "../../column";
 import { createTable } from "../../table";
 import { type OrCondition, QueryConditionMethods } from "../conditions/where";
 import { normalizeAndCondition } from "./and";
@@ -12,6 +12,7 @@ const TestTable = createTable(
 	{
 		bar: number(),
 		id: serial(),
+		text: string(),
 		value: number(),
 	},
 	({ id }, { pk }) => [pk().on(id)],
@@ -19,6 +20,7 @@ const TestTable = createTable(
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.bar;
+const textColumn = TestTable.columns.text;
 
 const { and, eq, gt, gte, ilike, inArray, like, lt, lte, not, or } =
 	QueryConditionMethods;
@@ -140,21 +142,21 @@ describe(normalizeOrCondition.name, () => {
 		);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), like(mockColumn, /foo/)))?.id,
-		).toBe(or(eq(mockColumn, 5), like(mockColumn, /foo/)!)?.id);
+			normalizeOrCondition(or(eq(mockColumn, 5), like(textColumn, /foo/)))?.id,
+		).toBe(or(eq(mockColumn, 5), like(textColumn, /foo/)!)?.id);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i)))!
+			normalizeOrCondition(or(eq(mockColumn, 5), ilike(textColumn, /foo/i)))!
 				.id,
-		).toBe(or(eq(mockColumn, 5), ilike(mockColumn, /foo/i)!)?.id);
+		).toBe(or(eq(mockColumn, 5), ilike(textColumn, /foo/i)!)?.id);
 
 		expect(
-			normalizeOrCondition(or(eq(mockColumn, 5), not(like(mockColumn, /foo/))))!
+			normalizeOrCondition(or(eq(mockColumn, 5), not(like(textColumn, /foo/))))!
 				.id,
 		).toBe(
 			or(
 				eq(mockColumn, 5),
-				normalizeNotCondition(not(like(mockColumn, /foo/)))!,
+				normalizeNotCondition(not(like(textColumn, /foo/)))!,
 			).id,
 		);
 	});

@@ -2,6 +2,7 @@ import {
 	type AdapterSortableValue,
 	compareSortableValues,
 } from "@/adapter/shared";
+import type { AtLeastOne } from "@/shared/types/util";
 import {
 	EqualityCondition,
 	InArrayCondition,
@@ -9,8 +10,8 @@ import {
 } from "../conditions/where";
 
 const dedupeComparisonValues = (
-	values: AdapterSortableValue[],
-): AdapterSortableValue[] => {
+	values: AtLeastOne<AdapterSortableValue>,
+): AtLeastOne<AdapterSortableValue> => {
 	const deduped: AdapterSortableValue[] = [];
 
 	for (const val of values) {
@@ -22,7 +23,7 @@ const dedupeComparisonValues = (
 			deduped.push(val);
 	}
 
-	return deduped;
+	return deduped as never;
 };
 
 // TODO: Add deduping and removal when empty comparison value array

@@ -6,8 +6,8 @@ import {
 	getUnionOfSortableValues,
 } from "@/adapter/shared";
 import type { ColumnLikeId } from "@/column/base";
-import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
+import type { AtLeastOne } from "@/shared/types/util";
 import {
 	AndCondition,
 	type ConditionId,
@@ -251,8 +251,10 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		// No array conditions
 		if (!columnLike_) continue;
 
-		const regularInArrayConditionValues: AdapterSortableValue[][] = [];
-		const negatedInArrayConditionValues: AdapterSortableValue[][] = [];
+		const regularInArrayConditionValues: ReadonlyArray<AdapterSortableValue>[] =
+			[];
+		const negatedInArrayConditionValues: ReadonlyArray<AdapterSortableValue>[] =
+			[];
 
 		for (const condition of inArrayConditions) {
 			if (condition.negated)
@@ -306,7 +308,11 @@ const normalizeInArrayConditions: AndConditionNormalizer = ({
 		trimmedRangeConditions.delete(columnLikeId);
 
 		const normalizedCondition = normalizeInArrayCondition(
-			new InArrayCondition(columnLike_, resolvedRegularInArrayValues),
+			new InArrayCondition(
+				columnLike_,
+				// `resolvedRegularInArrayValues` is the filter result of a non-empty inArray
+				resolvedRegularInArrayValues as unknown as AtLeastOne<AdapterSortableValue>,
+			),
 		);
 
 		if (normalizedCondition?.type === "inArray")

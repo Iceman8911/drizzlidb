@@ -86,7 +86,7 @@ describe(normalizeInArrayCondition.name, () => {
 
 		it("returns undefined for a negated empty array (empty never matches regardless of negation)", () => {
 			const normalized = normalizeInArrayCondition(
-				new InArrayCondition(mockColumn, [], true),
+				new InArrayCondition(mockColumn, [] as never, true),
 			);
 
 			expect(normalized).toBeUndefined();

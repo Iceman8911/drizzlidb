@@ -1,8 +1,10 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <I know what I'm doing> */
 import { describe, expect, it } from "bun:test";
-import { number, serial } from "../../column";
+import { number, serial, string } from "../../column";
 import { createTable } from "../../table";
 import {
+	CustomCondition,
+	type GreaterThanCondition,
 	type InArrayCondition,
 	type IsNullCondition,
 	type LikeCondition,
@@ -18,7 +20,9 @@ const TestTable = createTable(
 	"test",
 	{
 		id: serial(),
+		optional: string().nullable(),
 		other: number(),
+		string: string(),
 		value: number(),
 	},
 	({ id }, { pk }) => [pk().on(id)],
@@ -26,9 +30,24 @@ const TestTable = createTable(
 
 const mockColumn = TestTable.columns.value;
 const otherColumn = TestTable.columns.other;
+const optionalColumn = TestTable.columns.optional;
+const stringColumn = TestTable.columns.string;
 
-const { and, eq, gt, gte, inArray, ilike, isNull, like, lt, lte, not, or } =
-	QueryConditionMethods;
+const {
+	and,
+	custom,
+	eq,
+	gt,
+	gte,
+	inArray,
+	ilike,
+	isNull,
+	like,
+	lt,
+	lte,
+	not,
+	or,
+} = QueryConditionMethods;
 
 describe(normalizeNotCondition.name, () => {
 	it("should remove redundant negation", () => {
@@ -98,8 +117,8 @@ describe(normalizeNotCondition.name, () => {
 	});
 
 	it("should toggle a negation flag in `like`, `ilike`, and `inArray`", () => {
-		const notLike = normalizeNotCondition(not(like(mockColumn, /foo/)));
-		const notIlike = normalizeNotCondition(not(ilike(mockColumn, /foo/i)));
+		const notLike = normalizeNotCondition(not(like(stringColumn, /foo/)));
+		const notIlike = normalizeNotCondition(not(ilike(stringColumn, /foo/i)));
 		const notInArray = normalizeNotCondition(
 			not(inArray(mockColumn, [1, 2, 3])),
 		);
@@ -121,29 +140,76 @@ describe(normalizeNotCondition.name, () => {
 		).toBeFalse();
 	});
 
+	it("should toggle the negation flag in `custom`", () => {
+		const isEven = custom(mockColumn, (v) => (v as number) % 2 === 0);
+		const notCustom = normalizeNotCondition(not(isEven));
+
+		expect(notCustom).toBeInstanceOf(CustomCondition);
+		expect((notCustom as CustomCondition).negated).toBeTrue();
+		expect((notCustom as CustomCondition).eval(2)).toBeFalse();
+		expect((notCustom as CustomCondition).eval(1)).toBeTrue();
+
+		// Double negation restores the original non-negated state
+		const customAgain = normalizeNotCondition(
+			not(notCustom!),
+		) as CustomCondition;
+		expect(customAgain.negated).toBeFalse();
+		expect(customAgain.eval(2)).toBeTrue();
+		expect(customAgain.eval(1)).toBeFalse();
+	});
+
+	it("should push `not` down through `and` for `custom` (De Morgan with a custom predicate)", () => {
+		const isEven = custom(mockColumn, (v) => (v as number) % 2 === 0);
+		const normalized = normalizeNotCondition(
+			not(and(isEven, eq(otherColumn, 1))),
+		) as OrCondition;
+
+		// `not(and(isEven, eq(c, 1)))` -> `or(not(isEven), not(eq(c, 1)))`,
+		// with `not(eq)` normalizing to `or(gt, lt)` which then gets flattened into the parent `or`
+		expect(normalized.type).toBe("or");
+
+		const children = [...normalized.conditions_.values()];
+		expect(children).toHaveLength(3);
+
+		const notIsEven = children.find(
+			(condition) => condition.type === "custom",
+		) as CustomCondition;
+		expect(notIsEven.negated).toBeTrue();
+		expect(notIsEven.eval(2)).toBeFalse();
+		expect(notIsEven.eval(1)).toBeTrue();
+
+		// The negated equality decomposed into its complementary `gt`/`lt` bounds on the other column
+		expect(children.map((condition) => condition.type)).toContain("gt");
+		expect(children.map((condition) => condition.type)).toContain("lt");
+		const notEqGt = children.find(
+			(condition) => condition.type === "gt",
+		) as GreaterThanCondition;
+		expect(notEqGt.columnLike_).toBe(otherColumn);
+	});
+
 	it("should produce distinct ids for negated vs non-negated `like`/`inArray` conditions (id-collision regression)", () => {
-		const likeRegex = like(mockColumn, /foo/);
+		const likeRegex = like(stringColumn, /foo/);
 		expect((likeRegex as LikeCondition).id).not.toBe(
 			normalizeNotCondition(not(likeRegex))?.id,
 		);
 
-		const arr = inArray(mockColumn, [1, 2, 3]);
+		const arr = inArray(stringColumn, ["1", "2", "3"]);
 		expect(arr.id).not.toBe(normalizeNotCondition(not(arr))?.id);
 	});
 
 	it("should support `isNull` and normalize `not(isNull())` via the internal negated flag", () => {
-		const isNullCondition = isNull(mockColumn);
+		const isNullCondition = isNull(optionalColumn);
 
 		// Direct semantics
 		expect(isNullCondition.eval(null)).toBeTrue();
-		expect(isNullCondition.eval(5)).toBeFalse();
+		expect(isNullCondition.eval("a")).toBeFalse();
 
 		// isNull is itself negatable via not()
-		const isNotNull = normalizeNotCondition(not(isNull(mockColumn)))!;
+		const isNotNull = normalizeNotCondition(not(isNull(optionalColumn)))!;
 
 		expect((isNotNull as IsNullCondition).negated).toBeTrue();
 		expect((isNotNull as IsNullCondition).eval(null)).toBeFalse();
-		expect((isNotNull as IsNullCondition).eval(5)).toBeTrue();
+		expect((isNotNull as IsNullCondition).eval("a")).toBeTrue();
 
 		// Double negation restores non-negated
 		const isNullAgain = normalizeNotCondition(not(isNotNull))!;
@@ -213,17 +279,19 @@ describe(normalizeNotCondition.name, () => {
 
 	describe("isNull composition", () => {
 		it("double negation of isNull restores the original non-negated state", () => {
-			const normalized = normalizeNotCondition(not(not(isNull(mockColumn))));
+			const normalized = normalizeNotCondition(
+				not(not(isNull(optionalColumn))),
+			);
 
 			expect((normalized as IsNullCondition).negated).toBeFalse();
 			expect((normalized as IsNullCondition).eval(null)).toBeTrue();
-			expect((normalized as IsNullCondition).eval(5)).toBeFalse();
+			expect((normalized as IsNullCondition).eval("a")).toBeFalse();
 		});
 
 		it("isNull composed with eq on a different column normalizes without throwing", () => {
-			// Cross-column composition: isNull(foo) and eq(bar, 1).
+			// Cross-column composition: isNull(optional) and eq(other, 1).
 			const normalized = normalizeAndCondition(
-				and(isNull(mockColumn), eq(otherColumn, 1)),
+				and(isNull(optionalColumn), eq(otherColumn, 1)),
 			);
 
 			expect(normalized).toBeDefined();
@@ -233,7 +301,7 @@ describe(normalizeNotCondition.name, () => {
 		// The spec doesn't specify how that should simplify. Document current behavior.
 		it("or(isNull(c), not(isNull(c))) is preserved without throwing (tautology left to a future optimiser)", () => {
 			const normalized = normalizeOrCondition(
-				or(isNull(mockColumn), not(isNull(mockColumn))),
+				or(isNull(optionalColumn), not(isNull(optionalColumn))),
 			);
 
 			expect(normalized).toBeDefined();

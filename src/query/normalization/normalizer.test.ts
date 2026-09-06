@@ -14,7 +14,7 @@ const UserTable = createTable(
 	{
 		age: number(),
 		createdAt: date(),
-		email: string(),
+		email: string().nullable(),
 		id: serial(),
 		isActive: boolean(),
 		name: string(),

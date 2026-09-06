@@ -1,4 +1,4 @@
-import { compareAdapterKeys } from "@/adapter/shared";
+import { compareSortableValues } from "@/adapter/shared";
 import type { ColumnLikeId } from "@/column/base";
 import {
 	AndCondition,
@@ -76,7 +76,10 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = compareAdapterKeys(gtCondition.value_, deduped.value_);
+			const comparison = compareSortableValues(
+				gtCondition.value_,
+				deduped.value_,
+			);
 
 			if (type_ === "and") {
 				// Pick the narrower range `and(gt(foo, 3), gte(foo, 5))` -> `gte(foo, 5)`
@@ -113,7 +116,10 @@ export function deduplicatePartiallyBoundedRangeConditions(
 				continue;
 			}
 
-			const comparison = compareAdapterKeys(ltCondition.value_, deduped.value_);
+			const comparison = compareSortableValues(
+				ltCondition.value_,
+				deduped.value_,
+			);
 
 			if (type_ === "and") {
 				// Pick the narrower range `and(lt(foo, 3), lte(foo, 5))` -> `lt(foo, 3)`

@@ -1,5 +1,9 @@
-import { compareSortableValues } from "@/adapter/shared";
+import {
+	type AdapterSortableValue,
+	compareSortableValues,
+} from "@/adapter/shared";
 import type { ColumnLikeId } from "@/column/base";
+import type { AtLeastOne } from "@/shared/types/util";
 import {
 	type ConditionValueId,
 	type EqualityCondition,
@@ -318,12 +322,14 @@ const combineEqAndInArray = ({
 
 		const combinedRegularInArrayCondition = new InArrayCondition(
 			columnLike,
-			allRegularComparisonValues,
+			// `regularInArrayConditions` guarantees at least one entry (its values feed this array)
+			allRegularComparisonValues as unknown as AtLeastOne<AdapterSortableValue>,
 			false,
 		);
 		const combinedNegatedInArrayCondition = new InArrayCondition(
 			columnLike,
-			allNegatedComparisonValues,
+			// `negatedInArrayConditions` guarantees at least one entry
+			allNegatedComparisonValues as unknown as AtLeastOne<AdapterSortableValue>,
 			true,
 		);
 
@@ -467,7 +473,11 @@ const filterAwayRedundantInArrayValues = ({
 					return !(isCoveredByGtRange || isCoveredByLtRange);
 				});
 
-				return new InArrayCondition(columnLike_, trimmedComparisonValues);
+				return new InArrayCondition(
+					columnLike_,
+					// The trimmed values come from splitting an existing non-empty inArray
+					trimmedComparisonValues as unknown as AtLeastOne<AdapterSortableValue>,
+				);
 			},
 		);
 
