@@ -73,6 +73,7 @@ export function normalizeOtherRelevantConditionsInLogicalComparisonCondition(
 			case "like":
 			case "range":
 			case "isNull":
+			case "custom":
 			case "has":
 			case "hasGt":
 			case "hasLt":

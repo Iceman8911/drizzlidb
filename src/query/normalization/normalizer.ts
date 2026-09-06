@@ -17,6 +17,7 @@ const _normalizeQuery = (query: QueryCondition): QueryCondition | undefined => {
 		case "range":
 		case "like":
 		case "isNull":
+		case "custom":
 		case "has":
 		case "hasGt":
 		case "hasLt":

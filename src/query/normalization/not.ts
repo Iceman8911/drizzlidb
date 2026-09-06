@@ -1,6 +1,7 @@
 import { DrizzlidbError } from "@/error";
 import {
 	AndCondition,
+	CustomCondition,
 	GreaterThanCondition,
 	HasBetweenCondition,
 	HasCondition,
@@ -112,6 +113,12 @@ export const normalizeNotCondition = (
 		case "isNull":
 			return new IsNullCondition(
 				conditionToNegate.columnLike_,
+				!conditionToNegate.negated,
+			);
+		case "custom":
+			return new CustomCondition(
+				conditionToNegate.columnLike_,
+				conditionToNegate.callback_,
 				!conditionToNegate.negated,
 			);
 

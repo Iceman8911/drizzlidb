@@ -594,7 +594,7 @@ type CustomConditionCallback<TArgument = unknown> = (
 
 export class CustomCondition
 	extends ConditionWithAnyColumnLike
-	implements IsEvaluable
+	implements IsEvaluable, IsNegatableCondition
 {
 	override readonly type = "custom";
 
@@ -603,13 +603,14 @@ export class CustomCondition
 
 	constructor(
 		columnLike_: ColumnLike,
-		private readonly callback_: CustomConditionCallback,
+		readonly callback_: CustomConditionCallback,
+		readonly negated = false,
 	) {
 		super(columnLike_);
 	}
 
 	eval(val: unknown): boolean {
-		return this.callback_(val);
+		return this.negated !== this.callback_(val);
 	}
 
 	protected override getId_(): string {
