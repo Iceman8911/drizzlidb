@@ -26,28 +26,28 @@ export class SerialColumnBuilder<
 	readonly "~column": SerialColumn<string, string, TState>;
 
 	/** Unsupported by serial column builders */
-	override brand(): never {
-		throw getSerialColumnBuilderError(this.brand);
+	override brand(this: never): never {
+		throw getSerialColumnBuilderError((this as this).brand);
 	}
 
 	/** Unsupported by serial column builders */
-	override computed(): never {
-		throw getSerialColumnBuilderError(this.computed);
+	override computed(this: never): never {
+		throw getSerialColumnBuilderError((this as this).computed);
 	}
 
 	/** Unsupported by serial column builders */
-	override default(): never {
-		throw getSerialColumnBuilderError(this.default);
+	override default(this: never): never {
+		throw getSerialColumnBuilderError((this as this).default);
 	}
 
 	/** Unsupported by serial column builders */
-	override nullable(): never {
-		throw getSerialColumnBuilderError(this.nullable);
+	override nullable(this: never): never {
+		throw getSerialColumnBuilderError((this as this).nullable);
 	}
 
 	/** Unsupported by serial column builders */
-	override update(): never {
-		throw getSerialColumnBuilderError(this.update);
+	override update(this: never): never {
+		throw getSerialColumnBuilderError((this as this).update);
 	}
 
 	"~build"<

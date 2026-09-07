@@ -28,6 +28,7 @@ describe(serial.name, () => {
 	describe("rejection", () => {
 		it("should throw when .brand() is called", () => {
 			const err = expectToThrowDrizzlidbError(
+				//@ts-expect-error Testing that this throws
 				() => serial().brand(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
@@ -36,6 +37,7 @@ describe(serial.name, () => {
 
 		it("should throw when .computed() is called", () => {
 			const err = expectToThrowDrizzlidbError(
+				//@ts-expect-error Testing that this throws
 				() => serial().computed(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
@@ -44,6 +46,7 @@ describe(serial.name, () => {
 
 		it("should throw when .default() is called", () => {
 			const err = expectToThrowDrizzlidbError(
+				//@ts-expect-error Testing that this throws
 				() => serial().default(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
@@ -52,6 +55,7 @@ describe(serial.name, () => {
 
 		it("should throw when .nullable() is called", () => {
 			const err = expectToThrowDrizzlidbError(
+				//@ts-expect-error Testing that this throws
 				() => serial().nullable(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
@@ -60,6 +64,7 @@ describe(serial.name, () => {
 
 		it("should throw when .update() is called", () => {
 			const err = expectToThrowDrizzlidbError(
+				//@ts-expect-error Testing that this throws
 				() => serial().update(),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
