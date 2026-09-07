@@ -401,16 +401,19 @@ export abstract class Column<
 				});
 			else return null;
 
-		validators.forEach((validator, index) => {
+		for (let i = 0; i < validators.length; i++) {
+			// biome-ignore lint/style/noNonNullAssertion: <Bounded by loop>
+			const validator = validators[i]!;
+
 			const res = validator(value);
 
 			if (typeof res === "string") throw createValidationError(res, name);
 			if (!res)
 				throw createValidationError(
-					`Column '${name}' failed validator at index '${index}'`,
+					`Column '${name}' failed validator at index '${i}'`,
 					name,
 				);
-		});
+		}
 
 		if (codec) {
 			try {
@@ -427,8 +430,6 @@ export abstract class Column<
 
 		return value;
 	}
-
-	// TODO: subclasses should override `~check` for fine-grained validation
 }
 
 // Solely for typecasting in the column cloner

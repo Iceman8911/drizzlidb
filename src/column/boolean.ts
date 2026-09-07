@@ -1,12 +1,14 @@
-import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
+import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
 import { CodecDependentIndexableColumn } from "./shared/is-indexable";
-import type { ColumnConfig } from "./shared/types/column-config";
+import type {
+	ColumnConfig,
+	ColumnValidator,
+} from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 interface BooleanColumnState extends ColumnState {}
@@ -31,19 +33,26 @@ interface BooleanColumnBuilderOptions {
 	indexable?: boolean;
 }
 
+const DEFAULT_BOOLEAN_VALIDATOR = [
+	(v) =>
+		typeof v === "boolean" ||
+		`Expected a boolean. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
+
 export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BooleanColumnConfig = {};
+	override readonly "~cfg": BooleanColumnConfig;
 	readonly "~column": BooleanColumn<string, string, TState>;
 
 	constructor({ indexable }: BooleanColumnBuilderOptions) {
 		super();
 
-		if (indexable) {
-			this["~cfg"].codec = BOOLEAN_COLUMN_CODEC;
-		}
+		this["~cfg"] = {
+			codec: indexable ? BOOLEAN_COLUMN_CODEC : undefined,
+			validators: DEFAULT_BOOLEAN_VALIDATOR,
+		};
 	}
 
 	"~build"<
@@ -75,16 +84,6 @@ export class BooleanColumn<
 	constructor(table: Table, name: TName, config: BooleanColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null && typeof value !== "boolean")
-			throw createValidationError(
-				`Column '${this.name}' expects a boolean. Got ${typeof value}`,
-				this.name,
-			);
-
-		return super["~check"](value);
 	}
 }
 

@@ -1,6 +1,5 @@
-import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
+import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -13,6 +12,7 @@ import {
 	type GeneratedColumnMode,
 	type GeneratedColumnState,
 } from "./shared/generated";
+import type { ColumnValidator } from "./shared/types/column-config";
 
 interface NumberColumnState extends GeneratedColumnState {}
 
@@ -34,6 +34,12 @@ const generateNumber = (): number => {
 	return now * 1024 + generatedCounter;
 };
 
+const DEFAULT_NUMBER_VALIDATOR = [
+	(v) =>
+		(typeof v === "number" && !Number.isNaN(v)) ||
+		`Expected a non-NaN number. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
+
 export class NumberColumnBuilder<
 		const TState extends NumberColumnState = NumberColumnState,
 	>
@@ -41,8 +47,14 @@ export class NumberColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": NumberColumnConfig = {};
+	override readonly "~cfg": NumberColumnConfig;
 	readonly "~column": NumberColumn<string, string, TState>;
+
+	constructor() {
+		super();
+
+		this["~cfg"] = { validators: DEFAULT_NUMBER_VALIDATOR };
+	}
 
 	generated<
 		TSelf extends NumberColumnBuilder,
@@ -102,24 +114,6 @@ export class NumberColumn<
 	constructor(table: Table, name: TName, config: NumberColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null) {
-			if (typeof value !== "number")
-				throw createValidationError(
-					`Column '${this.name}' expects a number. Got ${typeof value}`,
-					this.name,
-				);
-
-			if (Number.isNaN(value))
-				throw createValidationError(
-					"NaN is not allowed in number columns",
-					this.name,
-				);
-		}
-
-		return super["~check"](value);
 	}
 }
 

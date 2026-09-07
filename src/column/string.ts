@@ -1,12 +1,8 @@
-import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import {
-	createInvalidSchemaError,
-	createValidationError,
-} from "@/shared/error";
+import { createInvalidSchemaError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { getRandomUuid } from "../shared/util";
+import { getRandomUuid, getValueTypeName } from "../shared/util";
 import { ColumnBuilder } from "./base";
 import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import {
@@ -19,10 +15,17 @@ import {
 	type GeneratedColumnState,
 } from "./shared/generated";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
+import type { ColumnValidator } from "./shared/types/column-config";
 
 interface StringColumnState extends GeneratedColumnState {}
 
 interface StringColumnConfig extends GeneratedColumnConfig {}
+
+const DEFAULT_STRING_VALIDATOR = [
+	(v: unknown) =>
+		typeof v === "string" ||
+		`Expected a string. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
 
 export class StringColumnBuilder<
 		const TState extends StringColumnState = StringColumnState,
@@ -31,8 +34,13 @@ export class StringColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": StringColumnConfig = {};
+	override readonly "~cfg": StringColumnConfig;
 	readonly "~column": StringColumn<string, string, TState>;
+
+	constructor() {
+		super();
+		this["~cfg"] = { validators: DEFAULT_STRING_VALIDATOR };
+	}
 
 	/** Narrow string type to a union of literal values. */
 	enum<
@@ -117,16 +125,6 @@ export class StringColumn<
 	constructor(table: Table, name: TName, config: StringColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null && typeof value !== "string")
-			throw createValidationError(
-				`Column '${this.name}' expects a string. Got ${typeof value}`,
-				this.name,
-			);
-
-		return super["~check"](value);
 	}
 }
 

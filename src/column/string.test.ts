@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { ColumnTypeEnum } from "@/shared/column";
+import { getValueTypeName } from "@/shared/util";
 import { createMockTableReference } from "./shared/test-util";
 import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 import { StringColumn, string } from "./string";
@@ -123,7 +124,7 @@ describe(string.name, () => {
 				() => string()["~build"](mockTable, "str")["~onInsert"](42),
 				DrizzlidbErrorCodeEnum.ValidationError,
 			);
-			expect(err.message).toContain("number");
+			expect(err.message).toContain(getValueTypeName(42));
 		});
 
 		it("should have String discriminant on built column", () => {

@@ -14,6 +14,8 @@ export interface ColumnConfigComputation {
 	deps: ReadonlyArray<Column>;
 }
 
+export type ColumnValidator = (value: unknown) => boolean | string;
+
 export interface ColumnConfig {
 	/** An object of functions dictating data type transformations.
 	 *
@@ -43,5 +45,5 @@ export interface ColumnConfig {
 
 	updater?: ValueOrCallback;
 
-	validators?: ReadonlyArray<(val: unknown) => boolean | string>;
+	validators?: ReadonlyArray<ColumnValidator>;
 }

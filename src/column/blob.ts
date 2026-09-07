@@ -1,16 +1,15 @@
-import type {
-	AdapterCompatibleValue,
-	GetIndexablePathsFromObject,
-} from "@/adapter/shared";
+import type { GetIndexablePathsFromObject } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
 import { ColumnBuilder } from "./base";
 import { NonIndexableColumn } from "./shared/is-indexable";
 import type { ColumnWithKeyPath, KeyPathableColumn } from "./shared/keypath";
-import type { ColumnConfig } from "./shared/types/column-config";
+import type {
+	ColumnConfig,
+	ColumnValidator,
+} from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 type BlobLike = Blob | File;
@@ -22,12 +21,23 @@ interface BlobColumnState extends ColumnState {
 
 interface BlobColumnConfig extends ColumnConfig {}
 
+const DEFAULT_BLOB_VALIDATOR = [
+	(v) =>
+		v instanceof Blob ||
+		`Expected an instance of a Blob. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
+
 export class BlobColumnBuilder<
 	const TState extends BlobColumnState = BlobColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BlobColumnConfig = {};
+	override readonly "~cfg": BlobColumnConfig;
 	readonly "~column": BlobColumn<string, string, TState>;
+
+	constructor() {
+		super();
+		this["~cfg"] = { validators: DEFAULT_BLOB_VALIDATOR };
+	}
 
 	"~build"<
 		TSelf extends BlobColumnBuilder,
@@ -61,16 +71,6 @@ export class BlobColumn<
 	constructor(table: Table, name: TName, config: BlobColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null && !(value instanceof Blob))
-			throw createValidationError(
-				`Column '${this.name}' expects a Blob or File. Got ${getValueTypeName(value)}`,
-				this.name,
-			);
-
-		return super["~check"](value);
 	}
 
 	keyPath<

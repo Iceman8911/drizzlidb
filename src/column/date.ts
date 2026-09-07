@@ -1,17 +1,24 @@
-import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
+import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { getValueTypeName } from "../shared/util";
 import { Column, ColumnBuilder } from "./base";
 import type { PatchColumnBuilderState } from "./shared/types/column-build";
-import type { ColumnConfig } from "./shared/types/column-config";
+import type {
+	ColumnConfig,
+	ColumnValidator,
+} from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 interface DateColumnState extends ColumnState {}
 
 interface DateColumnConfig extends ColumnConfig {}
+
+const DEFAULT_DATE_VALIDATOR = [
+	(v) =>
+		(v instanceof Date && !Number.isNaN(v.getTime())) ||
+		`Expected a valid Date. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
 
 const makeDate = { cb: () => new Date(), kind: "cb" } as const;
 
@@ -19,8 +26,13 @@ export class DateColumnBuilder<
 	const TState extends DateColumnState = DateColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": DateColumnConfig = {};
+	override readonly "~cfg": DateColumnConfig;
 	readonly "~column": DateColumn<string, string, TState>;
+
+	constructor() {
+		super();
+		this["~cfg"] = { validators: DEFAULT_DATE_VALIDATOR };
+	}
 
 	/** Like `.default({ value })` but uses the current date. */
 	defaultNow<TSelf extends DateColumnBuilder>(
@@ -73,25 +85,6 @@ export class DateColumn<
 	constructor(table: Table, name: TName, config: DateColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		const { name } = this;
-		if (value !== null) {
-			if (!(value instanceof Date))
-				throw createValidationError(
-					`Column '${name}' expects a Date instance. Got ${getValueTypeName(value)}`,
-					name,
-				);
-
-			if (Number.isNaN(value.getTime()))
-				throw createValidationError(
-					`Column '${name}' received an invalid Date`,
-					name,
-				);
-		}
-
-		return super["~check"](value);
 	}
 }
 

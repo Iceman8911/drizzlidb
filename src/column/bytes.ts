@@ -1,13 +1,14 @@
 import type { TypedArray } from "type-fest";
-import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
 import { ColumnBuilder } from "./base";
 import { ColumnWithLength } from "./shared/column-with-length-key-path";
-import type { ColumnConfig } from "./shared/types/column-config";
+import type {
+	ColumnConfig,
+	ColumnValidator,
+} from "./shared/types/column-config";
 import type { ColumnState } from "./shared/types/column-shape";
 
 type BytesLike = TypedArray | ArrayBuffer;
@@ -19,12 +20,25 @@ interface BytesColumnState extends ColumnState {
 
 interface BytesColumnConfig extends ColumnConfig {}
 
+const DEFAULT_BYTES_VALIDATOR = [
+	(v) =>
+		ArrayBuffer.isView(v) ||
+		v instanceof ArrayBuffer ||
+		`Expected an ArrayBuffer or TypedArray. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
+
 export class BytesColumnBuilder<
 	const TState extends BytesColumnState = BytesColumnState,
 > extends ColumnBuilder<TState> {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BytesColumnConfig = {};
+	override readonly "~cfg": BytesColumnConfig;
 	readonly "~column": BytesColumn<string, string, TState>;
+
+	constructor() {
+		super();
+
+		this["~cfg"] = { validators: DEFAULT_BYTES_VALIDATOR };
+	}
 
 	"~build"<
 		TSelf extends BytesColumnBuilder,
@@ -55,20 +69,6 @@ export class BytesColumn<
 	constructor(table: Table, name: TName, config: BytesColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (
-			value !== null &&
-			!(value instanceof ArrayBuffer) &&
-			!ArrayBuffer.isView(value)
-		)
-			throw createValidationError(
-				`Column '${this.name}' expects a TypedArray, or ArrayBuffer. Got ${getValueTypeName(value)}`,
-				this.name,
-			);
-
-		return super["~check"](value);
 	}
 }
 

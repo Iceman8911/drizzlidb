@@ -1,6 +1,6 @@
-import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
+import type { AdapterValidKey } from "@/adapter/shared";
 import { ColumnTypeEnum } from "@/shared/column";
-import { createValidationError } from "@/shared/error";
+import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { ColumnBuilder } from "./base";
@@ -15,6 +15,7 @@ import {
 	type GeneratedColumnState,
 } from "./shared/generated";
 import { CodecDependentIndexableColumn } from "./shared/is-indexable";
+import type { ColumnValidator } from "./shared/types/column-config";
 
 type Sign = -1 | 0 | 1;
 
@@ -115,6 +116,12 @@ export const BIGINT_COLUMN_CODEC = {
 	isDecoded: (val) => typeof val === "bigint",
 } as const satisfies ColumnCodec<bigint, SortableBigIntKey>;
 
+const DEFAULT_BIGINT_VALIDATOR = [
+	(v) =>
+		typeof v === "bigint" ||
+		`Expected a bigint. Got '${v}' of type '${getValueTypeName(v)}'`,
+] as const satisfies ColumnValidator[];
+
 export class BigIntColumnBuilder<
 		const TState extends BigIntColumnState = BigIntColumnState,
 	>
@@ -122,13 +129,16 @@ export class BigIntColumnBuilder<
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
-	override readonly "~cfg": BigIntColumnConfig = {};
+	override readonly "~cfg": BigIntColumnConfig;
 	readonly "~column": BigIntColumn<string, string, TState>;
 
 	constructor({ indexable }: BigIntColumnBuilderOptions) {
 		super();
 
-		if (indexable) this["~cfg"].codec = BIGINT_COLUMN_CODEC;
+		this["~cfg"] = {
+			codec: indexable ? BIGINT_COLUMN_CODEC : undefined,
+			validators: DEFAULT_BIGINT_VALIDATOR,
+		};
 	}
 
 	generated<
@@ -177,16 +187,6 @@ export class BigIntColumn<
 	constructor(table: Table, name: TName, config: BigIntColumnConfig) {
 		super(table, name, config);
 		this["~cfg"] = config;
-	}
-
-	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
-		if (value !== null && typeof value !== "bigint")
-			throw createValidationError(
-				`Column '${this.name}' expects a bigint. Got ${typeof value}`,
-				this.name,
-			);
-
-		return super["~check"](value);
 	}
 }
 

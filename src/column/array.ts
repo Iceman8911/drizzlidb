@@ -72,13 +72,14 @@ export class ArrayColumn<
 		this["~cfg"] = config;
 	}
 
+	// We need an override here, since validation also depends on column state
 	override "~check"(value: NonNullable<unknown>): AdapterCompatibleValue {
 		if (value !== null) {
 			const { name } = this;
 
 			if (!isArray(value))
 				throw createValidationError(
-					`Column '${name}' expects an array. Got ${getValueTypeName(value)}`,
+					`Column '${name}' expects an array. Got value '${value}' of type '${getValueTypeName(value)}'`,
 					name,
 				);
 
