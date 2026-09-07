@@ -90,7 +90,7 @@ describe(`${ArrayColumn.name} ~check`, () => {
 		);
 	});
 
-	it("skips elements beyond default maxCheck (16)", () => {
+	it("skips elements beyond default maxCheck (5)", () => {
 		const arr = Array.from({ length: 21 }, (_, i) => i);
 		// Place invalid value at index 20, past the cap, so it's trusted.
 		arr[20] = { invalid: true } as never;

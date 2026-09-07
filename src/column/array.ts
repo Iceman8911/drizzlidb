@@ -19,15 +19,16 @@ interface ArrayColumnState extends ColumnState {
 /** Optional configuration for {@link array}. */
 interface ArrayColumnOptions {
 	/** Max number of elements validated per insert/update. Bounds O(n) check
-	 * on large arrays. Elements beyond this are trusted.
-	 * @default 16
+	 * on large arrays. Elements beyond this are implictly trusted.
+	 *
+	 * @default 5
 	 */
 	maxCheck?: number;
 }
 
 interface ArrayColumnConfig extends ColumnConfig, ArrayColumnOptions {}
 
-const DEFAULT_MAX_CHECK = 16;
+const DEFAULT_MAX_CHECK = 5;
 
 export class ArrayColumnBuilder<
 	const TState extends ArrayColumnState = ArrayColumnState,
