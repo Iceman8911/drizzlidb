@@ -23,6 +23,15 @@ describe(boolean, () => {
 			x?: boolean;
 		}>();
 	});
+
+	it("should seed its config enum with the boolean domain {true, false}", () => {
+		const { enum: enumDomain } = boolean()["~cfg"];
+
+		expect(enumDomain).toBeInstanceOf(Set);
+		expect(enumDomain?.has(true)).toBe(true);
+		expect(enumDomain?.has(false)).toBe(true);
+		expect(enumDomain?.size).toBe(2);
+	});
 });
 
 describe("codec", () => {

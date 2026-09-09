@@ -1,9 +1,7 @@
 import { ColumnTypeEnum } from "@/shared/column";
-import { createInvalidSchemaError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid, getValueTypeName } from "../shared/util";
-import { ColumnBuilder } from "./base";
 import { ColumnWithLength } from "./shared/column-with-length-key-path";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -14,8 +12,8 @@ import {
 	type GeneratedColumnMode,
 	type GeneratedColumnState,
 } from "./shared/generated";
-import type { PatchColumnBuilderState } from "./shared/types/column-build";
 import type { ColumnValidator } from "./shared/types/column-config";
+import { ColumnWithEnumBuilder } from "./shared/with-enum";
 
 interface StringColumnState extends GeneratedColumnState {}
 
@@ -30,7 +28,7 @@ const DEFAULT_STRING_VALIDATOR = [
 export class StringColumnBuilder<
 		const TState extends StringColumnState = StringColumnState,
 	>
-	extends ColumnBuilder<TState>
+	extends ColumnWithEnumBuilder<TState>
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
@@ -40,32 +38,6 @@ export class StringColumnBuilder<
 	constructor() {
 		super();
 		this["~cfg"] = { validators: DEFAULT_STRING_VALIDATOR };
-	}
-
-	/** Narrow string type to a union of literal values. */
-	enum<
-		TSelf extends StringColumnBuilder,
-		const TValues extends ReadonlyArray<string>,
-	>(
-		this: TSelf,
-		...values: TValues
-	): PatchColumnBuilderState<
-		TSelf,
-		{ inputType: TValues[number]; outputType: TValues[number] },
-		StringColumnState
-	>;
-
-	enum(...values: ReadonlyArray<string>) {
-		if (values.length === 0)
-			throw createInvalidSchemaError("Enum values must be a non-empty array");
-
-		this["~cfg"].validators = (this["~cfg"].validators ?? []).concat(
-			(v) =>
-				(typeof v === "string" && values.includes(v)) ||
-				`Expected enum value from "${values.join(", ")}" Got: ${v}`,
-		);
-
-		return this;
 	}
 
 	generated<

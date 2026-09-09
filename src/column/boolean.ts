@@ -39,6 +39,12 @@ const DEFAULT_BOOLEAN_VALIDATOR = [
 		`Expected a boolean. Got '${v}' of type '${getValueTypeName(v)}'`,
 ] as const satisfies ColumnValidator[];
 
+// Since there are only 2 valid boolean values, I can model the enum domain by default
+const DEFAULT_BOOLEAN_ENUM = new Set([
+	true,
+	false,
+]) satisfies ColumnConfig["enum"];
+
 export class BooleanColumnBuilder<
 	const TState extends BooleanColumnState = BooleanColumnState,
 > extends ColumnBuilder<TState> {
@@ -51,6 +57,7 @@ export class BooleanColumnBuilder<
 
 		this["~cfg"] = {
 			codec: indexable ? BOOLEAN_COLUMN_CODEC : undefined,
+			enum: DEFAULT_BOOLEAN_ENUM,
 			validators: DEFAULT_BOOLEAN_VALIDATOR,
 		};
 	}

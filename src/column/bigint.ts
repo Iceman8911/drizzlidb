@@ -3,7 +3,6 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { ColumnBuilder } from "./base";
 import type { ColumnCodec } from "./shared/codec";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
@@ -16,6 +15,7 @@ import {
 } from "./shared/generated";
 import { CodecDependentIndexableColumn } from "./shared/is-indexable";
 import type { ColumnValidator } from "./shared/types/column-config";
+import { ColumnWithEnumBuilder } from "./shared/with-enum";
 
 type Sign = -1 | 0 | 1;
 
@@ -125,7 +125,7 @@ const DEFAULT_BIGINT_VALIDATOR = [
 export class BigIntColumnBuilder<
 		const TState extends BigIntColumnState = BigIntColumnState,
 	>
-	extends ColumnBuilder<TState>
+	extends ColumnWithEnumBuilder<TState>
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;

@@ -25,6 +25,27 @@ describe(number, () => {
 		}>();
 	});
 
+	it("should have `.enum()` narrow type and enforce membership at runtime", () => {
+		const numBuilder = number().enum(1, 2);
+		type numBuilderState = (typeof numBuilder)["~state"];
+
+		const numColumn = numBuilder["~build"](mockTable, "tier");
+		type numColumn = typeof numColumn;
+
+		expectTypeOf<
+			numBuilderState["inputType"] & numBuilderState["outputType"]
+		>().toEqualTypeOf<1 | 2>();
+		expectTypeOf<InferColumnTypeAsObject<numColumn, "insert">>().toEqualTypeOf<{
+			tier: 1 | 2;
+		}>();
+
+		expect(numColumn["~onInsert"](2)).toBe(2);
+		expectToThrowDrizzlidbError(
+			() => numColumn["~onInsert"](3),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+	});
+
 	it("should allow generated number columns and preserve generated state", () => {
 		const insert = number().generated("insert");
 		const always = number().generated("always");

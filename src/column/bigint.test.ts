@@ -11,6 +11,27 @@ import type { InferColumnTypeAsObject } from "./shared/types/column-helpers";
 const mockTable = createMockTableReference();
 
 describe(bigint, () => {
+	it("should have `.enum()` narrow type and enforce membership at runtime", () => {
+		const bigBuilder = bigint().enum(1n, 2n);
+		type bigBuilderState = (typeof bigBuilder)["~state"];
+
+		const bigColumn = bigBuilder["~build"](mockTable, "tier");
+		type bigColumn = typeof bigColumn;
+
+		expectTypeOf<
+			bigBuilderState["inputType"] & bigBuilderState["outputType"]
+		>().toEqualTypeOf<1n | 2n>();
+		expectTypeOf<InferColumnTypeAsObject<bigColumn, "select">>().toEqualTypeOf<{
+			tier: 1n | 2n;
+		}>();
+
+		expect(bigColumn["~onInsert"](1n)).toBe(1n);
+		expectToThrowDrizzlidbError(
+			() => bigColumn["~onInsert"](3n),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+	});
+
 	it("should preserve the builder type", () => {
 		const builder = bigint();
 

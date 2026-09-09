@@ -33,6 +33,30 @@ describe(string.name, () => {
 		}>();
 	});
 
+	it("should reject values outside the enum at runtime", () => {
+		const col = string().enum("a", "b")["~build"](mockTable, "status");
+
+		expect(col["~onInsert"]("a")).toBe("a");
+		expectToThrowDrizzlidbError(
+			() => col["~onInsert"]("c"),
+			DrizzlidbErrorCodeEnum.ValidationError,
+		);
+	});
+
+	it("should reject calling `.enum()` multiple times", () => {
+		expectToThrowDrizzlidbError(
+			() => string().enum("a", "b").enum("a"),
+			DrizzlidbErrorCodeEnum.InvalidSchema,
+		);
+	});
+
+	it("should type-level reject enum values outside the column's input type", () => {
+		string().enum(
+			// @ts-expect-error — numbers aren't assignable to a string column's input type
+			1,
+		);
+	});
+
 	it("should allow generated string columns and preserve generated state", () => {
 		const insert = string().enum("draft", "published").generated("insert");
 		const always = string().enum("draft", "published").generated("always");

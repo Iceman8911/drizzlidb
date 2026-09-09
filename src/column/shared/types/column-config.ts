@@ -38,6 +38,11 @@ export interface ColumnConfig {
 		  };
 
 	defaultVal?: ValueOrCallback;
+	/** The finite set of values the column can hold, if narrowed.
+	 *
+	 * Useful for queries.
+	 */
+	enum?: ReadonlySet<unknown>;
 
 	isNullable?: boolean;
 

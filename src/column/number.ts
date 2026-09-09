@@ -2,7 +2,7 @@ import { ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
-import { Column, ColumnBuilder } from "./base";
+import { Column } from "./base";
 import {
 	type ApplyGeneratedStateToColumnBuilder,
 	applyGeneratedStateToColumnBuilder,
@@ -13,6 +13,7 @@ import {
 	type GeneratedColumnState,
 } from "./shared/generated";
 import type { ColumnValidator } from "./shared/types/column-config";
+import { ColumnWithEnumBuilder } from "./shared/with-enum";
 
 interface NumberColumnState extends GeneratedColumnState {}
 
@@ -43,7 +44,7 @@ const DEFAULT_NUMBER_VALIDATOR = [
 export class NumberColumnBuilder<
 		const TState extends NumberColumnState = NumberColumnState,
 	>
-	extends ColumnBuilder<TState>
+	extends ColumnWithEnumBuilder<TState>
 	implements GeneratedColumnBuilder
 {
 	declare readonly "~state": TState;
