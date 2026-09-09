@@ -55,7 +55,7 @@ interface HasName<TIdxName extends string = string> {
 	readonly name: IdxName<TIdxName>;
 }
 
-interface RegularIdxBuilderResult<
+export interface RegularIdxBuilderResult<
 	TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 	TIdxName extends string = string,
 > extends SharedIdxBuilderResult<TColumnLikes>,
@@ -63,7 +63,7 @@ interface RegularIdxBuilderResult<
 	readonly type: typeof IdxBuilderTypeEnum.Idx;
 }
 
-interface UniqueIdxBuilderResult<
+export interface UniqueIdxBuilderResult<
 	TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 	TIdxName extends string = string,
 > extends SharedIdxBuilderResult<TColumnLikes>,
@@ -71,7 +71,7 @@ interface UniqueIdxBuilderResult<
 	readonly type: typeof IdxBuilderTypeEnum.Uniq;
 }
 
-interface MultiEntryIdxBuilderResult<
+export interface MultiEntryIdxBuilderResult<
 	TColumnLikes extends AtLeastOneColumnLike = AtLeastOneColumnLike,
 	TIdxName extends string = string,
 	TIsUnique extends boolean = boolean,
