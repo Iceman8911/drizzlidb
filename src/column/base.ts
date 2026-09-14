@@ -490,3 +490,6 @@ export const getIdFromColumnLike = (columnLike: ColumnLike): ColumnLikeId =>
 	(isColumn(columnLike)
 		? columnLike.id
 		: `${columnLike.column.id}_path:[${columnLike.keyPath}]`) as ColumnLikeId;
+
+export const getTableFromColumnLike = (columnLike: ColumnLike): Table =>
+	getColumnFromColumnLike(columnLike).table;
