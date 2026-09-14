@@ -10,8 +10,10 @@ import type { AtLeastOne, JoinUnion } from "@/shared/types/util";
 import {
 	type Column,
 	type ColumnBuilder,
+	type ColumnLikeId,
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
+	getIdFromColumnLike,
 } from "./../column/base";
 import { createInvalidSchemaError } from "../shared/error";
 import {
@@ -126,7 +128,7 @@ export abstract class Table<
 	private columnRecord_: TableColumnRecord;
 	/** Keyed by the column name */
 	private columnToKeys_: ReadonlyMap<
-		string,
+		ColumnLikeId,
 		ReadonlyArray<AnyIdxBuilderResult>
 	>;
 	private initializationPromise_?: Promise<this>;
@@ -200,6 +202,7 @@ export abstract class Table<
 		return this.version_;
 	}
 
+	// TODO: Make this more type-safe
 	/**
 	 *
 	 * @param columnThing Either a column, column + key path, or the column name
@@ -208,13 +211,17 @@ export abstract class Table<
 	keysFor(
 		columnThing: ColumnLike | string,
 	): ReadonlyArray<AnyIdxBuilderResult> {
-		// We normalize to a name over an id, since within a table, a column's name SHOULD be unique
-		const columnName =
-			typeof columnThing === "string"
-				? columnThing
-				: getColumnFromColumnLike(columnThing).name;
+		let columnLikeId: ColumnLikeId;
 
-		return this.columnToKeys_.get(columnName) ?? [];
+		if (typeof columnThing === "string") {
+			const targetColumn = this.columnRecord_[columnThing];
+
+			if (!targetColumn) return [];
+
+			columnLikeId = getIdFromColumnLike(targetColumn);
+		} else columnLikeId = getIdFromColumnLike(columnThing);
+
+		return this.columnToKeys_.get(columnLikeId) ?? [];
 	}
 
 	/** Chainable migrations.
@@ -316,14 +323,14 @@ export abstract class Table<
 
 	private getColumnToKeysMapping_(
 		...idxs: ReadonlyArray<AnyIdxBuilderResult>
-	): ReadonlyMap<string, ReadonlyArray<AnyIdxBuilderResult>> {
-		const mapping = new Map<string, ReadonlyArray<AnyIdxBuilderResult>>();
+	): ReadonlyMap<ColumnLikeId, ReadonlyArray<AnyIdxBuilderResult>> {
+		const mapping = new Map<ColumnLikeId, ReadonlyArray<AnyIdxBuilderResult>>();
 
 		for (const idx of idxs) {
 			for (const columnLike of idx.columnLikes) {
-				const columnName = getColumnFromColumnLike(columnLike).name;
+				const columnId = getIdFromColumnLike(columnLike);
 
-				mapping.set(columnName, (mapping.get(columnName) ?? []).concat(idx));
+				mapping.set(columnId, (mapping.get(columnId) ?? []).concat(idx));
 			}
 		}
 

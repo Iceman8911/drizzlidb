@@ -343,6 +343,33 @@ describe(Table, () => {
 		});
 	});
 
+	describe(Table.prototype.keysFor, () => {
+		// For anything related to migrations, the `~init()` method must be called beforehand
+		it("should return all indexes associated with a column-like", () => {
+			expect(Users.keysFor("id")).toStrictEqual([Users.pk]);
+
+			expect(Users.keysFor("name")).toStrictEqual([
+				Users.skMap.get("Users_name_idx"),
+			]);
+
+			expect(Users.keysFor(Users.columns.meta.keyPath("foo"))).toStrictEqual([
+				Users.skMap.get("Users_meta.foo_meta.bar.baz_idx"),
+			]);
+		});
+
+		it("should return an empty array for column-likes without indexes", () => {
+			expect(Users.keysFor(Users.columns.gender)).toBeEmpty();
+
+			expect(Users.keysFor("meta")).toBeEmpty();
+		});
+
+		it("should return an empty array for non-existent column-likes", () => {
+			expect(Users.keysFor("ghostly")).toBeEmpty();
+
+			expect(Users.keysFor("non-existent")).toBeEmpty();
+		});
+	});
+
 	it("should coerce to its name in string contexts", () => {
 		expect(`${Users}`).toBe(Users.name);
 		expect(Users.toString()).toBe(Users.name);
