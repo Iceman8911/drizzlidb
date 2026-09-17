@@ -2173,7 +2173,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					);
 
 					await expectToThrowDrizzlidbErrorAsync(
-						async () => table.deleteMany(1, 2),
+						async () => table.deleteMany([1, 2]),
 						DrizzlidbErrorCodeEnum.AdapterError,
 					);
 
@@ -2533,10 +2533,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["addmany_items"], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>("addmany_items");
 
-					const keys = await table.addMany(
+					const keys = await table.addMany([
 						{ row: { id: 1, value: "one" } },
 						{ row: { id: 2, value: "two" } },
-					);
+					]);
 
 					expect(keys).toEqual([1, 2]);
 					expect(await table.count()).toBe(2);
@@ -2552,10 +2552,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["addmany_auto"], "readwrite", async (trx) => {
 					const table = trx.table<AutoRow>("addmany_auto");
 
-					const keys = await table.addMany(
+					const keys = await table.addMany([
 						{ row: { name: "first" } },
 						{ row: { name: "second" } },
-					);
+					]);
 
 					expect(keys).toEqual([1, 2]);
 					expect(await table.count()).toBe(2);
@@ -2571,10 +2571,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["addmany_explicit"], "readwrite", async (trx) => {
 					const table = trx.table("addmany_explicit");
 
-					const keys = await table.addMany(
+					const keys = await table.addMany([
 						{ row: { id: 10, name: "ten" } },
 						{ row: { name: "next" } },
-					);
+					]);
 
 					expect(keys).toEqual([10, 11]);
 				});
@@ -2587,10 +2587,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					() =>
 						adapter.trx(["addmany_items"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("addmany_items");
-							await table.addMany(
+							await table.addMany([
 								{ row: { id: 1, value: "one" } },
 								{ row: { id: 1, value: "dup" } },
-							);
+							]);
 						}),
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
@@ -2606,7 +2606,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["addmany_items"], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>("addmany_items");
 
-					const keys = await table.addMany();
+					const keys = await table.addMany([]);
 
 					expect(keys).toEqual([]);
 					expect(await table.count()).toBe(0);
@@ -2621,7 +2621,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["addmany_items"], "readonly", async (trx) => {
 							await trx
 								.table<RangeRow>("addmany_items")
-								.addMany({ row: { id: 1, value: "one" } });
+								.addMany([{ row: { id: 1, value: "one" } }]);
 						}),
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
@@ -2635,7 +2635,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["addmany_items"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("addmany_items");
 							await trx.commit();
-							await table.addMany({ row: { id: 1, value: "one" } });
+							await table.addMany([{ row: { id: 1, value: "one" } }]);
 						}),
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
@@ -2732,7 +2732,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 					await table.put({ age: 21, email: "b@test.com", id: 2 });
 
-					await table.deleteMany(1, 2);
+					await table.deleteMany([1, 2]);
 
 					expect(await table.get(1)).toBeUndefined();
 					expect(await table.get(2)).toBeUndefined();
@@ -2749,7 +2749,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					await table.put({ age: 21, email: "b", id: 2 });
 					await table.put({ age: 22, email: "c", id: 3 });
 
-					await table.deleteMany(2);
+					await table.deleteMany([2]);
 
 					expect(await table.get(2)).toBeUndefined();
 				});
@@ -2764,7 +2764,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					await table.put({ age: 20, email: "a@test.com", id: 1 });
 					await table.put({ age: 21, email: "b@test.com", id: 2 });
 
-					await table.deleteMany();
+					await table.deleteMany([]);
 
 					expect(await table.get(1)).toBeDefined();
 					expect(await table.get(2)).toBeDefined();
@@ -2777,7 +2777,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await expectToThrowDrizzlidbErrorAsync(
 					() =>
 						adapter.trx(["users"], "readonly", async (trx) => {
-							await trx.table<UserRow>("users").deleteMany(1);
+							await trx.table<UserRow>("users").deleteMany([1]);
 						}),
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
@@ -2892,11 +2892,9 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					await table.put({ age: 21, email: "b", id: 2 });
 					await table.put({ age: 22, email: "c", id: 3 });
 
-					if (table.getMany) {
-						const res = await table.getMany(3, 1, 2);
+					const res = await table.getMany([3, 1, 2]);
 
-						expect(res.map((x) => x?.id)).toEqual([3, 1, 2]);
-					}
+					expect(res.map((x) => x?.id)).toEqual([3, 1, 2]);
 				});
 			});
 
@@ -2910,12 +2908,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["users"], "readonly", async (trx) => {
 					const table = trx.table<UserRow>("users");
 
-					if (table.getMany) {
-						const res = await table.getMany(999, 1, 888);
-						expect(res[0]).toBeUndefined();
-						expect(res[1]?.id).toBe(1);
-						expect(res[2]).toBeUndefined();
-					}
+					const res = await table.getMany([999, 1, 888]);
+					expect(res[0]).toBeUndefined();
+					expect(res[1]?.id).toBe(1);
+					expect(res[2]).toBeUndefined();
 				});
 			});
 
@@ -2925,10 +2921,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["users"], "readonly", async (trx) => {
 					const table = trx.table<UserRow>("users");
 
-					if (table.getMany) {
-						const res = await table.getMany();
-						expect(res).toEqual([]);
-					}
+					const res = await table.getMany([]);
+					expect(res).toEqual([]);
 				});
 			});
 		});
@@ -3182,7 +3176,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
 
-					await table.deleteMany(3, 2, 4);
+					await table.deleteMany([3, 2, 4]);
 				});
 
 				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
@@ -3198,7 +3192,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx([RANGE_TABLE_NAME], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>(RANGE_TABLE_NAME);
 
-					await table.deleteMany(3);
+					await table.deleteMany([3]);
 				});
 
 				await adapter.trx([RANGE_TABLE_NAME], "readonly", async (trx) => {
@@ -3805,8 +3799,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["batch_delete"], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>("batch_delete");
 
-					await table.deleteMany(1, 1, 999);
-					await table.deleteMany();
+					await table.deleteMany([1, 1, 999]);
+					await table.deleteMany([]);
 				});
 
 				await adapter.trx(["batch_delete"], "readonly", async (trx) => {
@@ -3834,12 +3828,8 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					() =>
 						adapter.trx(["batch_delete"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("batch_delete");
-							if (table?.deleteMany) await table.deleteMany([1, Number.NaN]);
-							else
-								throw DrizzlidbError.toErr(
-									"",
-									DrizzlidbErrorCodeEnum.TransactionError,
-								);
+
+							await table.deleteMany([1, Number.NaN]);
 						}),
 					DrizzlidbErrorCodeEnum.TransactionError,
 				);
@@ -3866,7 +3856,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					expect(await table.getAllKeys()).toEqual([]);
 					expect(await table.count()).toBe(0);
 					{
-						const res = table?.getMany ? await table.getMany([]) : [];
+						const res = await table.getMany([]);
 						expect(res).toEqual([]);
 					}
 
@@ -3880,7 +3870,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 				await adapter.trx(["empty_items"], "readwrite", async (trx) => {
 					const table = trx.table<RangeRow>("empty_items");
 					await table.clear();
-					await table.deleteMany();
+					await table.deleteMany([]);
 				});
 			});
 		});
@@ -4017,7 +4007,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						{ row: { age: 22, email: "b@test.com", id: 2, tag: "admin" } },
 					]);
 
-					await table.deleteMany(1);
+					await table.deleteMany([1]);
 					expect(await idx.count({ only: "admin" })).toBe(1);
 				});
 			});

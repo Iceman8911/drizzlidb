@@ -40,7 +40,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	}
 
 	async addMany(
-		...entries: readonly { key?: AdapterValidKey; row: T }[]
+		entries: readonly { key?: AdapterValidKey; row: T }[],
 	): Promise<ReadonlyArray<AdapterValidKey>> {
 		return Promise.all(entries.map(({ row, key }) => this.add(row, key)));
 	}
@@ -67,7 +67,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 		});
 	}
 
-	async deleteMany(...keys: ReadonlyArray<AdapterValidKey>): Promise<void> {
+	async deleteMany(keys: ReadonlyArray<AdapterValidKey>): Promise<void> {
 		await Promise.all(keys.map((key) => this.delete(key)));
 	}
 
@@ -111,7 +111,7 @@ export class IdbStorageTable<T extends StorageTableRow = StorageTableRow>
 	}
 
 	async getMany(
-		...keys: ReadonlyArray<AdapterValidKey>
+		keys: ReadonlyArray<AdapterValidKey>,
 	): Promise<ReadonlyArray<T | undefined>> {
 		return Promise.all(keys.map((key) => this.get(key)));
 	}

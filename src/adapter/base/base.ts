@@ -167,7 +167,7 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	 *         The transaction will abort and roll back all inserts.
 	 */
 	addMany(
-		...entries: ReadonlyArray<{ key?: StorageKey; row: T }>
+		entries: ReadonlyArray<{ key?: StorageKey; row: T }>,
 	): Promise<ReadonlyArray<StorageKey>>;
 
 	/**
@@ -197,7 +197,7 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	 *
 	 * Keys that don't exist are silently ignored.
 	 */
-	deleteMany(...keys: ReadonlyArray<StorageKey>): Promise<void>;
+	deleteMany(keys: ReadonlyArray<StorageKey>): Promise<void>;
 
 	/**
 	 * Deletes all rows matching the given range.
@@ -234,7 +234,7 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	 * Keys that don't exist yield `undefined` at the corresponding position.
 	 */
 	getMany(
-		...keys: ReadonlyArray<StorageKey>
+		keys: ReadonlyArray<StorageKey>,
 	): Promise<ReadonlyArray<T | undefined>>;
 
 	/**
