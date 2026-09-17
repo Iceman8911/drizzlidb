@@ -109,6 +109,45 @@ describe("EqualityCondition", () => {
 
 		expect(condition.id).toBe(condition.id);
 	});
+
+	describe("evalRow", () => {
+		// Row shape matches the table: { label, nested: { foo, bar: { baz } }, nickname, value }
+
+		it("returns true when the cell matches, false otherwise", () => {
+			const condition = new EqualityCondition(column, 5);
+
+			expect(condition.evalRow({ value: 5 })).toBeTrue();
+			expect(condition.evalRow({ value: 6 })).toBeFalse();
+			expect(condition.evalRow({ value: 4 })).toBeFalse();
+		});
+
+		it("returns false for non-sortable cell values (null/undefined)", () => {
+			const condition = new EqualityCondition(column, 5);
+
+			expect(condition.evalRow({ value: null })).toBeFalse();
+			expect(condition.evalRow({ value: undefined })).toBeFalse();
+		});
+
+		it("works with path-augmented columns", () => {
+			const pathColumn = TestTable.columns.nested.keyPath("bar.baz");
+			const condition = new EqualityCondition(pathColumn, 42);
+
+			expect(
+				condition.evalRow({ nested: { bar: { baz: 42 }, foo: "x" } }),
+			).toBeTrue();
+			expect(
+				condition.evalRow({ nested: { bar: { baz: 99 }, foo: "x" } }),
+			).toBeFalse();
+		});
+
+		it("ignores extra keys in the row object", () => {
+			const cond = eq(column, 5);
+
+			expect(
+				cond.evalRow({ another: [1, 2, 3], extra: "garbage", value: 5 }),
+			).toBeTrue();
+		});
+	});
 });
 
 describe("GreaterThanCondition", () => {
@@ -145,6 +184,18 @@ describe("GreaterThanCondition", () => {
 			new GreaterThanCondition(column, 5, true).id,
 		);
 	});
+
+	describe("evalRow", () => {
+		it("respects the inclusive flag", () => {
+			const gtCond = new GreaterThanCondition(column, 5, false);
+			const gteCond = new GreaterThanCondition(column, 5, true);
+
+			expect(gtCond.evalRow({ value: 5 })).toBeFalse();
+			expect(gtCond.evalRow({ value: 6 })).toBeTrue();
+			expect(gteCond.evalRow({ value: 5 })).toBeTrue();
+			expect(gteCond.evalRow({ value: 4 })).toBeFalse();
+		});
+	});
 });
 
 describe("LessThanCondition", () => {
@@ -180,6 +231,18 @@ describe("LessThanCondition", () => {
 		expect(new LessThanCondition(column, 5, false).id).not.toBe(
 			new LessThanCondition(column, 5, true).id,
 		);
+	});
+
+	describe("evalRow", () => {
+		it("respects the inclusive flag", () => {
+			const ltCond = new LessThanCondition(column, 5, false);
+			const lteCond = new LessThanCondition(column, 5, true);
+
+			expect(ltCond.evalRow({ value: 5 })).toBeFalse();
+			expect(ltCond.evalRow({ value: 4 })).toBeTrue();
+			expect(lteCond.evalRow({ value: 5 })).toBeTrue();
+			expect(lteCond.evalRow({ value: 6 })).toBeFalse();
+		});
 	});
 });
 
@@ -223,8 +286,20 @@ describe("InArrayCondition", () => {
 		);
 	});
 
-	it("factory inArray(col, [...]) returns an InArrayCondition instance", () => {
-		expect(inArray(column, [1, 2, 3])).toBeInstanceOf(InArrayCondition);
+	describe("evalRow", () => {
+		it("checks membership in the cell value", () => {
+			const cond = new InArrayCondition(column, [1, 2, 3]);
+
+			expect(cond.evalRow({ value: 2 })).toBeTrue();
+			expect(cond.evalRow({ value: 4 })).toBeFalse();
+		});
+
+		it("respects the negated flag", () => {
+			const negated = new InArrayCondition(column, [1, 2, 3], true);
+
+			expect(negated.evalRow({ value: 2 })).toBeFalse();
+			expect(negated.evalRow({ value: 4 })).toBeTrue();
+		});
 	});
 });
 
@@ -310,16 +385,20 @@ describe("LikeCondition", () => {
 		);
 	});
 
-	it("factory like(col, /regex/) returns a LikeCondition", () => {
-		expect(like(labelColumn, /foo/)).toBeInstanceOf(LikeCondition);
-	});
+	describe("evalRow", () => {
+		it("matches the regex against the cell value", () => {
+			const cond = new LikeCondition(labelColumn, /^foo/);
 
-	it('factory like(col, "prefix%") expands to and(gte, lte)', () => {
-		expect(like(labelColumn, "foo%")).toBeInstanceOf(AndCondition);
-	});
+			expect(cond.evalRow({ label: "foobar" })).toBeTrue();
+			expect(cond.evalRow({ label: "barfoo" })).toBeFalse();
+		});
 
-	it("factory ilike(col, /regex/i) returns a LikeCondition", () => {
-		expect(ilike(labelColumn, /^foo/i)).toBeInstanceOf(LikeCondition);
+		it("handles negation", () => {
+			const negated = new LikeCondition(labelColumn, /^foo/, true);
+
+			expect(negated.evalRow({ label: "foobar" })).toBeFalse();
+			expect(negated.evalRow({ label: "barfoo" })).toBeTrue();
+		});
 	});
 });
 
@@ -355,13 +434,19 @@ describe("IsNullCondition", () => {
 		);
 	});
 
-	describe(isNull, () => {
-		it("disallows non-nullable columns on the type-level", () => {
-			//@ts-expect-error
-			isNull(column);
+	describe("evalRow", () => {
+		it("returns true for null cell values, false otherwise", () => {
+			const cond = new IsNullCondition(nicknameColumn);
 
-			// Alright!
-			isNull(nicknameColumn);
+			expect(cond.evalRow({ nickname: null })).toBeTrue();
+			expect(cond.evalRow({ nickname: "x" })).toBeFalse();
+		});
+
+		it("handles negation", () => {
+			const negated = new IsNullCondition(nicknameColumn, true);
+
+			expect(negated.evalRow({ nickname: null })).toBeFalse();
+			expect(negated.evalRow({ nickname: "x" })).toBeTrue();
 		});
 	});
 });
@@ -381,6 +466,15 @@ describe("NotCondition", () => {
 	it("id is prefixed by type and proxies to inner condition id", () => {
 		expect(condition.id).toContain(inner.id);
 		expect(condition.id.startsWith("conditionType:[not]")).toBeTrue();
+	});
+
+	describe("evalRow", () => {
+		it("negates the inner condition's row evaluation", () => {
+			const cond = not(eq(column, 5));
+
+			expect(cond.evalRow({ value: 5 })).toBeFalse();
+			expect(cond.evalRow({ value: 6 })).toBeTrue();
+		});
 	});
 });
 
@@ -487,8 +581,24 @@ describe("CustomCondition", () => {
 		expect(condition.id.startsWith("conditionType:[custom]")).toBeTrue();
 	});
 
-	it("factory custom(col, cb) returns a CustomCondition instance", () => {
-		expect(custom(column, callback)).toBeInstanceOf(CustomCondition);
+	describe("evalRow", () => {
+		it("delegates to the callback", () => {
+			const cond = new CustomCondition(column, (v) => (v as number) % 2 === 0);
+
+			expect(cond.evalRow({ value: 2 })).toBeTrue();
+			expect(cond.evalRow({ value: 3 })).toBeFalse();
+		});
+
+		it("handles negation", () => {
+			const negated = new CustomCondition(
+				column,
+				(v) => (v as number) % 2 === 0,
+				true,
+			);
+
+			expect(negated.evalRow({ value: 2 })).toBeFalse();
+			expect(negated.evalRow({ value: 3 })).toBeTrue();
+		});
 	});
 });
 
@@ -620,7 +730,7 @@ describe("FullyBoundedRangeCondition", () => {
 	});
 });
 
-describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () => {
+describe("LogicalComparisonCondition (AndCondition / OrCondition)", () => {
 	it("constructor routes value conditions (eq, gt, lt, range, like, inArray, isNull) into valueConditions maps", () => {
 		const condition = and(
 			eq(column, 1),
@@ -675,16 +785,23 @@ describe("LogicalComparisonCondition routing (AndCondition / OrCondition)", () =
 		expect(condition.id).toBe(condition.id);
 	});
 
-	it("and() factory returns an AndCondition instance", () => {
-		expect(and(eq(column, 1))).toBeInstanceOf(AndCondition);
-	});
+	describe("evalRow", () => {
+		it("AndCondition requires all sub-conditions to match", () => {
+			const cond = and(gt(column, 0), lt(column, 10));
 
-	it("or() factory returns an OrCondition instance", () => {
-		expect(or(eq(column, 1))).toBeInstanceOf(OrCondition);
-	});
+			expect(cond.evalRow({ value: 5 })).toBeTrue();
+			expect(cond.evalRow({ value: 0 })).toBeFalse();
+			expect(cond.evalRow({ value: 10 })).toBeFalse();
+			expect(cond.evalRow({ value: -1 })).toBeFalse();
+		});
 
-	it("not() factory returns a NotCondition instance", () => {
-		expect(not(eq(column, 1))).toBeInstanceOf(NotCondition);
+		it("OrCondition requires at least one sub-condition to match", () => {
+			const cond = or(lt(column, 5), gt(column, 10));
+
+			expect(cond.evalRow({ value: 3 })).toBeTrue();
+			expect(cond.evalRow({ value: 12 })).toBeTrue();
+			expect(cond.evalRow({ value: 7 })).toBeFalse();
+		});
 	});
 });
 
@@ -735,6 +852,14 @@ describe("Factory helpers: QueryConditionMethods", () => {
 
 	it("custom returns a CustomCondition", () => {
 		expect(custom(column, (v) => v === 1)).toBeInstanceOf(CustomCondition);
+	});
+
+	it("and returns an AndCondition", () => {
+		expect(and(eq(column, 1))).toBeInstanceOf(AndCondition);
+	});
+
+	it("or returns an OrCondition", () => {
+		expect(or(eq(column, 1))).toBeInstanceOf(OrCondition);
 	});
 
 	describe("like", () => {
@@ -809,6 +934,18 @@ describe("Type-level guards (factory `this:` parameters)", () => {
 
 		expect(typeof neverCalled).toBe("function");
 	});
+
+	it("isNull rejects non-nullable columns at compile time", () => {
+		const neverCalled = () => {
+			// @ts-expect-error non-nullable columns can never hold null
+			isNull(column);
+
+			// Alright!
+			isNull(nicknameColumn);
+		};
+
+		expect(typeof neverCalled).toBe("function");
+	});
 });
 
 describe("path-augmented columns", () => {
@@ -825,148 +962,5 @@ describe("path-augmented columns", () => {
 		);
 		expect(condition.eval("deep")).toBeTrue();
 		expect(condition.eval("shallow")).toBeFalse();
-	});
-});
-
-describe("evalRow — in-memory residual filtering", () => {
-	// Row shape matches the table: { label: string, nested: { foo, bar: { baz } }, nickname: string | null, value: number }
-
-	it("EqualityCondition.evalRow returns true when the cell matches", () => {
-		const condition = new EqualityCondition(column, 5);
-
-		expect(condition.evalRow({ value: 5 })).toBeTrue();
-		expect(condition.evalRow({ value: 6 })).toBeFalse();
-		expect(condition.evalRow({ value: 4 })).toBeFalse();
-	});
-
-	it("EqualityCondition.evalRow returns false for non-sortable cell values (null/undefined)", () => {
-		const condition = new EqualityCondition(column, 5);
-
-		expect(condition.evalRow({ value: null })).toBeFalse();
-		expect(condition.evalRow({ value: undefined })).toBeFalse();
-	});
-
-	it("EqualityCondition.evalRow works with path-augmented columns", () => {
-		const pathColumn = TestTable.columns.nested.keyPath("bar.baz");
-		const condition = new EqualityCondition(pathColumn, 42);
-
-		expect(
-			condition.evalRow({ nested: { bar: { baz: 42 }, foo: "x" } }),
-		).toBeTrue();
-		expect(
-			condition.evalRow({ nested: { bar: { baz: 99 }, foo: "x" } }),
-		).toBeFalse();
-	});
-
-	it("GreaterThanCondition.evalRow respects inclusive flag", () => {
-		const gtCond = new GreaterThanCondition(column, 5, false);
-		const gteCond = new GreaterThanCondition(column, 5, true);
-
-		expect(gtCond.evalRow({ value: 5 })).toBeFalse();
-		expect(gtCond.evalRow({ value: 6 })).toBeTrue();
-		expect(gteCond.evalRow({ value: 5 })).toBeTrue();
-		expect(gteCond.evalRow({ value: 4 })).toBeFalse();
-	});
-
-	it("LessThanCondition.evalRow respects inclusive flag", () => {
-		const ltCond = new LessThanCondition(column, 5, false);
-		const lteCond = new LessThanCondition(column, 5, true);
-
-		expect(ltCond.evalRow({ value: 5 })).toBeFalse();
-		expect(ltCond.evalRow({ value: 4 })).toBeTrue();
-		expect(lteCond.evalRow({ value: 5 })).toBeTrue();
-		expect(lteCond.evalRow({ value: 6 })).toBeFalse();
-	});
-
-	it("InArrayCondition.evalRow checks membership in the cell value", () => {
-		const cond = new InArrayCondition(column, [1, 2, 3]);
-
-		expect(cond.evalRow({ value: 2 })).toBeTrue();
-		expect(cond.evalRow({ value: 4 })).toBeFalse();
-	});
-
-	it("InArrayCondition.evalRow respects negated flag", () => {
-		const negated = new InArrayCondition(column, [1, 2, 3], true);
-
-		expect(negated.evalRow({ value: 2 })).toBeFalse();
-		expect(negated.evalRow({ value: 4 })).toBeTrue();
-	});
-
-	it("LikeCondition.evalRow matches regex against the cell value", () => {
-		const cond = new LikeCondition(labelColumn, /^foo/);
-
-		expect(cond.evalRow({ label: "foobar" })).toBeTrue();
-		expect(cond.evalRow({ label: "barfoo" })).toBeFalse();
-	});
-
-	it("LikeCondition.evalRow handles negation", () => {
-		const negated = new LikeCondition(labelColumn, /^foo/, true);
-
-		expect(negated.evalRow({ label: "foobar" })).toBeFalse();
-		expect(negated.evalRow({ label: "barfoo" })).toBeTrue();
-	});
-
-	it("IsNullCondition.evalRow checks for null cell values", () => {
-		const cond = new IsNullCondition(nicknameColumn);
-
-		expect(cond.evalRow({ nickname: null })).toBeTrue();
-		expect(cond.evalRow({ nickname: "x" })).toBeFalse();
-	});
-
-	it("IsNullCondition.evalRow handles negation", () => {
-		const negated = new IsNullCondition(nicknameColumn, true);
-
-		expect(negated.evalRow({ nickname: null })).toBeFalse();
-		expect(negated.evalRow({ nickname: "x" })).toBeTrue();
-	});
-
-	it("CustomCondition.evalRow delegates to the callback", () => {
-		const cond = new CustomCondition(column, (v) => (v as number) % 2 === 0);
-
-		expect(cond.evalRow({ value: 2 })).toBeTrue();
-		expect(cond.evalRow({ value: 3 })).toBeFalse();
-	});
-
-	it("CustomCondition.evalRow handles negation", () => {
-		const negated = new CustomCondition(
-			column,
-			(v) => (v as number) % 2 === 0,
-			true,
-		);
-
-		expect(negated.evalRow({ value: 2 })).toBeFalse();
-		expect(negated.evalRow({ value: 3 })).toBeTrue();
-	});
-
-	it("NotCondition.evalRow negates the inner condition", () => {
-		const cond = not(eq(column, 5));
-
-		expect(cond.evalRow({ value: 5 })).toBeFalse();
-		expect(cond.evalRow({ value: 6 })).toBeTrue();
-	});
-
-	it("AndCondition.evalRow requires all sub-conditions to match", () => {
-		const cond = and(gt(column, 0), lt(column, 10));
-
-		expect(cond.evalRow({ value: 5 })).toBeTrue();
-		expect(cond.evalRow({ value: 0 })).toBeFalse();
-		expect(cond.evalRow({ value: 10 })).toBeFalse();
-		expect(cond.evalRow({ value: -1 })).toBeFalse();
-	});
-
-	it("OrCondition.evalRow requires at least one sub-condition to match", () => {
-		const cond = or(lt(column, 5), gt(column, 10));
-
-		expect(cond.evalRow({ value: 3 })).toBeTrue();
-		expect(cond.evalRow({ value: 12 })).toBeTrue();
-		expect(cond.evalRow({ value: 7 })).toBeFalse();
-	});
-
-	it("evalRow ignores extra keys in the row object", () => {
-		const cond = eq(column, 5);
-
-		expect(
-			cond.evalRow({ another: [1, 2, 3], extra: "garbage", value: 5 }),
-		).toBeTrue();
 	});
 });
