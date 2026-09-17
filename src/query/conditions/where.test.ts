@@ -827,3 +827,146 @@ describe("path-augmented columns", () => {
 		expect(condition.eval("shallow")).toBeFalse();
 	});
 });
+
+describe("evalRow — in-memory residual filtering", () => {
+	// Row shape matches the table: { label: string, nested: { foo, bar: { baz } }, nickname: string | null, value: number }
+
+	it("EqualityCondition.evalRow returns true when the cell matches", () => {
+		const condition = new EqualityCondition(column, 5);
+
+		expect(condition.evalRow({ value: 5 })).toBeTrue();
+		expect(condition.evalRow({ value: 6 })).toBeFalse();
+		expect(condition.evalRow({ value: 4 })).toBeFalse();
+	});
+
+	it("EqualityCondition.evalRow returns false for non-sortable cell values (null/undefined)", () => {
+		const condition = new EqualityCondition(column, 5);
+
+		expect(condition.evalRow({ value: null })).toBeFalse();
+		expect(condition.evalRow({ value: undefined })).toBeFalse();
+	});
+
+	it("EqualityCondition.evalRow works with path-augmented columns", () => {
+		const pathColumn = TestTable.columns.nested.keyPath("bar.baz");
+		const condition = new EqualityCondition(pathColumn, 42);
+
+		expect(
+			condition.evalRow({ nested: { bar: { baz: 42 }, foo: "x" } }),
+		).toBeTrue();
+		expect(
+			condition.evalRow({ nested: { bar: { baz: 99 }, foo: "x" } }),
+		).toBeFalse();
+	});
+
+	it("GreaterThanCondition.evalRow respects inclusive flag", () => {
+		const gtCond = new GreaterThanCondition(column, 5, false);
+		const gteCond = new GreaterThanCondition(column, 5, true);
+
+		expect(gtCond.evalRow({ value: 5 })).toBeFalse();
+		expect(gtCond.evalRow({ value: 6 })).toBeTrue();
+		expect(gteCond.evalRow({ value: 5 })).toBeTrue();
+		expect(gteCond.evalRow({ value: 4 })).toBeFalse();
+	});
+
+	it("LessThanCondition.evalRow respects inclusive flag", () => {
+		const ltCond = new LessThanCondition(column, 5, false);
+		const lteCond = new LessThanCondition(column, 5, true);
+
+		expect(ltCond.evalRow({ value: 5 })).toBeFalse();
+		expect(ltCond.evalRow({ value: 4 })).toBeTrue();
+		expect(lteCond.evalRow({ value: 5 })).toBeTrue();
+		expect(lteCond.evalRow({ value: 6 })).toBeFalse();
+	});
+
+	it("InArrayCondition.evalRow checks membership in the cell value", () => {
+		const cond = new InArrayCondition(column, [1, 2, 3]);
+
+		expect(cond.evalRow({ value: 2 })).toBeTrue();
+		expect(cond.evalRow({ value: 4 })).toBeFalse();
+	});
+
+	it("InArrayCondition.evalRow respects negated flag", () => {
+		const negated = new InArrayCondition(column, [1, 2, 3], true);
+
+		expect(negated.evalRow({ value: 2 })).toBeFalse();
+		expect(negated.evalRow({ value: 4 })).toBeTrue();
+	});
+
+	it("LikeCondition.evalRow matches regex against the cell value", () => {
+		const cond = new LikeCondition(labelColumn, /^foo/);
+
+		expect(cond.evalRow({ label: "foobar" })).toBeTrue();
+		expect(cond.evalRow({ label: "barfoo" })).toBeFalse();
+	});
+
+	it("LikeCondition.evalRow handles negation", () => {
+		const negated = new LikeCondition(labelColumn, /^foo/, true);
+
+		expect(negated.evalRow({ label: "foobar" })).toBeFalse();
+		expect(negated.evalRow({ label: "barfoo" })).toBeTrue();
+	});
+
+	it("IsNullCondition.evalRow checks for null cell values", () => {
+		const cond = new IsNullCondition(nicknameColumn);
+
+		expect(cond.evalRow({ nickname: null })).toBeTrue();
+		expect(cond.evalRow({ nickname: "x" })).toBeFalse();
+	});
+
+	it("IsNullCondition.evalRow handles negation", () => {
+		const negated = new IsNullCondition(nicknameColumn, true);
+
+		expect(negated.evalRow({ nickname: null })).toBeFalse();
+		expect(negated.evalRow({ nickname: "x" })).toBeTrue();
+	});
+
+	it("CustomCondition.evalRow delegates to the callback", () => {
+		const cond = new CustomCondition(column, (v) => (v as number) % 2 === 0);
+
+		expect(cond.evalRow({ value: 2 })).toBeTrue();
+		expect(cond.evalRow({ value: 3 })).toBeFalse();
+	});
+
+	it("CustomCondition.evalRow handles negation", () => {
+		const negated = new CustomCondition(
+			column,
+			(v) => (v as number) % 2 === 0,
+			true,
+		);
+
+		expect(negated.evalRow({ value: 2 })).toBeFalse();
+		expect(negated.evalRow({ value: 3 })).toBeTrue();
+	});
+
+	it("NotCondition.evalRow negates the inner condition", () => {
+		const cond = not(eq(column, 5));
+
+		expect(cond.evalRow({ value: 5 })).toBeFalse();
+		expect(cond.evalRow({ value: 6 })).toBeTrue();
+	});
+
+	it("AndCondition.evalRow requires all sub-conditions to match", () => {
+		const cond = and(gt(column, 0), lt(column, 10));
+
+		expect(cond.evalRow({ value: 5 })).toBeTrue();
+		expect(cond.evalRow({ value: 0 })).toBeFalse();
+		expect(cond.evalRow({ value: 10 })).toBeFalse();
+		expect(cond.evalRow({ value: -1 })).toBeFalse();
+	});
+
+	it("OrCondition.evalRow requires at least one sub-condition to match", () => {
+		const cond = or(lt(column, 5), gt(column, 10));
+
+		expect(cond.evalRow({ value: 3 })).toBeTrue();
+		expect(cond.evalRow({ value: 12 })).toBeTrue();
+		expect(cond.evalRow({ value: 7 })).toBeFalse();
+	});
+
+	it("evalRow ignores extra keys in the row object", () => {
+		const cond = eq(column, 5);
+
+		expect(
+			cond.evalRow({ another: [1, 2, 3], extra: "garbage", value: 5 }),
+		).toBeTrue();
+	});
+});

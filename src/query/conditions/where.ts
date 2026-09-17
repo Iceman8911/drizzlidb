@@ -4,6 +4,8 @@ import {
 	type AdapterValidKey,
 	compareSortableValues,
 	getIdFromAdapterSortableValue,
+	getValueAtKeyPathInObject,
+	isSortableAdapterValue,
 } from "@/adapter/shared";
 import type { ArrayColumn } from "@/column/array";
 import type {
@@ -14,10 +16,11 @@ import type {
 } from "@/column/shared/column-like";
 import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInvalidQueryError } from "@/shared/error";
-import type { AtLeastOne, Satisfies } from "@/shared/types/util";
+import type { AtLeastOne, GenericObject, Satisfies } from "@/shared/types/util";
 import {
 	type ColumnLikeId,
 	getColumnFromColumnLike,
+	getFullKeyPathFromColumnLike,
 	getIdFromColumnLike,
 	isColumnLikeIndexable,
 } from "../../column/base";
@@ -76,7 +79,24 @@ abstract class BaseCondition {
 
 		return this.idCache_ as ConditionId;
 	}
+
+	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
+	abstract eval(val: AdapterSortableValue): boolean;
+
+	/** For in-memory filtering of rows.
+	 *
+	 * Default impl extracts the column value and delegates to `eval`, returning `false` for non-sortable values. Negatable conditions and conditions whose `eval` accepts non-sortable values (like/isNull/custom) MUST override this lest the guard otherwise breaks negation (a non-match must flip to `true`). */
+	abstract evalRow(row: GenericObject): boolean;
 }
+
+const getValueInRowForCondition = (
+	row: GenericObject,
+	condition: ConditionWithAnyColumnLike,
+) =>
+	getValueAtKeyPathInObject(
+		row,
+		getFullKeyPathFromColumnLike(condition.columnLike_),
+	);
 
 abstract class ConditionWithAnyColumnLike extends BaseCondition {
 	readonly columnLikeId_: ColumnLikeId;
@@ -88,6 +108,12 @@ abstract class ConditionWithAnyColumnLike extends BaseCondition {
 		super();
 
 		this.columnLikeId_ = getIdFromColumnLike(columnLike_);
+	}
+
+	override evalRow(row: GenericObject): boolean {
+		const valueInRow = getValueInRowForCondition(row, this);
+
+		return isSortableAdapterValue(valueInRow) && this.eval(valueInRow);
 	}
 }
 
@@ -295,6 +321,22 @@ export class AndCondition extends _LogicalComparisonCondition {
 			AndCondition,
 		);
 	}
+
+	eval(val: AdapterSortableValue): boolean {
+		for (const [_, subCondition] of this.conditions_) {
+			if (!subCondition.eval(val)) return false;
+		}
+
+		return true;
+	}
+
+	evalRow(row: GenericObject): boolean {
+		for (const [_, subCondition] of this.conditions_) {
+			if (!subCondition.evalRow(row)) return false;
+		}
+
+		return true;
+	}
 }
 
 export class OrCondition extends _LogicalComparisonCondition {
@@ -306,17 +348,25 @@ export class OrCondition extends _LogicalComparisonCondition {
 	): OrCondition {
 		return OrCondition.from_(valueConditions, nonValueConditions, OrCondition);
 	}
+
+	eval(val: AdapterSortableValue): boolean {
+		for (const [_, subCondition] of this.conditions_) {
+			if (subCondition.eval(val)) return true;
+		}
+
+		return false;
+	}
+
+	evalRow(row: GenericObject): boolean {
+		for (const [_, subCondition] of this.conditions_) {
+			if (subCondition.evalRow(row)) return true;
+		}
+
+		return false;
+	}
 }
 
-interface IsEvaluable {
-	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
-	eval(val: AdapterSortableValue): boolean;
-}
-
-abstract class _ValueComparisonCondition
-	extends ConditionWithSortableColumnLike
-	implements IsEvaluable
-{
+abstract class _ValueComparisonCondition extends ConditionWithSortableColumnLike {
 	readonly valueId_: ConditionValueId;
 
 	constructor(
@@ -330,9 +380,6 @@ abstract class _ValueComparisonCondition
 		this.valueId_ =
 			`value:[${getIdFromAdapterSortableValue(this.value_)}]` as ConditionValueId;
 	}
-
-	/** Compares the given value with the internal one in the condition and returns true if the given value satisfies the condition, else false */
-	abstract eval(val: AdapterSortableValue): boolean;
 
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}`;
@@ -425,6 +472,19 @@ export class InArrayCondition
 		);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		const val = getValueInRowForCondition(row, this);
+
+		return (
+			this.negated !==
+			(isSortableAdapterValue(val) &&
+				this.value_.some(
+					(comparisonValue) =>
+						compareSortableValues(val, comparisonValue) === 0,
+				))
+		);
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
@@ -456,10 +516,16 @@ export class LikeCondition
 		super(columnLike_, getIdFromRegex(regex_));
 	}
 
-	override eval(val: AdapterSortableValue): boolean {
+	override eval(val: unknown): boolean {
 		return (
 			this.negated !== (typeof val === "string" ? this.regex_.test(val) : false)
 		);
+	}
+
+	override evalRow(row: GenericObject): boolean {
+		const val = getValueInRowForCondition(row, this);
+
+		return this.eval(val);
 	}
 
 	protected override getId_(): string {
@@ -485,6 +551,10 @@ export class IsNullCondition
 		return this.negated !== (val === null);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		return this.negated !== (getValueInRowForCondition(row, this) === null);
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_negated:[${this.negated}]`;
 	}
@@ -500,16 +570,21 @@ export class NotCondition extends BaseCondition {
 	protected override getId_(): string {
 		return `${this.condition_.id}`;
 	}
+
+	eval(val: AdapterSortableValue): boolean {
+		return !this.condition_.eval(val);
+	}
+
+	evalRow(row: GenericObject): boolean {
+		return !this.condition_.evalRow(row);
+	}
 }
 
 const getRangeBoundaryId = ({ inclusive_, value_ }: RangeBoundary): string => {
 	return `value:[${getIdFromAdapterSortableValue(value_)}]_inclusive:[${inclusive_}]`;
 };
 
-abstract class _RangeCondition
-	extends ConditionWithSortableColumnLike
-	implements IsEvaluable
-{
+abstract class _RangeCondition extends ConditionWithSortableColumnLike {
 	readonly min_: RangeBoundary;
 	readonly max_: RangeBoundary;
 
@@ -594,7 +669,7 @@ type CustomConditionCallback<TArgument = unknown> = (
 
 export class CustomCondition
 	extends ConditionWithAnyColumnLike
-	implements IsEvaluable, IsNegatableCondition
+	implements IsNegatableCondition
 {
 	override readonly type = "custom";
 
@@ -613,6 +688,10 @@ export class CustomCondition
 		return this.negated !== this.callback_(val);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		return this.eval(getValueInRowForCondition(row, this));
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_callback:[${this.instanceId_}]`;
 	}
@@ -625,6 +704,18 @@ const evaluateConditionInHasContext = (
 ): boolean =>
 	// All `has*` conditions assume that array columns so `conditionValue` should be an array
 	negated !== (isArray(rowArrayValue) ? rowArrayValue.some(evaluate) : false);
+
+/** Here the value isn't known from the row so we validate just to be sure */
+const evaluateConditionForRowInHasContext = (
+	rowArrayValue: unknown,
+	evaluate: (rowElement: AdapterSortableValue) => boolean,
+	negated: boolean,
+): boolean =>
+	// All `has*` conditions assume that array columns so `conditionValue` should be an array
+	negated !==
+	(isArray(rowArrayValue) && isSortableAdapterValue(rowArrayValue)
+		? rowArrayValue.some(evaluate)
+		: false);
 
 export class HasCondition
 	extends _EqualityCondition
@@ -648,12 +739,23 @@ export class HasCondition
 		);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		return evaluateConditionForRowInHasContext(
+			getValueInRowForCondition(row, this),
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
 }
 
-export class HasGreaterThanCondition extends _GreaterThanCondition {
+export class HasGreaterThanCondition
+	extends _GreaterThanCondition
+	implements IsNegatableCondition
+{
 	override readonly type = "hasGt";
 
 	constructor(
@@ -673,12 +775,23 @@ export class HasGreaterThanCondition extends _GreaterThanCondition {
 		);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		return evaluateConditionForRowInHasContext(
+			getValueInRowForCondition(row, this),
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]_negated:[${this.negated}]`;
 	}
 }
 
-export class HasLessThanCondition extends _LessThanCondition {
+export class HasLessThanCondition
+	extends _LessThanCondition
+	implements IsNegatableCondition
+{
 	override readonly type = "hasLt";
 
 	constructor(
@@ -698,12 +811,23 @@ export class HasLessThanCondition extends _LessThanCondition {
 		);
 	}
 
+	override evalRow(row: GenericObject): boolean {
+		return evaluateConditionForRowInHasContext(
+			getValueInRowForCondition(row, this),
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_inclusive:[${this.inclusive_}]_negated:[${this.negated}]`;
 	}
 }
 
-export class HasBetweenCondition extends _RangeCondition {
+export class HasBetweenCondition
+	extends _RangeCondition
+	implements IsNegatableCondition
+{
 	override readonly columnLike_: ArrayColumn;
 	override readonly type = "hasBetween";
 
@@ -720,6 +844,14 @@ export class HasBetweenCondition extends _RangeCondition {
 	override eval(val: AdapterSortableValue): boolean {
 		return evaluateConditionInHasContext(
 			val,
+			(v) => super.eval(v),
+			this.negated,
+		);
+	}
+
+	override evalRow(row: GenericObject): boolean {
+		return evaluateConditionForRowInHasContext(
+			getValueInRowForCondition(row, this),
 			(v) => super.eval(v),
 			this.negated,
 		);
