@@ -7,6 +7,10 @@ import type {
 
 export type StorageTableRow = Record<string, AdapterCompatibleValue>;
 
+export type ReadonlyStorageTableRow = Readonly<
+	Record<string, AdapterCompatibleValue>
+>;
+
 /**
  * Key type compatible with IndexedDB structured clone keys.
  *
@@ -121,7 +125,7 @@ export interface StorageScanOptions<TKeysOnly extends boolean = false> {
  * When `keysOnly` is true, `value` is omitted.
  */
 export type StorageRecord<
-	T extends StorageTableRow,
+	T extends ReadonlyStorageTableRow,
 	TKeysOnly extends boolean,
 > = {
 	/** The scanned key, or the index key when iterating an index. */
@@ -147,7 +151,9 @@ export type StorageKeyIterableOrRange = Iterable<StorageKey> | StorageKeyRange;
  *
  * The main read/write access point for a logical collection.
  */
-export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
+export interface StorageTable<
+	T extends ReadonlyStorageTableRow = ReadonlyStorageTableRow,
+> {
 	/**
 	 * Inserts a row if the key does not already exist.
 	 *
@@ -247,7 +253,9 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
 	 *
 	 * @throws if the index doesn't exist
 	 */
-	index<TIndex extends StorageTableRow = T>(name: string): StorageIndex<TIndex>;
+	index<TIndex extends ReadonlyStorageTableRow = T>(
+		name: string,
+	): StorageIndex<TIndex>;
 
 	/**
 	 * Table name.
@@ -294,7 +302,9 @@ export interface StorageTable<T extends StorageTableRow = StorageTableRow> {
  *
  * Same query shape as tables, but keyed by the index key.
  */
-export interface StorageIndex<T extends StorageTableRow = StorageTableRow> {
+export interface StorageIndex<
+	T extends ReadonlyStorageTableRow = ReadonlyStorageTableRow,
+> {
 	/**
 	 * Counts records that match the provided range.
 	 *
@@ -394,7 +404,7 @@ export interface StorageTransaction {
 	 *         ended (aborted or committed), or if the table is not in scope
 	 *         for this transaction.
 	 */
-	table<T extends StorageTableRow = StorageTableRow>(
+	table<T extends ReadonlyStorageTableRow = ReadonlyStorageTableRow>(
 		name: string,
 	): StorageTable<T>;
 
