@@ -1,8 +1,4 @@
-import {
-	areColumnLikesEqual,
-	getColumnFromColumnLike,
-	getTableFromColumnLike,
-} from "@/column/base";
+import { areColumnLikesEqual, getColumnFromColumnLike } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/column-like";
 import { DrizzlidbError } from "@/error";
 import { mapIterable } from "@/shared/iteration";
@@ -12,6 +8,14 @@ import {
 	IdxBuilderTypeEnum,
 	type RegularIdxBuilderResult,
 } from "@/table/index-builder";
+import {
+	getRelevantIndexesForColumnLike,
+	isAnyOtherColumnLikeInIndexNullable,
+	isColumnLikeInIndex,
+	isColumnLikeLeftmostInIndex,
+	isColumnLikeLeftmostInNonCompositeIndex,
+	isIndexComposite,
+} from "@/table/index-util";
 import type {
 	AndCondition,
 	ConditionId,
@@ -33,11 +37,11 @@ interface BestQueryableIndexForCondition {
 	index_: AnyIdxBuilderResult;
 }
 
-interface BestQueryableIndexForValueComparisonCondition
+export interface BestQueryableIndexForValueComparisonCondition
 	extends BestQueryableIndexForCondition,
 		MustScan {}
 
-interface BestQueryableIndexForAndCondition
+export interface BestQueryableIndexForAndCondition
 	extends BestQueryableIndexForCondition,
 		MustScan {
 	/** To be used for in memory filtering after querying / scanning */
@@ -46,48 +50,6 @@ interface BestQueryableIndexForAndCondition
 	/** Conditions that must be used with the index, additionally, they **ARE** in the same order as the index's keypath */
 	queryableConditions_: AtLeastOne<ValueComparisonCondition>;
 }
-
-type AtLeastOneColumnLike = AtLeastOne<ColumnLike>;
-
-const isIndexComposite = (indexColumnLikes: AtLeastOneColumnLike): boolean =>
-	indexColumnLikes.length > 1;
-
-const isColumnLikeLeftmostInIndex = (
-	indexColumnLikes: AtLeastOneColumnLike,
-	columnLike: ColumnLike,
-): boolean => areColumnLikesEqual(indexColumnLikes[0], columnLike);
-
-const isColumnLikeLeftmostInNonCompositeIndex = (
-	indexColumnLikes: AtLeastOneColumnLike,
-	columnLike: ColumnLike,
-): boolean =>
-	!isIndexComposite(indexColumnLikes) &&
-	isColumnLikeLeftmostInIndex(indexColumnLikes, columnLike);
-
-const isColumnLikeInIndex = (
-	indexColumnLikes: AtLeastOneColumnLike,
-	columnLike: ColumnLike,
-): boolean =>
-	indexColumnLikes.some((indexColumnLike) =>
-		areColumnLikesEqual(indexColumnLike, columnLike),
-	);
-
-const isAnyOtherColumnLikeInIndexNullable = (
-	indexColumnLikes: AtLeastOneColumnLike,
-	...exemptedColumnLikes: ReadonlyArray<ColumnLike>
-): boolean =>
-	indexColumnLikes.some(
-		(indexColumnLike) =>
-			getColumnFromColumnLike(indexColumnLike)["~cfg"].isNullable &&
-			exemptedColumnLikes.every(
-				(exempted) => !areColumnLikesEqual(indexColumnLike, exempted),
-			),
-	);
-
-const getRelevantIndexesForColumnLike = (
-	columnLike: ColumnLike,
-): ReadonlyArray<AnyIdxBuilderResult> =>
-	getTableFromColumnLike(columnLike).keysFor(columnLike);
 
 /** Whether a `null` value for the condition's column-like can never satisfy the condition, meaning
  * rows absent from an index (due to a `null` under the column-like) can't match it anyway
@@ -397,7 +359,7 @@ const findConditionBindingIndexColumnLike = (
 /** Collects the conditions directly usable with a composite index: an equality run along its keypath, optionally terminated by a single rangeish condition. The run ends as soon as no condition can be found for the next keypath column-like, since the index can't be queried past it */
 const getConditionsUsableWithCompositeIndex = (
 	conditions: ReadonlyArray<QueryCondition>,
-	indexColumnLikes: AtLeastOneColumnLike,
+	indexColumnLikes: AtLeastOne<ColumnLike>,
 ): ReadonlyArray<ValueComparisonCondition> => {
 	const usableConditions: ValueComparisonCondition[] = [];
 
@@ -428,7 +390,7 @@ interface CompositeIndexNullabilityCheck {
 
 const checkCompositeIndexNullability = (
 	conditions: ReadonlyArray<QueryCondition>,
-	indexColumnLikes: AtLeastOneColumnLike,
+	indexColumnLikes: AtLeastOne<ColumnLike>,
 	boundColumnLikes: ReadonlyArray<ColumnLike>,
 ): CompositeIndexNullabilityCheck => {
 	const exemptedColumnLikes = [...boundColumnLikes];
