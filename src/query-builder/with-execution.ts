@@ -13,7 +13,7 @@ export abstract class QueryBuilderWithGenericExecution<
 	const TTable extends Table,
 	// cached helpers
 	const TAnyValidColumn extends Column = TTable["columns"],
-> extends QueryBuilder<TTable> {
+> extends QueryBuilder {
 	/**
 	 * Executes the query.
 	 *

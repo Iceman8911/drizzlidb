@@ -6,7 +6,6 @@ import type { SingleTableRowData } from "@/query/shared/row-data";
 import { createInternalError, createInvalidQueryError } from "@/shared/error";
 import type { Table } from "@/table";
 import { InternalTableEnum } from "@/table/internal/enum";
-import type { QueryCondition } from "../query/conditions/where";
 import type { AtLeastOne, GenericObject } from "../shared/types/util";
 import { isNotUndefined } from "../shared/util";
 import type {
@@ -17,12 +16,10 @@ import type {
 
 export interface QueryBuilderConfig {
 	normalizedDataReturnShape_?: NormalizedDataReturnShapeColumnSchemaArray;
-
-	where_?: QueryCondition;
 }
 
 /** Contains common methods for the delete, insert, select, and update query builders */
-export abstract class QueryBuilder<const TTable extends Table = Table> {
+export abstract class QueryBuilder {
 	protected state_: QueryBuilderConfig = {};
 
 	private transactionScopedTableNames_: AtLeastOne<string>;
@@ -53,25 +50,6 @@ export abstract class QueryBuilder<const TTable extends Table = Table> {
 		instance.state_ = this.state_;
 
 		return instance;
-	}
-
-	/**
-	 * Narrows the affected rows to those matching the given condition.
-	 *
-	 * Not calling this method matches all rows.
-	 *
-	 * @param condition the filtering condition
-	 * @returns this instance
-	 */
-	where<TSelf extends QueryBuilder<TTable>>(
-		this: TSelf,
-		condition: QueryCondition,
-	): TSelf {
-		if (this.state_.where_) throw this.createDuplicateValueError_("where");
-
-		this.state_.where_ = condition;
-
-		return this;
 	}
 
 	/** ??? */

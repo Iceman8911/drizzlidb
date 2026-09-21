@@ -209,7 +209,7 @@ export class SelectQueryBuilder<
 	}
 
 	override clone<TSelf extends SelectQueryBuilder<TTableRecord>>(): TSelf;
-	override clone<TSelf extends QueryBuilder<ValueOf<TTableRecord>>>(): TSelf;
+	override clone<TSelf extends QueryBuilder>(): TSelf;
 	override clone(): SelectQueryBuilder<TTableRecord> {
 		const instance = new SelectQueryBuilder<TTableRecord>(
 			this.table_,

@@ -1,4 +1,5 @@
 import type { OrderByCondition } from "@/query/conditions/order-by";
+import type { QueryCondition } from "@/query/conditions/where";
 import { createInvalidQueryError } from "@/shared/error";
 import type { AtLeastOne } from "@/shared/types/util";
 import { isNotUndefined } from "@/shared/util";
@@ -16,13 +17,15 @@ export interface OrderedQueryBuilderConfig extends QueryBuilderConfig {
 	offset_?: NonNegativeInteger;
 	orderBy_?: AtLeastOneOrderByCondition;
 
-	/** Unless this is true, attempting to target all rows uninentionally will throw  */
+	/** Unless this is true, attempting to target all rows unintentionally will throw  */
 	shouldAffectAll?: true;
+
+	where_?: QueryCondition;
 }
 
 export abstract class QueryBuilderWithOrdering<
 	const TTable extends Table,
-> extends QueryBuilder<TTable> {
+> extends QueryBuilder {
 	protected override state_: OrderedQueryBuilderConfig = {};
 
 	/**
@@ -71,6 +74,25 @@ export abstract class QueryBuilderWithOrdering<
 		if (this.state_.orderBy_) throw this.createDuplicateValueError_("orderBy");
 
 		this.state_.orderBy_ = orderByConditions;
+
+		return this;
+	}
+
+	/**
+	 * Narrows the affected rows to those matching the given condition.
+	 *
+	 * Not calling this method matches all rows.
+	 *
+	 * @param condition the filtering condition
+	 * @returns this instance
+	 */
+	where<TSelf extends QueryBuilderWithOrdering<TTable>>(
+		this: TSelf,
+		condition: QueryCondition,
+	): TSelf {
+		if (this.state_.where_) throw this.createDuplicateValueError_("where");
+
+		this.state_.where_ = condition;
 
 		return this;
 	}
