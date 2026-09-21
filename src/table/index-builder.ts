@@ -99,6 +99,16 @@ export type AnyIdxBuilderResult =
 	| PrimaryKeyBuilderResult
 	| SecondaryKeyBuilderResult;
 
+/** The index is undoubtedly unique, esepcailly in a more conventional RBDMS */
+export type AnyConventionallyUniqueIndex =
+	| PrimaryKeyBuilderResult
+	| UniqueIdxBuilderResult;
+
+/** The index has a chance to be unique, even if it can be created non-uniquely */
+export type AnyPossiblyUniqueIndex =
+	| AnyConventionallyUniqueIndex
+	| MultiEntryIdxBuilderResult;
+
 export type GetBuiltIdxType<TIndexBuilder extends IdxBuilder> = ReturnType<
 	TIndexBuilder["~build"]
 >;
@@ -535,3 +545,15 @@ export const IDX_BUILDER_INITIALIZERS = {
 	 */
 	unique: createUniqueIdxBuilder,
 } as const satisfies Record<string, IdxBuilderInitializer>;
+
+export const isIndexConventionallyUnique = (
+	index: AnyIdxBuilderResult,
+): index is AnyConventionallyUniqueIndex =>
+	index.type === IdxBuilderTypeEnum.PK ||
+	index.type === IdxBuilderTypeEnum.Uniq;
+
+export const isIndexPossiblyUnique = (
+	index: AnyIdxBuilderResult,
+): index is AnyPossiblyUniqueIndex =>
+	isIndexConventionallyUnique(index) ||
+	(index.type === IdxBuilderTypeEnum.MultiEntry && !!index.isUnique);
