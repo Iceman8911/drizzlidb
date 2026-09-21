@@ -328,9 +328,12 @@ export abstract class Table<
 
 		for (const idx of idxs) {
 			for (const columnLike of idx.columnLikes) {
-				const columnId = getIdFromColumnLike(columnLike);
+				const columnLikeId = getIdFromColumnLike(columnLike);
 
-				mapping.set(columnId, (mapping.get(columnId) ?? []).concat(idx));
+				mapping.set(
+					columnLikeId,
+					(mapping.get(columnLikeId) ?? []).concat(idx),
+				);
 			}
 		}
 
