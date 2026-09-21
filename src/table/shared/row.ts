@@ -1,24 +1,29 @@
-import type { StorageTableRow } from "@/adapter/base";
-import type { Column } from "@/column/base";
+import type { ReadonlyDeep } from "type-fest";
+import type { ReadonlyStorageTableRow, StorageTableRow } from "@/adapter/base";
+import {
+	type AdapterValidKey,
+	getValueAtKeyPathInObject,
+	isValidAdapterKey,
+} from "@/adapter/shared";
+import { type Column, getFullKeyPathFromColumnLike } from "@/column/base";
+import type { ColumnLike } from "@/column/shared/column-like";
 import type { ColumnConfigComputation } from "@/column/shared/types/column-config";
 import { createInternalError } from "@/shared/error";
-import type { GenericObject } from "@/shared/types/util";
+import type { AtLeastOne, GenericObject } from "@/shared/types/util";
 import { isNotUndefined } from "@/shared/util";
 import type { TableColumnRecord } from "./types/column";
-
-type ReadonlyRawTableRow = Readonly<StorageTableRow>;
 
 // TODO: Turn computed columns into getters on the row object itself.
 
 // This cache soley exists for the case of multiple computed columns relying on each other.
 const computedColumnResolutionCache = new WeakMap<
-	ReadonlyRawTableRow,
+	ReadonlyStorageTableRow,
 	WeakMap<ColumnConfigComputation, unknown>
 >();
 
 const resolveComputedColumn = (
 	computation: ColumnConfigComputation,
-	row: ReadonlyRawTableRow,
+	row: ReadonlyStorageTableRow,
 ): unknown => {
 	const cachedValue = computedColumnResolutionCache.get(row)?.get(computation);
 
@@ -46,7 +51,7 @@ const resolveComputedColumn = (
 /** Resolves a single column value in a row, applying all necessary transformations and computations */
 export const resolveColumnInTableRow = (
 	column: Column,
-	row: ReadonlyRawTableRow,
+	row: ReadonlyStorageTableRow,
 ): unknown => {
 	const {
 		name,
@@ -82,7 +87,7 @@ export const resolveColumnInTableRow = (
 
 /** The raw row value from a table needs to be resolved using the constraints and config provided by the column record schema, such as codec transformation, computed column resolution, etc  */
 export const resolveTableRow = (
-	row: ReadonlyRawTableRow,
+	row: ReadonlyStorageTableRow,
 	columnRecord: TableColumnRecord,
 ): GenericObject => {
 	const resolvedRow: GenericObject = {};
@@ -95,4 +100,44 @@ export const resolveTableRow = (
 	}
 
 	return resolvedRow;
+};
+
+const getValueForColumnLikeInRow = (
+	columnLike: ColumnLike,
+	row: ReadonlyDeep<StorageTableRow>,
+): AdapterValidKey | undefined => {
+	const fullKeyPath = getFullKeyPathFromColumnLike(columnLike);
+
+	const rowValueAtKeyPath = getValueAtKeyPathInObject(row, fullKeyPath);
+
+	if (isValidAdapterKey(rowValueAtKeyPath)) return rowValueAtKeyPath;
+};
+
+export const getValueForColumnLikesInRow = (
+	[firstColumnLike, ...otherColumnLikes]: AtLeastOne<ColumnLike>,
+	row: ReadonlyDeep<StorageTableRow>,
+): AdapterValidKey | undefined => {
+	const firstColumnLikeRowValue = getValueForColumnLikeInRow(
+		firstColumnLike,
+		row,
+	);
+
+	if (!isNotUndefined(firstColumnLikeRowValue)) return;
+
+	if (otherColumnLikes.length) {
+		const keys: AdapterValidKey[] = [firstColumnLikeRowValue];
+
+		for (const columnLike of otherColumnLikes) {
+			const rowValue = getValueForColumnLikeInRow(columnLike, row);
+
+			if (!isNotUndefined(rowValue)) return;
+
+			keys.push(rowValue);
+		}
+
+		return keys;
+	} else {
+		// A non-composite primary key doesn't wrap it's adapter key
+		return firstColumnLikeRowValue;
+	}
 };
