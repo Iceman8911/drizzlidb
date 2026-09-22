@@ -116,6 +116,8 @@ export class MemoryStorageAdapter implements StorageAdapter {
 						/* abort throws, swallow it */
 					}
 				}
+				// Errors we threw ourselves already carry the right code
+				if (e instanceof DrizzlidbError) throw e;
 				throw new DrizzlidbError({
 					code: DrizzlidbErrorCodeEnum.TransactionError,
 					message: e instanceof Error ? e.message : "Transaction failed",
@@ -141,6 +143,8 @@ export class MemoryStorageAdapter implements StorageAdapter {
 					/* abort throws, swallow it */
 				}
 			}
+			// Errors we threw ourselves already carry the right code
+			if (e instanceof DrizzlidbError) throw e;
 			throw new DrizzlidbError({
 				code: DrizzlidbErrorCodeEnum.TransactionError,
 				message: e instanceof Error ? e.message : "unknown",

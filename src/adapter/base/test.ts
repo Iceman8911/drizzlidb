@@ -2368,10 +2368,11 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					() =>
 						adapter.trx(["users"], "readwrite", async (trx) => {
 							const table = trx.table<UserRow>("users");
+							// Duplicate primary key -> ConstraintError -> AdapterError
 							await table.put({ age: 20, email: "a@test.com", id: 1 });
 							await table.put({ age: 21, email: "a@test.com", id: 2 });
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await adapter.trx(["users"], "readonly", async (trx) => {
@@ -2592,7 +2593,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 								{ row: { id: 1, value: "dup" } },
 							]);
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await adapter.trx(["addmany_items"], "readonly", async (trx) => {
@@ -2623,7 +2624,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 								.table<RangeRow>("addmany_items")
 								.addMany([{ row: { id: 1, value: "one" } }]);
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 
@@ -2637,7 +2638,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 							await trx.commit();
 							await table.addMany([{ row: { id: 1, value: "one" } }]);
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -2779,7 +2780,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["users"], "readonly", async (trx) => {
 							await trx.table<UserRow>("users").deleteMany([1]);
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -2876,7 +2877,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["delrange_items"], "readonly", async (trx) => {
 							await trx.table<RangeRow>("delrange_items").deleteRange();
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 			});
 		});
@@ -3702,20 +3703,18 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 					},
 				});
 
-				await adapter.trx(["users"], "readwrite", async (_trx) => {
-					await expectToThrowDrizzlidbErrorAsync(
-						() =>
-							adapter.trx(["users"], "readwrite", async (trx2) => {
-								const t2 = trx2.table<UserRow>("users");
+				await expectToThrowDrizzlidbErrorAsync(
+					() =>
+						adapter.trx(["users"], "readwrite", async (trx2) => {
+							const t2 = trx2.table<UserRow>("users");
 
-								await t2.putMany([
-									{ row: { age: 20, email: "dup@test.com", id: 1 } },
-									{ row: { age: 21, email: "dup@test.com", id: 2 } },
-								]);
-							}),
-						DrizzlidbErrorCodeEnum.TransactionError,
-					);
-				});
+							await t2.putMany([
+								{ row: { age: 20, email: "dup@test.com", id: 1 } },
+								{ row: { age: 21, email: "dup@test.com", id: 2 } },
+							]);
+						}),
+					DrizzlidbErrorCodeEnum.AdapterError,
+				);
 
 				await adapter.trx(["users"], "readonly", async (trx) => {
 					const table = trx.table<UserRow>("users");
@@ -3829,9 +3828,10 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 						adapter.trx(["batch_delete"], "readwrite", async (trx) => {
 							const table = trx.table<RangeRow>("batch_delete");
 
+							// Invalid key (NaN) -> DataError -> AdapterError
 							await table.deleteMany([1, Number.NaN]);
 						}),
-					DrizzlidbErrorCodeEnum.TransactionError,
+					DrizzlidbErrorCodeEnum.AdapterError,
 				);
 
 				await adapter.trx(["batch_delete"], "readonly", async (trx) => {
@@ -5475,7 +5475,7 @@ export const runAdapterTests = ({ driver }: AdapterTestCtx) => {
 									adapter.trx(["fuzz_items"], "readwrite", async (trx) => {
 										await trx.table<RangeRow>("fuzz_items").add(value);
 									}),
-								DrizzlidbErrorCodeEnum.TransactionError,
+								DrizzlidbErrorCodeEnum.AdapterError,
 							);
 						} else {
 							await adapter.trx(["fuzz_items"], "readwrite", async (trx) => {

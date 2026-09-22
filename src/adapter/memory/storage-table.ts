@@ -25,8 +25,7 @@ const requireReadwrite = (mode: StorageTransactionMode): void => {
 const requireActive = (tx?: MemoryStorageTransaction): void => {
 	if (tx?.hasEnded) {
 		throw new DrizzlidbError({
-			code: DrizzlidbErrorCodeEnum.TransactionError,
-			details: { reason: "inactive" },
+			code: DrizzlidbErrorCodeEnum.AdapterError,
 			message: "Transaction has already ended",
 		});
 	}
