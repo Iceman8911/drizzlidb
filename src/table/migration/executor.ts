@@ -29,7 +29,10 @@ import type { TableColumnRecord } from "@/table/shared/types/column";
 import { MIN_TABLE_VERSION, type Table } from "@/table/table";
 import { InternalTableEnum } from "../internal/enum";
 import { getInternalTable } from "../internal/schema";
-import { resolveColumnInTableRow, resolveTableRow } from "../shared/row";
+import {
+	resolveColumnValueInTableRow,
+	resolveTableRowForSelection,
+} from "../shared/row-resolution";
 import type {
 	Migration,
 	MigrationAddColumnOperation,
@@ -644,7 +647,7 @@ const executeAddColumnOperation: RowOperationExecutor<
 
 	const backfillValue =
 		backfiller.type === "cb"
-			? backfiller.cb(resolveTableRow(row, columns))
+			? backfiller.cb(resolveTableRowForSelection(row, columns))
 			: backfiller.val;
 
 	const preparedInsertValue = column["~onInsert"](backfillValue);
@@ -699,7 +702,7 @@ const executeAlterColumnOperation: RowOperationExecutor<
 		return rest;
 	}
 
-	const columnValue = resolveColumnInTableRow(oldColumn, row);
+	const columnValue = resolveColumnValueInTableRow(oldColumn, row);
 
 	const transformedValue = transform ? transform(columnValue) : columnValue;
 
