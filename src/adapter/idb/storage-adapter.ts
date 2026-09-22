@@ -12,11 +12,18 @@ const convertAndRejectError = (
 	e: unknown,
 	reject: (reason?: unknown) => void,
 ) => {
-	if (e instanceof DrizzlidbError || e instanceof DOMException) {
+	// Errors we threw ourselves already carry the right code
+	if (e instanceof DrizzlidbError) return reject(e);
+
+	// Raw IndexedDB exceptions: map the ones callers reason about.
+	if (e instanceof DOMException) {
 		return reject(
 			new DrizzlidbError({
 				cause: e,
-				code: DrizzlidbErrorCodeEnum.TransactionError,
+				code:
+					e.name === "ConstraintError"
+						? DrizzlidbErrorCodeEnum.AdapterError
+						: DrizzlidbErrorCodeEnum.TransactionError,
 				message: e.message,
 			}),
 		);
