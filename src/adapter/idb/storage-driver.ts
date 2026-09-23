@@ -309,7 +309,12 @@ export class IdbStorageDriver implements StorageDriver {
 
 						adapterFromUpgradeIfAny = new IdbStorageAdapter(db, this.config_);
 
+						// Aborting the upgrade transaction fires `onabort` after the `catch` below has already rejected the open promise.
+						let didCatchUpgradeError = false;
+
 						transaction.onabort = () => {
+							if (didCatchUpgradeError) return;
+
 							fail(
 								createAdapterError(
 									`Upgrade aborted for database '${name}'. Attempted to upgrade from '${oldVersion}' to '${resolvedNewVersion}'`,
@@ -333,6 +338,8 @@ export class IdbStorageDriver implements StorageDriver {
 							try {
 								transaction.abort();
 							} catch {}
+
+							didCatchUpgradeError = true;
 
 							fail(
 								new DrizzlidbError({
