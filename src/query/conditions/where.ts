@@ -6,6 +6,7 @@ import {
 	getIdFromAdapterSortableValue,
 	getValueAtKeyPathInObject,
 	isSortableAdapterValue,
+	isValidAdapterKey,
 } from "@/adapter/shared";
 import type { ArrayColumn } from "@/column/array";
 import type {
@@ -15,7 +16,7 @@ import type {
 	InferOutputTypeFromColumnLike,
 } from "@/column/shared/column-like";
 import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
-import { createInvalidQueryError } from "@/shared/error";
+import { createInternalError, createInvalidQueryError } from "@/shared/error";
 import type { AtLeastOne, GenericObject, Satisfies } from "@/shared/types/util";
 import {
 	type ColumnLikeId,
@@ -27,7 +28,9 @@ import {
 import {
 	getAllUpperAndLowerCaseCombinations,
 	getRandomUuid,
+	getValueTypeName,
 	isArray,
+	isNotUndefined,
 } from "../../shared/util";
 
 export type ConditionId = Tagged<string, "condition-id">;
@@ -368,6 +371,8 @@ export class OrCondition extends _LogicalComparisonCondition {
 
 abstract class _ValueComparisonCondition extends ConditionWithSortableColumnLike {
 	readonly valueId_: ConditionValueId;
+	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: <The destructuring messed this rule up>
+	private queryKeyCache_: AdapterValidKey | undefined;
 
 	constructor(
 		columnLike_: ColumnLike,
@@ -379,6 +384,26 @@ abstract class _ValueComparisonCondition extends ConditionWithSortableColumnLike
 
 		this.valueId_ =
 			`value:[${getIdFromAdapterSortableValue(this.value_)}]` as ConditionValueId;
+	}
+
+	/** Returns the query-compatible form of the stored value */
+	get queryKey_(): AdapterValidKey {
+		const { columnLike_, queryKeyCache_, value_ } = this;
+
+		if (isNotUndefined(queryKeyCache_)) return queryKeyCache_;
+
+		const column = getColumnFromColumnLike(columnLike_);
+
+		const converted = column["~onInsert"](value_);
+
+		if (!isValidAdapterKey(converted))
+			throw createInternalError(
+				`The value '${value_}' of type '${getValueTypeName(value_)}' for column '${column.name}' cannot be converted to a valid adapter key`,
+			);
+
+		this.queryKeyCache_ = converted;
+
+		return converted;
 	}
 
 	protected override getId_(): string {

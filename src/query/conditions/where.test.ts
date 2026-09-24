@@ -1,8 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import type { AdapterSortableValue, AdapterValidKey } from "@/adapter/shared";
+import {
+	type AdapterSortableValue,
+	type AdapterValidKey,
+	isValidAdapterKey,
+} from "@/adapter/shared";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
-import { json, number, string } from "../../column";
+import { bigint, boolean, json, number, string } from "../../column";
 import { createTable } from "../../table";
 import {
 	AndCondition,
@@ -22,18 +26,22 @@ import {
 const TestTable = createTable(
 	"test",
 	{
+		flag: boolean({ indexable: true }),
 		label: string(),
 		nested: json<{ foo: string; bar: { baz: number } }>(),
 		nickname: string().nullable(),
+		seed: bigint({ indexable: true }),
 		value: number(),
 	},
 	({ label }, { pk }) => [pk().on(label)],
 );
 
 const column = TestTable.columns.value;
+const flagColumn = TestTable.columns.flag;
 const labelColumn = TestTable.columns.label;
 const nicknameColumn = TestTable.columns.nickname;
 const nestedColumn = TestTable.columns.nested;
+const seedColumn = TestTable.columns.seed;
 
 const {
 	and,
@@ -77,6 +85,20 @@ describe("ValueComparisonCondition base behavior", () => {
 		expect(condition.type).toBe("lt");
 		expect(condition.value_).toBe(5);
 		expect(condition.inclusive_).toBeFalse();
+	});
+
+	it("produces a valid adapter key from it's stored value", () => {
+		expect(
+			isValidAdapterKey(new EqualityCondition(flagColumn, false).queryKey_),
+		).toBeTrue();
+		expect(
+			isValidAdapterKey(
+				new GreaterThanCondition(seedColumn, 2121n, true).queryKey_,
+			),
+		).toBeTrue();
+		expect(
+			isValidAdapterKey(new LessThanCondition(column, 332, false).queryKey_),
+		).toBeTrue();
 	});
 });
 
