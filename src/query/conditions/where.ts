@@ -19,6 +19,7 @@ import { type CreateDrizzlidbErrorMessage, DrizzlidbError } from "@/error";
 import { createInternalError, createInvalidQueryError } from "@/shared/error";
 import type { AtLeastOne, GenericObject, Satisfies } from "@/shared/types/util";
 import {
+	type Column,
 	type ColumnLikeId,
 	getColumnFromColumnLike,
 	getFullKeyPathFromColumnLike,
@@ -369,10 +370,17 @@ export class OrCondition extends _LogicalComparisonCondition {
 	}
 }
 
+const createUnsupportedAdapterValidKeyError = (
+	value: unknown,
+	column: Column,
+) =>
+	createInternalError(
+		`The value '${value}' of type '${getValueTypeName(value)}' for column '${column.name}' cannot be converted to a valid adapter key`,
+	);
+
 abstract class _ValueComparisonCondition extends ConditionWithSortableColumnLike {
 	readonly valueId_: ConditionValueId;
-	// biome-ignore lint/correctness/noUnusedPrivateClassMembers: <The destructuring messed this rule up>
-	private queryKeyCache_: AdapterValidKey | undefined;
+	protected queryKeyCache_: AdapterValidKey | undefined;
 
 	constructor(
 		columnLike_: ColumnLike,
@@ -397,9 +405,7 @@ abstract class _ValueComparisonCondition extends ConditionWithSortableColumnLike
 		const converted = column["~onInsert"](value_);
 
 		if (!isValidAdapterKey(converted))
-			throw createInternalError(
-				`The value '${value_}' of type '${getValueTypeName(value_)}' for column '${column.name}' cannot be converted to a valid adapter key`,
-			);
+			throw createUnsupportedAdapterValidKeyError(value_, column);
 
 		this.queryKeyCache_ = converted;
 
@@ -424,6 +430,7 @@ export class EqualityCondition extends _EqualityCondition {
 interface RangeBoundary {
 	/** If `true`, includes the given value in the range (`gte` / `lte) else excludes it (`gt` / `lt`) */
 	inclusive_: boolean;
+	queryKey_: AdapterValidKey;
 	value_: AdapterSortableValue;
 }
 
@@ -475,6 +482,7 @@ export class InArrayCondition
 	implements IsNegatableCondition
 {
 	override readonly type = "inArray";
+	protected override queryKeyCache_: AtLeastOne<AdapterValidKey> | undefined;
 
 	constructor(
 		/** Column to make the comparison with */
@@ -486,6 +494,26 @@ export class InArrayCondition
 		readonly negated = false,
 	) {
 		super(columnLike_, value_);
+	}
+
+	override get queryKey_(): AtLeastOne<AdapterValidKey> {
+		const { columnLike_, queryKeyCache_, value_ } = this;
+
+		if (isNotUndefined(queryKeyCache_)) return queryKeyCache_;
+
+		const column = getColumnFromColumnLike(columnLike_);
+
+		const convertedValues: AtLeastOne<AdapterValidKey> = value_.map((val) => {
+			const converted = column["~onInsert"](val);
+
+			if (!isValidAdapterKey(converted))
+				throw createUnsupportedAdapterValidKeyError(value_, column);
+			return converted;
+		}) as never;
+
+		this.queryKeyCache_ = convertedValues;
+
+		return convertedValues;
 	}
 
 	override eval(val: AdapterSortableValue): boolean {
@@ -984,10 +1012,7 @@ const inArray = function <const TColumnLike extends ColumnLike>(
 	columnLike: TColumnLike,
 	value: AtLeastOne<InferOutputTypeFromColumnLike<TColumnLike>>,
 ): InArrayCondition {
-	return new InArrayCondition(
-		columnLike,
-		value as AtLeastOne<AdapterSortableValue>,
-	);
+	return new InArrayCondition(columnLike, value as AtLeastOne<AdapterValidKey>);
 };
 
 const custom = <const TColumnLike extends ColumnLike>(

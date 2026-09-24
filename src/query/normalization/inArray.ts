@@ -9,7 +9,7 @@ import {
 	NotCondition,
 } from "../conditions/where";
 
-const dedupeComparisonValues = (
+const dedupeAndSortComparisonValues = (
 	values: AtLeastOne<AdapterSortableValue>,
 ): AtLeastOne<AdapterSortableValue> => {
 	const deduped: AdapterSortableValue[] = [];
@@ -30,7 +30,7 @@ const dedupeComparisonValues = (
 export const normalizeInArrayCondition = (
 	inArrayCondition: InArrayCondition,
 ): InArrayCondition | EqualityCondition | NotCondition | undefined => {
-	const dedupedValues = dedupeComparisonValues(inArrayCondition.value_);
+	const dedupedValues = dedupeAndSortComparisonValues(inArrayCondition.value_);
 
 	const comparisonValueCount = dedupedValues.length;
 
