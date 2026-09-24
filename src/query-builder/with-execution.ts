@@ -1,4 +1,3 @@
-import type { Column } from "@/column/base";
 import type { SingleTableRowData } from "@/query/shared/row-data";
 import { createInvalidQueryError } from "@/shared/error";
 import type { Table } from "@/table";
@@ -12,7 +11,6 @@ import { QueryBuilderWithOrdering } from "./with-ordering";
 export abstract class QueryBuilderWithGenericExecution<
 	const TTable extends Table,
 	// cached helpers
-	const TAnyValidColumn extends Column = TTable["columns"],
 > extends QueryBuilder {
 	/**
 	 * Executes the query.
@@ -37,8 +35,9 @@ export abstract class QueryBuilderWithGenericExecution<
 	 * @returns the affected rows after query execution.
 	 */
 	async returning<
-		const TDataFormat extends
-			CustomDataReturnShapeColumnSchema<TAnyValidColumn>,
+		const TDataFormat extends CustomDataReturnShapeColumnSchema<
+			TTable["columns"][string]
+		> = TTable["columns"],
 	>(
 		dataFormat?: TDataFormat,
 	): Promise<
