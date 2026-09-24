@@ -7,6 +7,7 @@
 - [ ] Add `.after()` for pagination (after order/index API settles)
 - [ ] Add `.distinct()` (low priority, needs clear result equality)
 - [ ] Make delete builder throw if no `where` clause; add explicit `.all()` method
+- [ ] Type-level check that `onConflict` `target` resolves to an actual unique constraint (both static and callback forms). Covers composite tuples from pk / unique skMap entries, leftmost-prefix + trailing-nullability semantics, and replaces the `as never` cast in onConflict with a proper resolved type
 - [-] Make conditions (`eq`, `gt`, `lt`, `gte`, `lte`) accept table columns and expressions 
 - [ ] Add custom callback support to `OrderByConditions`
 - [-] Add custom JS `where` condition
@@ -28,6 +29,8 @@
 - [x] Flatten `.default()` and `.update()` args to a single arg
 - [x] Remove promisable support for `.default()`
 - [ ] Remove column types
+- [ ] Don't use `instanceof` for column builders / columns like ther serial one. Instead, use their type property as a discriminant so we don't bundle in what users may possible not use.
+- [ ] Maybe add a table option for wiping existing tables. Most useful for dev work i think
 
 ## Migration & Schema
 - [ ] Add `.replace()` to migrator (`.rename*` already done)
@@ -71,6 +74,7 @@
 - [ ] Store metatable map for column names and index names (optimization)
 - [ ] Store separate internal properties for indexable full scans (e.g., nullish column meta)
 - [ ] Prevent unwrapping in `like`/`ilike` if column is not indexed / primary constraint
+- [ ] Consider making index metadata smaller (e.g omitting falsy boolean properties)
 
 ## Type System
 - [x] Revert to ultra type-safe API (already present)
