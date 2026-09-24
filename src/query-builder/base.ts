@@ -47,7 +47,7 @@ export abstract class QueryBuilder {
 			) => QueryBuilder
 		)(this.table_, this.adapter_, this.transaction_);
 
-		instance.state_ = this.state_;
+		instance.state_ = { ...this.state_ };
 
 		return instance;
 	}
