@@ -23,21 +23,28 @@ const dedupeAndSortComparisonValues = (
 			deduped.push(val);
 	}
 
-	return deduped as never;
+	// Sort in ascending order so the smallest and largest are leftmost and rightmost respectively
+	return deduped.sort(compareSortableValues) as never;
 };
 
-// TODO: Add deduping and removal when empty comparison value array
+/**
+ * Dedupes and sorts comaprison values in ascending order.
+ *
+ * If only one comparison value exists, it's converted to an equality condition or similar
+ */
 export const normalizeInArrayCondition = (
 	inArrayCondition: InArrayCondition,
 ): InArrayCondition | EqualityCondition | NotCondition | undefined => {
-	const dedupedValues = dedupeAndSortComparisonValues(inArrayCondition.value_);
+	const dedupedAndSortedValues = dedupeAndSortComparisonValues(
+		inArrayCondition.value_,
+	);
 
-	const comparisonValueCount = dedupedValues.length;
+	const comparisonValueCount = dedupedAndSortedValues.length;
 
 	if (comparisonValueCount > 1)
 		return new InArrayCondition(
 			inArrayCondition.columnLike_,
-			dedupedValues,
+			dedupedAndSortedValues,
 			inArrayCondition.negated,
 		);
 
@@ -45,8 +52,7 @@ export const normalizeInArrayCondition = (
 	if (comparisonValueCount === 1) {
 		const eq = new EqualityCondition(
 			inArrayCondition.columnLike_,
-			// biome-ignore lint/style/noNonNullAssertion: <Check prevents it from being nullish>
-			dedupedValues[0]!,
+			dedupedAndSortedValues[0],
 		);
 
 		return inArrayCondition.negated ? new NotCondition(eq) : eq;

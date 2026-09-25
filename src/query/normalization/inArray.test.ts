@@ -44,6 +44,19 @@ describe(normalizeInArrayCondition.name, () => {
 		});
 	});
 
+	describe("ascending order sorting", () => {
+		it("sorts comparison values in ascending order", () => {
+			const normalized = normalizeInArrayCondition(
+				inArray(mockColumn, [4, 2, 1, 3]),
+			);
+
+			expect(normalized?.type).toBe("inArray");
+			expect((normalized as InArrayCondition).value_).toStrictEqual([
+				1, 2, 3, 4,
+			]);
+		});
+	});
+
 	describe("single-value collapse", () => {
 		it("converts a single-value inArray into an EqualityCondition with that value", () => {
 			const normalized = normalizeInArrayCondition(
