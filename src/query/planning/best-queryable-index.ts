@@ -231,9 +231,7 @@ export const getBestQueryableIndexForValueComparisonCondition = (
 
 		case "isNull": {
 			// `not(isNull(foo))` targets the entire indexed set of rows (if any index), so any non-composite index should do.
-			// `isNull(foo)` however, in the best case requires the difference between all the primary keys in the table and the primary keys of all indexes records (before a final query), which may not really be optimal and as such is downgraded to a plain full scan for now.
-			// TODO: Consider the previous comment
-			if (!queryCondition.negated) return;
+			// `isNull(foo)` however, in the best case requires the difference between all the primary keys in the table and the primary keys of all indexes records (before a final query), which may not really be optimal
 
 			if (
 				isColumnLikeLeftmostInNonCompositeIndex(
@@ -273,6 +271,7 @@ export const getBestQueryableIndexForValueComparisonCondition = (
 		}
 
 		// None of these can be used by indexes
+		// TODO: THese can use indexes but must scan through them a filter in-memory
 		case "like":
 		case "custom":
 			return;
