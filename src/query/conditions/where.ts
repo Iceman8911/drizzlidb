@@ -638,8 +638,8 @@ const getRangeBoundaryId = ({ inclusive_, value_ }: RangeBoundary): string => {
 };
 
 abstract class _RangeCondition extends ConditionWithSortableColumnLike {
-	readonly min_: RangeBoundary;
-	readonly max_: RangeBoundary;
+	readonly min_: _GreaterThanCondition;
+	readonly max_: _LessThanCondition;
 
 	constructor(
 		gtCondition: _GreaterThanCondition,
