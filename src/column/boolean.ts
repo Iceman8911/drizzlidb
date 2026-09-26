@@ -1,4 +1,4 @@
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -86,6 +86,7 @@ export class BooleanColumn<
 > extends CodecDependentIndexableColumn<TTableName, TName, TState> {
 	declare "~builder": BooleanColumnBuilder<TState>;
 	override "~cfg": BooleanColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Cheap;
 	readonly "~type" = ColumnTypeEnum.Boolean;
 
 	constructor(table: Table, name: TName, config: BooleanColumnConfig) {

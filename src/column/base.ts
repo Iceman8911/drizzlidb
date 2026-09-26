@@ -1,7 +1,7 @@
 import type { Tagged } from "type-fest";
 import type { AdapterCompatibleValue } from "@/adapter/shared";
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import type { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, type ColumnTypeEnum } from "@/shared/column";
 import {
 	createInvalidSchemaError,
 	createValidationError,
@@ -263,6 +263,9 @@ export abstract class Column<
 	// To prevent any instance that a column implmentation may non-explictly extend another structure-wise
 	abstract "~builder": ColumnBuilder;
 
+	/** The "innate" cost of a column at the baseline */
+	abstract readonly "~rawCost": ColumnCostEnum;
+
 	/** @internal */
 	declare "~state": TState;
 
@@ -279,14 +282,14 @@ export abstract class Column<
 		this.id = `table:[${this.table}]_column:[${this.name}]` as ColumnId;
 	}
 
-	toString(): string {
-		return this.name;
-	}
-
 	get "~isIndexable"(): boolean {
 		if (this["~cfg"].computation) return false;
 
 		return true;
+	}
+
+	toString(): string {
+		return this.name;
 	}
 
 	/**
@@ -307,6 +310,11 @@ export abstract class Column<
 		);
 
 		return clonedColumn as TSelf;
+	}
+
+	/** Useful for approximate heuristics during queries. */
+	get "~cost"(): ColumnCostEnum {
+		return this["~cfg"].computation ? ColumnCostEnum.None : this["~rawCost"];
 	}
 
 	/**
@@ -436,6 +444,8 @@ export abstract class Column<
 class DummyColumn extends Column {
 	declare readonly "~type": ColumnTypeEnum;
 	"~builder": ColumnBuilder;
+
+	override readonly "~rawCost" = ColumnCostEnum.Cheap;
 }
 
 export const isColumn = (arg: unknown): arg is Column => arg instanceof Column;

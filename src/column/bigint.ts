@@ -1,5 +1,5 @@
 import type { AdapterValidKey } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -182,6 +182,7 @@ export class BigIntColumn<
 > extends CodecDependentIndexableColumn<TTableName, TName, TState> {
 	declare "~builder": BigIntColumnBuilder<TState>;
 	override "~cfg": BigIntColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Average;
 	readonly "~type" = ColumnTypeEnum.Bigint;
 
 	constructor(table: Table, name: TName, config: BigIntColumnConfig) {

@@ -1,4 +1,4 @@
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -110,6 +110,7 @@ export class NumberColumn<
 > extends Column<TTableName, TName, TState> {
 	declare "~builder": NumberColumnBuilder<TState>;
 	override "~cfg": NumberColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Cheap;
 	readonly "~type" = ColumnTypeEnum.Number;
 
 	constructor(table: Table, name: TName, config: NumberColumnConfig) {

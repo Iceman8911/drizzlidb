@@ -1,5 +1,5 @@
 import type { GetIndexablePathsFromObject } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -66,6 +66,7 @@ export class BlobColumn<
 {
 	declare "~builder": BlobColumnBuilder<TState>;
 	override "~cfg": BlobColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Costly;
 	readonly "~type" = ColumnTypeEnum.Blob;
 
 	constructor(table: Table, name: TName, config: BlobColumnConfig) {

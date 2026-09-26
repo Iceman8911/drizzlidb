@@ -1,4 +1,4 @@
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { getValueTypeName } from "@/shared/util";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -80,6 +80,7 @@ export class DateColumn<
 > extends Column<TTableName, TName, TState> {
 	declare "~builder": DateColumnBuilder<TState>;
 	override "~cfg": DateColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Average;
 	readonly "~type" = ColumnTypeEnum.Date;
 
 	constructor(table: Table, name: TName, config: DateColumnConfig) {

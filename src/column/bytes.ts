@@ -1,5 +1,5 @@
 import type { TypedArray } from "type-fest";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getValueTypeName } from "../shared/util";
@@ -64,6 +64,7 @@ export class BytesColumn<
 > extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": BytesColumnBuilder<TState>;
 	override "~cfg": BytesColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Costly;
 	readonly "~type" = ColumnTypeEnum.Bytes;
 
 	constructor(table: Table, name: TName, config: BytesColumnConfig) {

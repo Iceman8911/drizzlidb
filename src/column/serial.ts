@@ -1,5 +1,5 @@
 import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { Column, ColumnBuilder } from "./base";
@@ -86,6 +86,7 @@ export class SerialColumn<
 > extends Column<TTableName, TName, TState> {
 	declare "~builder": SerialColumnBuilder<TState>;
 	override "~cfg": SerialColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Cheap;
 	readonly "~type" = ColumnTypeEnum.Serial;
 
 	constructor(table: Table, name: TName, config: SerialColumnConfig) {

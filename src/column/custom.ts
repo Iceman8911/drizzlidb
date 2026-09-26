@@ -2,7 +2,7 @@ import type {
 	AdapterCompatibleValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { createInvalidSchemaError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -77,6 +77,7 @@ export class CustomColumn<
 {
 	declare "~builder": CustomColumnBuilder<TState>;
 	override "~cfg": CustomColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Costly;
 	readonly "~type" = ColumnTypeEnum.Custom;
 
 	constructor(table: Table, name: TName, config: CustomColumnConfig) {

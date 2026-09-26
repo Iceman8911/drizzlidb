@@ -1,6 +1,6 @@
 import type { AdapterCompatibleValue, AdapterValidKey } from "@/adapter/shared";
 import { isValidAdapterKey } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import { createValidationError } from "@/shared/error";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
@@ -66,6 +66,7 @@ export class ArrayColumn<
 > extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": ArrayColumnBuilder<TState>;
 	override "~cfg": ArrayColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Costly;
 	readonly "~type" = ColumnTypeEnum.Array;
 
 	constructor(table: Table, name: TName, config: ArrayColumnConfig) {

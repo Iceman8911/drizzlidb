@@ -4,7 +4,7 @@ import type {
 	AdapterJsonValue,
 	GetIndexablePathsFromObject,
 } from "@/adapter/shared";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import { createInvalidSchemaError } from "../shared/error";
 import type { Satisfies } from "../shared/types/util";
@@ -138,6 +138,7 @@ export class JsonColumn<
 {
 	declare "~builder": JsonColumnBuilder<TState>;
 	override "~cfg": JsonColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Costly;
 	readonly "~type" = ColumnTypeEnum.Json;
 
 	constructor(table: Table, name: TName, config: JsonColumnConfig) {

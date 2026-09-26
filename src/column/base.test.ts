@@ -4,7 +4,7 @@ import { describe, expect, expectTypeOf, it } from "bun:test";
 import type { Tagged } from "type-fest";
 import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Satisfies } from "../shared/types/util";
 import { createTable, type Table } from "../table/table";
 import { areColumnLikesEqual, Column, ColumnBuilder } from "./base";
@@ -57,6 +57,7 @@ class TestColumn<
 	const TState extends ColumnState = ColumnState,
 > extends Column<TTableName, TName, TState> {
 	declare "~builder": TestColumnBuilder;
+	readonly "~rawCost" = ColumnCostEnum.Average;
 	readonly "~type" = ColumnTypeEnum.String;
 }
 

@@ -6,6 +6,7 @@ import { SerialColumn } from "@/column/serial";
 import type { ColumnLike } from "@/column/shared/column-like";
 import { ColumnBuilderComputedCallbackArgBuilder } from "@/column/shared/computed";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
+import { ColumnCostEnum } from "@/shared/column";
 import type { AtLeastOne, JoinUnion } from "@/shared/types/util";
 import {
 	type Column,
@@ -558,6 +559,19 @@ export abstract class Table<
 
 	get "~pendingVersion"(): number {
 		return MIN_TABLE_VERSION + this.pendingMigrations_.length;
+	}
+
+	/** Total cost of all columns in the table's schema */
+	get "~cost"(): number {
+		const { columnRecord_ } = this;
+		let count = ColumnCostEnum.None;
+
+		for (const columnName in columnRecord_) {
+			// biome-ignore lint/style/noNonNullAssertion: <bounded by loop>
+			count += columnRecord_[columnName]!["~cost"];
+		}
+
+		return count;
 	}
 }
 

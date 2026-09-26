@@ -1,4 +1,4 @@
-import { ColumnTypeEnum } from "@/shared/column";
+import { ColumnCostEnum, ColumnTypeEnum } from "@/shared/column";
 import type { Table } from "@/table";
 import type { Satisfies } from "../shared/types/util";
 import { getRandomUuid, getValueTypeName } from "../shared/util";
@@ -92,6 +92,7 @@ export class StringColumn<
 > extends ColumnWithLength<TTableName, TName, TState> {
 	declare "~builder": StringColumnBuilder<TState>;
 	override "~cfg": StringColumnConfig;
+	override readonly "~rawCost" = ColumnCostEnum.Average;
 	readonly "~type" = ColumnTypeEnum.String;
 
 	constructor(table: Table, name: TName, config: StringColumnConfig) {
