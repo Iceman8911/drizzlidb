@@ -18,6 +18,7 @@ export interface IdbQueryObjectParam {
 	query?: IDBValidKey | IDBKeyRange;
 }
 
+// TODO: Consider using a batched cursor
 export const scanUsingCursor = async function* <
 	T extends StorageTableRow,
 	TKeysOnly extends boolean = false,
@@ -80,6 +81,7 @@ export const scanUsingCursor = async function* <
 	}
 };
 
+// TODO: Maybe we can optimize this further with `getAllRecords()`?
 export const getAllKeysOrValues = async <T extends "key" | "value">({
 	mode,
 	options: { direction = "next", limit, offset = 0, range, unique },
@@ -128,6 +130,7 @@ export const getAllKeysOrValues = async <T extends "key" | "value">({
 		return collectFromScanner();
 	}
 
+	// TODO: To prevent constant perf reductions in older engines that do not support the new syntax, after the forst probe, cache the result in-memory
 	try {
 		const options: IdbQueryObjectParam = {
 			count,

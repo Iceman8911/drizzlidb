@@ -27,3 +27,7 @@ export type DOMExceptionStrict = DOMException & { name: IdbDomExceptionEnum };
 /** Casts the native dom exception to have strictly typed names */
 export const normalizeDomException = (e: DOMException): DOMExceptionStrict =>
 	e as DOMExceptionStrict;
+export const stopEventBubbling = (e: Event) => {
+	e.preventDefault();
+	e.stopPropagation();
+};

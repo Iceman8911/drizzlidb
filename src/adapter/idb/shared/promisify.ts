@@ -3,12 +3,8 @@ import { toAdapterError } from "../../shared/error";
 import {
 	type DOMExceptionStrict,
 	normalizeDomException,
+	stopEventBubbling,
 } from "./dom-exception";
-
-const stopBubbling = (e: Event) => {
-	e.preventDefault();
-	e.stopPropagation();
-};
 
 export const promisifyIdbRequest = <T>(
 	req: IDBRequest<T>,
@@ -18,7 +14,7 @@ export const promisifyIdbRequest = <T>(
 		req.onsuccess = () => resolve(req.result);
 
 		req.onerror = (e) => {
-			stopBubbling(e);
+			stopEventBubbling(e);
 
 			const { error: _error, transaction } = req;
 
@@ -44,7 +40,7 @@ export const promisifyTransaction = ({
 		trx.oncomplete = () => resolve();
 
 		trx.onabort = (e) => {
-			stopBubbling(e);
+			stopEventBubbling(e);
 
 			const { mode, db } = trx;
 
@@ -58,7 +54,7 @@ export const promisifyTransaction = ({
 		};
 
 		trx.onerror = (e) => {
-			stopBubbling(e);
+			stopEventBubbling(e);
 
 			const { error: _error } = trx;
 
