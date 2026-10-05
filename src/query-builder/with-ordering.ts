@@ -1,7 +1,6 @@
-import type { OrderByCondition } from "@/query/conditions/order-by";
+import type { AtLeastOneOrderByCondition } from "@/query/conditions/order-by";
 import type { QueryCondition } from "@/query/conditions/where";
 import { createInvalidQueryError } from "@/shared/error";
-import type { AtLeastOne } from "@/shared/types/util";
 import { isNotUndefined } from "@/shared/util";
 import {
 	isNonNegativeInteger,
@@ -9,8 +8,6 @@ import {
 } from "@/shared/validation";
 import type { Table } from "@/table";
 import { QueryBuilder, type QueryBuilderConfig } from "./base";
-
-type AtLeastOneOrderByCondition = AtLeastOne<OrderByCondition>;
 
 export interface OrderedQueryBuilderConfig extends QueryBuilderConfig {
 	limit_?: NonNegativeInteger;

@@ -4,6 +4,7 @@ import type {
 	GetColumnFromColumnLike,
 } from "@/column/shared/column-like";
 import type { CreateDrizzlidbErrorMessage } from "@/error";
+import type { AtLeastOne } from "@/shared/types/util";
 
 type OrderByDirection = "asc" | "desc" | "custom";
 
@@ -11,6 +12,8 @@ export interface OrderByCondition {
 	columnLike: ColumnLike;
 	dir: OrderByDirection;
 }
+
+export type AtLeastOneOrderByCondition = AtLeastOne<OrderByCondition>;
 
 type InvalidColumnLikeForOrderingErrorMessage<TColumnLike extends ColumnLike> =
 	CreateDrizzlidbErrorMessage<`The column '${GetColumnFromColumnLike<TColumnLike>["name"]}' cannot be used for ordering since it lacks sensible sorting semantics`>;
