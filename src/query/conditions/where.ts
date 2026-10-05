@@ -915,19 +915,26 @@ export class HasBetweenCondition
 	}
 }
 
-export type ValueComparisonCondition =
-	| EqualityCondition
+export type EqualityishCondition = EqualityCondition | InArrayCondition;
+
+export type RangeishCondition =
 	| GreaterThanCondition
 	| LessThanCondition
-	| InArrayCondition
-	| LikeCondition
-	| RangeCondition
-	| IsNullCondition
-	| CustomCondition
+	| RangeCondition;
+
+export type HasishCondition =
 	| HasCondition
 	| HasBetweenCondition
 	| HasGreaterThanCondition
 	| HasLessThanCondition;
+
+export type ValueComparisonCondition =
+	| EqualityishCondition
+	| RangeishCondition
+	| LikeCondition
+	| IsNullCondition
+	| CustomCondition
+	| HasishCondition;
 
 export type LogicalComparisonCondition = AndCondition | OrCondition;
 
