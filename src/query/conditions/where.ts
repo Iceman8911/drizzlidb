@@ -525,19 +525,6 @@ export class InArrayCondition
 		);
 	}
 
-	override evalRow(row: GenericObject): boolean {
-		const val = getValueInRowForCondition(row, this);
-
-		return (
-			this.negated !==
-			(isSortableAdapterValue(val) &&
-				this.value_.some(
-					(comparisonValue) =>
-						compareSortableValues(val, comparisonValue) === 0,
-				))
-		);
-	}
-
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
@@ -575,12 +562,6 @@ export class LikeCondition
 		);
 	}
 
-	override evalRow(row: GenericObject): boolean {
-		const val = getValueInRowForCondition(row, this);
-
-		return this.eval(val);
-	}
-
 	protected override getId_(): string {
 		return `${this.columnLikeId_}_${this.valueId_}_negated:[${this.negated}]`;
 	}
@@ -613,6 +594,7 @@ export class IsNullCondition
 	}
 }
 
+/** Very special condition that should not be called directly before normalization or smth */
 export class NotCondition extends BaseCondition {
 	override readonly type = "not";
 
@@ -756,7 +738,7 @@ const evaluateConditionInHasContext = (
 	negated: boolean,
 ): boolean =>
 	// All `has*` conditions assume that array columns so `conditionValue` should be an array
-	negated !== (isArray(rowArrayValue) ? rowArrayValue.some(evaluate) : false);
+	isArray(rowArrayValue) ? negated !== rowArrayValue.some(evaluate) : false;
 
 /** Here the value isn't known from the row so we validate just to be sure */
 const evaluateConditionForRowInHasContext = (
@@ -765,10 +747,9 @@ const evaluateConditionForRowInHasContext = (
 	negated: boolean,
 ): boolean =>
 	// All `has*` conditions assume that array columns so `conditionValue` should be an array
-	negated !==
-	(isArray(rowArrayValue) && isSortableAdapterValue(rowArrayValue)
-		? rowArrayValue.some(evaluate)
-		: false);
+	isSortableAdapterValue(rowArrayValue)
+		? evaluateConditionForRowInHasContext(rowArrayValue, evaluate, negated)
+		: false;
 
 export class HasCondition
 	extends _EqualityCondition
@@ -1067,8 +1048,10 @@ const extractValidPrefixFromString = (str: string): string => {
 /** Supports an SQL-style prefix match string since that's the easiest and least expensive pattern to convert to a fully bounded ranged scan */
 type StringComparisonPattern = `${string}%` | RegExp;
 
-type DoesColumnLikeStoreStringValue<TColumnLike extends ColumnLike> =
-	InferOutputTypeFromColumnLike<TColumnLike> extends string ? true : false;
+type DoesColumnLikeStoreStringValue<TColumnLike extends ColumnLike> = // Nullable string columns should be allowed too
+	NonNullable<InferOutputTypeFromColumnLike<TColumnLike>> extends string
+		? true
+		: false;
 
 type ColumnLikeIncompatibleWithPatternMatchingErrorMessage<
 	TColumnLike extends ColumnLike,

@@ -33,12 +33,13 @@ export type InferOutputTypeFromColumnLike<TColumnLike extends ColumnLike> =
 /** Whether it obviously makes sense that a particular column-likes value can be sorted / ordered / compared */
 export type DoesColumnLikeHaveOrderingSemantics<
 	TColumnLike extends ColumnLike,
-> =
-	InferOutputTypeFromColumnLike<TColumnLike> extends AdapterSortableValue
-		? InferOutputTypeFromColumnLike<TColumnLike> extends never
-			? false
-			: true
-		: false;
+	// cached helpers
+	TOutputType = NonNullable<InferOutputTypeFromColumnLike<TColumnLike>>,
+> = TOutputType extends AdapterSortableValue // Nullable columns should be allowed too
+	? TOutputType extends never
+		? false
+		: true
+	: false;
 
 export type IsColumnLikeIndexable<TColumnLike extends ColumnLike> =
 	TColumnLike extends Column

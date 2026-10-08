@@ -8,6 +8,7 @@ import { DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { bigint, boolean, json, number, string } from "../../column";
 import { createTable } from "../../table";
+import { normalizeNotCondition } from "../normalization/not";
 import {
 	AndCondition,
 	CustomCondition,
@@ -946,17 +947,6 @@ describe("Type-level guards (factory `this:` parameters)", () => {
 		expect(typeof typeOnlyUsage).toBe("function");
 	});
 
-	it("reject nullable columns at compile time (ordering + pattern)", () => {
-		const neverCalled = () => {
-			// @ts-expect-error nullable columns have no ordering semantics
-			eq(nicknameColumn, "x");
-			// @ts-expect-error nullable columns have no ordering semantics
-			like(nicknameColumn, "x%");
-		};
-
-		expect(typeof neverCalled).toBe("function");
-	});
-
 	it("isNull rejects non-nullable columns at compile time", () => {
 		const neverCalled = () => {
 			// @ts-expect-error non-nullable columns can never hold null
@@ -984,5 +974,31 @@ describe("path-augmented columns", () => {
 		);
 		expect(condition.eval("deep")).toBeTrue();
 		expect(condition.eval("shallow")).toBeFalse();
+	});
+});
+
+describe("null semantics", () => {
+	const nullRow = { label: "x", nickname: null, value: 1 } as const;
+
+	it("every comparison excludes null rows, both polarities (post-normalization)", () => {
+		for (const condition of [
+			eq(nicknameColumn, "a"),
+			normalizeNotCondition(not(eq(nicknameColumn, "a"))),
+			gt(nicknameColumn, "a"),
+			normalizeNotCondition(not(gt(nicknameColumn, "a"))),
+			inArray(nicknameColumn, ["a"]),
+			normalizeNotCondition(not(inArray(nicknameColumn, ["a"]))),
+			like(nicknameColumn, /a/),
+			normalizeNotCondition(not(like(nicknameColumn, /a/))),
+		]) {
+			expect(condition?.evalRow(nullRow)).toBeFalse();
+		}
+	});
+
+	it("null is opt-in via isNull only", () => {
+		expect(isNull(nicknameColumn).evalRow(nullRow)).toBeTrue();
+		expect(
+			normalizeNotCondition(not(isNull(nicknameColumn)))?.evalRow(nullRow),
+		).toBeFalse();
 	});
 });
