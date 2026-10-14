@@ -11,13 +11,18 @@ import {
 import { DrizzlidbError } from "@/error";
 import { ColumnCostEnum } from "@/shared/column";
 import type { AtLeastOne } from "@/shared/types/util";
+import { isNotUndefined } from "@/shared/util";
 import {
 	type AnyIdxBuilderResult,
 	IdxBuilderTypeEnum,
 	type IdxName,
 	isIndexPossiblyUnique,
 } from "@/table/index-builder";
-import type { OrderByCondition } from "../conditions/order-by";
+import { getRelevantIndexesForColumnLike } from "@/table/index-util";
+import type {
+	AtLeastOneOrderByCondition,
+	OrderByCondition,
+} from "../conditions/order-by";
 import type {
 	AndCondition,
 	EqualityCondition,
@@ -41,6 +46,8 @@ import {
 	getBestIndexForValueComparisonCondition,
 } from "./best-index";
 import { getQueryDirectionOrOrderingIfIndexSatisfiesSorting } from "./sorting";
+
+// TODO: add an optimization for missing required composites within a small bounded domain/ enum
 
 interface PrimaryKeyIndexTarget {
 	readonly keyPath_: StorageKeyPath;
@@ -92,6 +99,12 @@ const convertIndexToIndexTarget = (index: AnyIdxBuilderResult): IndexTarget => {
 			};
 	}
 };
+
+/** A single key used to query a composite index must be wrapped in an array beforehand */
+const resolveSingularQueryKeyCompositeness = (
+	indexTarget: IndexTarget,
+	key: AdapterValidKey,
+): AdapterValidKey => (indexTarget.keyPath_.length > 1 ? [key] : key);
 
 interface LimitAndOffset {
 	/**
@@ -226,29 +239,10 @@ export type QueryPlan =
 	| UnionOfRowsPlan
 	| FullScanPlan;
 
-/**
- * To get a rough guess about if we're better off prefetching and working on primary keys before fetching the results from said keys
- *
- * Only significant for plans with sub plans
- */
-const mightMaterializedRowsBeVeryCostly = (
-	rowCost: number,
-	offset = 0,
-	limit?: number,
-): boolean => {
-	const THRESHOLD_FOR_EXPENSIVE_ROW_MATERIALIZATION = {
-		[ColumnCostEnum.None]: Infinity,
-		[ColumnCostEnum.Cheap]: 5000,
-		[ColumnCostEnum.Average]: 1000,
-		[ColumnCostEnum.Costly]: 250,
-		[ColumnCostEnum.VeryCostly]: 50,
-	} as const satisfies Record<ColumnCostEnum, number>;
-};
-
 interface CreateQueryPlanContext<TQueryCondition extends QueryCondition>
 	extends LimitAndOffset {
 	/** If `true`, the planner will prioritize plans that avoid row-materialization the most */
-	readonly highRowCost?: boolean;
+	readonly highRowCost_?: boolean;
 	readonly orderBy_?: SortingConditions;
 	readonly query_: TQueryCondition;
 }
@@ -447,8 +441,9 @@ const createQueryPlanFromInArrayCondition: QueryPlanCreator<
 
 		return {
 			...limitAndOffset,
-			// Unique index results won't need deduping
-			dedupe_: !isIndexUnique,
+			// No nedd for deduping since these are gonna be disjoint queries anyway
+			// // Unique index results won't need deduping
+			// dedupe_: !isIndexUnique,
 			orderBy_,
 			// Create a sub plan for every comparison value.
 			plans_: queryKey_.map((key) => ({
@@ -693,11 +688,14 @@ const createPlansForSubConditionsInOrCondition = (
 				subPlan = createQueryPlanFromIsNullCondition({ query_ });
 				totalRowCost_ += getRowCostForValueComparisonCondition(query_);
 				break;
+			case "like":
+				subPlan = createQueryPlanFromLikeCondition({ query_ });
+				totalRowCost_ += getRowCostForValueComparisonCondition(query_);
+				break;
 			case "and":
 				subPlan = createQueryPlanFromAndCondition({ query_ });
 				totalRowCost_ += getRowCostForLogicalComparisonCondition(query_);
 				break;
-			case "like":
 			case "custom":
 
 			case "or":
@@ -709,6 +707,7 @@ const createPlansForSubConditionsInOrCondition = (
 			case "range-query":
 			case "point-lookup":
 			case "intersection-of-rows":
+			case "diff-of-rows":
 				subPlans.push(subPlan);
 				break;
 			case "union-of-rows":
@@ -716,6 +715,8 @@ const createPlansForSubConditionsInOrCondition = (
 				break;
 			case "full-scan":
 				return { type_: "full-scan" };
+			default:
+				throw DrizzlidbError.fromNever(subPlan);
 		}
 	}
 
@@ -724,6 +725,248 @@ const createPlansForSubConditionsInOrCondition = (
 		rowCost_: totalRowCost_ / conditionLength,
 		type_: "sub-plans",
 	};
+};
+
+const areIndexTargetsEqual = (
+	target1: IndexTarget,
+	target2: IndexTarget,
+): boolean => {
+	if (target1.kind_ !== target2.kind_) return false;
+
+	if (target1.keyPath_.length !== target2.keyPath_.length) return false;
+
+	for (let i = 0; i < target1.keyPath_.length; i++) {
+		if (target1.keyPath_[i] !== target2.keyPath_[i]) return false;
+	}
+
+	if (target1.kind_ === "secondary" && target2.kind_ === "secondary") {
+		// Depending on just the names should be alright
+		if (target1.name_ !== target2.name_) return false;
+	}
+
+	return true;
+};
+
+/** Sub plans are only statically and provably disjoint when ALL sub plans are effectively point-lookup, share a single index target, and said index is not multi-entry */
+const areSubPlansProvablyDisjoint = (subPlans: SubPlans): boolean => {
+	let sharedIndexTarget: IndexTarget | undefined;
+
+	for (const subPlan of subPlans) {
+		switch (subPlan.type_) {
+			case "point-lookup":
+			case "range-query": {
+				if (
+					subPlan.type_ === "range-query" &&
+					// A range query with `only` is effectively point-lookup
+					!isNotUndefined(subPlan.range_?.only)
+				)
+					return false;
+
+				const { target_ } = subPlan;
+
+				// Multi-entry indexes completely disqualify
+				if (target_.kind_ === "secondary" && target_.multiEntry_) return false;
+
+				if (!sharedIndexTarget) {
+					sharedIndexTarget = target_;
+				} else {
+					if (!areIndexTargetsEqual(sharedIndexTarget, target_)) return false;
+				}
+
+				break;
+			}
+			// Intersection / difference of rows imply overlap / no disjoint-ness
+			case "intersection-of-rows":
+			case "diff-of-rows":
+				return false;
+			default:
+				throw DrizzlidbError.fromNever(subPlan);
+		}
+	}
+
+	return true;
+};
+
+/** @returns {IndexTarget} the index target if all the sub plans share the same target, else `undefined` */
+const getSharedIndexTargetOfSubPlans = (
+	subPlans: SubPlans,
+): IndexTarget | undefined => {
+	let sharedIndexTarget: IndexTarget | undefined;
+
+	for (const subPlan of subPlans) {
+		switch (subPlan.type_) {
+			case "point-lookup":
+			case "range-query": {
+				const { target_ } = subPlan;
+
+				if (!sharedIndexTarget) {
+					sharedIndexTarget = target_;
+				} else {
+					if (!areIndexTargetsEqual(sharedIndexTarget, target_)) return;
+				}
+
+				break;
+			}
+			case "intersection-of-rows":
+			case "diff-of-rows": {
+				const sharedIndexTargetOfNestedPlan = getSharedIndexTargetOfSubPlans(
+					subPlan.plans_,
+				);
+
+				if (!sharedIndexTargetOfNestedPlan) return;
+
+				if (!sharedIndexTarget)
+					sharedIndexTarget = sharedIndexTargetOfNestedPlan;
+				else {
+					if (
+						!areIndexTargetsEqual(
+							sharedIndexTarget,
+							sharedIndexTargetOfNestedPlan,
+						)
+					)
+						return;
+				}
+
+				break;
+			}
+			default:
+				throw DrizzlidbError.fromNever(subPlan);
+		}
+	}
+
+	return sharedIndexTarget;
+};
+
+interface IsKeysFirstDesirableForOrConditionContext {
+	highRowCost_?: boolean;
+	limit_?: number;
+	offset_?: number;
+	rowCost_: number;
+	subPlans_: SubPlans;
+}
+
+const isKeysFirstDesirableForOrCondition = ({
+	rowCost_,
+	subPlans_,
+	limit_,
+	offset_,
+	highRowCost_,
+}: IsKeysFirstDesirableForOrConditionContext): boolean => {
+	const NO_POINTS = 0,
+		LOW_POINTS = 1,
+		HIGH_POINTS = 2;
+
+	// Higher score -> Keys first. Lower score -> Rows first
+	let score = highRowCost_ ? HIGH_POINTS : NO_POINTS;
+
+	// Starts `true`, and the first time we're proved otherwise, flip to false
+	let areAllPlansBoundedPointOrRangeProbes = true;
+	// Starts `false`, and yada yada
+	let isDedupingNeeded = false;
+
+	for (const subPlan of subPlans_) {
+		switch (subPlan.type_) {
+			case "point-lookup":
+				score -= LOW_POINTS;
+				break;
+			case "range-query":
+				// Residual filtering makes materializing rows directly more attractive
+				score -= subPlan.residual_ ? HIGH_POINTS : LOW_POINTS;
+				// If truly a bound, then conservatively assume deduping
+				isDedupingNeeded = !subPlan.range_?.only;
+				break;
+
+			case "intersection-of-rows": {
+				score += LOW_POINTS;
+				areAllPlansBoundedPointOrRangeProbes = false;
+				isDedupingNeeded = subPlan.dedupe_;
+				break;
+			}
+			// This will usually involve very expensive filtering
+			case "diff-of-rows":
+				areAllPlansBoundedPointOrRangeProbes = false;
+				isDedupingNeeded = subPlan.dedupe_;
+				score += HIGH_POINTS;
+				break;
+			default:
+				throw DrizzlidbError.fromNever(subPlan);
+		}
+	}
+
+	// If they're all bounded probes, then rows-first ain't too bad looking
+	score = areAllPlansBoundedPointOrRangeProbes
+		? score - HIGH_POINTS
+		: score + LOW_POINTS;
+
+	if (isDedupingNeeded && (offset_ || !limit_)) {
+		const { Average, Cheap, Costly, None, VeryCostly } = ColumnCostEnum;
+
+		const THRESHOLD_FOR_EXPENSIVE_ROW_MATERIALIZATION = {
+			[None]: Infinity,
+			[Cheap]: 5000,
+			[Average]: 1000,
+			[Costly]: 250,
+			[VeryCostly]: 50,
+		} as const satisfies Record<ColumnCostEnum, number>;
+
+		const costTier =
+			rowCost_ >= VeryCostly
+				? VeryCostly
+				: rowCost_ >= Costly
+					? Costly
+					: rowCost_ >= Average
+						? Average
+						: rowCost_ >= Cheap
+							? Cheap
+							: None;
+
+		if ((offset_ ?? 0) > THRESHOLD_FOR_EXPENSIVE_ROW_MATERIALIZATION[costTier])
+			score += offset_
+				? HIGH_POINTS
+				: // low points cus we assume an unbounded result but have no idea just how many it'll return
+					LOW_POINTS;
+		else score -= LOW_POINTS;
+	}
+
+	return score > NO_POINTS;
+};
+
+/**
+ * Sorting is only defined across a single index so we can only optimize if we hasve a single shared index target and all the
+ */
+const resolveActualResultOrderingForSubConditions = (
+	subConditions: Iterable<QueryCondition>,
+	sharedIndexTarget?: IndexTarget,
+	sortingConditions?: AtLeastOneOrderByCondition,
+): ReturnType<typeof getQueryDirectionOrOrderingIfIndexSatisfiesSorting> => {
+	if (!sharedIndexTarget) return { orderBy_: sortingConditions };
+
+	let sharedRawIndex: AnyIdxBuilderResult | undefined;
+
+	for (const condition of subConditions) {
+		if (
+			condition.type !== "and" &&
+			condition.type !== "or" &&
+			condition.type !== "not"
+		) {
+			sharedRawIndex = getRelevantIndexesForColumnLike(
+				condition.columnLike_,
+			).find((index) =>
+				areIndexTargetsEqual(
+					sharedIndexTarget,
+					convertIndexToIndexTarget(index),
+				),
+			);
+			break;
+		}
+	}
+
+	return sharedRawIndex
+		? getQueryDirectionOrOrderingIfIndexSatisfiesSorting(
+				sortingConditions,
+				sharedRawIndex,
+			)
+		: { orderBy_: sortingConditions };
 };
 
 /**
@@ -737,36 +980,137 @@ const createQueryPlanFromOrCondition: QueryPlanCreator<
 	OrCondition,
 	RangeLookupPlan | UnionOfRowsPlan | FullScanPlan
 > = (ctx) => {
-	const { query_, orderBy_: _, ...limitAndOffset } = ctx;
+	const { query_, orderBy_: rawOrderBy, highRowCost_, ...limitAndOffset } = ctx;
 
-	const subConditionPlansOrFullScanPlan =
-		createPlansForSubConditionsInOrCondition(query_.conditions_.values());
+	const getSubConditions = () => query_.conditions_.values();
 
-	if (subConditionPlansOrFullScanPlan.type_ === "full-scan")
+	const subPlansOrFullScanPlan = createPlansForSubConditionsInOrCondition(
+		getSubConditions(),
+	);
+
+	if (subPlansOrFullScanPlan.type_ === "full-scan")
 		return createFullScanPlan(ctx);
 
-	const { plans_: subConditionPlans, rowCost_: averageRowMaterializationCost } =
-		subConditionPlansOrFullScanPlan;
+	const { plans_: subPlans, rowCost_: averageRowMaterializationCost } =
+		subPlansOrFullScanPlan;
 
 	// Check if all the conditions affect a single column-like / can use the same index
+	const possibleSharedTarget = getSharedIndexTargetOfSubPlans(subPlans);
+
+	const directionOrOrdering = resolveActualResultOrderingForSubConditions(
+		getSubConditions(),
+		possibleSharedTarget,
+		rawOrderBy,
+	);
+
+	const doesASubPlanNeedToScanAnEntireIndex = subPlans.some(
+		(subPlan) => subPlan.type_ === "range-query" && !subPlan.range_,
+	);
+
+	if (doesASubPlanNeedToScanAnEntireIndex && possibleSharedTarget) {
+		// A range query on the whole index only if all the sub plans can use the same index and a sub plan would've already scanned over the entire index. Since we're using a single index
+		return {
+			...directionOrOrdering,
+			...limitAndOffset,
+			residual_: [query_],
+			target_: possibleSharedTarget,
+			type_: "range-query",
+		};
+	}
+
+	const needsDeduping = !areSubPlansProvablyDisjoint(subPlans);
+	const preferKeysFirst = isKeysFirstDesirableForOrCondition({
+		...limitAndOffset,
+		highRowCost_,
+		rowCost_: averageRowMaterializationCost,
+		subPlans_: subPlans,
+	});
 
 	return {
 		...limitAndOffset,
-		dedupe_: true, // ensure they are dsijoint or not,
-		plans_: subConditionPlans,
+		...directionOrOrdering,
+		dedupe_: needsDeduping,
+		keysFirst_: preferKeysFirst,
+		plans_: subPlans,
 		type_: "union-of-rows",
 	};
 };
 
+/**
+ * - RangeLookupPlan -> if from the sub-conditions, a highly cardinal query can be used + optional in-memory filtering
+ *
+ * - UnionOfRowsPlan -> if a highly cardinal query can be constructed from an inArray condition
+ *
+ * - IntersectionOfRowsPlan -> if row-materialization would be too expensive / filtering is unnecessary / sorting is too expensive / there's no obvious cadinal query winner
+ *
+ * - FullScanPlan -> if non of the sub-conditions can use an index
+ */
 const createQueryPlanFromAndCondition: QueryPlanCreator<
 	AndCondition,
-	RangeLookupPlan | IntersectionOfRowsPlan | FullScanPlan
+	UnionOfRowsPlan | RangeLookupPlan | IntersectionOfRowsPlan | FullScanPlan
 > = (ctx) => {
-	const { query_, orderBy_, ...limitAndOffset } = ctx;
+	const { query_, orderBy_: rawOrderBy, highRowCost_, ...limitAndOffset } = ctx;
 
-	const bestQueryableIndex = getBestIndexForAndCondition(query_, orderBy_);
+	const bestIndex = getBestIndexForAndCondition(query_, rawOrderBy);
 
-	if (!bestQueryableIndex) return createFullScanPlan(ctx);
+	if (!bestIndex) return createFullScanPlan(ctx);
+
+	const { filter_, index_, matched_, mustScan_ } = bestIndex;
+
+	const indexTarget = convertIndexToIndexTarget(index_);
+
+	if (!mustScan_) {
+		const directionOrOrdering =
+			getQueryDirectionOrOrderingIfIndexSatisfiesSorting(rawOrderBy, index_);
+
+		const [firstMatched] = matched_;
+		const firstMatchedType = firstMatched?.type;
+
+		// Best case / most cardinal
+		if (
+			matched_.length === 1 &&
+			(firstMatchedType === "eq" ||
+				(firstMatchedType === "inArray" && !firstMatched.negated))
+		) {
+			return firstMatchedType === "eq"
+				? {
+						...directionOrOrdering,
+						...limitAndOffset,
+						range_: {
+							only: resolveSingularQueryKeyCompositeness(
+								indexTarget,
+								firstMatched.queryKey_,
+							),
+						},
+						residual_: filter_,
+						target_: indexTarget,
+						type_: "range-query",
+					}
+				: {
+						...directionOrOrdering,
+						...limitAndOffset,
+						plans_: firstMatched.queryKey_.map((key) => ({
+							...directionOrOrdering,
+							range_: {
+								only: resolveSingularQueryKeyCompositeness(indexTarget, key),
+							},
+							residual_: filter_,
+							target_: indexTarget,
+							type_: "range-query",
+						})),
+						type_: "union-of-rows",
+					};
+		}
+
+		// If there are no conditions to filter on the result, it's the second best case!
+		if (!filter_)
+			return {
+				...directionOrOrdering,
+				...limitAndOffset,
+				target_: indexTarget,
+				type_: "range-query",
+			};
+	}
 };
 
 export const createQueryPlan: QueryPlanCreator<QueryCondition, QueryPlan> = (
