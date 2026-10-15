@@ -1,5 +1,8 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: <they'r all in bounded checks> */
 
+import { createInternalError } from "./error";
+import type { AtLeastOne } from "./types/util";
+
 export const getRandomUuid = (): ReturnType<typeof crypto.randomUUID> =>
 	crypto.randomUUID();
 
@@ -58,3 +61,12 @@ export const getAllUpperAndLowerCaseCombinations = (
 
 export const isArray = (val: unknown): val is readonly unknown[] =>
 	Array.isArray(val);
+
+export const assertAtLeastOne = <TElement>(
+	arr: ReadonlyArray<TElement>,
+): AtLeastOne<TElement> => {
+	if (arr.length < 1)
+		throw createInternalError("Array needs at least one element");
+
+	return arr as never;
+};

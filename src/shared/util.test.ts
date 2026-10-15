@@ -1,5 +1,12 @@
-import { describe, expect, it } from "bun:test";
-import { getAllUpperAndLowerCaseCombinations, getValueTypeName } from "./util";
+import { describe, expect, expectTypeOf, it } from "bun:test";
+import { DrizzlidbErrorCodeEnum } from "@/error";
+import { expectToThrowDrizzlidbError } from "@/error/test";
+import type { AtLeastOne } from "./types/util";
+import {
+	assertAtLeastOne,
+	getAllUpperAndLowerCaseCombinations,
+	getValueTypeName,
+} from "./util";
 
 describe(getValueTypeName.name, () => {
 	it("returns the tag for primitives", () => {
@@ -113,5 +120,20 @@ describe(getAllUpperAndLowerCaseCombinations.name, () => {
 			"aBCDE",
 			"ABCDE",
 		]);
+	});
+});
+
+describe(assertAtLeastOne, () => {
+	it("should ensure the array has at least a single element", () => {
+		expectToThrowDrizzlidbError(
+			() => assertAtLeastOne([]),
+			DrizzlidbErrorCodeEnum.InternalError,
+		);
+
+		expect(assertAtLeastOne([1])).toStrictEqual([1]);
+	});
+
+	it("should narrow the array's type", () => {
+		expectTypeOf(assertAtLeastOne([1])).toEqualTypeOf<AtLeastOne<number>>;
 	});
 });
