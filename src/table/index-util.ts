@@ -26,20 +26,23 @@ export const isColumnLikeLeftmostInNonCompositeIndex = (
 	isColumnLikeLeftmostInIndex(indexColumnLikes, columnLike);
 
 export const isColumnLikeInIndex = (
-	indexColumnLikes: AtLeastOneColumnLike,
+	indexColumnLikes: ReadonlyArray<ColumnLike>,
 	columnLike: ColumnLike,
 ): boolean =>
 	indexColumnLikes.some((indexColumnLike) =>
 		areColumnLikesEqual(indexColumnLike, columnLike),
 	);
 
+export const isColumnLikeNullable = (columnLike: ColumnLike): boolean =>
+	!!getColumnFromColumnLike(columnLike)["~cfg"].isNullable;
+
 export const isAnyOtherColumnLikeInIndexNullable = (
-	indexColumnLikes: AtLeastOneColumnLike,
+	indexColumnLikes: ReadonlyArray<ColumnLike>,
 	...exemptedColumnLikes: ReadonlyArray<ColumnLike>
 ): boolean =>
 	indexColumnLikes.some(
 		(indexColumnLike) =>
-			getColumnFromColumnLike(indexColumnLike)["~cfg"].isNullable &&
+			isColumnLikeNullable(indexColumnLike) &&
 			exemptedColumnLikes.every(
 				(exempted) => !areColumnLikesEqual(indexColumnLike, exempted),
 			),

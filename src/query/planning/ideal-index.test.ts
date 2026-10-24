@@ -20,7 +20,7 @@ import {
 import {
 	getBestIndexForAndCondition,
 	getBestIndexForValueComparisonCondition,
-} from "./best-index";
+} from "./ideal-index";
 
 const PlanningTable = createTable(
 	"planning",

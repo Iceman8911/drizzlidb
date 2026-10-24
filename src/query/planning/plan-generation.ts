@@ -44,7 +44,7 @@ import type {
 import {
 	getBestIndexForAndCondition,
 	getBestIndexForValueComparisonCondition,
-} from "./best-index";
+} from "./ideal-index";
 import { getQueryDirectionOrOrderingIfIndexSatisfiesSorting } from "./sorting";
 
 // TODO: add an optimization for missing required composites within a small bounded domain/ enum
