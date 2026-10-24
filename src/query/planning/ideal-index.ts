@@ -9,7 +9,7 @@ import type { ColumnLike } from "@/column/shared/column-like";
 import { DrizzlidbError } from "@/error";
 import { createInternalError } from "@/shared/error";
 import type { AtLeastOne } from "@/shared/types/util";
-import { assertAtLeastOne, getValueTypeName, isArray } from "@/shared/util";
+import { assertAtLeastOne, getValueTypeName } from "@/shared/util";
 import {
 	type AnyIdxBuilderResult,
 	IdxBuilderTypeEnum,
@@ -21,7 +21,6 @@ import {
 	isAnyOtherColumnLikeInIndexNullable,
 	isColumnLikeInIndex,
 	isColumnLikeLeftmostInIndex,
-	isColumnLikeNullable,
 } from "@/table/index-util";
 import type { AtLeastOneOrderByCondition } from "../conditions/order-by";
 import type {
@@ -29,20 +28,25 @@ import type {
 	CustomCondition,
 	EqualityishCondition,
 	HasishCondition,
-	InArrayCondition,
-	IsNullCondition,
 	QueryCondition,
 	RangeishCondition,
 	ValueComparisonCondition,
 } from "../conditions/where";
 import { MAX_QUERY_RANGE_KEY, MIN_QUERY_RANGE_KEY } from "./constants";
-import { doesIndexSatisfySorting } from "./sorting";
+import {
+	canSortingCriteriaBeDelegatedToIndexOrdering,
+	getSortingCriteriaFromIndex,
+	type SortingCriteria,
+} from "./sorting";
+
+// TODO: consider making ideal index comparisons use scores
 
 const { MultiEntry } = IdxBuilderTypeEnum;
 
-const canConditionNotUseIndexesDirectly = (
-	condition: QueryCondition,
-): boolean => {
+/** If the number of catersian combinations exceeds this amount (the max amount of allowed queries), then we give up and fallback to a scan */
+const MAX_ENUMERATED_COMPOSITE_KEYS = 50;
+
+const canConditionUseIndexesDirectly = (condition: QueryCondition): boolean => {
 	switch (condition.type) {
 		case "eq":
 		case "gt":
@@ -51,26 +55,26 @@ const canConditionNotUseIndexesDirectly = (
 		case "like":
 		// We can do smth special for isNull
 		case "isNull":
-			return false;
-		case "custom":
-		case "and":
-		case "or":
-		case "not":
 			return true;
+
 		case "inArray":
 		case "has":
 		case "hasBetween":
 		case "hasGt":
 		case "hasLt":
-			return condition.negated;
+			return !condition.negated;
+
+		case "custom":
+		case "and":
+		case "or":
+		case "not":
+			return false;
 	}
 };
 
-const canConditionMatchNullRows = (
+const isCustomCondition = (
 	condition: QueryCondition,
-): condition is IsNullCondition | CustomCondition =>
-	condition.type === "custom" ||
-	(condition.type === "isNull" && !condition.negated);
+): condition is CustomCondition => condition.type === "custom";
 
 const getKeyDomainFromColumnLike = (
 	columnLike: ColumnLike,
@@ -95,16 +99,66 @@ const getKeyDomainFromColumnLike = (
 	return domain;
 };
 
-const assertArrayOfKeys = (
-	key?: AdapterValidKey,
-): ReadonlyArray<AdapterValidKey> => {
-	if (!isArray(key))
-		throw createInternalError(
-			`Got '${key}' of type '${getValueTypeName(key)}'. Expected an array`,
-		);
+/** A group of related adapter keys.
+ *
+ * DO NOT USE THIS AS IF IT WERE A COMBINED NORMAL KEY
+ */
+type KeyGroup = ReadonlyArray<AdapterValidKey>;
 
-	return key;
-};
+// The best index for any given query condition is one that returns the results with the least (minimal/no filtering, direct querying, etc)
+interface IdealIndexBase<TIndex extends AnyIdxBuilderResult> {
+	/** The index to execute queries / scans on */
+	index_: TIndex;
+
+	/** If present, a sorting order must be used.
+	 *
+	 * If an array of order-by conditions, sorting cannot be delegated to index order and must be carried out in-memory.
+	 */
+	sort_: SortingCriteria;
+}
+
+type NonMultiEntryIdx = Exclude<
+	AnyIdxBuilderResult,
+	MultiEntryIdxBuilderResult
+>;
+
+/** Can't directly be converted to a single / few set of ranges likely because the index is insufficient */
+interface IdealIndexForScanOnly extends IdealIndexBase<NonMultiEntryIdx> {
+	mode_: "scan";
+}
+
+type CompareIdealIndexes<TIdealIndex, TUndefined = undefined> = (
+	refColumnLike: ColumnLike,
+	challenger: TIdealIndex | TUndefined,
+	existing: TIdealIndex | TUndefined,
+	sortingConditions?: AtLeastOneOrderByCondition,
+) => TIdealIndex | TUndefined;
+
+type GetIdealIndexForValueComparison<
+	TCondition extends QueryCondition,
+	TIdealIndex,
+> = (
+	condition: TCondition,
+	sortingConditions?: AtLeastOneOrderByCondition,
+) => TIdealIndex | undefined;
+
+// const compareIdealIndexesBySorting = <
+// 	TIdealIndex extends IdealIndexBase<AnyIdxBuilderResult>,
+// >(
+// 	challenger: TIdealIndex,
+// 	existing: TIdealIndex,
+// 	sortingConditions?: AtLeastOneOrderByCondition,
+// ): TIdealIndex | undefined => {
+// 	if (!sortingConditions) return;
+
+// 	const doesChallengerSatisfySorting =
+// 		canSortingCriteriaBeDelegatedToIndexOrdering(challenger.sort_);
+// 	const doesExistingSatisfySorting =
+// 		canSortingCriteriaBeDelegatedToIndexOrdering(existing.sort_);
+
+// 	if (doesChallengerSatisfySorting !== doesExistingSatisfySorting)
+// 		return doesChallengerSatisfySorting ? challenger : existing;
+// };
 
 type CompositeStatus = false | "leftmost" | "nonLeftmost";
 
@@ -131,30 +185,6 @@ const getCompositeStatusOfIndex = (
 	throw createInternalError(`Column-like is not in index`);
 };
 
-// The best index for any given query condition is one that returns the results with the least (minimal/no filtering, direct querying, etc)
-
-interface IdealIndexBase<TIndex extends AnyIdxBuilderResult> {
-	/** The index to execute queries / scans on */
-	index_: TIndex;
-}
-
-type NonMultiEntryIdx = Exclude<
-	AnyIdxBuilderResult,
-	MultiEntryIdxBuilderResult
->;
-
-/** Can't directly be converted to a single / few set of ranges likely because the index is insufficient */
-interface IdealIndexForScanOnly extends IdealIndexBase<NonMultiEntryIdx> {
-	mode_: "scan";
-}
-
-type CompareIdealIndexes<TIdealIndex, TUndefined = undefined> = (
-	refColumnLike: ColumnLike,
-	challenger: TIdealIndex | TUndefined,
-	existing: TIdealIndex | TUndefined,
-	sortingConditions?: AtLeastOneOrderByCondition,
-) => TIdealIndex | TUndefined;
-
 /**
  * Ranking order
  *
@@ -165,15 +195,18 @@ type CompareIdealIndexes<TIdealIndex, TUndefined = undefined> = (
  * NOTE: Conventionally unique indexes (primary key or unique secondary key) are prioritized since they allow us to infer some cardinalities
  */
 const compareIdealIndexesForValueComparison: CompareIdealIndexes<
-	AnyIdxBuilderResult,
-	AnyIdxBuilderResult
+	IdealIndexBase<AnyIdxBuilderResult>,
+	IdealIndexBase<AnyIdxBuilderResult>
 > = (refColumnLike, challenger, existing, sortingConditions) => {
+	const { index_: challengerIndex, sort_: challengerSortCriteria } = challenger;
+	const { index_: existingIndex, sort_: existingSortCriteria } = existing;
+
 	const challengerCompositeStatus = getCompositeStatusOfIndex(
-		challenger,
+		challengerIndex,
 		refColumnLike,
 	);
 	const existingCompositeStatus = getCompositeStatusOfIndex(
-		existing,
+		existingIndex,
 		refColumnLike,
 	);
 
@@ -189,14 +222,10 @@ const compareIdealIndexesForValueComparison: CompareIdealIndexes<
 
 	// Row sets are identical across valid candidates, so preferring one that satisfies the requested sorting trades nothing away for a free sort
 	if (sortingConditions) {
-		const doesChallengerSatisfySorting = doesIndexSatisfySorting(
-			sortingConditions,
-			challenger,
-		);
-		const doesExistingSatisfySorting = doesIndexSatisfySorting(
-			sortingConditions,
-			existing,
-		);
+		const doesChallengerSatisfySorting =
+			canSortingCriteriaBeDelegatedToIndexOrdering(challengerSortCriteria);
+		const doesExistingSatisfySorting =
+			canSortingCriteriaBeDelegatedToIndexOrdering(existingSortCriteria);
 
 		if (doesChallengerSatisfySorting !== doesExistingSatisfySorting)
 			return doesChallengerSatisfySorting ? challenger : existing;
@@ -204,40 +233,44 @@ const compareIdealIndexesForValueComparison: CompareIdealIndexes<
 
 	// We prefer unique indexes (primary key or unique) since they directly allow us to infer some cardinalities
 	if (
-		challenger.type !== existing.type &&
-		challenger.type !== MultiEntry &&
-		existing.type !== MultiEntry
+		challengerIndex.type !== existingIndex.type &&
+		challengerIndex.type !== MultiEntry &&
+		existingIndex.type !== MultiEntry
 	)
-		return isIndexConventionallyUnique(challenger) ? challenger : existing;
+		return isIndexConventionallyUnique(challengerIndex) ? challenger : existing;
 
 	return existing;
 };
 
-type GetIdealIndexForValueComparison<
-	TCondition extends QueryCondition,
-	TIdealIndex,
-> = (
-	condition: TCondition,
-	sortingConditions?: AtLeastOneOrderByCondition,
-) => TIdealIndex | undefined;
+// The entire point of this is for cases around resolving queries for equality conditions on composite indexes where the condition's columnlike is not the rightmost in said index (e.g `eq(bar, 6)` on `[foo, bar, baz]`). As such, said query must become a range, and required trailing values substituted with `MIN_QUERY_RANGE_KEY` and `MAX_QUERY_RANGE_KEY`
+interface EqualityishRange {
+	/** inclusive */
+	readonly gt: readonly [...AdapterValidKey[], MIN_QUERY_RANGE_KEY];
+	/** inclusive */
+	readonly lt: readonly [...AdapterValidKey[], MAX_QUERY_RANGE_KEY];
+}
 
-/** Each element is an array representing the union of multiple valid adapter keys.
- *
- * This will eventually, be combined into an array of adapter keys that should be queried together, cartesian product style
- */
-type PositionalKeyCandidates = ReadonlyArray<ReadonlyArray<AdapterValidKey>>;
+interface PositionalKeyCandidates {
+	/** Each domain consists of all possible values per column-like that precedes the conditions's column-like in the composite index.  */
+	domains_: KeyGroup[];
 
-/** If the number of catersian combinations exceeds this amount (the max amount of allowed queries), then we give up and fallback to a scan */
-const MAX_ENUMERATED_COMPOSITE_KEYS = 50;
+	/** The actual key to search with (sourced from the condition) */
+	focusKeys_: KeyGroup;
+
+	/** If a non-zero number, represents how many trailing column-likes exist after the condition's column-like in the composite index. */
+	trailingRanges_: number;
+}
 
 interface _IdealIndexForEqualityish extends IdealIndexBase<NonMultiEntryIdx> {
-	/** At least one key that will be used to query against the given index.
-	 *
-	 * If this has more than a single key, union the results of the queries.
-	 */
-	keys_: AtLeastOne<AdapterValidKey>;
-
 	mode_: "query";
+
+	/** At least one range that will be used to query against the given index.
+	 *
+	 * If this has more than a single range, union the results of the queries.
+	 *
+	 * NOTE: Due to optimizations for composites, we might emit ranges over single keys with the help of the minimum and maximum possible query keys
+	 */
+	ranges_: AtLeastOne<AdapterValidKey> | AtLeastOne<EqualityishRange>;
 }
 type IdealIndexForEqualityish =
 	| _IdealIndexForEqualityish
@@ -250,37 +283,49 @@ const _collectPositionalKeyCandidates = (
 	condition: EqualityishCondition,
 	indexColumnLikes: AtLeastOne<ColumnLike>,
 ): PositionalKeyCandidates | undefined => {
-	const candidates: ReadonlyArray<AdapterValidKey>[] = [];
+	const {
+		type: conditionType,
+		columnLike_: conditionColumnLike,
+		queryKey_: conditionQueryKey,
+	} = condition;
+	const candidates: PositionalKeyCandidates = {
+		domains_: [],
+		focusKeys_: [],
+		trailingRanges_: 0,
+	};
 
-	let enumeratedKeyCount = 1;
+	let hasSeenCondition = false,
+		enumeratedKeyCount = 1;
 
 	for (const indexColumnLike of indexColumnLikes) {
-		// Too many queries to make, so give up for a full scan strategy
-		if (enumeratedKeyCount > MAX_ENUMERATED_COMPOSITE_KEYS) return;
+		if (areColumnLikesEqual(conditionColumnLike, indexColumnLike)) {
+			hasSeenCondition = true;
+			let terminalKeys: KeyGroup;
 
-		// We've reached the 'terminal' column-like and don't care about any successive ones
-		if (areColumnLikesEqual(condition.columnLike_, indexColumnLike)) {
-			let terminalKeys: ReadonlyArray<AdapterValidKey>;
-
-			if (condition.type === "eq") terminalKeys = [condition.queryKey_];
+			if (conditionType === "eq") terminalKeys = [conditionQueryKey];
 			else {
-				terminalKeys = condition.queryKey_;
+				terminalKeys = conditionQueryKey;
 				// inArray requires multiple queries
-				enumeratedKeyCount *= condition.queryKey_.length;
+				enumeratedKeyCount *= conditionQueryKey.length;
 			}
 
-			candidates.push(terminalKeys);
+			candidates.focusKeys_ = terminalKeys;
+		} else if (hasSeenCondition) {
+			// These are for column-like's after the equalityish condition. They require us to lower down to a range
+			candidates.trailingRanges_++;
+		} else {
+			// These are for column-like's before the equalityish condition
+			const domain = getKeyDomainFromColumnLike(indexColumnLike);
 
-			break;
+			if (!domain.length) return;
+
+			candidates.domains_.push(domain);
+
+			enumeratedKeyCount *= domain.length;
 		}
 
-		const domain = getKeyDomainFromColumnLike(indexColumnLike);
-
-		if (!domain.length) return;
-
-		candidates.push(domain);
-
-		enumeratedKeyCount *= domain.length;
+		// Too many queries to make, so give up for a full scan strategy
+		if (enumeratedKeyCount > MAX_ENUMERATED_COMPOSITE_KEYS) return;
 	}
 
 	return candidates;
@@ -295,29 +340,51 @@ const _collectPositionalKeyCandidates = (
  * 	- [["foo", "bar"], ["a", 6],  [4]] -> [["foo", "a", 4], ["foo", 6, 4], ["bar", "a", 4], ["bar", 6, 4]]
  * 	- [["foo"], ["a", 6],  ['bar', 4], [1]] -> [["foo", "a", 'bar', 1], ["foo", 'a', 4, 1], ["foo", 6, 'bar', 1], ["foo", 6, 4, 1]
  */
-const _enumerateCompositesFromKeyCandidates = (
-	candidates: PositionalKeyCandidates,
-): ReadonlyArray<AdapterValidKey> =>
-	candidates.length === 1
-		? // biome-ignore lint/style/noNonNullAssertion: <guaranteed by check>
-			candidates[0]!
-		: // Typed as ReadonlyArray<Key> cus all of these will likely be composite
-			candidates.reduce<ReadonlyArray<ReadonlyArray<AdapterValidKey>>>(
-				(compositeKeys, candidateMembers) =>
-					compositeKeys.length
-						? // Append and expand each combination with each succesive union
-							compositeKeys.flatMap((partialKey) =>
-								candidateMembers.map((keyPart) => [...partialKey, keyPart]),
-							)
-						: // Seed the combinations with a list of the union members, rewrapped
-							candidateMembers.map((keyPart) => [keyPart]),
-				[],
-			);
+const _enumerateCompositesFromKeyCandidates = ({
+	domains_,
+	focusKeys_,
+	trailingRanges_,
+}: PositionalKeyCandidates):
+	| ReadonlyArray<AdapterValidKey>
+	| ReadonlyArray<EqualityishRange> => {
+	const areThereNoTrailingRanges = !trailingRanges_;
+
+	// No preceding domains nor trailing ranges is our best case
+	if (areThereNoTrailingRanges && !domains_.length) return focusKeys_;
+
+	const enumeratedKeys = domains_
+		.reduce<KeyGroup[]>(
+			(combinedDomains, domain) =>
+				combinedDomains.flatMap((partialDomain) =>
+					domain.map((member) => [...partialDomain, member]),
+				),
+			// One empty prefix, so the focus keys are still enumerated when there are no preceding domains
+			[[]],
+		)
+		.flatMap((combinedDomains) =>
+			focusKeys_.map((focusKey) => [...combinedDomains, focusKey]),
+		);
+
+	if (areThereNoTrailingRanges) return enumeratedKeys;
+
+	const minRangeArr: MIN_QUERY_RANGE_KEY[] = new Array(trailingRanges_).fill(
+		MIN_QUERY_RANGE_KEY,
+	);
+	const maxRangeArr: MAX_QUERY_RANGE_KEY[] = new Array(trailingRanges_).fill(
+		MAX_QUERY_RANGE_KEY,
+	);
+
+	// If there's at least one trailing range, we must convert the preceding keys all to ranges
+	return enumeratedKeys.map<EqualityishRange>((key) => ({
+		gt: [...key, ...minRangeArr] as never,
+		lt: [...key, ...maxRangeArr] as never,
+	}));
+};
 
 const getQueryKeysForEqualityish = (
 	condition: EqualityishCondition,
 	indexColumnLikes: AtLeastOne<ColumnLike>,
-): AtLeastOne<AdapterValidKey> | undefined => {
+): AtLeastOne<AdapterValidKey> | AtLeastOne<EqualityishRange> | undefined => {
 	const candidates = _collectPositionalKeyCandidates(
 		condition,
 		indexColumnLikes,
@@ -325,7 +392,10 @@ const getQueryKeysForEqualityish = (
 
 	if (!candidates) return;
 
-	return assertAtLeastOne(_enumerateCompositesFromKeyCandidates(candidates));
+	// Ignore the dirty casting :p
+	return assertAtLeastOne(
+		_enumerateCompositesFromKeyCandidates(candidates) as never,
+	) as AtLeastOne<AdapterValidKey> | AtLeastOne<EqualityishRange>;
 };
 
 const compareIdealIndexesForEqualityish: CompareIdealIndexes<
@@ -342,27 +412,27 @@ const compareIdealIndexesForEqualityish: CompareIdealIndexes<
 	if (
 		challenger.mode_ === "query" &&
 		existing.mode_ === "query" &&
-		challenger.keys_.length !== existing.keys_.length
+		challenger.ranges_.length !== existing.ranges_.length
 	)
-		return challenger.keys_.length < existing.keys_.length
+		return challenger.ranges_.length < existing.ranges_.length
 			? challenger
 			: existing;
 
 	const moreIdealIndex = compareIdealIndexesForValueComparison(
 		refColumnLike,
-		challenger.index_,
-		existing.index_,
+		challenger,
+		existing,
 		sortingConditions,
 	);
 
-	return challenger.index_ === moreIdealIndex ? challenger : existing;
+	return challenger === moreIdealIndex ? challenger : existing;
 };
 
 export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparison<
 	EqualityishCondition,
 	IdealIndexForEqualityish
 > = (condition, sortingConditions) => {
-	if (canConditionNotUseIndexesDirectly(condition)) return;
+	if (!canConditionUseIndexesDirectly(condition)) return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
@@ -370,12 +440,11 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 	let idealIndex: IdealIndexForEqualityish | undefined;
 
 	for (const relevantIndex of relevantIndexes) {
-		if (relevantIndex.type === MultiEntry) continue;
-
 		const relevantIndexColumnLikes = relevantIndex.columnLikes;
 
-		// the index is useless if another column-like besides the one for the condition is nullable
 		if (
+			relevantIndex.type === MultiEntry ||
+			// the index is useless if another column-like besides the one for the condition is nullable
 			isAnyOtherColumnLikeInIndexNullable(
 				relevantIndexColumnLikes,
 				conditionColumnLike,
@@ -387,10 +456,19 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 			condition,
 			relevantIndexColumnLikes,
 		);
+		const sortingCriteria = getSortingCriteriaFromIndex(
+			sortingConditions,
+			relevantIndex,
+		);
 
 		const candidateIdealIndex: IdealIndexForEqualityish = queryKeys
-			? { index_: relevantIndex, keys_: queryKeys, mode_: "query" }
-			: { index_: relevantIndex, mode_: "scan" };
+			? {
+					index_: relevantIndex,
+					mode_: "query",
+					ranges_: queryKeys,
+					sort_: sortingCriteria,
+				}
+			: { index_: relevantIndex, mode_: "scan", sort_: sortingCriteria };
 
 		idealIndex = compareIdealIndexesForEqualityish(
 			conditionColumnLike,
@@ -403,6 +481,20 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 	return idealIndex;
 };
 
+interface PositionalRangeCandidates {
+	/** For composite keys where the relevant range condition isn't leftmost, so we need to use the domain for column-likes we find and pad em */
+	domains_: KeyGroup[];
+
+	/** The relevant range we're working with, whose values are sourced from the condition itself */
+	focusRange_: Omit<StorageKeyRange, "only">;
+
+	/** For cases where the terminal range condition is exclusive (> or <) and so we need to pad the rest of the composite (if the condition's column-like is not rightmost) for correctness */
+	suffix_?: {
+		gt?: MAX_QUERY_RANGE_KEY | null;
+		lt?: MIN_QUERY_RANGE_KEY | MAX_QUERY_RANGE_KEY;
+	};
+}
+
 interface _IdealIndexForRangeish extends IdealIndexBase<NonMultiEntryIdx> {
 	mode_: "query";
 
@@ -414,118 +506,6 @@ interface _IdealIndexForRangeish extends IdealIndexBase<NonMultiEntryIdx> {
 }
 type IdealIndexForRangeish = _IdealIndexForRangeish | IdealIndexForScanOnly;
 
-/** For composite keys where the relevant range condition isn't leftmost, so we need to use the domain for column-likes we find and pad em */
-interface PositionalRangeCandidatePrefix {
-	key: AdapterValidKey;
-	type: "prefix";
-}
-
-/** The relevant range we're looking for */
-interface PositionalRangeCandidateTerminal {
-	gt?: { open: boolean; key: AdapterValidKey };
-	lt?: { open: boolean; key: AdapterValidKey };
-	type: "terminal";
-}
-
-/** For cases where the terminal range condition is exclusive (> or <) and so we need to pad the rest of the composite (if the terminal broke it early) for correctness */
-interface PositionalRangeCandidateSuffix {
-	gt?: MAX_QUERY_RANGE_KEY;
-	lt?: MIN_QUERY_RANGE_KEY;
-	type: "suffix";
-}
-
-type PositionalRangeCandidateMember =
-	| PositionalRangeCandidateTerminal
-	| PositionalRangeCandidatePrefix
-	| PositionalRangeCandidateSuffix;
-
-/**
- * This is effectively [...ReadonlyArray<Prefix>[], Terminal, ...(readonly [Suffix])[]], so prefixes come first (if any), then the GUARANTEED terminal, then suffixes last (if any), but atm (24-10-2026), typescript doesn't like more than 1 rest array in a type :p
- */
-type PositionalRangeCandidates =
-	| readonly [readonly [PositionalRangeCandidateTerminal]]
-	| ReadonlyArray<
-			| ReadonlyArray<PositionalRangeCandidatePrefix>
-			| readonly [PositionalRangeCandidateTerminal]
-			| readonly [PositionalRangeCandidateSuffix]
-	  >;
-
-const _getPositionalRangeCandidatePrefix = (
-	condition: RangeishCondition,
-): ReadonlyArray<PositionalRangeCandidatePrefix> =>
-	getKeyDomainFromColumnLike(condition.columnLike_).map((member) => ({
-		key: member,
-		type: "prefix",
-	}));
-
-const _getPositionalRangeCandidateTerminal = (
-	condition: RangeishCondition,
-): [PositionalRangeCandidateTerminal] => {
-	switch (condition.type) {
-		case "gt":
-		case "lt":
-			return [
-				{
-					type: "terminal",
-					[condition.type]: {
-						key: condition.queryKey_,
-						open: !condition.inclusive_,
-					},
-				},
-			];
-		case "range":
-			return [
-				{
-					gt: {
-						key: condition.min_.queryKey_,
-						open: !condition.min_.inclusive_,
-					},
-					lt: {
-						key: condition.max_.queryKey_,
-						open: !condition.max_.inclusive_,
-					},
-					type: "terminal",
-				},
-			];
-	}
-};
-
-/**
- * Only exclusive bounds (> or <) need explicit handling since they're more specific than their inclusive versions (>= or <=)
- */
-const _getPositionalRangeCandidateSuffix = (
-	condition: RangeishCondition,
-): [PositionalRangeCandidateSuffix] => {
-	const _undefined = undefined;
-
-	switch (condition.type) {
-		case "gt":
-			return [
-				{
-					// For age > 5, on index [status, age, city], ["a", 5, "NYC"] > ["a", 5] but not ["a", 5, MAX_QUERY_RANGE_KEY] since the bound MUST sit above every row with the age of 5
-					gt: condition.inclusive_ ? _undefined : MAX_QUERY_RANGE_KEY,
-					type: "suffix",
-				},
-			];
-		case "lt":
-			return [
-				{
-					// Similar logic to `gt` but 'inversed'
-					lt: condition.inclusive_ ? _undefined : MIN_QUERY_RANGE_KEY,
-					type: "suffix",
-				},
-			];
-		case "range":
-			return [
-				{
-					gt: condition.min_.inclusive_ ? _undefined : MAX_QUERY_RANGE_KEY,
-					lt: condition.max_.inclusive_ ? _undefined : MIN_QUERY_RANGE_KEY,
-					type: "suffix",
-				},
-			];
-	}
-};
-
 /**
  * NOTE: Assumes that the index column-likes will always contain the column-like of the given condition, and said index column-likes are not disqualified by nullability
  */
@@ -533,132 +513,129 @@ const _collectPositionalRangeCandidates = (
 	condition: RangeishCondition,
 	indexColumnLikes: AtLeastOne<ColumnLike>,
 ): PositionalRangeCandidates | undefined => {
-	const candidates: [...PositionalRangeCandidates] = [];
+	const { type: conditionType, columnLike_: conditionColumnLike } = condition;
+	const candidates: PositionalRangeCandidates = {
+		domains_: [],
+		focusRange_: {},
+	};
 
 	let hasSeenConditionColumnLike = false,
 		enumeratedKeyCount = 1;
 
 	for (const indexColumnLike of indexColumnLikes) {
+		if (areColumnLikesEqual(conditionColumnLike, indexColumnLike)) {
+			hasSeenConditionColumnLike = true;
+
+			const isOneSidedRange = conditionType === "gt" || conditionType === "lt";
+			const focusRange = isOneSidedRange
+				? {
+						[condition.type]: {
+							key: condition.queryKey_,
+							open: !condition.inclusive_,
+						},
+					}
+				: {
+						gt: {
+							key: condition.min_.queryKey_,
+							open: !condition.min_.inclusive_,
+						},
+						lt: {
+							key: condition.max_.queryKey_,
+							open: !condition.max_.inclusive_,
+						},
+					};
+
+			// When a one-sided bound applies to a non-leftmost column, it can spill into sibling domain blocks (e.g., `gt(age, 5)` on [status, age] could match rows from different status values (e.g status is an enum for 'pending' | 'completed')).
+			// To restrict results to the current domain block and prevent matching undesirables, clamp the range by closing the opposite end.
+			if (isOneSidedRange && candidates.domains_.length)
+				focusRange[conditionType === "gt" ? "lt" : "gt"] = {
+					key:
+						conditionType === "gt" ? MAX_QUERY_RANGE_KEY : MIN_QUERY_RANGE_KEY,
+					open: false,
+				};
+
+			candidates.focusRange_ = focusRange;
+		} else if (hasSeenConditionColumnLike) {
+			// for trailing padding
+			candidates.suffix_ =
+				conditionType === "gt"
+					? {
+							// For age > 5, on index [status, age, city], ["a", 5, "NYC"] > ["a", 5] but not ["a", 5, MAX_QUERY_RANGE_KEY] since the bound MUST sit above every row with the age of 5
+							gt: condition.inclusive_ ? null : MAX_QUERY_RANGE_KEY,
+						}
+					: conditionType === "lt"
+						? {
+								// Somewhat similar logic to `gt`
+								lt: condition.inclusive_
+									? MAX_QUERY_RANGE_KEY
+									: MIN_QUERY_RANGE_KEY,
+							}
+						: {
+								gt: condition.min_.inclusive_ ? null : MAX_QUERY_RANGE_KEY,
+								lt: condition.max_.inclusive_
+									? MAX_QUERY_RANGE_KEY
+									: MIN_QUERY_RANGE_KEY,
+							};
+
+			// we don't need to iterate more once we know at least one trailing column-like exists
+			break;
+		} else {
+			// for preceding padding
+			const domains = getKeyDomainFromColumnLike(indexColumnLike);
+
+			if (!domains.length) return;
+
+			candidates.domains_.push(domains);
+			enumeratedKeyCount *= domains.length;
+		}
+
 		// Too many queries to make, so give up for a full scan strategy
 		if (enumeratedKeyCount > MAX_ENUMERATED_COMPOSITE_KEYS) return;
-
-		if (areColumnLikesEqual(condition.columnLike_, indexColumnLike)) {
-			hasSeenConditionColumnLike = true;
-			candidates.push(_getPositionalRangeCandidateTerminal(condition));
-		} else {
-			const candidate = hasSeenConditionColumnLike
-				? _getPositionalRangeCandidateSuffix(condition)
-				: _getPositionalRangeCandidatePrefix(condition);
-
-			if (!candidate.length) return;
-
-			candidates.push(candidate);
-			enumeratedKeyCount *= candidate.length;
-		}
 	}
 
 	return candidates;
 };
 
-const _initRangePartFromCandidateMember = (
-	member: PositionalRangeCandidateMember,
-): StorageKeyRange => {
-	if (member.type === "prefix") {
-		// Stuff it under `only` cus we'll move it off once we reach the 'terminal' candidate member
-		return { only: [member.key] };
-	} else if (member.type === "terminal") {
-		const range: StorageKeyRange = {};
+const _enumerateCompositesFromRangeCandidates = ({
+	domains_,
+	focusRange_,
+	suffix_,
+}: PositionalRangeCandidates): ReadonlyArray<StorageKeyRange> => {
+	if (!domains_.length && !suffix_) return [focusRange_];
 
-		// Wrap them in an array since we know the end result are composite keys
-		if (member.gt) range.gt = { key: [member.gt.key], open: member.gt.open };
-		if (member.lt) range.lt = { key: [member.lt.key], open: member.lt.open };
+	return domains_
+		.reduce<KeyGroup[]>(
+			(combinedDomains, domain) =>
+				combinedDomains.flatMap((partialDomain) =>
+					domain.map((member) => [...partialDomain, member]),
+				),
+			// One empty prefix, so the domains are still enumerated when there are no preceding domains
+			[[]],
+		)
+		.map<typeof focusRange_>((combinedDomain) => {
+			const range: typeof focusRange_ = {};
 
-		return range;
-	}
-	// A suffix member can't be in the first candidate
-	else
-		throw createInternalError(
-			`Invalid suffix positional range candidate found`,
-		);
-};
+			if (focusRange_.gt)
+				range.gt = {
+					...focusRange_.gt,
+					key: [
+						...combinedDomain,
+						focusRange_.gt.key,
+						// Append the suffix if present
+						...(suffix_?.gt != null ? [suffix_.gt] : []),
+					],
+				};
 
-const _mergeCandidateMemberIntoRangePart = (
-	rangePart: Readonly<StorageKeyRange>,
-	candidateMember: PositionalRangeCandidateMember,
-): StorageKeyRange => {
-	if (candidateMember.type === "prefix") {
-		// Append to the existing `only`
-		return {
-			only: assertArrayOfKeys(rangePart.only).concat(candidateMember.key),
-		};
-	} else if (candidateMember.type === "terminal") {
-		const range: StorageKeyRange = {};
+			if (focusRange_.lt)
+				range.lt = {
+					...focusRange_.lt,
+					key: [...combinedDomain, focusRange_.lt.key],
+					// Append the suffix if present
+					...(suffix_?.lt != null ? [suffix_.lt] : []),
+				};
 
-		// Copy over the key at `only` (if any) since those are the domains we need to prepend against the actual range that should be queried
-		const keyPrefix = rangePart.only ? assertArrayOfKeys(rangePart.only) : [];
-
-		// We can discard `only` afterwards
-		if (candidateMember.gt)
-			range.gt = {
-				key: keyPrefix.concat(candidateMember.gt.key),
-				open: candidateMember.gt.open,
-			};
-		if (candidateMember.lt)
-			range.lt = {
-				key: keyPrefix.concat(candidateMember.lt.key),
-				open: candidateMember.lt.open,
-			};
-
-		return range;
-	} else {
-		const range: StorageKeyRange = {};
-
-		// Append suffixes to the existing ranges IF they're open/exclusive
-		if (rangePart.gt)
-			range.gt = {
-				...rangePart.gt,
-				key:
-					rangePart.gt.open && candidateMember.gt
-						? assertArrayOfKeys(rangePart.gt.key).concat(candidateMember.gt)
-						: rangePart.gt.key,
-			};
-		if (rangePart.lt)
-			range.lt = {
-				...rangePart.lt,
-				key:
-					rangePart.lt.open && candidateMember.lt
-						? assertArrayOfKeys(rangePart.lt.key).concat(candidateMember.lt)
-						: rangePart.lt.key,
-			};
-		return range;
-	}
-};
-
-const _enumerateCompositesFromRangeCandidates = (
-	candidates: PositionalRangeCandidates,
-): ReadonlyArray<StorageKeyRange> => {
-	const firstCandidate = candidates[0];
-
-	if (firstCandidate && candidates.length === 1) {
-		if (firstCandidate[0].type !== "terminal")
-			throw createInternalError(
-				`Unidentified candidate found of type '${firstCandidate[0].type}'`,
-			);
-
-		return [firstCandidate[0]];
-	}
-
-	return candidates.reduce<ReadonlyArray<StorageKeyRange>>(
-		(compositeRanges, candidate) =>
-			compositeRanges.length
-				? compositeRanges.flatMap((rangePart) =>
-						candidate.map((candidateMember) =>
-							_mergeCandidateMemberIntoRangePart(rangePart, candidateMember),
-						),
-					)
-				: candidate.map(_initRangePartFromCandidateMember),
-		[],
-	);
+			return range;
+		});
 };
 
 const getQueryKeysForRangeish = (
@@ -711,12 +688,12 @@ const compareIdealIndexesForRangeish: CompareIdealIndexes<
 
 	const moreIdealIndex = compareIdealIndexesForValueComparison(
 		refColumnLike,
-		challenger.index_,
-		existing.index_,
+		challenger,
+		existing,
 		sortingConditions,
 	);
 
-	return challenger.index_ === moreIdealIndex ? challenger : existing;
+	return challenger === moreIdealIndex ? challenger : existing;
 };
 
 export const getIdealIndexForRangeishCondition: GetIdealIndexForValueComparison<
@@ -729,12 +706,11 @@ export const getIdealIndexForRangeishCondition: GetIdealIndexForValueComparison<
 	let idealIndex: IdealIndexForRangeish | undefined;
 
 	for (const relevantIndex of relevantIndexes) {
-		if (relevantIndex.type === MultiEntry) continue;
-
 		const relevantIndexColumnLikes = relevantIndex.columnLikes;
 
-		// the index is useless if another column-like besides the one for the condition is nullable
 		if (
+			relevantIndex.type === MultiEntry ||
+			// the index is useless if another column-like besides the one for the condition is nullable
 			isAnyOtherColumnLikeInIndexNullable(
 				relevantIndexColumnLikes,
 				conditionColumnLike,
@@ -746,10 +722,19 @@ export const getIdealIndexForRangeishCondition: GetIdealIndexForValueComparison<
 			condition,
 			relevantIndexColumnLikes,
 		);
+		const sortingCriteria = getSortingCriteriaFromIndex(
+			sortingConditions,
+			relevantIndex,
+		);
 
 		const candidateIdealIndex: IdealIndexForRangeish = queryRanges
-			? { index_: relevantIndex, mode_: "query", ranges_: queryRanges }
-			: { index_: relevantIndex, mode_: "scan" };
+			? {
+					index_: relevantIndex,
+					mode_: "query",
+					ranges_: queryRanges,
+					sort_: sortingCriteria,
+				}
+			: { index_: relevantIndex, mode_: "scan", sort_: sortingCriteria };
 
 		idealIndex = compareIdealIndexesForRangeish(
 			conditionColumnLike,
@@ -766,13 +751,36 @@ interface _IdealIndexForHasishCondition
 	extends IdealIndexBase<MultiEntryIdxBuilderResult> {
 	mode_: "query";
 
-	/** At least one range that must be queried on the given index.
-	 *
-	 * For more than a single range, union the results of the queried ranges.
-	 */
-	ranges_: AtLeastOne<StorageKeyRange>;
+	range_: StorageKeyRange;
 }
 type IdealIndexForHasishCondition = _IdealIndexForHasishCondition;
+
+const getQueryKeysForHasish = (condition: HasishCondition): StorageKeyRange => {
+	switch (condition.type) {
+		case "has":
+			return { only: condition.queryKey_ };
+		case "hasBetween":
+			return {
+				gt: {
+					key: condition.min_.queryKey_,
+					open: !condition.min_.inclusive_,
+				},
+				lt: {
+					key: condition.max_.queryKey_,
+					open: !condition.max_.inclusive_,
+				},
+			};
+
+		case "hasGt":
+		case "hasLt":
+			return {
+				[condition.type === "hasGt" ? "gt" : "lt"]: {
+					key: condition.queryKey_,
+					open: !condition.inclusive_,
+				},
+			};
+	}
+};
 
 const compareIdealIndexesForHasish: CompareIdealIndexes<
 	IdealIndexForHasishCondition
@@ -784,57 +792,17 @@ const compareIdealIndexesForHasish: CompareIdealIndexes<
 	if (challenger.mode_ !== existing.mode_)
 		return challenger.mode_ === "scan" ? existing : challenger;
 
-	// More ranges means more queries that must be union-ed
-	// This might be effectively dead code till I add `hasIn`/`hasOneOf`
-	if (
-		challenger.mode_ === "query" &&
-		existing.mode_ === "query" &&
-		challenger.ranges_.length !== existing.ranges_.length
-	)
-		return challenger.ranges_.length < existing.ranges_.length
-			? challenger
-			: existing;
+	if (challenger.index_.isUnique && !existing.index_.isUnique)
+		return challenger;
 
 	return existing;
-};
-
-const getQueryKeysForHasish = (
-	condition: HasishCondition,
-): AtLeastOne<StorageKeyRange> => {
-	switch (condition.type) {
-		case "has":
-			return [{ only: condition.queryKey_ }];
-		case "hasBetween":
-			return [
-				{
-					gt: {
-						key: condition.min_.queryKey_,
-						open: !condition.min_.inclusive_,
-					},
-					lt: {
-						key: condition.max_.queryKey_,
-						open: !condition.max_.inclusive_,
-					},
-				},
-			];
-		case "hasGt":
-		case "hasLt":
-			return [
-				{
-					[condition.type === "hasGt" ? "gt" : "lt"]: {
-						key: condition.queryKey_,
-						open: !condition.inclusive_,
-					},
-				},
-			];
-	}
 };
 
 export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 	HasishCondition,
 	IdealIndexForHasishCondition
 > = (condition, sortingConditions) => {
-	if (canConditionNotUseIndexesDirectly(condition)) return;
+	if (!canConditionUseIndexesDirectly(condition)) return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 
@@ -850,7 +818,8 @@ export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 		const candidateIdealIndex: IdealIndexForHasishCondition = {
 			index_: relevantIndex,
 			mode_: "query",
-			ranges_: queryRanges,
+			range_: queryRanges,
+			sort_: getSortingCriteriaFromIndex(sortingConditions, relevantIndex),
 		};
 
 		idealIndex = compareIdealIndexesForHasish(
@@ -872,12 +841,12 @@ const compareIdealIndexesForScanOnly: CompareIdealIndexes<
 
 	const moreIdealIndex = compareIdealIndexesForValueComparison(
 		refColumnLike,
-		challenger.index_,
-		existing.index_,
+		challenger,
+		existing,
 		sortingConditions,
 	);
 
-	return challenger.index_ === moreIdealIndex ? challenger : existing;
+	return challenger === moreIdealIndex ? challenger : existing;
 };
 
 export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
@@ -887,7 +856,7 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	>,
 	IdealIndexForScanOnly
 > = (condition, sortingConditions) => {
-	if (canConditionNotUseIndexesDirectly(condition)) return;
+	if (!isCustomCondition(condition)) return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
@@ -895,11 +864,22 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	let idealIndex: IdealIndexForScanOnly | undefined;
 
 	for (const relevantIndex of relevantIndexes) {
-		if (relevantIndex.type === MultiEntry) continue;
+		if (
+			relevantIndex.type === MultiEntry ||
+			isAnyOtherColumnLikeInIndexNullable(
+				relevantIndex.columnLikes,
+				conditionColumnLike,
+			)
+		)
+			continue;
 
 		idealIndex = compareIdealIndexesForScanOnly(
 			conditionColumnLike,
-			{ index_: relevantIndex, mode_: "scan" },
+			{
+				index_: relevantIndex,
+				mode_: "scan",
+				sort_: getSortingCriteriaFromIndex(sortingConditions, relevantIndex),
+			},
 			idealIndex,
 			sortingConditions,
 		);
@@ -908,12 +888,24 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	return idealIndex;
 };
 
-interface IdealIndexForAndCondition extends IdealIndexBase, ScanOnlyIndex {
-	/** Other conditions that could not be put into the query */
+/**
+ * The best index for an `AND` condition is the one that stuffs the most sub-conditions in (composite or not), and every stuffed condition is written off from in-memory filtering. The only thing that outranks absorption is a more-cardinal alternative; a conventionally-unique index fully fulfilled by equality-ish conditions yields at-most-~1 rows per key combination.
+ *
+ * Composite stuffing follows Postgres' multicolumn B-tree rules (https://www.postgresql.org/docs/current/indexes-multicolumn.html): equality constraints chain on leading columns, the first non-equality column contributes at most one inequality that terminates the chain, and constraints to the right of it can't reduce the scanned portion of the index (they stay residual and must be filtered on the results).
+ */
+interface IdealIndexForAndCondition
+	extends IdealIndexBase<AnyIdxBuilderResult> {
+	/** Conditions left over for in-memory filtering. When `mustScan_`, this includes ALL sub-conditions */
 	filter_: ReadonlyArray<QueryCondition>;
 
-	/** Matched conditions in the same order as what the index expects, so it can be lowered to a query  */
+	/** Conditions stuffed into the index, in the same order as the index's column-likes so they can be lowered to a query.
+	 *
+	 * Empty if `mustScan_` cus a scanned index answers none of the conditions on its own
+	 */
 	matched_: ReadonlyArray<ValueComparisonCondition>;
+
+	/** When `true`, the index can't be lowered to a query, so every sub-condition must be re-evaluated in-memory against each scanned row */
+	mustScan_: boolean;
 }
 
 /** Equality-ish condition with a unique / primary key (since it results in at-most ~1 or few results) */
@@ -934,7 +926,7 @@ const isAndConditionIndexMostCardinal = (
 	);
 };
 
-const getBetterIndexForAndCondition = (
+const compareIndexesForAndCondition = (
 	challenger?: IdealIndexForAndCondition,
 	existing?: IdealIndexForAndCondition,
 	sortingConditions?: AtLeastOneOrderByCondition,
@@ -959,8 +951,8 @@ const getBetterIndexForAndCondition = (
 	// At this point, we may be able to shave off the semi-expensive cost of sorting
 	if (
 		sortingConditions &&
-		doesIndexSatisfySorting(sortingConditions, challenger.index_) &&
-		!doesIndexSatisfySorting(sortingConditions, existing.index_)
+		canSortingCriteriaBeDelegatedToIndexOrdering(challenger.sort_) &&
+		!canSortingCriteriaBeDelegatedToIndexOrdering(existing.sort_)
 	)
 		return challenger;
 
@@ -976,7 +968,7 @@ const isIndexDisqualifiedByNullMatchingConditions = (
 ): boolean =>
 	subConditions.some(
 		(condition) =>
-			canConditionMatchNullRows(condition) &&
+			isCustomCondition(condition) &&
 			getColumnFromColumnLike(condition.columnLike_)["~cfg"].isNullable &&
 			isColumnLikeInIndex(indexColumnLikes, condition.columnLike_),
 	);
@@ -1044,7 +1036,7 @@ const buildCompositeConditionChain = (
 
 		for (const subCondition of subConditions) {
 			if (
-				!canConditionMatchNullRows(subCondition) &&
+				!isCustomCondition(subCondition) &&
 				subCondition.type !== "not" &&
 				subCondition.type !== "and" &&
 				subCondition.type !== "or"
@@ -1132,7 +1124,7 @@ const getIdealIndexForCompositableSubCondition: GetIdealIndexForSubCondition<
 			mustScan_: !possibleCompositeConditionChain.length,
 		};
 
-		bestFoundIndex = getBetterIndexForAndCondition(
+		bestFoundIndex = compareIndexesForAndCondition(
 			possibleAndConditionIndex,
 			bestFoundIndex,
 			sortingConditions,
@@ -1228,7 +1220,7 @@ export const getIdealIndexForAndCondition = (
 			sortingConditions,
 		);
 
-		bestFoundIndex = getBetterIndexForAndCondition(
+		bestFoundIndex = compareIndexesForAndCondition(
 			newlyFoundIndex,
 			bestFoundIndex,
 			sortingConditions,

@@ -45,7 +45,7 @@ import {
 	getBestIndexForAndCondition,
 	getBestIndexForValueComparisonCondition,
 } from "./ideal-index";
-import { getQueryDirectionOrOrderingIfIndexSatisfiesSorting } from "./sorting";
+import { getSortingCriteriaFromIndex } from "./sorting";
 
 // TODO: add an optimization for missing required composites within a small bounded domain/ enum
 
@@ -260,7 +260,7 @@ const createFullScanPlan: QueryPlanCreator<QueryCondition, FullScanPlan> = ({
 }) => {
 	// Full scans are always done on the table level, so we use the table primary key
 	const directionOrOrdering = orderBy_
-		? getQueryDirectionOrOrderingIfIndexSatisfiesSorting(
+		? getSortingCriteriaFromIndex(
 				orderBy_,
 				getTableFromColumnLike(orderBy_[0].columnLike).pk,
 			)
@@ -289,11 +289,10 @@ const getSharedPlanContextForValueComparisonCondition = ({
 			createFullScanPlan({ ...limitAndOffset, orderBy_, query_ }),
 		] as const;
 
-	const directionOrOrdering =
-		getQueryDirectionOrOrderingIfIndexSatisfiesSorting(
-			orderBy_,
-			bestIndex.index_,
-		);
+	const directionOrOrdering = getSortingCriteriaFromIndex(
+		orderBy_,
+		bestIndex.index_,
+	);
 
 	return [{ ...directionOrOrdering, ...bestIndex }, null] as const;
 };
@@ -938,7 +937,7 @@ const resolveActualResultOrderingForSubConditions = (
 	subConditions: Iterable<QueryCondition>,
 	sharedIndexTarget?: IndexTarget,
 	sortingConditions?: AtLeastOneOrderByCondition,
-): ReturnType<typeof getQueryDirectionOrOrderingIfIndexSatisfiesSorting> => {
+): ReturnType<typeof getSortingCriteriaFromIndex> => {
 	if (!sharedIndexTarget) return { orderBy_: sortingConditions };
 
 	let sharedRawIndex: AnyIdxBuilderResult | undefined;
@@ -962,10 +961,7 @@ const resolveActualResultOrderingForSubConditions = (
 	}
 
 	return sharedRawIndex
-		? getQueryDirectionOrOrderingIfIndexSatisfiesSorting(
-				sortingConditions,
-				sharedRawIndex,
-			)
+		? getSortingCriteriaFromIndex(sortingConditions, sharedRawIndex)
 		: { orderBy_: sortingConditions };
 };
 
@@ -1060,8 +1056,7 @@ const createQueryPlanFromAndCondition: QueryPlanCreator<
 	const indexTarget = convertIndexToIndexTarget(index_);
 
 	if (!mustScan_) {
-		const directionOrOrdering =
-			getQueryDirectionOrOrderingIfIndexSatisfiesSorting(rawOrderBy, index_);
+		const directionOrOrdering = getSortingCriteriaFromIndex(rawOrderBy, index_);
 
 		const [firstMatched] = matched_;
 		const firstMatchedType = firstMatched?.type;
