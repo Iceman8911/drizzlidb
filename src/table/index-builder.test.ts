@@ -260,6 +260,45 @@ describe(IdxBuilder, () => {
 			);
 		});
 
+		it("rejects duplicate column-likes in a regular index", () => {
+			expectToThrowDrizzlidbError(
+				() => IDX_BUILDER_INITIALIZERS.idx().on(Users.c.name, Users.c.name),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects duplicate column-likes in a unique index", () => {
+			expectToThrowDrizzlidbError(
+				() => IDX_BUILDER_INITIALIZERS.uniq().on(Users.c.name, Users.c.name),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects duplicate column-likes in a primary key", () => {
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error - duplicate column-likes should be rejected
+				() => IDX_BUILDER_INITIALIZERS.pk().on(Users.c.id, Users.c.id),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects duplicate non-serial column-likes in a primary key", () => {
+			expectToThrowDrizzlidbError(
+				() => IDX_BUILDER_INITIALIZERS.pk().on(Users.c.name, Users.c.name),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects a nullable column alongside a non-nullable one in a primary key", () => {
+			const { name, nullableSeed } = Users.c;
+
+			expectToThrowDrizzlidbError(
+				// @ts-expect-error - nullable columns should be rejected in primary keys
+				() => IDX_BUILDER_INITIALIZERS.pk().on(name, nullableSeed),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
 		it("rejects a non-indexable boolean column as a primary key", () => {
 			expectToThrowDrizzlidbError(
 				() =>
@@ -425,6 +464,26 @@ describe(IdxBuilder, () => {
 			expectToThrowDrizzlidbError(
 				// @ts-expect-error — boolean() in a composite is not indexable
 				() => IDX_BUILDER_INITIALIZERS.idx().on(name, flag),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects duplicate column-likes in a composite index", () => {
+			expectToThrowDrizzlidbError(
+				() =>
+					IDX_BUILDER_INITIALIZERS.idx().on(
+						Users.c.name,
+						Users.c.age,
+						Users.c.name,
+					),
+				DrizzlidbErrorCodeEnum.InvalidSchema,
+			);
+		});
+
+		it("rejects duplicate keyPath column-likes", () => {
+			const kp = Users.c.meta.keyPath("foo");
+			expectToThrowDrizzlidbError(
+				() => IDX_BUILDER_INITIALIZERS.idx().on(kp, kp),
 				DrizzlidbErrorCodeEnum.InvalidSchema,
 			);
 		});
