@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { array, number, string } from "@/column";
 import { createTable } from "@/table";
-import { QueryOrderMethods } from "../conditions/order-by";
+import { QueryOrderMethods } from "../../conditions/order-by";
 import {
 	CustomCondition,
 	EqualityCondition,
@@ -16,11 +16,11 @@ import {
 	LikeCondition,
 	QueryConditionMethods,
 	RangeCondition,
-} from "../conditions/where";
+} from "../../conditions/where";
 import {
 	getBestIndexForAndCondition,
 	getBestIndexForValueComparisonCondition,
-} from "./ideal-index";
+} from "./and-condition";
 
 const PlanningTable = createTable(
 	"planning",
