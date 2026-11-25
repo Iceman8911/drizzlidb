@@ -28,3 +28,15 @@ export function* mapIterable<TIterable extends _Iterable, TMappedType>(
 		yield mapper(x as never);
 	}
 }
+
+export function* filterIterable<
+	TIterable extends _Iterable,
+	TIterType = ExtractIteratedType<[TIterable]>,
+>(
+	iterable: TIterable,
+	filter: (val: TIterType) => boolean,
+): Generator<TIterType> {
+	for (const x of iterable) {
+		if (filter(x as never)) yield x as never;
+	}
+}
