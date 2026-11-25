@@ -39,6 +39,7 @@
 - [ ] Consider computed column behavior during migrations: dependent columns altered / renamed / dropped
 - [ ] Pull existing index names from adapter during migrations to check inconsistencies
 - [ ] Add table-level hooks (before/after create, update, delete) — also enables full-text search with multi-entry indexes
+- [ ] Make boolean and bigint adapters have an `.indexable()` method over the `indexable` config property in thier factories
 
 ## Adapters
 - [ ] Add KV adapter (memory adapter is complete)
@@ -70,6 +71,7 @@
 
 ## Indexing
 - [x] Add composite + multi-entry index support
+- [ ] Rows from multi-range index unions aren't globally index-ordered (segments concatenate in enumeration order), so sorting must be claimed only for single-range/single-key plans: gate the `doesIndexSatisfySorting` tiebreak in the `ideal-index.ts` comparators and `direction_` propagation in `plan-generation.ts` on `ranges_.length === 1`. Lift later by emitting ranges in adapter-key order (disjoint by construction, so sorted concatenation works) or via cursor range-walking for `inArray` (Dexie `anyOf` style, order-agnostic), then drop the gates
 - [ ] Support partial indexes
 - [ ] Store metatable map for column names and index names (optimization)
 - [ ] Store separate internal properties for indexable full scans (e.g., nullish column meta)
