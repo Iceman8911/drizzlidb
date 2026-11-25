@@ -100,6 +100,11 @@ export type AnyIdxBuilderResult =
 	| PrimaryKeyBuilderResult
 	| SecondaryKeyBuilderResult;
 
+export type NonMultiEntryIndex =
+	| PrimaryKeyBuilderResult
+	| RegularIdxBuilderResult
+	| UniqueIdxBuilderResult;
+
 /** The index is undoubtedly unique, esepcailly in a more conventional RBDMS */
 export type AnyConventionallyUniqueIndex =
 	| PrimaryKeyBuilderResult
