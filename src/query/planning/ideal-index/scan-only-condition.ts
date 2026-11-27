@@ -15,8 +15,8 @@ import {
 import { getSortingCriteriaFromIndex } from "../sorting";
 import {
 	type CompareIdealIndexesForColumnLike,
+	canConditionMatchNullRowsAndForceFullScan,
 	compareIdealIndexesForValueComparison,
-	doesConditionRequireFullScan,
 	type GetIdealIndexForValueComparison,
 	type IdealIndexBase,
 } from "./shared";
@@ -50,7 +50,7 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	>,
 	IdealIndexForScanOnly
 > = (condition, sortingConditions) => {
-	if (!doesConditionRequireFullScan(condition)) return;
+	if (!canConditionMatchNullRowsAndForceFullScan(condition)) return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);

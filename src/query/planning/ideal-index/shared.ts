@@ -2,7 +2,10 @@ import { type AdapterValidKey, isValidAdapterKey } from "@/adapter/shared";
 import { areColumnLikesEqual, Column } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/column-like";
 import type { AtLeastOneOrderByCondition } from "@/query/conditions/order-by";
-import type { CustomCondition, QueryCondition } from "@/query/conditions/where";
+import type {
+	LogicalComparisonCondition,
+	QueryCondition,
+} from "@/query/conditions/where";
 import { createInternalError } from "@/shared/error";
 import { getValueTypeName } from "@/shared/util";
 import {
@@ -10,6 +13,7 @@ import {
 	IdxBuilderTypeEnum,
 	isIndexConventionallyUnique,
 } from "@/table/index-builder";
+import { isColumnLikeNullable } from "@/table/index-util";
 import {
 	canSortingCriteriaBeDelegatedToIndexOrdering,
 	type SortingCriteria,
@@ -82,9 +86,53 @@ export const canConditionUseIndexesDirectly = (
 	}
 };
 
-export const doesConditionRequireFullScan = (
+function* iterateThroughLogicalComparisonNestedSubConditions(
+	parentCondition: LogicalComparisonCondition,
+): Generator<Exclude<QueryCondition, LogicalComparisonCondition>> {
+	for (const [_, subCondition] of parentCondition.conditions_) {
+		if (subCondition.type === "and" || subCondition.type === "or")
+			yield* iterateThroughLogicalComparisonNestedSubConditions(subCondition);
+		else yield subCondition;
+	}
+}
+
+export const canConditionMatchNullRowsAndForceFullScan = (
 	condition: QueryCondition,
-): condition is CustomCondition => condition.type === "custom";
+): boolean => {
+	switch (condition.type) {
+		case "eq":
+		case "inArray":
+		case "gt":
+		case "lt":
+		case "range":
+		case "like":
+		case "isNull":
+		case "has":
+		case "hasBetween":
+		case "hasGt":
+		case "hasLt":
+			return false;
+		case "custom":
+			// Null rows may exist if the column-like is nullable and must fall back to a full scan to match them
+			return isColumnLikeNullable(condition.columnLike_);
+		case "and":
+		case "or": {
+			for (const subCondition of iterateThroughLogicalComparisonNestedSubConditions(
+				condition,
+			)) {
+				if (
+					subCondition.type === "custom" &&
+					isColumnLikeNullable(subCondition.columnLike_)
+				)
+					return true;
+			}
+
+			return false;
+		}
+		case "not":
+			throw createInternalError("Found 'not' condition");
+	}
+};
 
 export const getDomainOfAdapterKeysFromColumnLike = (
 	columnLike: ColumnLike,
