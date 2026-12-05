@@ -759,10 +759,15 @@ export class HasCondition
 
 	constructor(
 		override readonly columnLike_: ArrayColumn,
-		value_: AdapterSortableValue,
+		/** Since only array columns are allowed, we can guarantee the value is a valid key */
+		override readonly value_: AdapterValidKey,
 		readonly negated = false,
 	) {
 		super(columnLike_, value_);
+	}
+
+	override get queryKey_(): AdapterValidKey {
+		return this.value_;
 	}
 
 	override eval(val: AdapterSortableValue): boolean {
@@ -794,11 +799,16 @@ export class HasGreaterThanCondition
 
 	constructor(
 		override readonly columnLike_: ArrayColumn,
-		value_: AdapterSortableValue,
+		/** Since only array columns are allowed, we can guarantee the value is a valid key */
+		override readonly value_: AdapterValidKey,
 		inclusive_: boolean,
 		readonly negated = false,
 	) {
 		super(columnLike_, value_, inclusive_);
+	}
+
+	override get queryKey_(): AdapterValidKey {
+		return this.value_;
 	}
 
 	override eval(val: AdapterSortableValue): boolean {
@@ -830,11 +840,16 @@ export class HasLessThanCondition
 
 	constructor(
 		override readonly columnLike_: ArrayColumn,
-		value_: AdapterSortableValue,
+		/** Since only array columns are allowed, we can guarantee the value is a valid key */
+		override readonly value_: AdapterValidKey,
 		inclusive_: boolean,
 		readonly negated = false,
 	) {
 		super(columnLike_, value_, inclusive_);
+	}
+
+	override get queryKey_(): AdapterValidKey {
+		return this.value_;
 	}
 
 	override eval(val: AdapterSortableValue): boolean {
