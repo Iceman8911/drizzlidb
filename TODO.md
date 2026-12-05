@@ -12,6 +12,7 @@
 - [ ] Add custom callback support to `OrderByConditions`
 - [-] Add custom JS `where` condition
 - [-] Make queries more composable
+- [ ] Normalisation should never be necessary; an un-normalised query should produce the same result as the normalised variant. Normalisation (if we keep it) should simply reduce wasted work from sloppy queries.
 
 ## Column & Table
 - [ ] Add `id`s to columns and tables (`${name}--${id}`)
@@ -77,6 +78,7 @@
 - [ ] Store separate internal properties for indexable full scans (e.g., nullish column meta)
 - [ ] Prevent unwrapping in `like`/`ilike` if column is not indexed / primary constraint
 - [ ] Consider making index metadata smaller (e.g omitting falsy boolean properties)
+- [ ] Optimize more regexes and/or SQL pattern matching variants (e.g., extend beyond the existing `like`/`ilike` support with better index utilization and additional pattern operators)
 
 ## Type System
 - [x] Revert to ultra type-safe API (already present)
@@ -96,3 +98,4 @@
 
 ## Constants & Utilities
 - [ ] Document `MIN_KEY` (-Infinity) and `MAX_KEY` ([[]]) constants for querying
+- [ ] Enforce `MAX_QUERY_RANGE_KEY` bounds at write/index time: reject stored composite keys that exceed the sentinel depth (preventing planner fallback), while preserving performance for scalar JSON/custom paths
