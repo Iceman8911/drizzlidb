@@ -1,7 +1,7 @@
 type RecursiveArray = ReadonlyArray<RecursiveArray>;
 /** There is no max / largest key in indexedDB, since arrays can be arbitrarily nested.
  *
- * So this is just a compromise to create an unrealistically deeply nested array that would sort higher than 99.99% for usecases.
+ * So this is just a compromise to create an unrealistically deeply nested array that would sort higher than 99.99% of usecases.
  */
 export const MAX_QUERY_RANGE_KEY: RecursiveArray = ((depth: number) => {
 	type RecursiveArray = RecursiveArray[];

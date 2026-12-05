@@ -25,3 +25,5 @@ Assuming a composite index like `index().on(cols.a, cols.b, cols.c, cols.d)`
   - e.g `inArray(cols.status, ["pending", "processing", "completed"])` can execute 3 `getAll({ only: value })` queries.
   - for a larger `inArray()`, create a `Set` from the ids of comparison values (*pre-sorted*) and scan the index with a **cursor**, accepting entries whose id of the index key exists in the set. 
     - the cursor will be opened on the index with a range between the *smallest* and *largest* values in the set.
+- [] Negated `inArray()` on columns with domains can normalised to the complement.
+    - e.g for a condition `not(inArray(cols.a, [1, 2]))` where `cols.a` has a small domain like `1 | 2 | 3 | 4`, the condition can be normalised to `inArray(cols.a, [3, 4])`
