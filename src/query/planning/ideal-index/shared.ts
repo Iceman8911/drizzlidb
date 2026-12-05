@@ -3,8 +3,11 @@ import { areColumnLikesEqual, Column } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/column-like";
 import type { AtLeastOneOrderByCondition } from "@/query/conditions/order-by";
 import type {
-	LogicalComparisonCondition,
+	AndCondition,
+	CustomCondition,
+	OrCondition,
 	QueryCondition,
+	ValueComparisonCondition,
 } from "@/query/conditions/where";
 import { createInternalError } from "@/shared/error";
 import { getValueTypeName } from "@/shared/util";
@@ -29,14 +32,13 @@ export const MAX_ENUMERATED_COMPOSITE_KEYS = 50;
 export type EnumeratedKeyGroup = ReadonlyArray<AdapterValidKey>;
 
 // The best index for any given query condition is one that returns the results with the least (minimal/no filtering, direct querying, etc)
-export interface IdealIndexBase<TIndex extends AnyIdxBuilderResult> {
+export interface IdealIndexBase<
+	TIndex extends AnyIdxBuilderResult = AnyIdxBuilderResult,
+> {
 	/** The index to execute queries / scans on */
 	index_: TIndex;
 
-	/** If present, a sorting order must be used.
-	 *
-	 * If an array of order-by conditions, sorting cannot be delegated to index order and must be carried out in-memory.
-	 */
+	/** If an array of order-by conditions, sorting cannot be delegated to index order and must be carried out in-memory, otherwise it can be inlined into the index query/scan. */
 	sort_: SortingCriteria;
 }
 
@@ -86,59 +88,121 @@ export const canConditionUseIndexesDirectly = (
 	}
 };
 
-function* iterateThroughLogicalComparisonNestedSubConditions(
-	parentCondition: LogicalComparisonCondition,
-): Generator<Exclude<QueryCondition, LogicalComparisonCondition>> {
-	for (const [_, subCondition] of parentCondition.conditions_) {
-		if (subCondition.type === "and" || subCondition.type === "or")
-			yield* iterateThroughLogicalComparisonNestedSubConditions(subCondition);
-		else yield subCondition;
-	}
-}
-
-export const canConditionMatchNullRowsAndForceFullScan = (
+export function canConditionMatchNull(
+	condition: ValueComparisonCondition,
+): boolean;
+export function canConditionMatchNull(
+	condition: Exclude<QueryCondition, ValueComparisonCondition>,
+	/** Only useful for AND/OR conditions and is used to figure out what column-like to check the nullability against */
+	refColumnLike: ColumnLike,
+): boolean;
+export function canConditionMatchNull(
 	condition: QueryCondition,
-): boolean => {
+	refColumnLike?: ColumnLike,
+): boolean;
+export function canConditionMatchNull(
+	condition: QueryCondition,
+	_refColumnLike?: ColumnLike,
+): boolean {
 	switch (condition.type) {
 		case "eq":
 		case "inArray":
 		case "gt":
 		case "lt":
 		case "range":
-		case "like":
-		case "isNull":
 		case "has":
 		case "hasBetween":
 		case "hasGt":
 		case "hasLt":
+		case "like":
 			return false;
+		case "isNull":
+			return isColumnLikeNullable(condition.columnLike_) && !condition.negated;
 		case "custom":
-			// Null rows may exist if the column-like is nullable and must fall back to a full scan to match them
 			return isColumnLikeNullable(condition.columnLike_);
-		case "and":
-		case "or": {
-			for (const subCondition of iterateThroughLogicalComparisonNestedSubConditions(
-				condition,
-			)) {
-				if (
-					subCondition.type === "custom" &&
-					isColumnLikeNullable(subCondition.columnLike_)
-				)
-					return true;
-			}
+		// Matches `null` if for a given column-like, all sub-conditions targetting the column-like descendants match `null`
+		/**
+		 * TODO: Consider deeper static analysis to return `false` for queries like
+		 *
+		 * `and( eq(age, 18), or(eq(name, "Ada"), eq(city, "NY")), or(eq(name, "Bob"), eq(city, "LA")) )` on [age, name] where `name` is nullable (contradictory hidden requirements)
+		 */
+		case "and": {
+			const refColumnLike = _refColumnLike as ColumnLike;
+			if (!isColumnLikeNullable(refColumnLike)) return false;
 
+			for (const [_, subCondition] of condition.conditions_) {
+				if (
+					subCondition.type === "and" ||
+					subCondition.type === "or" ||
+					subCondition.type === "not"
+				) {
+					if (!canConditionMatchNull(subCondition, refColumnLike)) return false;
+				} else if (
+					areColumnLikesEqual(refColumnLike, subCondition.columnLike_) &&
+					!canConditionMatchNull(subCondition)
+				) {
+					return false;
+				}
+			}
+			return true;
+		}
+		// Matches `null` if at least one descendant can match it
+		case "or": {
+			const refColumnLike = _refColumnLike as ColumnLike;
+			if (!isColumnLikeNullable(refColumnLike)) return false;
+
+			for (const [_, subCondition] of condition.conditions_) {
+				if (
+					subCondition.type === "and" ||
+					subCondition.type === "or" ||
+					subCondition.type === "not"
+				) {
+					if (canConditionMatchNull(subCondition, refColumnLike)) return true;
+				} else if (
+					// A different column-like in a sibling sub condition is a query that may or may not
+					!areColumnLikesEqual(refColumnLike, subCondition.columnLike_) ||
+					canConditionMatchNull(subCondition)
+				) {
+					return true;
+				}
+			}
 			return false;
 		}
 		case "not":
 			throw createInternalError("Found 'not' condition");
 	}
-};
+}
+
+export function doesConditionForceFullScan(
+	condition: ValueComparisonCondition,
+): condition is CustomCondition;
+export function doesConditionForceFullScan(
+	condition: Exclude<QueryCondition, ValueComparisonCondition>,
+	refColumnLike: ColumnLike,
+): condition is AndCondition | OrCondition;
+export function doesConditionForceFullScan(
+	condition: QueryCondition,
+	refColumnLike?: ColumnLike,
+): condition is CustomCondition | AndCondition | OrCondition;
+export function doesConditionForceFullScan(
+	condition: QueryCondition,
+	refColumnLike?: ColumnLike,
+): boolean {
+	return (
+		canConditionMatchNull(condition, refColumnLike) &&
+		// Optimizations can be done for positive and negated forms of isNull
+		condition.type !== "isNull"
+	);
+}
 
 export const getDomainOfAdapterKeysFromColumnLike = (
 	columnLike: ColumnLike,
 ): ReadonlyArray<AdapterValidKey> => {
-	// Non-columns aren't supported to have domains atm
-	if (!(columnLike instanceof Column)) return [];
+	if (
+		// Non-columns aren't supported to have domains atm
+		!(columnLike instanceof Column)
+	)
+		return [];
 
 	const domain: AdapterValidKey[] = [];
 
@@ -207,16 +271,6 @@ export const compareIdealIndexesForValueComparison: CompareIdealIndexesForColumn
 		refColumnLike,
 	);
 
-	// A directly-queryable index beats one that must be scanned + filtered
-	if (challengerCompositeStatus !== existingCompositeStatus) {
-		if (!challengerCompositeStatus) return challenger;
-
-		if (challengerCompositeStatus === "leftmost")
-			return existingCompositeStatus ? challenger : existing;
-
-		return existing;
-	}
-
 	// Row sets are identical across valid candidates, so preferring one that satisfies the requested sorting trades nothing away for a free sort
 	if (sortingConditions) {
 		const doesChallengerSatisfySorting =
@@ -226,6 +280,16 @@ export const compareIdealIndexesForValueComparison: CompareIdealIndexesForColumn
 
 		if (doesChallengerSatisfySorting !== doesExistingSatisfySorting)
 			return doesChallengerSatisfySorting ? challenger : existing;
+	}
+
+	// A directly-queryable index beats one that must be scanned + filtered
+	if (challengerCompositeStatus !== existingCompositeStatus) {
+		if (!challengerCompositeStatus) return challenger;
+
+		if (challengerCompositeStatus === "leftmost")
+			return existingCompositeStatus ? challenger : existing;
+
+		return existing;
 	}
 
 	// We prefer unique indexes (primary key or unique) since they directly allow us to infer some cardinalities

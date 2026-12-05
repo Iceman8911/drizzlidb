@@ -39,7 +39,8 @@ interface PositionalRangeCandidates {
 	};
 }
 
-interface _IdealIndexForRangeish extends IdealIndexBase<NonMultiEntryIndex> {
+interface IdealIndexForRangeishQuery
+	extends IdealIndexBase<NonMultiEntryIndex> {
 	mode_: "query";
 
 	/** At least one range that must be queried on the given index.
@@ -48,7 +49,7 @@ interface _IdealIndexForRangeish extends IdealIndexBase<NonMultiEntryIndex> {
 	 */
 	ranges_: AtLeastOne<StorageKeyRange>;
 }
-type IdealIndexForRangeish = _IdealIndexForRangeish | IdealIndexForScanOnly;
+type IdealIndexForRangeish = IdealIndexForRangeishQuery | IdealIndexForScanOnly;
 
 /**
  * NOTE: Assumes that the index column-likes will always contain the column-like of the given condition, and said index column-likes are not disqualified by nullability
@@ -173,9 +174,12 @@ const enumerateCompositesFromRangeCandidates = ({
 			if (focusRange_.lt)
 				range.lt = {
 					...focusRange_.lt,
-					key: [...combinedDomain, focusRange_.lt.key],
-					// Append the suffix if present
-					...(suffix_?.lt != null ? [suffix_.lt] : []),
+					key: [
+						...combinedDomain,
+						focusRange_.lt.key,
+						// Append the suffix if present
+						...(suffix_?.lt != null ? [suffix_.lt] : []),
+					],
 				};
 
 			return range;
@@ -269,6 +273,7 @@ export const getIdealIndexForRangeishCondition: GetIdealIndexForValueComparison<
 		const sortingCriteria = getSortingCriteriaFromIndex(
 			sortingConditions,
 			relevantIndex,
+			queryRanges?.length ?? 0,
 		);
 
 		const candidateIdealIndex: IdealIndexForRangeish = queryRanges

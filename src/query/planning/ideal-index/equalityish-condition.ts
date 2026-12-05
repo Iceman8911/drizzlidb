@@ -45,7 +45,8 @@ interface PositionalKeyCandidates {
 	trailingRanges_: number;
 }
 
-interface _IdealIndexForEqualityish extends IdealIndexBase<NonMultiEntryIndex> {
+interface IdealIndexForEqualityishQuery
+	extends IdealIndexBase<NonMultiEntryIndex> {
 	mode_: "query";
 
 	/** At least one range that will be used to query against the given index.
@@ -57,7 +58,7 @@ interface _IdealIndexForEqualityish extends IdealIndexBase<NonMultiEntryIndex> {
 	ranges_: AtLeastOne<AdapterValidKey> | AtLeastOne<EqualityishRange>;
 }
 type IdealIndexForEqualityish =
-	| _IdealIndexForEqualityish
+	| IdealIndexForEqualityishQuery
 	| IdealIndexForScanOnly;
 
 /**
@@ -84,16 +85,16 @@ const collectPositionalKeyCandidates = (
 	for (const indexColumnLike of indexColumnLikes) {
 		if (areColumnLikesEqual(conditionColumnLike, indexColumnLike)) {
 			hasSeenCondition = true;
-			let terminalKeys: EnumeratedKeyGroup;
+			let keyGroup: EnumeratedKeyGroup;
 
-			if (conditionType === "eq") terminalKeys = [conditionQueryKey];
+			if (conditionType === "eq") keyGroup = [conditionQueryKey];
 			else {
-				terminalKeys = conditionQueryKey;
+				keyGroup = conditionQueryKey;
 				// inArray requires multiple queries
 				enumeratedKeyCount *= conditionQueryKey.length;
 			}
 
-			candidates.focusKeys_ = terminalKeys;
+			candidates.focusKeys_ = keyGroup;
 		} else if (hasSeenCondition) {
 			// These are for column-like's after the equalityish condition. They require us to lower down to a range
 			candidates.trailingRanges_++;
@@ -151,10 +152,10 @@ const enumerateCompositesFromKeyCandidates = ({
 
 	if (areThereNoTrailingRanges) return enumeratedKeys;
 
-	const minRangeArr: MIN_QUERY_RANGE_KEY[] = new Array(trailingRanges_).fill(
+	const minRangeArr = new Array<MIN_QUERY_RANGE_KEY>(trailingRanges_).fill(
 		MIN_QUERY_RANGE_KEY,
 	);
-	const maxRangeArr: MAX_QUERY_RANGE_KEY[] = new Array(trailingRanges_).fill(
+	const maxRangeArr = new Array<MAX_QUERY_RANGE_KEY>(trailingRanges_).fill(
 		MAX_QUERY_RANGE_KEY,
 	);
 
@@ -243,6 +244,7 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 		const sortingCriteria = getSortingCriteriaFromIndex(
 			sortingConditions,
 			relevantIndex,
+			queryKeys?.length ?? 0,
 		);
 
 		const candidateIdealIndex: IdealIndexForEqualityish = queryKeys

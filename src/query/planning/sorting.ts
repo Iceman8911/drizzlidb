@@ -16,12 +16,22 @@ export type SortingCriteria = StorageScanDirection | AtLeastOneOrderByCondition;
 export const getSortingCriteriaFromIndex = (
 	orderBy: AtLeastOneOrderByCondition | undefined,
 	{ columnLikes: indexColumnLikes, type }: AnyIdxBuilderResult,
+	/** Count of query ranges the candidate would execute. A multi-range union concatenates its segments in enumeration order, which is not globally index-ordered, so requested sorting cannot be delegated to the index for multi-range candidates
+	 *
+	 * TODO: At least for now...
+	 */
+	rangeCount = 1,
 ): SortingCriteria => {
-	// Multi-entry indexes are not really usable in sorting, so default to ascending order
-	if (type === IdxBuilderTypeEnum.MultiEntry) return "next";
+	if (
+		// If no sorting conditions are specified, default to ascending order
+		!orderBy ||
+		// Multi-entry indexes are not really usable in sorting, so default to ascending order
+		type === IdxBuilderTypeEnum.MultiEntry
+	)
+		return "next";
 
-	// If no sorting conditions are specified, default to ascending order
-	if (!orderBy) return "next";
+	// Multi-range unions can only sort in-memory
+	if (rangeCount > 1) return orderBy;
 
 	// The ordering conditions should never be more than the column-likes of the index
 	if (orderBy.length > indexColumnLikes.length) return orderBy;

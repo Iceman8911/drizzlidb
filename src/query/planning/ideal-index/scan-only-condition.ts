@@ -15,15 +15,17 @@ import {
 import { getSortingCriteriaFromIndex } from "../sorting";
 import {
 	type CompareIdealIndexesForColumnLike,
-	canConditionMatchNullRowsAndForceFullScan,
 	compareIdealIndexesForValueComparison,
+	doesConditionForceFullScan,
 	type GetIdealIndexForValueComparison,
 	type IdealIndexBase,
 } from "./shared";
 
-/** Can't directly be converted to a single / few set of ranges likely because the index is insufficient */
+/** Can't directly be converted to a single / few set of ranges likely because the index is insufficient so a scan on the given index must be done and it's results filtered based of relevant codnition */
 export interface IdealIndexForScanOnly
 	extends IdealIndexBase<NonMultiEntryIndex> {
+	// filter_: QueryCondition;
+
 	mode_: "scan";
 }
 
@@ -50,7 +52,8 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	>,
 	IdealIndexForScanOnly
 > = (condition, sortingConditions) => {
-	if (!canConditionMatchNullRowsAndForceFullScan(condition)) return;
+	// scan-only assumes an index would be used
+	if (doesConditionForceFullScan(condition)) return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);

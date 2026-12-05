@@ -13,7 +13,7 @@ import {
 	type IdealIndexBase,
 } from "./shared";
 
-interface IdealIndexForHasishCondition
+interface IdealIndexForHasishQuery
 	extends IdealIndexBase<MultiEntryIdxBuilderResult> {
 	mode_: "query";
 
@@ -48,7 +48,7 @@ const getQueryKeysForHasish = (condition: HasishCondition): StorageKeyRange => {
 };
 
 const compareIdealIndexesForHasish: CompareIdealIndexesForColumnLike<
-	IdealIndexForHasishCondition
+	IdealIndexForHasishQuery
 > = (_refColumnLike, challenger, existing, _sortingConditions) => {
 	if (!challenger) return existing;
 	if (!existing) return challenger;
@@ -65,7 +65,7 @@ const compareIdealIndexesForHasish: CompareIdealIndexesForColumnLike<
 
 export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 	HasishCondition,
-	IdealIndexForHasishCondition
+	IdealIndexForHasishQuery
 > = (condition, sortingConditions) => {
 	if (!canConditionUseIndexesDirectly(condition)) return;
 
@@ -73,14 +73,14 @@ export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
 
-	let idealIndex: IdealIndexForHasishCondition | undefined;
+	let idealIndex: IdealIndexForHasishQuery | undefined;
 
 	const queryRanges = getQueryKeysForHasish(condition);
 
 	for (const relevantIndex of relevantIndexes) {
 		if (relevantIndex.type !== IdxBuilderTypeEnum.MultiEntry) continue;
 
-		const candidateIdealIndex: IdealIndexForHasishCondition = {
+		const candidateIdealIndex: IdealIndexForHasishQuery = {
 			index_: relevantIndex,
 			mode_: "query",
 			range_: queryRanges,
