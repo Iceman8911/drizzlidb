@@ -22,19 +22,18 @@ export const getSortingCriteriaFromIndex = (
 	 */
 	rangeCount = 1,
 ): SortingCriteria => {
+	// If no sorting conditions are specified, default to ascending order
+	if (!orderBy) return "next";
+
 	if (
-		// If no sorting conditions are specified, default to ascending order
-		!orderBy ||
-		// Multi-entry indexes are not really usable in sorting, so default to ascending order
-		type === IdxBuilderTypeEnum.MultiEntry
+		// Multi-range unions can only sort in-memory
+		rangeCount > 1 ||
+		// Multi-entry indexes can't be delegated sorting
+		type === IdxBuilderTypeEnum.MultiEntry ||
+		// The ordering conditions should never be more than the column-likes of the index
+		orderBy.length > indexColumnLikes.length
 	)
-		return "next";
-
-	// Multi-range unions can only sort in-memory
-	if (rangeCount > 1) return orderBy;
-
-	// The ordering conditions should never be more than the column-likes of the index
-	if (orderBy.length > indexColumnLikes.length) return orderBy;
+		return orderBy;
 
 	let direction: OrderByCondition["dir"] | undefined;
 

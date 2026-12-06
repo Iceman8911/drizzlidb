@@ -14,7 +14,7 @@ import {
 import { createTable } from "@/table";
 import { getIdealIndexForHasishCondition } from "./hasish-condition";
 
-const { asc } = QueryOrderMethods;
+const { asc, desc } = QueryOrderMethods;
 const { has, hasBetween, hasGt, hasGte, hasLt, hasLte } = QueryConditionMethods;
 
 /** Scan candidates carry no `range_`, so query assertions go through this guard */
@@ -127,11 +127,25 @@ describe(getIdealIndexForHasishCondition, () => {
 		expect(getQueryPlan(has(T.c.flagged, "x"))?.index_).toBe(flaggedUnique);
 	});
 
-	it("stays next for multiEntry indexes even with orderBy", () => {
+	it("keeps requested sorting in-memory for multiEntry indexes, since their iteration order is (subkey, primary key), not the rows' array values", () => {
 		const orderBy: AtLeastOneOrderByCondition = [asc(T.c.tags)];
 		const result = getQueryPlan(has(T.c.tags, "x"), orderBy);
 
-		expect(result?.sort_).toBe("next");
+		expect(result?.sort_).toEqual(orderBy);
+	});
+
+	it("keeps requested desc sorting in-memory for multiEntry indexes too", () => {
+		const orderBy: AtLeastOneOrderByCondition = [desc(T.c.tags)];
+		const result = getQueryPlan(has(T.c.tags, "x"), orderBy);
+
+		expect(result?.sort_).toEqual(orderBy);
+	});
+
+	it("keeps requested sorting in-memory when the orderBy targets a column outside the multiEntry index", () => {
+		const orderBy: AtLeastOneOrderByCondition = [asc(T.c.mentions)];
+		const result = getQueryPlan(has(T.c.tags, "x"), orderBy);
+
+		expect(result?.sort_).toEqual(orderBy);
 	});
 
 	it("gets no ideal index for an array column with no index", () => {
