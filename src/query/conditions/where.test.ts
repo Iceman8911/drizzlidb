@@ -4,7 +4,7 @@ import {
 	type AdapterValidKey,
 	isValidAdapterKey,
 } from "@/adapter/shared";
-import { DrizzlidbErrorCodeEnum } from "@/error";
+import { DrizzlidbError, DrizzlidbErrorCodeEnum } from "@/error";
 import { expectToThrowDrizzlidbError } from "@/error/test";
 import { bigint, boolean, json, number, string } from "../../column";
 import { createTable } from "../../table";
@@ -301,6 +301,13 @@ describe("InArrayCondition", () => {
 
 		expect(condition.value_).toBe(values);
 		expect(condition.type).toBe("inArray");
+	});
+
+	it("constructor rejects an empty value list, since it matches nothing when positive and everything when negated", () => {
+		expect(
+			// @ts-expect-error -- deliberately invalid since AtLeastOne forbids the empty array
+			() => new InArrayCondition(column, []),
+		).toThrow();
 	});
 
 	it("id encodes the negated flag", () => {

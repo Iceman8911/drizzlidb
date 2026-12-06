@@ -27,6 +27,7 @@ import {
 	isColumnLikeIndexable,
 } from "../../column/base";
 import {
+	assertAtLeastOne,
 	getAllUpperAndLowerCaseCombinations,
 	getRandomUuid,
 	getValueTypeName,
@@ -493,7 +494,7 @@ export class InArrayCondition
 
 		readonly negated = false,
 	) {
-		super(columnLike_, value_);
+		super(columnLike_, assertAtLeastOne(value_));
 	}
 
 	override get queryKey_(): AtLeastOne<AdapterValidKey> {
