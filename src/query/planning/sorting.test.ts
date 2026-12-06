@@ -10,7 +10,7 @@ import {
 	getSortingCriteriaFromIndex,
 } from "./sorting";
 
-const { asc, desc } = QueryOrderMethods;
+const { asc, custom, desc } = QueryOrderMethods;
 
 const T = createTable(
 	"sort_t",
@@ -93,6 +93,22 @@ describe(getSortingCriteriaFromIndex, () => {
 
 	it("keeps sorting in-memory when directions are mixed", () => {
 		const orderBy: AtLeastOneOrderByCondition = [asc(T.c.name), desc(T.c.city)];
+		expect(getSortingCriteriaFromIndex(orderBy, idxNameCity)).toEqual(orderBy);
+	});
+
+	it("keeps sorting in-memory for custom comparators even when the column matches the index", () => {
+		const orderBy: AtLeastOneOrderByCondition = [
+			custom(T.c.name, (a, b) => a.localeCompare(b)),
+		];
+		expect(getSortingCriteriaFromIndex(orderBy, idxName)).toEqual(orderBy);
+		expect(getSortingCriteriaFromIndex(orderBy, idxNameCity)).toEqual(orderBy);
+	});
+
+	it("keeps sorting in-memory when custom is mixed with standard directions", () => {
+		const orderBy: AtLeastOneOrderByCondition = [
+			asc(T.c.name),
+			custom(T.c.city, (a, b) => a.localeCompare(b)),
+		];
 		expect(getSortingCriteriaFromIndex(orderBy, idxNameCity)).toEqual(orderBy);
 	});
 });
