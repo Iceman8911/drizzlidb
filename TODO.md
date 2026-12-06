@@ -9,7 +9,7 @@
 - [ ] Make delete builder throw if no `where` clause; add explicit `.all()` method
 - [ ] Type-level check that `onConflict` `target` resolves to an actual unique constraint (both static and callback forms). Covers composite tuples from pk / unique skMap entries, leftmost-prefix + trailing-nullability semantics, and replaces the `as never` cast in onConflict with a proper resolved type
 - [-] Make conditions (`eq`, `gt`, `lt`, `gte`, `lte`) accept table columns and expressions 
-- [ ] Add custom callback support to `OrderByConditions`
+- [x] Add custom callback support to `OrderByConditions`
 - [-] Add custom JS `where` condition
 - [-] Make queries more composable
 - [ ] Normalisation should never be necessary; an un-normalised query should produce the same result as the normalised variant. Normalisation (if we keep it) should simply reduce wasted work from sloppy queries.
@@ -97,5 +97,6 @@
 - [ ] Use explicit index names in tests, unless specifically testing auto-generated name behaviour
 
 ## Constants & Utilities
-- [ ] Document `MIN_KEY` (-Infinity) and `MAX_KEY` ([[]]) constants for querying
+- [ ] Document `MIN_KEY` (-Infinity) and `MAX_KEY` (nested array, depth set in `MAX_QUERY_RANGE_KEY_DEPTH` in `src/query/planning/constants.ts`) constants for querying
 - [ ] Enforce `MAX_QUERY_RANGE_KEY` bounds at write/index time: reject stored composite keys that exceed the sentinel depth (preventing planner fallback), while preserving performance for scalar JSON/custom paths
+- [ ] Import a ligthweight iterator polyfill like https://github.com/kwy404/itermoth and condiitonally import and install it only when native-equivalents do not exist
