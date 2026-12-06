@@ -20,14 +20,14 @@ export const getSortingCriteriaFromIndex = (
 	 *
 	 * TODO: At least for now...
 	 */
-	rangeCount = 1,
+	queryCount = 1,
 ): SortingCriteria => {
 	// If no sorting conditions are specified, default to ascending order
 	if (!orderBy) return "next";
 
 	if (
 		// Multi-range unions can only sort in-memory
-		rangeCount > 1 ||
+		queryCount > 1 ||
 		// Multi-entry indexes can't be delegated sorting
 		type === IdxBuilderTypeEnum.MultiEntry ||
 		// The ordering conditions should never be more than the column-likes of the index
