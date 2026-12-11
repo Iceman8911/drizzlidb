@@ -277,12 +277,14 @@ describe(getIdealIndexForEqualityishCondition, () => {
 		expect(result?.mode_).toBe("query");
 	});
 
-	it("gets no ideal index for negated inArray", () => {
-		expect(
-			getIdealIndexForEqualityishCondition(
-				new InArrayCondition(T.c.name, ["x"], true),
-			),
-		).toBeUndefined();
+	it("queries negated inArray, using the positive form's ranges, since the plan generator subtracts those rows", () => {
+		const result = getQueryPlan(
+			new InArrayCondition(T.c.name, ["x", "y"], true),
+		);
+
+		expect(result?.index_).toBe(idxName);
+		expect(result?.mode_).toBe("query");
+		expect(result?.ranges_).toEqual(["x", "y"]);
 	});
 
 	it("delegates to index order for matching asc and desc orderings", () => {

@@ -32,11 +32,15 @@ const T = createTable(
 		aliases: array<string>(),
 		flagged: array<string>(),
 		id: number(),
+		mentionables: array<string>().nullable(),
 		mentions: array<string>(),
 		notes: array<string>(),
 		tags: array<string>(),
 	},
-	({ id, tags, mentions, aliases, flagged }, { idx, multiEntry, pk }) => [
+	(
+		{ id, tags, mentions, aliases, flagged, mentionables },
+		{ idx, multiEntry, pk },
+	) => [
 		pk().on(id),
 		multiEntry("tagsIdx").on(tags),
 		idx("mentionsIdxRegular").on(mentions),
@@ -44,6 +48,7 @@ const T = createTable(
 		idx("aliasesRegular").on(aliases),
 		multiEntry("flaggedUnique").on(flagged).unique(),
 		multiEntry("flaggedMulti").on(flagged),
+		multiEntry("mentionablesMulti").on(mentionables),
 	],
 );
 
@@ -86,29 +91,35 @@ describe(getIdealIndexForHasishCondition, () => {
 		});
 	});
 
-	it("gets no ideal index for negated has-family conditions", () => {
+	it("queries the multiEntry index for negated has-family conditions, using the positive form's range, since the plan generator subtracts those rows", () => {
 		const tags = T.c.tags;
 
+		const hasResult = getQueryPlan(new HasCondition(tags, "x", true));
+		expect(hasResult?.index_).toBe(tagsIdx);
+		expect(hasResult?.mode_).toBe("query");
+		expect(hasResult?.range_).toEqual({ only: "x" });
+
 		expect(
-			getIdealIndexForHasishCondition(new HasCondition(tags, "x", true)),
-		).toBeUndefined();
+			getQueryPlan(new HasGreaterThanCondition(tags, "m", false, true))?.range_,
+		).toEqual({ gt: { key: "m", open: true } });
 		expect(
-			getIdealIndexForHasishCondition(
-				new HasGreaterThanCondition(tags, "m", false, true),
-			),
-		).toBeUndefined();
+			getQueryPlan(new HasLessThanCondition(tags, "m", false, true))?.range_,
+		).toEqual({ lt: { key: "m", open: true } });
 		expect(
-			getIdealIndexForHasishCondition(
-				new HasLessThanCondition(tags, "m", false, true),
-			),
-		).toBeUndefined();
-		expect(
-			getIdealIndexForHasishCondition(
+			getQueryPlan(
 				new HasBetweenCondition(
-					new HasGreaterThanCondition(tags, "m", false),
-					new HasLessThanCondition(tags, "z", false),
+					new HasGreaterThanCondition(tags, "m", true),
+					new HasLessThanCondition(tags, "z", true),
 					true,
 				),
+			)?.range_,
+		).toEqual({ gt: { key: "m", open: false }, lt: { key: "z", open: false } });
+	});
+
+	it("gets no ideal index for negated has-family conditions on a nullable column, since `null` and `[]` rows are absent from the multiEntry index and cannot be differentiated", () => {
+		expect(
+			getIdealIndexForHasishCondition(
+				new HasCondition(T.c.mentionables, "x", true),
 			),
 		).toBeUndefined();
 	});
