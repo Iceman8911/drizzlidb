@@ -3,9 +3,6 @@ import { areColumnLikesEqual, Column } from "@/column/base";
 import type { ColumnLike } from "@/column/shared/column-like";
 import type { AtLeastOneOrderByCondition } from "@/query/conditions/order-by";
 import type {
-	AndCondition,
-	CustomCondition,
-	OrCondition,
 	QueryCondition,
 	ValueComparisonCondition,
 } from "@/query/conditions/where";
@@ -30,6 +27,11 @@ export const MAX_ENUMERATED_COMPOSITE_KEYS = 50;
  * DO NOT USE THIS AS IF IT WERE A COMBINED NORMAL KEY
  */
 export type EnumeratedKeyGroup = ReadonlyArray<AdapterValidKey>;
+
+export interface IdealIndexQueryStrategy {
+	/** Whether the planner should query the ranges directly due to a positive condition (lookup), or diff the ranges against an index due to a negative condition (diff) */
+	strategy_: "lookup" | "diff";
+}
 
 // The best index for any given query condition is one that returns the results with the least (minimal/no filtering, direct querying, etc)
 export interface IdealIndexBase<

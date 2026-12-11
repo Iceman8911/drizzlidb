@@ -13,10 +13,12 @@ import type {
 	CompareIdealIndexesForColumnLike,
 	GetIdealIndexForValueComparison,
 	IdealIndexBase,
+	IdealIndexQueryStrategy,
 } from "./shared";
 
 interface IdealIndexForHasishQuery
-	extends IdealIndexBase<MultiEntryIdxBuilderResult> {
+	extends IdealIndexBase<MultiEntryIdxBuilderResult>,
+		IdealIndexQueryStrategy {
 	mode_: "query";
 
 	range_: StorageKeyRange;
@@ -88,6 +90,7 @@ export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 			mode_: "query",
 			range_: queryRanges,
 			sort_: getSortingCriteriaFromIndex(sortingConditions, relevantIndex),
+			strategy_: condition.negated ? "diff" : "lookup",
 		};
 
 		idealIndex = compareIdealIndexesForHasish(

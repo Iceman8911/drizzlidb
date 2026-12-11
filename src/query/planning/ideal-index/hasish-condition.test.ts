@@ -64,6 +64,7 @@ describe(getIdealIndexForHasishCondition, () => {
 		expect(result?.mode_).toBe("query");
 		expect(result?.range_).toEqual({ only: "x" });
 		expect(result?.sort_).toBe("next");
+		expect(result?.strategy_).toBe("lookup");
 	});
 
 	it("pins inclusivity via open for hasGt and hasGte", () => {
@@ -98,6 +99,7 @@ describe(getIdealIndexForHasishCondition, () => {
 		expect(hasResult?.index_).toBe(tagsIdx);
 		expect(hasResult?.mode_).toBe("query");
 		expect(hasResult?.range_).toEqual({ only: "x" });
+		expect(hasResult?.strategy_).toBe("diff");
 
 		expect(
 			getQueryPlan(new HasGreaterThanCondition(tags, "m", false, true))?.range_,
