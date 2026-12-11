@@ -4,13 +4,15 @@ import {
 	IdxBuilderTypeEnum,
 	type MultiEntryIdxBuilderResult,
 } from "@/table/index-builder";
-import { getRelevantIndexesForColumnLike } from "@/table/index-util";
-import { getSortingCriteriaFromIndex } from "../sorting";
 import {
-	type CompareIdealIndexesForColumnLike,
-	canConditionUseIndexesDirectly,
-	type GetIdealIndexForValueComparison,
-	type IdealIndexBase,
+	getRelevantIndexesForColumnLike,
+	isColumnLikeNullable,
+} from "@/table/index-util";
+import { getSortingCriteriaFromIndex } from "../sorting";
+import type {
+	CompareIdealIndexesForColumnLike,
+	GetIdealIndexForValueComparison,
+	IdealIndexBase,
 } from "./shared";
 
 interface IdealIndexForHasishQuery
@@ -67,9 +69,10 @@ export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 	HasishCondition,
 	IdealIndexForHasishQuery
 > = (condition, sortingConditions) => {
-	if (!canConditionUseIndexesDirectly(condition)) return;
-
 	const { columnLike_: conditionColumnLike } = condition;
+
+	// For nullable column-likes, an index cannot be used with has* since not even a difference of rows, between the entire index and positive-form of the condition, because multientry indexes do not create index entries for `null` (which should be excluded) AND `[]` (an empty array, which SHOULD be included) so they cannot be differentiated without much more work. As such a full scan is the only correct plan
+	if (isColumnLikeNullable(conditionColumnLike) && condition.negated) return;
 
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
 

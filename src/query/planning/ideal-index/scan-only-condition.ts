@@ -11,12 +11,12 @@ import {
 import {
 	getRelevantIndexesForColumnLike,
 	isAnyOtherColumnLikeInIndexNullable,
+	isColumnLikeNullable,
 } from "@/table/index-util";
 import { getSortingCriteriaFromIndex } from "../sorting";
 import {
 	type CompareIdealIndexesForColumnLike,
 	compareIdealIndexesForValueComparison,
-	doesConditionForceFullScan,
 	type GetIdealIndexForValueComparison,
 	type IdealIndexBase,
 } from "./shared";
@@ -52,8 +52,12 @@ export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
 	>,
 	IdealIndexForScanOnly
 > = (condition, sortingConditions) => {
-	// scan-only assumes an index would be used
-	if (doesConditionForceFullScan(condition)) return;
+	// `null` isn't included in indexes, and since `custom()` conditions evaluate opaque callbacks, we much be conservative and fall back to full-scans on a nullable column-like
+	if (
+		condition.type === "custom" &&
+		isColumnLikeNullable(condition.columnLike_)
+	)
+		return;
 
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);

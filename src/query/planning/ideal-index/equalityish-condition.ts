@@ -17,7 +17,6 @@ import { getSortingCriteriaFromIndex } from "../sorting";
 import type { IdealIndexForScanOnly } from "./scan-only-condition";
 import {
 	type CompareIdealIndexesForColumnLike,
-	canConditionUseIndexesDirectly,
 	compareIdealIndexesForValueComparison,
 	type EnumeratedKeyGroup,
 	type GetIdealIndexForValueComparison,
@@ -217,8 +216,6 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 	EqualityishCondition,
 	IdealIndexForEqualityish
 > = (condition, sortingConditions) => {
-	if (!canConditionUseIndexesDirectly(condition)) return;
-
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
 

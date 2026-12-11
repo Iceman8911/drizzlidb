@@ -60,34 +60,6 @@ export type GetIdealIndexForValueComparison<
 	sortingConditions?: AtLeastOneOrderByCondition,
 ) => TIdealIndex | undefined;
 
-export const canConditionUseIndexesDirectly = (
-	condition: QueryCondition,
-): boolean => {
-	switch (condition.type) {
-		case "eq":
-		case "gt":
-		case "lt":
-		case "range":
-		case "like":
-		// We can do smth special for isNull
-		case "isNull":
-			return true;
-
-		case "inArray":
-		case "has":
-		case "hasBetween":
-		case "hasGt":
-		case "hasLt":
-			return !condition.negated;
-
-		case "custom":
-		case "and":
-		case "or":
-		case "not":
-			return false;
-	}
-};
-
 export function canConditionMatchNull(
 	condition: ValueComparisonCondition,
 ): boolean;
@@ -171,28 +143,6 @@ export function canConditionMatchNull(
 		case "not":
 			throw createInternalError("Found 'not' condition");
 	}
-}
-
-export function doesConditionForceFullScan(
-	condition: ValueComparisonCondition,
-): condition is CustomCondition;
-export function doesConditionForceFullScan(
-	condition: Exclude<QueryCondition, ValueComparisonCondition>,
-	refColumnLike: ColumnLike,
-): condition is AndCondition | OrCondition;
-export function doesConditionForceFullScan(
-	condition: QueryCondition,
-	refColumnLike?: ColumnLike,
-): condition is CustomCondition | AndCondition | OrCondition;
-export function doesConditionForceFullScan(
-	condition: QueryCondition,
-	refColumnLike?: ColumnLike,
-): boolean {
-	return (
-		canConditionMatchNull(condition, refColumnLike) &&
-		// Optimizations can be done for positive and negated forms of isNull
-		condition.type !== "isNull"
-	);
 }
 
 export const getDomainOfAdapterKeysFromColumnLike = (
