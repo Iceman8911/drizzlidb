@@ -494,14 +494,16 @@ const getIdealIndexForSubCondition: GetIdealIndexForSubCondition = (
 			);
 
 			if (idealIndex)
-				return {
-					filter_: [...getSiblingConditions(andCondition, focusCondition)],
-					index_: idealIndex.index_,
-					matched_: [focusCondition],
-					mode_: "query",
-					ranges_: [idealIndex.range_],
-					sort_: idealIndex.sort_,
-				};
+				return idealIndex.mode_ === "query"
+					? {
+							filter_: [...getSiblingConditions(andCondition, focusCondition)],
+							index_: idealIndex.index_,
+							matched_: [focusCondition],
+							mode_: "query",
+							ranges_: [idealIndex.range_],
+							sort_: idealIndex.sort_,
+						}
+					: idealIndex;
 
 			return;
 		}

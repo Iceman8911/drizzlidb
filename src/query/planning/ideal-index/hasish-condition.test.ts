@@ -17,13 +17,18 @@ import { getIdealIndexForHasishCondition } from "./hasish-condition";
 const { asc, desc } = QueryOrderMethods;
 const { has, hasBetween, hasGt, hasGte, hasLt, hasLte } = QueryConditionMethods;
 
-/** Scan candidates carry no `range_`, so query assertions go through this guard */
 const getQueryPlan = (
-	condition: Parameters<typeof getIdealIndexForHasishCondition>[0],
-	sortingConditions?: Parameters<typeof getIdealIndexForHasishCondition>[1],
+	...args: Parameters<typeof getIdealIndexForHasishCondition>
 ) => {
-	const result = getIdealIndexForHasishCondition(condition, sortingConditions);
+	const result = getIdealIndexForHasishCondition(...args);
 	return result?.mode_ === "query" ? result : undefined;
+};
+
+const getScanPlan = (
+	...args: Parameters<typeof getIdealIndexForHasishCondition>
+) => {
+	const result = getIdealIndexForHasishCondition(...args);
+	return result?.mode_ === "scan" ? result : undefined;
 };
 
 const T = createTable(
@@ -32,13 +37,14 @@ const T = createTable(
 		aliases: array<string>(),
 		flagged: array<string>(),
 		id: number(),
+		looseEnds: array<string>().nullable(),
 		mentionables: array<string>().nullable(),
 		mentions: array<string>(),
 		notes: array<string>(),
 		tags: array<string>(),
 	},
 	(
-		{ id, tags, mentions, aliases, flagged, mentionables },
+		{ id, tags, mentions, aliases, flagged, mentionables, looseEnds },
 		{ idx, multiEntry, pk },
 	) => [
 		pk().on(id),
@@ -49,12 +55,17 @@ const T = createTable(
 		multiEntry("flaggedUnique").on(flagged).unique(),
 		multiEntry("flaggedMulti").on(flagged),
 		multiEntry("mentionablesMulti").on(mentionables),
+		multiEntry("looseEndsMulti").on(looseEnds),
+		idx("mentionablesRegular").on(mentionables),
 	],
 );
 
 const tagsIdx = T.skMap.get("tagsIdx");
 const aliasesMulti = T.skMap.get("aliasesMulti");
 const flaggedUnique = T.skMap.get("flaggedUnique");
+const mentionsIdxRegular = T.skMap.get("mentionsIdxRegular");
+const aliasesRegular = T.skMap.get("aliasesRegular");
+const mentionablesRegular = T.skMap.get("mentionablesRegular");
 
 describe(getIdealIndexForHasishCondition, () => {
 	it("queries the multiEntry index with an only range for has", () => {
@@ -121,15 +132,57 @@ describe(getIdealIndexForHasishCondition, () => {
 	it("gets no ideal index for negated has-family conditions on a nullable column, since `null` and `[]` rows are absent from the multiEntry index and cannot be differentiated", () => {
 		expect(
 			getIdealIndexForHasishCondition(
-				new HasCondition(T.c.mentionables, "x", true),
+				new HasCondition(T.c.looseEnds, "x", true),
 			),
 		).toBeUndefined();
 	});
 
-	it("never puts has on a regular index, since only multiEntry serves array elements", () => {
-		expect(
-			getIdealIndexForHasishCondition(has(T.c.mentions, "x")),
-		).toBeUndefined();
+	it("falls back to a regular-index scan when no multiEntry index exists for the column", () => {
+		const result = getScanPlan(has(T.c.mentions, "x"));
+
+		expect(result).toBeDefined();
+		expect(result?.index_).toBe(mentionsIdxRegular);
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("prefers a multiEntry query over a regular-index scan when both exist", () => {
+		const result = getIdealIndexForHasishCondition(has(T.c.aliases, "x"));
+
+		expect(result?.mode_).toBe("query");
+		expect(result?.index_).toBe(aliasesMulti);
+	});
+
+	it("delegates sorting to a regular-index scan since its iteration order matches whole-array ordering", () => {
+		const orderBy: AtLeastOneOrderByCondition = [asc(T.c.mentions)];
+		const result = getScanPlan(has(T.c.mentions, "x"), orderBy);
+
+		expect(result).toBeDefined();
+		expect(result?.sort_).toBe("next");
+	});
+
+	it("falls back to a regular-index scan for negated has on a nullable column, since `null` rows fail the condition's eval anyway and `[]` rows are present in a regular index", () => {
+		const result = getScanPlan(new HasCondition(T.c.mentionables, "x", true));
+
+		expect(result).toBeDefined();
+		expect(result?.index_).toBe(mentionablesRegular);
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("falls back to a regular-index scan for negated has on a non-nullable column without a multiEntry index", () => {
+		const result = getScanPlan(new HasCondition(T.c.mentions, "x", true));
+
+		expect(result).toBeDefined();
+		expect(result?.index_).toBe(mentionsIdxRegular);
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("prefers a regular-index scan over the multiEntry diff plan for negated has when both index kinds exist", () => {
+		const result = getIdealIndexForHasishCondition(
+			new HasCondition(T.c.aliases, "x", true),
+		);
+
+		expect(result?.mode_).toBe("scan");
+		expect(result?.index_).toBe(aliasesRegular);
 	});
 
 	it("prefers the multiEntry index when an array column has both index kinds", () => {

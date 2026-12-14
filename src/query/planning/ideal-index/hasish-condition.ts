@@ -6,14 +6,17 @@ import {
 } from "@/table/index-builder";
 import {
 	getRelevantIndexesForColumnLike,
+	isAnyOtherColumnLikeInIndexNullable,
 	isColumnLikeNullable,
 } from "@/table/index-util";
 import { getSortingCriteriaFromIndex } from "../sorting";
-import type {
-	CompareIdealIndexesForColumnLike,
-	GetIdealIndexForValueComparison,
-	IdealIndexBase,
-	IdealIndexQueryStrategy,
+import type { IdealIndexForScanOnly } from "./scan-only-condition";
+import {
+	type CompareIdealIndexesForColumnLike,
+	compareIdealIndexesForValueComparison,
+	type GetIdealIndexForValueComparison,
+	type IdealIndexBase,
+	type IdealIndexQueryStrategy,
 } from "./shared";
 
 interface IdealIndexForHasishQuery
@@ -23,6 +26,8 @@ interface IdealIndexForHasishQuery
 
 	range_: StorageKeyRange;
 }
+
+type IdealIndexForHasish = IdealIndexForHasishQuery | IdealIndexForScanOnly;
 
 const getQueryKeysForHasish = (condition: HasishCondition): StorageKeyRange => {
 	switch (condition.type) {
@@ -52,46 +57,89 @@ const getQueryKeysForHasish = (condition: HasishCondition): StorageKeyRange => {
 };
 
 const compareIdealIndexesForHasish: CompareIdealIndexesForColumnLike<
-	IdealIndexForHasishQuery
-> = (_refColumnLike, challenger, existing, _sortingConditions) => {
+	IdealIndexForHasish
+> = (refColumnLike, challenger, existing, sortingConditions) => {
 	if (!challenger) return existing;
 	if (!existing) return challenger;
 
-	// Scans are the worst cases
-	if (challenger.mode_ !== existing.mode_)
-		return challenger.mode_ === "scan" ? existing : challenger;
+	const isChallengerQuery = challenger.mode_ === "query";
+	const isExistingQuery = existing.mode_ === "query";
 
-	if (challenger.index_.isUnique && !existing.index_.isUnique)
+	// An index scan mostly always beats any diff nonsense
+	if (isChallengerQuery && !isExistingQuery && challenger.strategy_ === "diff")
+		return existing;
+	if (!isChallengerQuery && isExistingQuery && existing.strategy_ === "diff")
 		return challenger;
 
-	return existing;
+	// Scans are usually worse than lookups
+	if (challenger.mode_ !== existing.mode_)
+		return isChallengerQuery ? challenger : existing;
+
+	if (
+		isChallengerQuery &&
+		isExistingQuery &&
+		challenger.index_.isUnique &&
+		!existing.index_.isUnique
+	)
+		return challenger;
+
+	const moreIdealIndex = compareIdealIndexesForValueComparison(
+		refColumnLike,
+		challenger,
+		existing,
+		sortingConditions,
+	);
+
+	return challenger === moreIdealIndex ? challenger : existing;
 };
 
 export const getIdealIndexForHasishCondition: GetIdealIndexForValueComparison<
 	HasishCondition,
-	IdealIndexForHasishQuery
+	IdealIndexForHasish
 > = (condition, sortingConditions) => {
 	const { columnLike_: conditionColumnLike } = condition;
 
-	// For nullable column-likes, an index cannot be used with has* since not even a difference of rows, between the entire index and positive-form of the condition, because multientry indexes do not create index entries for `null` (which should be excluded) AND `[]` (an empty array, which SHOULD be included) so they cannot be differentiated without much more work. As such a full scan is the only correct plan
-	if (isColumnLikeNullable(conditionColumnLike) && condition.negated) return;
-
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
 
-	let idealIndex: IdealIndexForHasishQuery | undefined;
+	let idealIndex: IdealIndexForHasish | undefined;
 
 	const queryRanges = getQueryKeysForHasish(condition);
 
 	for (const relevantIndex of relevantIndexes) {
-		if (relevantIndex.type !== IdxBuilderTypeEnum.MultiEntry) continue;
+		const sortCriteria = getSortingCriteriaFromIndex(
+			sortingConditions,
+			relevantIndex,
+		);
 
-		const candidateIdealIndex: IdealIndexForHasishQuery = {
-			index_: relevantIndex,
-			mode_: "query",
-			range_: queryRanges,
-			sort_: getSortingCriteriaFromIndex(sortingConditions, relevantIndex),
-			strategy_: condition.negated ? "diff" : "lookup",
-		};
+		let candidateIdealIndex: IdealIndexForHasish;
+
+		if (relevantIndex.type === IdxBuilderTypeEnum.MultiEntry) {
+			// For nullable column-likes, a multi-entry index cannot be used with has* since not even a difference of rows, between the entire index and positive-form of the condition, because multientry indexes do not create index entries for `null` (which should be excluded) AND `[]` (an empty array, which SHOULD be included) so they cannot be differentiated without much more work. As such a full scan is the only correct plan
+			if (isColumnLikeNullable(conditionColumnLike) && condition.negated)
+				continue;
+
+			candidateIdealIndex = {
+				index_: relevantIndex,
+				mode_: "query",
+				range_: queryRanges,
+				sort_: sortCriteria,
+				strategy_: condition.negated ? "diff" : "lookup",
+			};
+		} else {
+			if (
+				isAnyOtherColumnLikeInIndexNullable(
+					relevantIndex.columnLikes,
+					conditionColumnLike,
+				)
+			)
+				continue;
+
+			candidateIdealIndex = {
+				index_: relevantIndex,
+				mode_: "scan",
+				sort_: sortCriteria,
+			};
+		}
 
 		idealIndex = compareIdealIndexesForHasish(
 			conditionColumnLike,
