@@ -216,6 +216,8 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 	EqualityishCondition,
 	IdealIndexForEqualityish
 > = (condition, sortingConditions) => {
+	const isNegatedInArrayCondition =
+		condition.type === "inArray" && condition.negated;
 	const { columnLike_: conditionColumnLike } = condition;
 	const relevantIndexes = getRelevantIndexesForColumnLike(conditionColumnLike);
 
@@ -234,10 +236,11 @@ export const getIdealIndexForEqualityishCondition: GetIdealIndexForValueComparis
 		)
 			continue;
 
-		const queryKeys = getQueryKeysForEqualityish(
-			condition,
-			relevantIndexColumnLikes,
-		);
+		const queryKeys = isNegatedInArrayCondition
+			? // negated inarray must fallback to a scan
+				undefined
+			: getQueryKeysForEqualityish(condition, relevantIndexColumnLikes);
+
 		const sortingCriteria = getSortingCriteriaFromIndex(
 			sortingConditions,
 			relevantIndex,

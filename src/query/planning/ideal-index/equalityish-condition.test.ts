@@ -4,7 +4,10 @@ import {
 	type AtLeastOneOrderByCondition,
 	QueryOrderMethods,
 } from "@/query/conditions/order-by";
-import { QueryConditionMethods } from "@/query/conditions/where";
+import {
+	InArrayCondition,
+	QueryConditionMethods,
+} from "@/query/conditions/where";
 import { createTable } from "@/table";
 import { MAX_QUERY_RANGE_KEY, MIN_QUERY_RANGE_KEY } from "../constants";
 import { getIdealIndexForEqualityishCondition } from "./equalityish-condition";
@@ -339,6 +342,50 @@ describe(getIdealIndexForEqualityishCondition, () => {
 	it("gets no ideal index when the column has no indexes", () => {
 		expect(
 			getIdealIndexForEqualityishCondition(eq(T.c.comment, "x")),
+		).toBeUndefined();
+	});
+
+	it("falls back to a scan for negated inArray instead of a k-lookup union, since the diff plan costs more than scanning keys and probing a hash set", () => {
+		const result = getIdealIndexForEqualityishCondition(
+			new InArrayCondition(T.c.tag, ["a", "b", "c"], true),
+		);
+
+		expect(result?.index_).toBe(idxTag);
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("still scans for negated inArray with a single element, which normalization does not rewrite", () => {
+		const result = getIdealIndexForEqualityishCondition(
+			new InArrayCondition(T.c.tag, ["a"], true),
+		);
+
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("delegates sorting to index order for negated inArray scans", () => {
+		const result = getIdealIndexForEqualityishCondition(
+			new InArrayCondition(T.c.tag, ["a", "b"], true),
+			[asc(T.c.tag)],
+		);
+
+		expect(result?.mode_).toBe("scan");
+		expect(result?.sort_).toBe("next");
+	});
+
+	it("scans the best composite for negated inArray", () => {
+		const result = getIdealIndexForEqualityishCondition(
+			new InArrayCondition(T.c.zip, ["z1", "z2"], true),
+		);
+
+		expect(result?.index_).toBe(idxZipSector);
+		expect(result?.mode_).toBe("scan");
+	});
+
+	it("gets no ideal index for negated inArray when the only composite has a nullable non-focus member, since `null` rows must be returned and would be absent from it", () => {
+		expect(
+			getIdealIndexForEqualityishCondition(
+				new InArrayCondition(T.c.zone, ["z1"], true),
+			),
 		).toBeUndefined();
 	});
 });
