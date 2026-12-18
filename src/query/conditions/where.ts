@@ -933,6 +933,11 @@ export type ValueComparisonCondition =
 	| CustomCondition
 	| HasishCondition;
 
+export type OtherValueComparisonCondition = Exclude<
+	ValueComparisonCondition,
+	EqualityishCondition | RangeishCondition | HasishCondition
+>;
+
 export type LogicalComparisonCondition = AndCondition | OrCondition;
 
 /** Any condition class used in query building */

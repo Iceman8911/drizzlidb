@@ -1,6 +1,7 @@
 import type {
 	EqualityishCondition,
 	HasishCondition,
+	OtherValueComparisonCondition,
 	RangeishCondition,
 	ValueComparisonCondition,
 } from "@/query/conditions/where";
@@ -46,10 +47,7 @@ const compareIdealIndexesForScanOnly: CompareIdealIndexesForColumnLike<
 };
 
 export const getIdealIndexForScanOnlyCondition: GetIdealIndexForValueComparison<
-	Exclude<
-		ValueComparisonCondition,
-		EqualityishCondition | RangeishCondition | HasishCondition
-	>,
+	OtherValueComparisonCondition,
 	IdealIndexForScanOnly
 > = (condition, sortingConditions) => {
 	// `null` isn't included in indexes, and since `custom()` conditions evaluate opaque callbacks, we much be conservative and fall back to full-scans on a nullable column-like
