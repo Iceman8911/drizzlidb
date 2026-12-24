@@ -58,4 +58,4 @@ export const getSortingCriteriaFromIndex = (
 
 export const canSortingCriteriaBeDelegatedToIndexOrdering = (
 	criteria: SortingCriteria,
-): boolean => !isArray(criteria);
+): criteria is StorageScanDirection => !isArray(criteria);
